@@ -224,7 +224,10 @@ function expectDamagedOutcome(
     // Only the `/Encrypt` dictionary may refuse for damage: every text needs it. An info or an image fails alone
     // (decision of 24/11/2026, `pdf-objects/refusal.ts#partOrAbsent`) — unless a bound of the reader bit there: a
     // refusal for security is never absorbed by a part (`refusal.ts#isSecurityRefusal`), wherever it happens.
-    if (!isSecurityRefusal(outcome.error)) expect(target.kind, `a refusal at object ${target.num}`).toBe("encrypt");
+    // The cause is read too: a refusal thrown while opening the document arrives wrapped (`pdf-source.ts#openDocumentOrRefuse`).
+    const security =
+      isSecurityRefusal(outcome.error) || isSecurityRefusal((outcome.error as { cause?: unknown }).cause);
+    if (!security) expect(target.kind, `a refusal at object ${target.num}`).toBe("encrypt");
     if (!passwordProtected(outcome.error)) expectRefusalOfOurs(outcome.error);
     return "refused";
   }
