@@ -21,9 +21,9 @@ import { conservationKey, type ConservationVerdict, type PageEdit, type Publishe
 /** One code point of a published block: its text, its letters as the check normalises them, and where it ends in
  *  that block's text. */
 interface CodePoint {
-  text: string;
-  key: string;
-  end: number;
+  readonly text: string;
+  readonly key: string;
+  readonly end: number;
 }
 
 /** One code point (the `u` flag makes `[\s\S]` match a whole surrogate pair), so that `end` is a UTF-16 index usable
@@ -68,10 +68,11 @@ const readNonLetterEdge = (word: string, side: "lead" | "trail"): string => {
 
 /** A renderer may put a zero-width space before a superscript glued to a word. It carries nothing the source says:
  *  it is passed over between the words, and the space goes before it. */
-const removeZeroWidthSpaces = (text: string): string => text.replaceAll("​", "");
+const removeZeroWidthSpaces = (text: string): string => text.replaceAll("\u200B", "");
 
-/** Where in its block one glued token takes its spaces (character indices), or `undefined` to leave it alone. */
-const findSpaceInsertions = (blocks: readonly string[], respacing: Respacing): number[] | undefined => {
+/** The page token a respacing points at, or `undefined` when the respacing is not one glued page word made of two or
+ *  more source words. */
+const findGluedToken = (blocks: readonly string[], respacing: Respacing): CodePoint[] | undefined => {
   const pageWord = respacing.pageWords[0];
   if (
     respacing.kind !== "glued" ||
@@ -81,8 +82,25 @@ const findSpaceInsertions = (blocks: readonly string[], respacing: Respacing): n
   )
     return undefined;
   const text = blocks[pageWord.block];
-  const codePoints = text === undefined ? undefined : splitCodePoints(text);
-  const token = codePoints === undefined ? undefined : splitWords(codePoints)[pageWord.word];
+  if (text === undefined) return undefined;
+  return splitWords(splitCodePoints(text))[pageWord.word];
+};
+
+/** How many of the non-letter code points between two source words belong to the first word, or `undefined` when they
+ *  are not exactly the first word's trailing characters followed by the next word's leading ones. */
+const countTrailingCodePoints = (between: readonly CodePoint[], trail: string, lead: string): number | undefined => {
+  if (removeZeroWidthSpaces(between.map((codePoint) => codePoint.text).join("")) !== trail + lead) return undefined;
+  let taken = "";
+  let takenCount = 0;
+  while (taken.length < trail.length && takenCount < between.length) {
+    taken += removeZeroWidthSpaces(between[takenCount++]!.text);
+  }
+  return taken === trail ? takenCount : undefined;
+};
+
+/** Where in its block one glued token takes its spaces (character indices), or `undefined` to leave it alone. */
+const findSpaceInsertions = (blocks: readonly string[], respacing: Respacing): number[] | undefined => {
+  const token = findGluedToken(blocks, respacing);
   if (token === undefined) return undefined;
   const sourceKeys = respacing.sourceWords.map(conservationKey);
   const tokenKey = conservationKey(token.map((codePoint) => codePoint.text).join(""));
@@ -103,18 +121,12 @@ const findSpaceInsertions = (blocks: readonly string[], respacing: Respacing): n
     // The non-letters up to the next word's first letter, split as the source says.
     let nextLetter = position;
     while (nextLetter < token.length && token[nextLetter]!.key.length === 0) nextLetter++;
-    const between = token.slice(position, nextLetter);
-    const trail = readNonLetterEdge(respacing.sourceWords[sourceIndex]!, "trail");
-    if (
-      removeZeroWidthSpaces(between.map((codePoint) => codePoint.text).join("")) !==
-      trail + readNonLetterEdge(respacing.sourceWords[sourceIndex + 1]!, "lead")
-    )
-      return undefined;
-    let taken = "";
-    let takenCount = 0;
-    while (taken.length < trail.length && takenCount < between.length)
-      taken += removeZeroWidthSpaces(between[takenCount++]!.text);
-    if (taken !== trail) return undefined;
+    const takenCount = countTrailingCodePoints(
+      token.slice(position, nextLetter),
+      readNonLetterEdge(respacing.sourceWords[sourceIndex]!, "trail"),
+      readNonLetterEdge(respacing.sourceWords[sourceIndex + 1]!, "lead"),
+    );
+    if (takenCount === undefined) return undefined;
     offsets.push(token[position + takenCount - 1]!.end);
     position += takenCount;
   }
@@ -150,6 +162,9 @@ export function gluedWordEdits(
   return { edits, repaired };
 }
 
+const countSplitWords = (verdict: ConservationVerdict): number =>
+  verdict.respacings.filter((respacing) => respacing.kind === "split").length;
+
 /** Whether the re-checked page is no worse than the original in any way. The caller applies the edits and re-checks,
  *  because it writes the page; the rule for keeping or undoing a repair stays here, so that no caller keeps a page
  *  that lost a letter. A repair is kept whole or not at all. */
@@ -159,5 +174,4 @@ export const noWorse = (before: ConservationVerdict, after: ConservationVerdict,
   after.decision !== "abstain" &&
   after.gluedWords <= before.gluedWords - repaired &&
   after.unmatchedPageWords <= before.unmatchedPageWords &&
-  after.respacings.filter((respacing) => respacing.kind === "split").length <=
-    before.respacings.filter((respacing) => respacing.kind === "split").length;
+  countSplitWords(after) <= countSplitWords(before);

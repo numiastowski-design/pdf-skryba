@@ -22,6 +22,23 @@ type TableCell = TableBlock["rows"][number]["cells"][number];
  *  bound keeps a hostile pile of empty rows cheap. Starting value, to calibrate. */
 const MAX_LEADING_BANDS = 16;
 
+/** A cell with the grid column it is anchored on. */
+interface AnchoredCell {
+  readonly anchor: number;
+  readonly cell: TableCell;
+}
+
+/** The cell one row lower, with one row less to span; `undefined` when it does not span downward. */
+const shiftCellDown = (cell: TableCell): TableCell | undefined => {
+  const remainingRowsBelow = rowsBelow(cell.rowspan);
+  if (remainingRowsBelow === 0) return undefined;
+  const shiftedCell: TableCell = { ...cell };
+  // A cell with no span left carries no rowspan attribute at all.
+  if (remainingRowsBelow > 1) shiftedCell.rowspan = remainingRowsBelow;
+  else delete shiftedCell.rowspan;
+  return shiftedCell;
+};
+
 /** The table without its first row, or `undefined` when that row is not empty: it must have cells and hold no text,
  *  image or anchor at all. Its cells that span downward start one row lower with one row less to span; its other
  *  cells go. */
@@ -32,18 +49,13 @@ const removeEmptyLeadingRow = (table: TableBlock): TableBlock | undefined => {
   if (firstRow.cells.some((cell) => hasContent(cell.blocks))) return undefined;
   // The grid column a cell is anchored on depends only on the rows above it, so two rows are enough.
   const { anchors } = anchorsOf({ ...table, rows: table.rows.slice(0, 2) });
-  const anchoredCells: { anchor: number; cell: TableCell }[] = secondRow.cells.map((cell, cellIndex) => ({
+  const anchoredCells: AnchoredCell[] = secondRow.cells.map((cell, cellIndex) => ({
     anchor: anchors[1]![cellIndex]!,
     cell,
   }));
   firstRow.cells.forEach((cell, cellIndex) => {
-    const remainingRowsBelow = rowsBelow(cell.rowspan);
-    if (remainingRowsBelow === 0) return;
-    const shiftedCell: TableCell = { ...cell };
-    // A cell with no span left carries no rowspan attribute at all.
-    if (remainingRowsBelow > 1) shiftedCell.rowspan = remainingRowsBelow;
-    else delete shiftedCell.rowspan;
-    anchoredCells.push({ anchor: anchors[0]![cellIndex]!, cell: shiftedCell });
+    const shiftedCell = shiftCellDown(cell);
+    if (shiftedCell !== undefined) anchoredCells.push({ anchor: anchors[0]![cellIndex]!, cell: shiftedCell });
   });
   anchoredCells.sort((before, after) => before.anchor - after.anchor);
   return {
@@ -68,8 +80,9 @@ export const withoutLeadingBands = (table: TableBlock): TableBlock => {
 /** The last row of the group tied by spans from row 0: the running maximum of row + rowsBelow, clamped to the table. */
 const findSpanGroupEnd = (rows: TableBlock["rows"]): number => {
   let end = 0;
-  for (let rowIndex = 0; rowIndex <= end && rowIndex < rows.length; rowIndex++)
+  for (let rowIndex = 0; rowIndex <= end && rowIndex < rows.length; rowIndex++) {
     for (const cell of rows[rowIndex]!.cells) end = Math.max(end, rowIndex + rowsBelow(cell.rowspan));
+  }
   return Math.min(end, rows.length - 1);
 };
 
@@ -80,21 +93,37 @@ const countSpanningStartRows = (rows: TableBlock["rows"], end: number): number =
     .filter((row) => row.cells.some((cell) => hasContent(cell.blocks) && rowsBelow(cell.rowspan) > 0)).length;
 
 /** The cells of rows 0..end, grouped by the grid column they are anchored on. */
-const groupCellsByColumn = (rows: TableBlock["rows"], anchors: number[][], end: number): Map<number, TableCell[]> => {
+const groupCellsByColumn = (
+  rows: TableBlock["rows"],
+  anchors: readonly (readonly number[])[],
+  end: number,
+): Map<number, TableCell[]> => {
   const cellsByColumn = new Map<number, TableCell[]>();
-  for (let rowIndex = 0; rowIndex <= end; rowIndex++)
+  for (let rowIndex = 0; rowIndex <= end; rowIndex++) {
     rows[rowIndex]!.cells.forEach((cell, cellIndex) => {
       const anchor = anchors[rowIndex]![cellIndex]!;
       const columnCells = cellsByColumn.get(anchor);
       if (columnCells === undefined) cellsByColumn.set(anchor, [cell]);
       else columnCells.push(cell);
     });
+  }
   return cellsByColumn;
 };
 
+/** Whether the first row starts with an empty top-left corner, as a layered header does. */
+const hasEmptyCorner = (rows: TableBlock["rows"]): boolean => {
+  const firstRow = rows[0];
+  if (firstRow === undefined || firstRow.cells.length === 0) return false;
+  return !hasContent(firstRow.cells[0]!.blocks);
+};
+
+/** Whether every piece of one column spans the same number of grid columns. */
+const hasUniformColspan = (columnCells: readonly TableCell[]): boolean =>
+  new Set(columnCells.map((cell) => spanOf(cell.colspan))).size <= 1;
+
 /** One column's pieces as one cell: the first piece holding content gives the cell, the blocks of every piece follow
  *  one another, and the header flag of any piece is kept. */
-const foldColumnCells = (columnCells: TableCell[]): TableCell => {
+const foldColumnCells = (columnCells: readonly TableCell[]): TableCell => {
   const base = columnCells.find((cell) => hasContent(cell.blocks)) ?? columnCells[0]!;
   const folded: TableCell = { ...base, blocks: columnCells.flatMap((cell) => cell.blocks) };
   delete folded.rowspan;
@@ -107,13 +136,11 @@ const foldColumnCells = (columnCells: TableCell[]): TableCell => {
 const foldSpanGroup = (table: TableBlock): TableBlock | undefined => {
   const rows = table.rows;
   const firstRow = rows[0];
-  if (rows.length < 2 || firstRow === undefined || firstRow.cells.length === 0 || hasContent(firstRow.cells[0]!.blocks))
-    return undefined;
+  if (rows.length < 2 || firstRow === undefined || !hasEmptyCorner(rows)) return undefined;
   const end = findSpanGroupEnd(rows);
   if (end === 0 || end === rows.length - 1 || countSpanningStartRows(rows, end) < 2) return undefined;
   const cellsByColumn = groupCellsByColumn(rows, anchorsOf(table).anchors, end);
-  for (const columnCells of cellsByColumn.values())
-    if (new Set(columnCells.map((cell) => spanOf(cell.colspan))).size > 1) return undefined;
+  if (![...cellsByColumn.values()].every(hasUniformColspan)) return undefined;
   const cells = [...cellsByColumn.entries()]
     .sort((before, after) => before[0] - after[0])
     .map(([, columnCells]) => foldColumnCells(columnCells));

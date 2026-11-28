@@ -53,6 +53,10 @@ export interface LostTextInsertion {
   letters: number;
 }
 
+/** Whether `later` sits strictly after `earlier` in the page's reading order (block, then word). */
+const isAfterInPageOrder = (later: PageWordAt, earlier: PageWordAt): boolean =>
+  later.block > earlier.block || (later.block === earlier.block && later.word > earlier.word);
+
 /** Where each lost passage goes, as an edit for the caller to apply, or why it goes nowhere.
  *
  * It reasons on the page's units (`PublishedPage.units`), never on markup. The reason of each abstention travels to the
@@ -89,31 +93,36 @@ export function placeLostPassages(
     const { before, after } = passage;
     if (before === "unanchored" || after === "unanchored") return "anchor-unmatched";
     if (before === "document-edge" && after === "document-edge") return "no-anchor";
-    if (before !== "document-edge" && after !== "document-edge") {
-      if (after.block < before.block || (after.block === before.block && after.word <= before.word))
-        return "anchors-out-of-order";
-    }
+    if (before !== "document-edge" && after !== "document-edge" && !isAfterInPageOrder(after, before))
+      return "anchors-out-of-order";
     const unitBefore = before === "document-edge" ? undefined : findAnchorUnit(before, "before");
     if (typeof unitBefore === "string") return unitBefore;
     const unitAfter = after === "document-edge" ? undefined : findAnchorUnit(after, "after");
     if (typeof unitAfter === "string") return unitAfter;
-    if (unitBefore === undefined) return after !== "document-edge" && after.block === 0 ? unitAfter! - 1 : "no-anchor";
-    if (unitAfter === undefined)
-      return before !== "document-edge" && before.block === lastBlock ? unitBefore : "no-anchor";
-    return unitAfter === unitBefore + 1 && units?.[unitBefore]?.adjacentToNext === true
-      ? unitBefore
-      : "blocks-not-adjacent";
+    // At the start of the document, the passage goes before the unit that opens the page's first block.
+    if (unitBefore === undefined) {
+      if (unitAfter === undefined || after === "document-edge" || after.block !== 0) return "no-anchor";
+      return unitAfter - 1;
+    }
+    // At the end of the document, the passage goes after the unit that closes the page's last block.
+    if (unitAfter === undefined) {
+      if (before === "document-edge" || before.block !== lastBlock) return "no-anchor";
+      return unitBefore;
+    }
+    if (unitAfter !== unitBefore + 1 || units?.[unitBefore]?.adjacentToNext !== true) return "blocks-not-adjacent";
+    return unitBefore;
   };
 
   for (const passage of passages) {
     const placement = placePassage(passage);
-    if (typeof placement === "string") abstentions.push(placement);
-    else {
-      insertions.push({
-        edit: { kind: "insert-unit-after", unit: placement, text: passage.sourceWords.join(" ") },
-        letters: passage.sourceWords.reduce((letterTotal, word) => letterTotal + conservationKey(word).length, 0),
-      });
+    if (typeof placement === "string") {
+      abstentions.push(placement);
+      continue;
     }
+    insertions.push({
+      edit: { kind: "insert-unit-after", unit: placement, text: passage.sourceWords.join(" ") },
+      letters: passage.sourceWords.reduce((letterTotal, word) => letterTotal + conservationKey(word).length, 0),
+    });
   }
   return { insertions, abstentions };
 }

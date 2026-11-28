@@ -58,16 +58,28 @@ const startsWithSingleLetterToken = (text: string): boolean => conservationKey(t
 const readUnitText = (page: PublishedPage, blocks: readonly number[]): string =>
   collapseBlanks(blocks.map((blockIndex) => page.blocks[blockIndex] ?? "").join(" "));
 
+const isSourceWordLink = (link: SourceWordLink | null): link is SourceWordLink => link !== null;
+
 /** Whether the PDF reads `tail` then `head` as source words in a row, the two edge words at one size. */
 const isReadInARow = (tail: readonly (SourceWordLink | null)[], head: readonly (SourceWordLink | null)[]): boolean => {
-  const words = [...tail, ...head];
-  if (tail.length === 0 || head.length === 0 || words.some((word) => word === null)) return false;
-  const links = words as SourceWordLink[];
-  for (let index = 1; index < links.length; index++)
+  if (tail.length === 0 || head.length === 0) return false;
+  const links = [...tail, ...head];
+  if (!links.every(isSourceWordLink)) return false;
+  for (let index = 1; index < links.length; index++) {
     if (links[index]!.index !== links[index - 1]!.index + 1) return false;
+  }
   const tailLast = links[tail.length - 1]!;
   const headFirst = links[tail.length]!;
   return Math.abs(tailLast.lastSize - headFirst.firstSize) < 0.01;
+};
+
+/** Whether the published text reads as one sentence cut in two: the first unit does not end it and the second carries
+ *  it on, opening neither on a list marker nor on a token of one letter. */
+const hasContinuationShape = (firstText: string, secondText: string): boolean => {
+  if (firstText.length === 0 || SENTENCE_END.test(firstText)) return false;
+  if (!startsLowercaseWord(secondText)) return false;
+  if (markerOf(secondText) !== undefined) return false;
+  return !startsWithSingleLetterToken(secondText);
 };
 
 /** Whether the re-checked page is no worse than the original in any way. The caller applies the joins and re-checks,
@@ -95,7 +107,7 @@ export function cutParagraphEdits(
   const units = page.units;
   if (units === undefined || verdict.decision === "abstain") return { edits: [], joined: 0 };
 
-  const unitSourceLinks: (SourceWordLink | null)[][] = units.map((unit) =>
+  const unitSourceLinks: readonly (readonly (SourceWordLink | null)[])[] = units.map((unit) =>
     unit.blocks.flatMap((blockIndex) => verdict.sourceOfPageWords[blockIndex] ?? []),
   );
 
@@ -105,13 +117,7 @@ export function cutParagraphEdits(
     if (!firstUnit.joinable || !secondUnit.joinable || !firstUnit.adjacentToNext) return false;
     const firstText = readUnitText(page, firstUnit.blocks);
     const secondText = readUnitText(page, secondUnit.blocks);
-    if (firstText.length === 0 || SENTENCE_END.test(firstText)) return false;
-    if (
-      !startsLowercaseWord(secondText) ||
-      markerOf(secondText) !== undefined ||
-      startsWithSingleLetterToken(secondText)
-    )
-      return false;
+    if (!hasContinuationShape(firstText, secondText)) return false;
     return isReadInARow(
       unitSourceLinks[unitIndex]!.slice(-EDGE_WORD_COUNT),
       unitSourceLinks[unitIndex + 1]!.slice(0, EDGE_WORD_COUNT),
@@ -120,7 +126,8 @@ export function cutParagraphEdits(
 
   // Right to left, so that applying a join never shifts a unit still to be looked at.
   const edits: PageEdit[] = [];
-  for (let unitIndex = units.length - 2; unitIndex >= 0; unitIndex--)
+  for (let unitIndex = units.length - 2; unitIndex >= 0; unitIndex--) {
     if (isCutAfter(unitIndex)) edits.push({ kind: "join-units", unit: unitIndex });
+  }
   return { edits, joined: edits.length };
 }
