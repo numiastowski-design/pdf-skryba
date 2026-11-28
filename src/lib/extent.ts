@@ -1,7 +1,7 @@
 /** The smallest and the largest value over a list, taken with a loop.
- *  Why not `Math.min(...items.map(value))`: a spread passes one argument per item, and past about 100 000 of them the
- *  engine throws « Maximum call stack size exceeded ». A hostile page can hold that many points or glyphs, and an
- *  exception there would fail the whole document.
+ *  Why not `Math.min(...items.map(value))`: a spread passes one argument per item, and a large array can exceed the
+ *  engine's argument limit and throw. A hostile page can hold that many points or glyphs, and an exception there would
+ *  fail the whole document, so the extent is computed in one pass.
  *  On an empty list the answer is the same as `Math.min` / `Math.max`: `Infinity` / `-Infinity`. */
 export function minOf<T>(items: readonly T[], value: (item: T) => number): number {
   let lowest = Number.POSITIVE_INFINITY;

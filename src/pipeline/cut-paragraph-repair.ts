@@ -58,6 +58,7 @@ const startsWithSingleLetterToken = (text: string): boolean => conservationKey(t
 const readUnitText = (page: PublishedPage, blocks: readonly number[]): string =>
   collapseBlanks(blocks.map((blockIndex) => page.blocks[blockIndex] ?? "").join(" "));
 
+/** Whether a page word is linked to a source word; `null` marks a page word the conservation check could not link. */
 const isSourceWordLink = (link: SourceWordLink | null): link is SourceWordLink => link !== null;
 
 /** Whether the PDF reads `tail` then `head` as source words in a row, the two edge words at one size. */

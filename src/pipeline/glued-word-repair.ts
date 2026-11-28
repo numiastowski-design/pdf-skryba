@@ -162,6 +162,7 @@ export function gluedWordEdits(
   return { edits, repaired };
 }
 
+/** How many respacings of the verdict are splits: a source word published as several page words. */
 const countSplitWords = (verdict: ConservationVerdict): number =>
   verdict.respacings.filter((respacing) => respacing.kind === "split").length;
 

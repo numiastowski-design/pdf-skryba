@@ -1,4 +1,4 @@
-/** The URI schemes an external link may keep when it is published: http, https and mailto. Any other scheme
- *  (javascript:, file:, tel:…) can run code or reach the reader's machine, so its words stay plain text.
- *  One definition, shared by the link annotation reader (`extractor/pdf-links.ts`) and the publisher's application. */
+/** The URI schemes an external link may keep when it is published: http, https and mailto. A link whose
+ *  target is not a web page or a mail address is not one a published page vouches for (`javascript:` runs a script,
+ *  `file:` points at the reader's own disk), so the words of any other scheme stay plain text. */
 export const PUBLISHED_SCHEME = /^(?:https?|mailto):/i;
