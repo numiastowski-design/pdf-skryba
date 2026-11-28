@@ -579,8 +579,7 @@ function toPlainValue(value: PdfValue): unknown {
     case "stream":
       return undefined;
     default: {
-      const unreachable: never = value;
-      void unreachable;
+      value satisfies never;
       return undefined;
     }
   }

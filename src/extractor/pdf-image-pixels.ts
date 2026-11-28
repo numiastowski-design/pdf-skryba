@@ -80,8 +80,8 @@ export function jpegFrameOf(raw: Uint8Array): { components: number; width: numbe
   return undefined;
 }
 
-/** Whether a JPEG marker is a start of frame (SOF0..SOF15), the three markers of that range that are not excluded:
- *  DHT (C4), JPG (C8), DAC (CC). */
+/** Whether a JPEG marker is a start of frame: the range SOF0..SOF15 (C0..CF), less the three markers of that range
+ *  that are not frame headers, DHT (C4), JPG (C8) and DAC (CC). */
 function isStartOfFrameMarker(marker: number): boolean {
   return marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 }

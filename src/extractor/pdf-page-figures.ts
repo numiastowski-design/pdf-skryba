@@ -50,8 +50,8 @@ function nestedBlockListsOf(block: IRBlock): readonly (readonly IRBlock[])[] {
     case "diagramText":
       return [];
     default: {
-      const unexpected: never = block;
-      return unexpected;
+      block satisfies never;
+      return [];
     }
   }
 }

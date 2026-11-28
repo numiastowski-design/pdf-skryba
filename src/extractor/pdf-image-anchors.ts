@@ -760,10 +760,9 @@ function partitionByPlacement(
       case "within":
         within.push(a);
         break;
-      default: {
-        const unexpected: never = placement;
-        return unexpected;
-      }
+      default:
+        // An unknown placement goes to no list.
+        placement satisfies never;
     }
   }
   return { spanning, overflowing, within };

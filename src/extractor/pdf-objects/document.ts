@@ -297,8 +297,8 @@ function decryptStrings(value: PdfValue, objectNumber: number, generation: numbe
     case "ref":
       return value;
     default: {
-      const unhandled: never = value;
-      return unhandled;
+      value satisfies never;
+      return value;
     }
   }
 }
