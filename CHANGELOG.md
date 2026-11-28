@@ -10,6 +10,23 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [0.10.2] - 2026-11-28
+
+### Fixed
+
+- A Type 1 font program that names an encoding inherited from `Object.prototype` (`/Encoding toString def`) now
+  abstains instead of throwing, which lost the glyphs of that font.
+- A content-stream operator named `toString`, `__proto__`, `constructor` or `valueOf` is no longer mapped to an
+  operator whose name is not a string.
+
+### Changed
+
+- The whole reader was cleaned for readability, with no change of behaviour: the published type declarations are
+  byte-identical to 0.10.1, and what 197 reference PDFs publish is byte-identical too.
+- Two property tests found failing by the weekly ×100 fuzz were wrong, not the reader: the test writer no longer
+  writes a cross-reference stream with no subsection (ISO 32000-1 §7.5.4), and the decryption property accepts the
+  security refusal a damaged image may raise, as designed.
+
 ## [0.10.1] - 2026-11-28
 
 ### Changed
@@ -226,6 +243,7 @@ publishing. It is not a release.
 
 [Unreleased]: https://github.com/numiastowski-design/pdf-skryba
 
+[0.10.2]: https://www.npmjs.com/package/pdf-skryba/v/0.10.2
 [0.10.1]: https://www.npmjs.com/package/pdf-skryba/v/0.10.1
 [0.10.0]: https://www.npmjs.com/package/pdf-skryba/v/0.10.0
 [0.9.1]: https://www.npmjs.com/package/pdf-skryba/v/0.9.1
