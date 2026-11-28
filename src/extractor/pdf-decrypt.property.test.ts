@@ -24,10 +24,18 @@ import { ReaderError } from "doc-ir";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { extractPdf } from "./pdf";
-import { agreedTargets, type Damage, damaged, FRAGMENTS, publishedWords } from "./pdf-document-fuzz.test.support";
-import { expectRefusalOfOurs, OutcomeTally, PDF_FUZZ_SEED } from "./pdf-fuzz-outcome.test.support";
+import {
+  agreedTargets,
+  type Damage,
+  damaged,
+  FRAGMENTS,
+  publishedWords,
+  type Target,
+} from "./pdf-document-fuzz.test.support";
+import { expectRefusalOfOurs, OutcomeTally, PDF_FUZZ_SEED, type TrialOutcome } from "./pdf-fuzz-outcome.test.support";
 import type { PdfExtractResult } from "./pdf-model";
 import { Choices, drawsArb } from "./pdf-objects/pdf-syntax-writer.test.support";
+import { isSecurityRefusal } from "./pdf-objects/refusal";
 import { encryptPdf, type Rc4Security } from "./pdf-rc4-encryptor.test.support";
 import { fuzzRuns, fuzzTestTimeout } from "../lib/pdf-fuzz-runs.test.support";
 
@@ -206,7 +214,40 @@ const damageArb: fc.Arbitrary<Damage> = fc.oneof(
   }),
 );
 
+/** What a read of the real encrypted fixture, damaged inside `target`, may give. */
+function expectDamagedOutcome(
+  target: Target,
+  outcome: { result?: PdfExtractResult; error?: unknown },
+  intactWords: readonly string[],
+): TrialOutcome {
+  if (outcome.error !== undefined) {
+    // Only the `/Encrypt` dictionary may refuse for damage: every text needs it. An info or an image fails alone
+    // (decision of 24/11/2026, `pdf-objects/refusal.ts#partOrAbsent`) — unless a bound of the reader bit there: a
+    // refusal for security is never absorbed by a part (`refusal.ts#isSecurityRefusal`), wherever it happens.
+    if (!isSecurityRefusal(outcome.error)) expect(target.kind, `a refusal at object ${target.num}`).toBe("encrypt");
+    if (!passwordProtected(outcome.error)) expectRefusalOfOurs(outcome.error);
+    return "refused";
+  }
+  expect(publishedWords((outcome.result as PdfExtractResult).pages), `object ${target.num}, ${target.kind}`).toEqual(
+    intactWords,
+  );
+  return "read";
+}
+
 describe("decryption - the real encrypted fixture, damaged", () => {
+  // Replay of the weekly ×100 run (28/11/2026): 26 bytes 0x01 over `64 /Length 1349 >>\nstream\n` of the image 7 run
+  // into its JPEG data as one token longer than `MAX_TOKEN_BYTES`: a bound bit, so the whole file is refused for
+  // security, as `partOrAbsent` decides; the property had expected an image never to refuse.
+  it("replay: an image damaged into an over-long token is refused for security (7.3.2, the reader's bound)", async () => {
+    const bytes = fixture(ENCRYPTED);
+    const targets = agreedTargets(bytes).agreed;
+    const target = targets[372981553 % targets.length] as Target;
+    expect(target).toMatchObject({ num: 7, kind: "image" });
+    const outcome = await settle(damaged(bytes, target, { kind: "fill", at: 663628740, length: 26, byte: 1 }));
+    expect(expectDamagedOutcome(target, outcome, readingOf(await extractPdf(bytes)).words)).toBe("refused");
+    expect(outcome.error).toMatchObject({ reason: "token-too-long", objectNumber: 7 });
+  });
+
   it("our reader and a naive scan locate the same objects, the /Encrypt dictionary among them", () => {
     const { agreed, readerOnly, naiveOnly } = agreedTargets(fixture(ENCRYPTED));
     expect(readerOnly).toEqual([]);
@@ -214,7 +255,7 @@ describe("decryption - the real encrypted fixture, damaged", () => {
     expect(agreed.map((target) => target.kind).sort()).toEqual(["encrypt", "image", "image", "info"]);
   });
 
-  it("a damaged /Encrypt gives a refusal of ours, the password refusal, or the same words; a damaged info or image the same words", async () => {
+  it("a damaged /Encrypt gives a refusal of ours, the password refusal, or the same words; a damaged info or image the same words or a refusal for security", async () => {
     const bytes = fixture(ENCRYPTED);
     const encryptedIntact = readingOf(await extractPdf(bytes));
     const targets = agreedTargets(bytes).agreed;
@@ -222,19 +263,7 @@ describe("decryption - the real encrypted fixture, damaged", () => {
     await fc.assert(
       fc.asyncProperty(fc.nat(), damageArb, async (pick, damage) => {
         const target = targets[pick % targets.length] as (typeof targets)[number];
-        const { result, error } = await settle(damaged(bytes, target, damage));
-        if (error !== undefined) {
-          // Only the `/Encrypt` dictionary may refuse: every text needs it. An info or an image fails alone (decision
-          // of 24/11/2026, `pdf-objects/refusal.ts#partOrAbsent`).
-          expect(target.kind, `a refusal at object ${target.num}`).toBe("encrypt");
-          if (!passwordProtected(error)) expectRefusalOfOurs(error);
-          tally.add("refused");
-          return;
-        }
-        expect(publishedWords((result as PdfExtractResult).pages), `object ${target.num}, ${target.kind}`).toEqual(
-          encryptedIntact.words,
-        );
-        tally.add("read");
+        tally.add(expectDamagedOutcome(target, await settle(damaged(bytes, target, damage)), encryptedIntact.words));
       }),
       params(30),
     );
