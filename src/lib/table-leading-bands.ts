@@ -1,57 +1,64 @@
-/** The PDF reader's own step on a table (`table-leading-bands.test.ts`, `table-header-fold.test.ts`): on every table, nested ones
- *  included, the leading rows that hold nothing at all fall (their downward spans start one row lower), then the group of rows tied by spans folds into ONE
- *  row (a header a PDF painted in layers, a « wall of bricks »: text cells spanning downward that START ON DIFFERENT ROWS), each column's pieces one after the
- *  other as blocks of one cell. It abstains (table left as it is) with no text, text in the corner, fewer than two such starts, a group that is the whole
- *  table, or a column whose pieces differ in colspan. No other format calls it.
- *  Tried, then dropped: rule A (the « tetris », render 96, 16/10/2026) glued the one-row text cells into the spanning cell below while the corner was empty.
- *  B (this fold) replaced it on 24/10/2026 after the A/B/C comparison of 16-23/10 on 2 020 tables of 429 PDFs: B moved 0 words and crushed 0 tables of 5 rows
- *  or more; A crushed one (071 p. 7, 5 rows to 1, Word has 5); distance to the Word rows 1 932 for B against 1 934 for A. Known risk of B, tested: a
- *  timetable of four rows or more looks like such a header and is folded; no word is lost.
- *  NOT here: the empty columns and the empty header row every format drops (`lib/table-empty-parts.ts`, whose anchors and
- *  « holds something » test this file reads), nor the grid a PDF table is read from.
- *  Called by: `extractor/pdf.ts`. */
+/** Puts back together a table header that a PDF painted in layers. It runs on every table, nested ones included.
+ *  First, the leading rows that hold nothing at all are removed: a PDF often paints a grey header as stacked rectangles,
+ *  and the table grid reads the gap between two of them as an empty row. Then the group of rows tied together by
+ *  downward spans folds into one row (a « wall of bricks »: text cells spanning downward that start on different
+ *  rows), each column's pieces becoming the blocks of one cell.
+ *  The fold abstains, leaving the table as it is, when the table holds no text, when its top-left corner holds text,
+ *  when fewer than two rows start such a span, when the group is the whole table, or when a column's pieces differ in
+ *  colspan.
+ *  Tried, then dropped: gluing the one-row text cells into the spanning cell below them while the corner was empty.
+ *  Compared on 2 020 tables of 429 PDFs, the fold moved no word and crushed no table of five rows or more; the glue
+ *  crushed one (five rows to one), and both came equally close to the rows of the Word source. Known risk of the fold,
+ *  tested: a timetable of four rows or more looks like such a header and is folded; no word is lost. */
 
 import type { IRBlock } from "doc-ir";
 import { mapBlockChildren } from "doc-ir/internal";
 import { anchorsOf, hasContent, rowsBelow, spanOf } from "doc-ir/internal";
 
 type TableBlock = Extract<IRBlock, { kind: "table" }>;
-type Cell = TableBlock["rows"][number]["cells"][number];
+type TableCell = TableBlock["rows"][number]["cells"][number];
 
-/** How many leading empty rows one call removes: a grey header painted as stacked rectangles shows a few at most. Starting value, to calibrate. */
+/** How many leading empty rows one call removes: a header painted as stacked rectangles shows a few at most, and the
+ *  bound keeps a hostile pile of empty rows cheap. Starting value, to calibrate. */
 const MAX_LEADING_BANDS = 16;
 
-/** The table without its first row, or `undefined` when that row is not EMPTY: it must have cells and hold no text, image or anchor at all. Its cells that
- *  span downward start one row lower with one row less to span; its other cells go. */
-const withoutEmptyLeadingRow = (table: TableBlock): TableBlock | undefined => {
-  const first = table.rows[0];
-  const second = table.rows[1];
-  if (first === undefined || second === undefined || first.cells.length === 0) return undefined;
-  if (first.cells.some((cell) => hasContent(cell.blocks))) return undefined;
-  const { anchors } = anchorsOf({ ...table, rows: table.rows.slice(0, 2) }); // the anchors of a row depend on the rows above only
-  const entries: { anchor: number; cell: Cell }[] = second.cells.map((cell, cellIndex) => ({
+/** The table without its first row, or `undefined` when that row is not empty: it must have cells and hold no text,
+ *  image or anchor at all. Its cells that span downward start one row lower with one row less to span; its other
+ *  cells go. */
+const removeEmptyLeadingRow = (table: TableBlock): TableBlock | undefined => {
+  const firstRow = table.rows[0];
+  const secondRow = table.rows[1];
+  if (firstRow === undefined || secondRow === undefined || firstRow.cells.length === 0) return undefined;
+  if (firstRow.cells.some((cell) => hasContent(cell.blocks))) return undefined;
+  // The grid column a cell is anchored on depends only on the rows above it, so two rows are enough.
+  const { anchors } = anchorsOf({ ...table, rows: table.rows.slice(0, 2) });
+  const anchoredCells: { anchor: number; cell: TableCell }[] = secondRow.cells.map((cell, cellIndex) => ({
     anchor: anchors[1]![cellIndex]!,
     cell,
   }));
-  first.cells.forEach((cell, cellIndex) => {
-    const left = rowsBelow(cell.rowspan);
-    if (left === 0) return;
-    const lower: Cell = { ...cell }; // starts one row lower, one row less to span (no span left: no attribute)
-    if (left > 1) lower.rowspan = left;
-    else delete lower.rowspan;
-    entries.push({ anchor: anchors[0]![cellIndex]!, cell: lower });
+  firstRow.cells.forEach((cell, cellIndex) => {
+    const remainingRowsBelow = rowsBelow(cell.rowspan);
+    if (remainingRowsBelow === 0) return;
+    const shiftedCell: TableCell = { ...cell };
+    // A cell with no span left carries no rowspan attribute at all.
+    if (remainingRowsBelow > 1) shiftedCell.rowspan = remainingRowsBelow;
+    else delete shiftedCell.rowspan;
+    anchoredCells.push({ anchor: anchors[0]![cellIndex]!, cell: shiftedCell });
   });
-  entries.sort((before, after) => before.anchor - after.anchor);
-  return { ...table, rows: [{ ...second, cells: entries.map((entry) => entry.cell) }, ...table.rows.slice(2)] };
+  anchoredCells.sort((before, after) => before.anchor - after.anchor);
+  return {
+    ...table,
+    rows: [{ ...secondRow, cells: anchoredCells.map((entry) => entry.cell) }, ...table.rows.slice(2)],
+  };
 };
 
-/** The table without its leading rows that hold nothing at all, the same object when it has none or when it holds no text at all (a blank form's
- *  empty rows are its shape). */
+/** The table without its leading rows that hold nothing at all. The same object when it has none, or when the table
+ *  holds no content at all: the empty rows of a blank form are its shape. */
 export const withoutLeadingBands = (table: TableBlock): TableBlock => {
   if (!table.rows.some((row) => row.cells.some((cell) => hasContent(cell.blocks)))) return table;
   let current = table;
   for (let pass = 0; pass < MAX_LEADING_BANDS; pass++) {
-    const next = withoutEmptyLeadingRow(current);
+    const next = removeEmptyLeadingRow(current);
     if (next === undefined) break;
     current = next;
   }
@@ -59,7 +66,7 @@ export const withoutLeadingBands = (table: TableBlock): TableBlock => {
 };
 
 /** The last row of the group tied by spans from row 0: the running maximum of row + rowsBelow, clamped to the table. */
-const groupEnd = (rows: TableBlock["rows"]): number => {
+const findSpanGroupEnd = (rows: TableBlock["rows"]): number => {
   let end = 0;
   for (let rowIndex = 0; rowIndex <= end && rowIndex < rows.length; rowIndex++)
     for (const cell of rows[rowIndex]!.cells) end = Math.max(end, rowIndex + rowsBelow(cell.rowspan));
@@ -67,63 +74,61 @@ const groupEnd = (rows: TableBlock["rows"]): number => {
 };
 
 /** How many rows of 0..end hold a text cell that spans downward. */
-const spanningStarts = (rows: TableBlock["rows"], end: number): number =>
+const countSpanningStartRows = (rows: TableBlock["rows"], end: number): number =>
   rows
     .slice(0, end + 1)
     .filter((row) => row.cells.some((cell) => hasContent(cell.blocks) && rowsBelow(cell.rowspan) > 0)).length;
 
-/** The cells of rows 0..end grouped by the grid column they are anchored on. */
-const chainsOf = (rows: TableBlock["rows"], anchors: number[][], end: number): Map<number, Cell[]> => {
-  const chains = new Map<number, Cell[]>();
+/** The cells of rows 0..end, grouped by the grid column they are anchored on. */
+const groupCellsByColumn = (rows: TableBlock["rows"], anchors: number[][], end: number): Map<number, TableCell[]> => {
+  const cellsByColumn = new Map<number, TableCell[]>();
   for (let rowIndex = 0; rowIndex <= end; rowIndex++)
     rows[rowIndex]!.cells.forEach((cell, cellIndex) => {
       const anchor = anchors[rowIndex]![cellIndex]!;
-      const chain = chains.get(anchor);
-      if (chain === undefined) chains.set(anchor, [cell]);
-      else chain.push(cell);
+      const columnCells = cellsByColumn.get(anchor);
+      if (columnCells === undefined) cellsByColumn.set(anchor, [cell]);
+      else columnCells.push(cell);
     });
-  return chains;
+  return cellsByColumn;
 };
 
-/** One column's pieces as ONE cell: the first piece holding text gives the cell, the blocks follow one another, the header flag of any piece is kept. */
-const foldedCell = (chain: Cell[]): Cell => {
-  const base = chain.find((cell) => hasContent(cell.blocks)) ?? chain[0]!;
-  const folded: Cell = { ...base, blocks: chain.flatMap((cell) => cell.blocks) };
+/** One column's pieces as one cell: the first piece holding content gives the cell, the blocks of every piece follow
+ *  one another, and the header flag of any piece is kept. */
+const foldColumnCells = (columnCells: TableCell[]): TableCell => {
+  const base = columnCells.find((cell) => hasContent(cell.blocks)) ?? columnCells[0]!;
+  const folded: TableCell = { ...base, blocks: columnCells.flatMap((cell) => cell.blocks) };
   delete folded.rowspan;
-  if (chain.some((cell) => cell.header === true)) folded.header = true;
+  if (columnCells.some((cell) => cell.header === true)) folded.header = true;
   return folded;
 };
 
-/** The rows 0..end tied by spans (the running maximum of row + rowsBelow, clamped to the table), folded into one row: for each column, the cells anchored
- *  there from the first row to the last, their blocks one after the other. `undefined` when the group is not a header cut into lines: no text, text in the
- *  corner, no span, the group is the whole table (no body below), fewer than two text cells spanning downward that start on different rows, or a column whose
- *  pieces have different colspans. */
-const foldGroup = (table: TableBlock): TableBlock | undefined => {
+/** The rows tied by spans from row 0, folded into one row: for each column, the cells anchored there, their blocks
+ *  one after the other. `undefined` when the group is not a header cut into lines (see the module note). */
+const foldSpanGroup = (table: TableBlock): TableBlock | undefined => {
   const rows = table.rows;
-  const first = rows[0];
-  if (rows.length < 2 || first === undefined || first.cells.length === 0 || hasContent(first.cells[0]!.blocks))
+  const firstRow = rows[0];
+  if (rows.length < 2 || firstRow === undefined || firstRow.cells.length === 0 || hasContent(firstRow.cells[0]!.blocks))
     return undefined;
-  const end = groupEnd(rows);
-  if (end === 0 || end === rows.length - 1 || spanningStarts(rows, end) < 2) return undefined;
-  const chains = chainsOf(rows, anchorsOf(table).anchors, end);
-  for (const chain of chains.values())
-    if (new Set(chain.map((cell) => spanOf(cell.colspan))).size > 1) return undefined;
-  const cells = [...chains.entries()]
+  const end = findSpanGroupEnd(rows);
+  if (end === 0 || end === rows.length - 1 || countSpanningStartRows(rows, end) < 2) return undefined;
+  const cellsByColumn = groupCellsByColumn(rows, anchorsOf(table).anchors, end);
+  for (const columnCells of cellsByColumn.values())
+    if (new Set(columnCells.map((cell) => spanOf(cell.colspan))).size > 1) return undefined;
+  const cells = [...cellsByColumn.entries()]
     .sort((before, after) => before[0] - after[0])
-    .map(([, chain]) => foldedCell(chain));
-  return { ...table, rows: [{ ...first, cells }, ...rows.slice(end + 1)] };
+    .map(([, columnCells]) => foldColumnCells(columnCells));
+  return { ...table, rows: [{ ...firstRow, cells }, ...rows.slice(end + 1)] };
 };
 
-/** The table with a header cut into lines put back together: the rows that hold nothing fall, then the group of rows tied by spans folds into one row.
- *  The same object when there is nothing to do. */
-const withHeaderFolded = (table: TableBlock): TableBlock => {
-  const fallen = withoutLeadingBands(table);
-  return foldGroup(fallen) ?? fallen;
+/** The table with a header cut into lines put back together; the same object when there is nothing to do. */
+const foldLayeredHeader = (table: TableBlock): TableBlock => {
+  const withoutBands = withoutLeadingBands(table);
+  return foldSpanGroup(withoutBands) ?? withoutBands;
 };
 
-/** `withHeaderFolded` on every table of `blocks`, nested ones included. The PDF extraction's call (`extractor/pdf.ts`). */
+/** `foldLayeredHeader` on every table of `blocks`, nested ones included. */
 export const withoutLeadingBandsDeep = (blocks: readonly IRBlock[]): IRBlock[] =>
   blocks.map((block) => {
-    const inner = mapBlockChildren(block, (list) => withoutLeadingBandsDeep(list));
-    return inner.kind === "table" ? withHeaderFolded(inner) : inner;
+    const withFoldedChildren = mapBlockChildren(block, (children) => withoutLeadingBandsDeep(children));
+    return withFoldedChildren.kind === "table" ? foldLayeredHeader(withFoldedChildren) : withFoldedChildren;
   });

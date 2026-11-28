@@ -1,19 +1,11 @@
 /**
- * THE READER-FREE HALF OF THE PDF PACKAGE (`pdf-skryba/light`): the conservation check of a PDF and the shapes it speaks
- * in, with no reader behind them — importing this loads no PDF, no zip, no XML.
+ * The reader-free half of the package (`pdf-skryba/light`): the conservation check of a PDF and the types it speaks
+ * in. It must load no PDF reader, no zip and no XML, so that a consumer checking text pays for none of them.
  *
- * WHY IT IS NOT THE APP'S LIGHT DOOR (`src/readers/light.ts`). The app publishes every format: its door carries the
- * DECLARED-format comparison (`missingWordGroups`, `DeclaredFormatConservationSource`), the Office MIME constants and
- * the diagram helpers. A PDF package has no use for any of it, and measured on 09/11/2026 it cost the package eight
- * type declarations of the docx/xlsx/zip families and three Office MIME strings — carried for nothing.
- *
- * WHAT A PDF CONSUMER CHECKS WITH. It hands the text it published, block by block (`PublishedPage`), and gets back
- * what was lost, invented, glued or split — in the coordinates of its own blocks, never its markup. The three repairs
- * come back as `PageEdit`s it applies itself: the library proves WHAT and WHERE, writing the page is the caller's.
- * NOT here: the readers (`lib/pdf.ts`, published as the package's main entry), the declared formats' own check, nor
- * anything that reads a rendered page — that knowledge belongs to whoever owns the markup.
- * Called by: nobody in this repository — it is a PUBLISHED door, so its callers are third parties that install
- * the package, and `tools/build-library.ts`, which builds it and holds what it may reach.
+ * How a consumer checks a PDF: it hands back the text it published, block by block (`PublishedPage`), and gets what
+ * was lost, invented, glued or split, in the coordinates of its own blocks, never in its markup. The three repairs come
+ * back as `PageEdit`s the caller applies itself: the library proves what changes and where; writing the page is the
+ * caller's job, since only the caller knows its markup.
  */
 
 export { conservationKey, lostWords, textConservation, wordKeysOf } from "doc-ir";

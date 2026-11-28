@@ -1,51 +1,44 @@
-/** THE CONSERVATION-SOURCE SHAPE OF A PDF, apart from the other two (09/11/2026).
- *
- *  WHY ITS OWN FILE. The three shapes used to live together in `conservation-source.ts`, which imports the `ChartShape`
- *  type of the chart reading — and that one reads an OOXML package. A PDF reader naming the union therefore pulled the
- *  declarations of `extractor/ooxml/` and `extractor/zip/` into the PUBLISHED package: eight type files for a reader
- *  that never opens an archive (measured on the artefact; the code bundle already erased them).
- *  Decides: nothing. It is a shape — the one the PDF reader hands back.
- *  NOT here: the declared formats' shapes (`conservation-source.ts`), the union of all three
- *  (the app's `conservation-source-union.ts`, which belongs to neither family), nor any comparison (`text-conservation.ts`).
- *  Called by: `extractor/pdf-scanned.ts` (produces it), and `lib/pdf-first-party.ts`, the entry through which the app
- *  takes both shapes. */
+/** The conservation source of a PDF: what the reader hands back so that a caller can check that no word of the
+ *  document was lost on the way to the published page.
+ *  It has its own file so that naming it pulls in no type of the declared formats (docx, xlsx, zip): the published
+ *  package must not carry declarations of readers it does not contain. */
 
 import type { ConservationRun } from "doc-ir";
 
-/** One text cycle of a page, in content-stream order (the second reading, design §2). */
+/** One piece of a page's text, in content stream order: the unit of the second, letter-level reading of the
+ *  conservation check. */
 export interface ReferenceCycle {
   text: string;
-  /** `/Artifact` marked content: its letters are counted, it has no place in the order. */
+  /** Marked content tagged `/Artifact` (ISO 32000-1 §14.8.2.2): its letters are counted, but it has no place in the
+   *  reading order. */
   artifact?: boolean;
-  /** Vertical centre (`y + height / 2`, y goes up), the stage's own rule to give a line to a table band or to the prose. */
+  /** Vertical centre (`y + height / 2`, y going up): what decides whether a line belongs to a table band or to the
+   *  prose. */
   middle?: number;
-  /** Marked-content id, to sort a page published in the structure tree's order. */
+  /** Marked-content identifier (MCID, ISO 32000-1 §14.7.4.2), to sort a page published in the structure tree's order. */
   markedContentId?: string;
-  /** Rotated text: a pool of letters the page may publish (outside the upright count and the order); counted in `rotatedLetters` when not published. */
+  /** Rotated text: a pool of letters the page may publish, outside the upright count and the order; counted apart when
+   *  it is not published. */
   rotated?: boolean;
-  /** Invisible text (render mode 3, hidden layer): left out of the reference. The extractor already filters such cycles, so it sets none. */
+  /** Invisible text (text rendering mode 3, ISO 32000-1 §9.3.6, or a hidden optional content layer): left out of the
+   *  reference. The reader already filters such cycles out, so it never sets this. */
   hidden?: boolean;
-  /** Marked content under a `Note` node of the structure tree (a footnote): read at the end of the page when it sits below everything else
-   *  (`notesLast`). Moves the reference ORDER only, never the counts. */
+  /** Marked content under a `Note` structure element (a footnote): read at the end of the page when it sits below
+   *  everything else. It moves the reference order only, never the counts. */
   note?: true;
 }
 
-/**
- * THE SHAPE EVERY FORMAT'S SECOND READING PRODUCES (MIKSUDOC « Spécification technique » T11), moved here from
- * `publish-conservation.ts` on 09/11/2026: that module reads and writes a RENDER, so it became app code, and a
- * LIBRARY file may not name an app file. The PDF reader (`extractor/pdf-scanned.ts`) and the app's dispatch hand this
- * type back, so it belongs with the two shapes it unions.
- * The PDF keeps its own geometry-based shape; Word, Google Doc, pptx, xlsx and Google Sheet produce the declared one.
- */
+/** The shape the PDF reader's second reading produces, beside the shape the declared formats produce. A PDF keeps a
+ *  geometry-based shape because it declares no reading order of its own. */
 export interface PdfConservationSource {
   runs: readonly (readonly ConservationRun[])[];
   deliberateRemovals: readonly string[];
-  /** 0-based pages whose runs are not document text we can check (scanned pages, invisible OCR layers). */
+  /** 0-based pages whose text is not document text the check can trust: scanned pages, invisible OCR layers. */
   excludedPages: ReadonlySet<number>;
-  /** Present for a PDF published as one tab per page: the removals by page. Then each tab is checked against its page
-   *  alone (`pipeline/tab-conservation.ts`). Absent: the whole page is checked. */
+  /** Present for a PDF published as one tab per page: the removals by page, so that each tab is checked against its
+   *  own page alone. Absent: the whole document is checked at once. */
   deliberateRemovalsByPage?: readonly (readonly string[])[] | undefined;
-  /** The second reading of the letters control: it runs beside the word verdict and decides nothing. */
+  /** The second, letter-level reading: it runs beside the word verdict and decides nothing. */
   letters?:
     | {
         pages: readonly (readonly ReferenceCycle[])[];
