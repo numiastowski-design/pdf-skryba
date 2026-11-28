@@ -241,9 +241,9 @@ const groupNearbyCuts = (cuts: readonly number[]): number[][] => {
 /** The middle member of a group of nearby cuts, the abscissa that stands for the group. */
 const pickRepresentative = (group: readonly number[]): number => group[Math.floor(group.length / 2)]!;
 
-/** The group of cuts most pages found, the first one on a tie. Every caller has returned on an empty list first. */
+/** The group of cuts most pages found, the first one on a tie. Expects a non-empty list. */
 const findLargestGroup = (groups: readonly number[][]): number[] => {
-  // eslint-disable-next-line sonarjs/reduce-initial-value -- groups is non-empty (see above)
+  // eslint-disable-next-line sonarjs/reduce-initial-value -- groups is non-empty (the precondition above)
   return groups.reduce((a, b) => (b.length > a.length ? b : a));
 };
 

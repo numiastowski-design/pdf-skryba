@@ -425,7 +425,7 @@ type GapCrossingTest = (a: MergedLine, group: number, b: MergedLine) => boolean;
 /**
  * The crossing test over every run of the page. A GAP between two runs of one abscissa is a CUT only when no run at
  * ANOTHER abscissa crosses it. A border painted in pieces is bridged by the table's other borders (the left one runs on
- * across the gap); two stacked tables, or an underline's end beside a border, have nothing across it (measured on
+ * across the gap); two stacked tables, or an underline's end beside a border, have nothing across it (see
  * `mergeCollinear`). STARTING RULE, not a calibrated threshold: it only reuses `CLUSTER_TOLERANCE`.
  *
  * The question is « does a run of another abscissa start at or before `a.hi + tol` and end at or after `b.lo - tol` »:
