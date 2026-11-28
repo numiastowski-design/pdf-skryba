@@ -113,6 +113,22 @@ describe("readXref and openPdfObjects - real files rewritten after ISO 32000-1 �
     );
   });
 
+  // Replays of the weekly ×100 run (28/11/2026): an update that writes no object again under a stream that does not
+  // list itself was written with `/Index []`, a section of no subsection, which §7.5.4 does not allow ("one or more
+  // cross-reference subsections") and which the reader refuses (`xref-stream`).
+  it("replay: a rewritten file and an update that writes nothing under a stream read the same (7.5.8.2)", () => {
+    const seed = seedAt(0);
+    const choices = new Choices([44125, 8559, 2896, 11121]);
+    const built = appendUpdate(rewrite(seed.source, choices), seed.source, choices);
+    expect(graphOf(built.bytes)).toEqual(seed.graph);
+  });
+
+  it("replay: an update that writes nothing under a stream, appended to the file as it is, changes nothing (7.5.8.2)", () => {
+    const seed = seedAt(0);
+    const built = appendUpdate(asBuilt(seed.bytes), seed.source, new Choices([9020, 10660]));
+    expect(graphOf(built.bytes)).toEqual(seed.graph);
+  });
+
   it("witness: an English hybrid file with a Prev chain, rewritten flat, gives the same document (7.5.8.4)", () => {
     const bytes = fixture("40-School-Improvement-Planning-Word365.pdf");
     const source = sourceOf(bytes);

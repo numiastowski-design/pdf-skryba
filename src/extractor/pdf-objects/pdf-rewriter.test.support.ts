@@ -234,7 +234,9 @@ function bigEndian(value: number, width: number): number[] {
 }
 
 /** §7.5.8: a cross-reference stream numbered `num`, at `offset`, listing itself now and then; rows of `/W [1 w 2]`,
- *  Flate-encoded with the PNG Up predictor now and then, as real writers do (§7.4.4.4). */
+ *  Flate-encoded with the PNG Up predictor now and then, as real writers do (§7.4.4.4).
+ *  A section holds one or more subsections (§7.5.4, which §7.5.8.1 makes the stream equivalent to): when nothing else
+ *  is listed (an update that writes no object again), the stream lists itself, never `/Index []`. */
 function xrefStreamBytes(
   num: number,
   offset: number,
@@ -243,7 +245,9 @@ function xrefStreamBytes(
   choices: Choices,
 ): Uint8Array {
   const all = new Map(placements);
-  if (choices.chance(60)) all.set(num, { kind: "offset", offset, gen: 0 });
+  // The draw is taken either way, so every other file the seed writes stays the same.
+  const listsItself = choices.chance(60);
+  if (listsItself || placements.size === 0) all.set(num, { kind: "offset", offset, gen: 0 });
   const numbers = [...all.keys()].sort((a, b) => a - b);
   const largest = Math.max(offset, ...[...all.values()].map((p) => (p.kind === "offset" ? p.offset : p.container)));
   const w1 = widthOf(largest) + choices.pick(2);
