@@ -1,14 +1,12 @@
-/** Decodes a PDF TEXT STRING (ISO 32000-1:2008 §7.9.2.2): UTF-16BE when it starts with the BOM FE FF,
+/** Decodes a PDF TEXT STRING (ISO 32000-1 §7.9.2.2): UTF-16BE when it starts with the BOM FE FF,
  *  PDFDocEncoding otherwise. Decides: the text of a title, an annotation, a bookmark. Nothing else.
- *  The PDFDocEncoding codes beyond ASCII come from ANNEX D OF THE STANDARD, read by
- *  `tools/poc/build-pdfdoc-table.ts` (deleted, see git history): never from memory. A code the standard does not define is not published
- *  (neither a control character nor an invention): it is an abstention, as everywhere else with us.
- *  NOT here: the content strings of a page (`./pdf-fonts/`), the reading of the object that carries the string.
- *  Called by: `extractor/pdf-outline.ts`, `extractor/pdf-symbol-page.ts` (future), `pdf-text-string.test.ts`. */
+ *  The PDFDocEncoding codes beyond ASCII come from ANNEX D OF THE STANDARD (Table D.2), never from memory. A code the
+ *  standard does not define is not published (neither a control character nor an invention): it is an abstention.
+ *  NOT here: the content strings of a page (`./pdf-fonts/`), the reading of the object that carries the string. */
 
-/** PDFDocEncoding above ASCII, for the codes the standard defines: 0x18–0x1F, 0x80–0x9E and 0xA0.
- *  Source: ISO 32000-1 Annex D (pages 665, 668 and 669 of the standard), extracted by tools/poc/build-pdfdoc-table.ts. */
-const PDFDOC_HIGH: ReadonlyMap<number, number> = new Map<number, number>([
+/** PDFDocEncoding outside printable ASCII and Latin-1, for the codes the standard defines: 0x18–0x1F, 0x80–0x9E and
+ *  0xA0 (ISO 32000-1 Annex D, Table D.2). */
+const PDFDOC_ENCODING_DIFFERENCES: ReadonlyMap<number, number> = new Map<number, number>([
   [0x18, 0x02d8],
   [0x19, 0x02c7],
   [0x1a, 0x02c6],
@@ -57,31 +55,32 @@ const isPublishable = (code: number): boolean => code > 0 && code <= 0x10ffff &&
 /** UTF-16BE after the BOM: surrogate pairs are recomposed, a lone half is dropped. */
 function decodeUtf16(bytes: Uint8Array): string {
   const units: number[] = [];
-  for (let at = 2; at + 1 < bytes.length; at += 2) units.push(((bytes[at] as number) << 8) | (bytes[at + 1] as number));
-  let out = "";
-  for (let i = 0; i < units.length; i += 1) {
-    const unit = units[i] as number;
-    const next = units[i + 1];
+  for (let offset = 2; offset + 1 < bytes.length; offset += 2)
+    units.push(((bytes[offset] as number) << 8) | (bytes[offset + 1] as number));
+  let text = "";
+  for (let index = 0; index < units.length; index += 1) {
+    const unit = units[index] as number;
+    const next = units[index + 1];
     if (unit >= 0xd800 && unit <= 0xdbff && next !== undefined && next >= 0xdc00 && next <= 0xdfff) {
-      out += String.fromCodePoint(0x10000 + ((unit - 0xd800) << 10) + (next - 0xdc00));
-      i += 1;
+      text += String.fromCodePoint(0x10000 + ((unit - 0xd800) << 10) + (next - 0xdc00));
+      index += 1;
       continue;
     }
-    if (isPublishable(unit)) out += String.fromCharCode(unit);
+    if (isPublishable(unit)) text += String.fromCharCode(unit);
   }
-  return out;
+  return text;
 }
 
 /** PDFDocEncoding: printable ASCII and latin-1 above 0xA1 are in place; the other codes
  *  go through the standard's table, or are dropped if it does not define them. */
 function decodePdfDoc(bytes: Uint8Array): string {
-  let out = "";
+  let text = "";
   for (const byte of bytes) {
-    if ((byte >= 0x20 && byte <= 0x7e) || byte >= 0xa1) out += String.fromCharCode(byte);
-    const mapped = PDFDOC_HIGH.get(byte);
-    if (mapped !== undefined) out += String.fromCodePoint(mapped);
+    if ((byte >= 0x20 && byte <= 0x7e) || byte >= 0xa1) text += String.fromCharCode(byte);
+    const mapped = PDFDOC_ENCODING_DIFFERENCES.get(byte);
+    if (mapped !== undefined) text += String.fromCodePoint(mapped);
   }
-  return out;
+  return text;
 }
 
 /** The text of a PDF string. A code the standard does not define returns nothing. */

@@ -76,7 +76,7 @@ describe("extractPdf (real corpus fixture)", () => {
     );
   });
 
-  // 04/11/2026: four documents of the corpus failed and nothing could say WHY — `openOrRefuse` turned every refusal that is not
+  // 04/11/2026: four documents of the corpus failed and nothing could say WHY — `openDocumentOrRefuse` turned every refusal that is not
   // « encrypted » into this one message, so `xref-syntax`, `startxref-missing` and `stream-decode` were indistinguishable. The reason
   // is OUR OWN word, from a closed vocabulary (`pdf-objects/refusal.ts#PdfObjectsRefusalReason`), so it may travel: it rides on
   // `cause`, which never reaches the message. The displayed text is unchanged — the test above still pins it.

@@ -3,11 +3,10 @@
  *  soft masks. The total of their sizes never passes `MAX_DECODED_STREAM_BYTES`; room is made by dropping the entries not used for longest,
  *  WHATEVER their kind, so a logo painted on every page stays while the contents of pages already read go. A value that does not fit alone is
  *  returned and not kept; what is dropped is recomputed next time, never refused. An `undefined` value costs nothing.
- *  Why one cache and not one per reader: three caches of 64 MB held 192 MB at worst, and a pool shared between them counted bytes of a cache
- *  the garbage collector had already taken and let one kind starve the others (performance review of 02/11/2026). The cache belongs to the
- *  DOCUMENT (`documentCacheOf`), so it lives and dies with it.
- *  NOT here: what the values are or how big (the caller says), the work that makes them.
- *  Called by: `pdf-page-content.ts`, `pdf-source.ts`, `pdf-embedded-images.ts`. */
+ *  Why one cache and not one per reader: one cache per reader multiplies the worst case by the number of readers, and a
+ *  pool shared between separate caches counted bytes the garbage collector had already taken and let one kind starve the
+ *  others. The cache belongs to the DOCUMENT (`documentCacheOf`), so it lives and dies with it.
+ *  NOT here: what the values are or how big (the caller says), the work that makes them. */
 
 import { MAX_DECODED_STREAM_BYTES } from "./pdf-objects/bounds";
 
@@ -27,6 +26,7 @@ export class DocumentCache {
 
   constructor(private readonly cap: number = MAX_DECODED_STREAM_BYTES) {}
 
+  /** Drops one entry from both indexes and from the total. */
   private forget(entry: Entry): void {
     this.byKind.get(entry.kind)?.delete(entry.key);
     this.used.delete(entry);
@@ -61,7 +61,7 @@ export class DocumentCache {
     }
     entries.set(key, entry);
     // An entry that costs nothing is not in the order of use: it frees nothing when dropped, so walking past it at each eviction would be
-    // work for nothing (50 000 unfiltered pages made 2.5 billion steps). It stays as long as the document, a hundred bytes each.
+    // work that grows with the square of the pages. It stays as long as the document, a hundred bytes each.
     if (size > 0) this.used.set(entry, true);
     this.held += size;
     return value;

@@ -1,21 +1,16 @@
-/** The GLYPHS a page paints, read by OUR reader: what pdf.js's `showText` carried before its removal (01/11/2026)
- *  (ISO 32000-1:2008 §9.4.3 for the text operators, §9.3.3 for the word space, §9.10.2 for unicode).
+/** The GLYPHS a page paints, read by OUR reader (ISO 32000-1 §9.4.3 for the text-showing operators, §9.3.3 for the word
+ *  space, §9.10.2 for the mapping to Unicode).
  *  Decides: nothing about geometry — no matrix, no position, no order. It only gives the THREE fields that
  *  `glyph-positions.ts` reads from each glyph: its text (`unicode`), its advance in thousandths of an em (`width`) and
  *  whether it carries the word space (`isSpace`). It decides one thing: a font that does not know what a code paints
- *  returns `undefined` rather than an invented character (31/10/2026: "we abstain").
- *  §9.3.3: `Tw` applies only to code 32 of a ONE-byte font — never to a composite font, even if its
- *  code is 32. That was pdf.js's rule, kept and held by measurement.
- *  🔴 ONE PAGE AT A TIME, ON DEMAND (security review of 31/10/2026): the first version returned the glyphs of
- *  ALL the pages at once, so a five-hundred-page document held fifty million objects before anyone
- *  could count — whereas the product bounds one page at a time. Opening therefore reads no
- *  page: it says how many there are, and each page is read when asked for.
- *  NOT here: glyph positions and matrices (`extractor/glyph-positions.ts`), cycles
- *  (`extractor/glyph-runs.ts`), the boundary that chooses the source (`extractor/pdf-source.ts`), the text of a code
- *  (`pdf-fonts/font-text.ts`) and its advance (`pdf-fonts/widths.ts`).
- *  Called by: `extractor/pdf-source.ts` (the whole source), `extractor/pdf-ops-ours.ts` and `extractor/pdf-font-bridge.ts`
- *  (the glyphs of one shown string, and the form-call charge), and the benches `tools/bench/app-caps.ts` and
- *  `tools/bench/corpus-manifest.ts`. */
+ *  returns `undefined` rather than an invented character.
+ *  §9.3.3: `Tw` applies only to code 32 of a ONE-byte font — never to a isComposite font, even if its code is 32.
+ *  🔴 ONE PAGE AT A TIME, ON DEMAND: returning the glyphs of ALL the pages at once would hold tens of millions of
+ *  objects for a long document before any bound could count them, whereas the bounds hold per page. Opening therefore
+ *  reads no page: it says how many there are, and each page is read when asked for.
+ *  NOT here: glyph positions and matrices (`extractor/glyph-positions.ts`), runs (`extractor/glyph-runs.ts`), the
+ *  boundary that chooses the source (`extractor/pdf-source.ts`), the text of a code (`pdf-fonts/font-text.ts`) and its
+ *  advance (`pdf-fonts/widths.ts`). */
 
 import { MAX_FORM_CALLS_PER_PAGE } from "./pdf-objects/bounds";
 import { readContentOps, type ContentOp } from "./pdf-objects/content";
@@ -35,34 +30,32 @@ export interface OurGlyph {
   readonly isSpace: boolean;
   /** WHO read this glyph, and that distinction decides what we publish.
    *  - `"ours"`: read with the font the page declares. A missing `unicode` is then an INFORMED ABSTENTION —
-   *    we have the font and its encoding, and nothing says what this code paints. We publish nothing (
-   *    31/10/2026: "we abstain"), because pdf.js re-read the glyph NUMBER there as a code point (HISTORICAL).
-   *  - `"default-font"`: the page declares NO font under the name used, and we read with the default one,
-   *    the one pdf.js used (`FALLBACK_FONT`). That is a reading, not an abstention.
-   *  - `"not-ours"`: we know we LACK the machinery to read this font — a Type0 whose
-   *    `/Encoding` is an Adobe PREDEFINED CMap, which only the resources embedded in pdf.js decoded.
-   *    This is not a verdict on the file, it is an ignorance on our side. `pdf-glyph-swap.ts` (deleted, see git history) used to leave
-   *    pdf.js's glyph intact then; pdf.js being removed (01/11/2026), the glyph has neither text nor advance. Without this
-   *    third value, 1 050 words of a real safedocs file fell to 72. A font whose tables threw (`stateOf`) reads the same.
-   *    Since 17/11/2026 a page showing such a glyph carries a `pdf-text-unread` notice of reason `font`. */
+   *    we have the font and its encoding, and nothing says what this code paints. We publish nothing rather than
+   *    read the code as a code point.
+   *  - `"default-font"`: the page declares NO font under the name used, and we read with the default one
+   *    (`FALLBACK_FONT`). That is a reading, not an abstention.
+   *  - `"not-ours"`: we know we LACK the machinery to read this font — a Type0 whose `/Encoding` is a PREDEFINED CMap
+   *    (§9.7.5.2) other than the Identity and Unicode ones. This is not a verdict on the file, it is an ignorance on
+   *    our side: the glyph has neither text nor advance, and a page showing such a glyph carries a `pdf-text-unread`
+   *    notice of reason `font`. A font whose tables threw (`stateOf`) reads the same. */
   readonly read: "ours" | "default-font" | "not-ours";
 }
 
 /** §8.10: forms nested deeper are not followed. */
 export const MAX_FORM_DEPTH = 8;
-/** §8.4.4: as many graphics-state levels as pdf.js kept. */
+/** The deepest `q` nesting kept (§8.4.2): the same bound as `pdf-ops.ts#GRAPHICS_STATE_MAX_DEPTH`. */
 export const MAX_STATE_DEPTH = 256;
 /** Glyphs ONE page may paint.
- *  🔴 WHY (security review of 31/10/2026): one object is made per painted byte, and nothing bounded it.
- *  `MAX_CONTENT_NODES` cannot see it — a painted string is ONE node whatever its length, so a
- *  `Tj` costs two nodes whether it paints two bytes or sixty-four megabytes. A page whose stream decompresses
- *  64 MB of `(AAAA…) Tj` — a bomb of about 70 KB — thus made sixty million objects, on the order of
- *  three gigabytes, while the document budget read 64 MB out of 200.
- *  ARBITRARY threshold: one million, the same order as the operator ceiling. The densest real page measured
- *  carries 8 990 characters (`fixtures/pdf/46` page 10, 03/10/2026), so a hundred times less. */
+ *  🔴 WHY: one object is made per painted byte. `MAX_CONTENT_NODES` cannot see it — a painted string is ONE node whatever
+ *  its length, so a `Tj` costs two nodes whether it paints two bytes or sixty-four megabytes. A page whose stream
+ *  decompresses to 64 MB of `(AAAA…) Tj` — a bomb of about 70 KB — would make sixty million objects, gigabytes of
+ *  memory, while the document budget reads 64 MB.
+ *  ARBITRARY threshold: one million, the same order as the operator ceiling, and about a hundred times the characters of
+ *  the densest real page we know. */
 export const MAX_SHOWN_GLYPHS_PER_PAGE = 1_000_000;
 
-const nameOf = (value: PdfValue | undefined): string | undefined => (value?.kind === "name" ? value.value : undefined);
+const readName = (value: PdfValue | undefined): string | undefined =>
+  value?.kind === "name" ? value.value : undefined;
 
 /** The text state that `q`/`Q` saves and restores — the font IS PART OF IT (§8.4.1, Table 52). */
 export interface TextState {
@@ -81,61 +74,54 @@ export interface TextState {
   read: OurGlyph["read"];
 }
 
-/** 🔴 THE DEFAULT FONT, AND IT IS EXACTLY THE ONE pdf.js USED (31/10/2026: "of course we need a default
- *  font, do as pdf.js").
- *  WHY IT EXISTS: a stream may paint with a name that the page resources do not declare —
- *  `/Helvetica 10 Tf` with no entry in `/Font`. That is outside §9.6, but real producers do it, and
- *  pdf-lib's `pushOperators` is one. Without a default font we had nothing to say about those codes, and a
- *  WHOLE SENTENCE disappeared from a document that pdf.js read correctly
- *  (`pdf-synthetic-italic-order.test.ts`, found by the full `check` of 31/10/2026).
- *  WHAT IT IS WORTH is an external fact, so a TEST holds it and not this comment
- *  (`pdf-glyph-source.test.ts`, the default-font block): Helvetica, WinAnsiEncoding, and
+/** 🔴 THE DEFAULT FONT.
+ *  WHY IT EXISTS: a stream may paint with a name that the page resources do not declare — `/Helvetica 10 Tf` with no
+ *  entry in `/Font`. That is outside §9.6, but real producers do it. Without a default font a WHOLE SENTENCE of such a
+ *  document disappeared (`pdf-synthetic-italic-order.test.ts`).
+ *  WHAT IT IS is held by a TEST (`pdf-glyph-source.test.ts`, the default-font block): Helvetica, WinAnsiEncoding, and
  *  a SIMPLE font — one byte per code.
- *  Written limit, and it was the same as pdf.js's: if the font really used was COMPOSITE, reading
- *  its codes on one byte invents two where one was needed. So we do no worse than what the
- *  product did before the switch, and none of the 304 files measured is in that case. */
+ *  Written limit: if the font really used was COMPOSITE, reading its codes on one byte invents two where one was
+ *  needed. */
 const FALLBACK_FONT: PdfDict = new Map<string, PdfValue>([
   ["BaseFont", { kind: "name", value: "Helvetica" }],
   ["Subtype", { kind: "name", value: "Type1" }],
   ["Encoding", { kind: "name", value: "WinAnsiEncoding" }],
 ]);
 
-/** A font we cannot read: neither text nor advance (`pdf-glyph-swap.ts` (deleted, see git history) used to leave its glyphs to pdf.js, removed on 01/11/2026).
- *  ⚠️ `perGlyph` STILL COUNTS, and that is subtle: it decides how many glyphs our array carries, so whether
- *  the pairing with pdf.js (historical) failed. For a COMPOSITE font we keep two bytes per code — what the fixed-width
- *  predefined CMaps like `UniCNS-UCS2-H` do — so that only THOSE glyphs stay unreadable and
- *  the rest of the page is still read by us. For a MIXED-byte CMap (`90ms-RKSJ-H`) the count
- *  does not fall, we do not know where its glyphs start: that was the fallback on pdf.js, which no longer exists. */
-const notOurs = (bytesPerCode: number): TextState => ({
+/** A font we cannot read: neither text nor advance.
+ *  ⚠️ `bytesPerCode` STILL COUNTS: it decides how many glyphs the string paints, so where the next ones fall. For a
+ *  COMPOSITE font two bytes per code are kept — what the fixed-width predefined CMaps like `UniCNS-UCS2-H` do. For a
+ *  MIXED-byte CMap (`90ms-RKSJ-H`, §9.7.6.2) the count may be wrong: we do not know where its glyphs start. */
+const createUnreadableFontState = (bytesPerCode: number): TextState => ({
   text: () => undefined,
   width: () => undefined,
   declared: () => undefined,
-  codesOf: (bytes) => fixedCodes(bytes, bytesPerCode),
+  codesOf: (bytes) => readFixedWidthCodes(bytes, bytesPerCode),
   singleByte: bytesPerCode === 1,
   read: "not-ours",
 });
 
-/** The codes of a FIXED-width string: one byte (simple font) or two (composite in `Identity` or `UCS2`).
- *  A byte left over at the end of the string still counts as a code: the NUMBER of glyphs must stay that
- *  of the painted bytes, otherwise the pairing with pdf.js (historical) failed on a malformed file. */
-function fixedCodes(bytes: Uint8Array, step: number): number[] {
+/** The codes of a FIXED-width string: one byte (simple font) or two (isComposite in `Identity` or `UCS2`).
+ *  A byte left over at the end of the string still counts as a code: the NUMBER of glyphs follows the painted bytes,
+ *  even on a malformed file. */
+function readFixedWidthCodes(bytes: Uint8Array, bytesPerCode: number): number[] {
   const codes: number[] = [];
-  for (let at = 0; at < bytes.length; at += step) {
+  for (let offset = 0; offset < bytes.length; offset += bytesPerCode) {
     let code = 0;
-    for (let i = 0; i < step && at + i < bytes.length; i += 1) code = code * 256 + (bytes[at + i] as number);
+    for (let index = 0; index < bytesPerCode && offset + index < bytes.length; index += 1)
+      code = code * 256 + (bytes[offset + index] as number);
     codes.push(code);
   }
   return codes;
 }
 
 /** Before any `Tf`, and for an unreadable font: one byte per code, for lack of better. */
-export const UNKNOWN: TextState = notOurs(1);
+export const UNKNOWN: TextState = createUnreadableFontState(1);
 
 /** What a page shares with the others: the fonts already read, and the `/ToUnicode` tables already read.
- *  🔴 BOTH ARE AT DOCUMENT SCALE (security review of 31/10/2026): the `/ToUnicode` table was held
- *  per font DICTIONARY, so five hundred fonts naming the same sixty-byte object held five
- *  hundred tables of 65 536 entries — about three gigabytes for a 60 KB file, whose budget saw
- *  only 500 × 60 bytes. A table is read per OBJECT, and once. */
+ *  🔴 BOTH ARE AT DOCUMENT SCALE: held per font DICTIONARY, five hundred fonts naming the same small `/ToUnicode` object
+ *  would hold five hundred tables of 65 536 entries — gigabytes for a file of a few kilobytes, whose budget sees only
+ *  the bytes of the one object. A table is read per OBJECT, and once. */
 export interface GlyphMemo {
   readonly fonts: Map<PdfDict, TextState>;
   readonly cmaps: FontTextMemo;
@@ -148,26 +134,24 @@ export const newGlyphMemo = (): GlyphMemo => ({ fonts: new Map(), cmaps: new Map
 
 /** The functions of a font, built once per font dictionary. */
 export function stateOf(doc: PdfObjectsDocument, declared: PdfDict | undefined, memo: GlyphMemo): TextState {
-  // No font under this name: the default one, as pdf.js did (see `FALLBACK_FONT`).
+  // No font under this name: the default one (see `FALLBACK_FONT`).
   const font = declared ?? FALLBACK_FONT;
   const known = memo.fonts.get(font);
   if (known !== undefined) return known;
 
-  // 🔴 WHAT WE CANNOT READ, AND SAY SO INSTEAD OF ABSTAINING (31/10/2026, found by the full
-  // `check`). A Type0 whose `/Encoding` is an Adobe PREDEFINED CMap (`UniCNS-UCS2-H`, `90ms-RKSJ-H`…)
-  // asks for two things we do not have: the code → CID table of that CMap, and its split into bytes,
-  // which is not uniformly two for all of them (§9.7.5, §9.7.6.2). Only the Adobe CMap resources
-  // embedded in pdf.js decoded them (HISTORICAL: removed on 01/11/2026). Abstaining here dropped 1 050 words of a real safedocs file to 72, and
-  // an English title came out as "Ể Ệ ƯƠ". So we left those glyphs to pdf.js, intact; today they are said to be unread (`read: "not-ours"`).
-  // `Identity-H`/`Identity-V` stay ours: the code IS the CID, and that is the encoding of the 1 156 Type0 fonts
-  // of the 304 files measured.
-  const composite = nameOf(doc.resolve(font.get("Subtype"))) === "Type0";
-  const encoding = composite ? nameOf(doc.resolve(font.get("Encoding"))) : undefined;
+  // 🔴 WHAT WE CANNOT READ, AND SAY SO INSTEAD OF ABSTAINING. A Type0 whose `/Encoding` is a PREDEFINED CMap
+  // (`UniCNS-UCS2-H`, `90ms-RKSJ-H`…) asks for two things we do not have: the code → CID table of that CMap, and its
+  // split into bytes, which is not uniformly two for all of them (§9.7.5, §9.7.6.2). Reading such codes as if they
+  // were ours invented characters ("Ể Ệ ƯƠ" for an English title), so their glyphs are said to be unread
+  // (`read: "not-ours"`). `Identity-H`/`Identity-V` stay ours: the code IS the CID, and that is the encoding of
+  // most Type0 fonts.
+  const isComposite = readName(doc.resolve(font.get("Subtype"))) === "Type0";
+  const encoding = isComposite ? readName(doc.resolve(font.get("Encoding"))) : undefined;
   // `Identity-H/V`: the code IS the CID. A `UniXXX-{UCS2,UTF16}-[HV]`: the code IS the Unicode code point,
   // so its TEXT is read (`pdf-fonts/predefined-cmaps.ts`) even if its advance needs the CID and abstains.
   const codeForm = encoding === undefined ? undefined : unicodeCodeForm(encoding);
-  if (composite && encoding?.startsWith("Identity") !== true && codeForm === undefined) {
-    const state = notOurs(2);
+  if (isComposite && encoding?.startsWith("Identity") !== true && codeForm === undefined) {
+    const state = createUnreadableFontState(2);
     memo.fonts.set(font, state);
     return state;
   }
@@ -179,14 +163,15 @@ export function stateOf(doc: PdfObjectsDocument, declared: PdfDict | undefined, 
       declared: fontDeclaredText(doc, font, memo.cmaps, memo.tables),
       width: fontWidths(doc, font, memo.tables),
       // A `UTF16` cuts its codes itself: two bytes, four for a surrogate pair.
-      codesOf: (bytes) => codesOfString(bytes, codeForm, composite),
-      singleByte: !composite,
+      codesOf: (bytes) => readStringCodes(bytes, codeForm, isComposite),
+
+      singleByte: !isComposite,
       read: declared === undefined ? "default-font" : "ours",
     };
   } catch (error) {
     // A refusal of the document (budget exhausted, unreadable stream) stays a refusal: we do not turn it into an abstention.
     if (error instanceof PdfObjectsRefusal) throw error;
-    // A font we cannot read does not fail the page, and gets NO stand-in table (17/11/2026): its glyphs carry
+    // A font we cannot read does not fail the page, and gets NO stand-in table: its glyphs carry
     // `read: "not-ours"`, neither text nor advance, and the page says its words are missing when the filter of the published text would have kept them
     // (`glyph-positions.ts#unreadFontKept`).
     state = UNKNOWN;
@@ -196,9 +181,13 @@ export function stateOf(doc: PdfObjectsDocument, declared: PdfDict | undefined, 
 }
 
 /** The codes of a painted string: a `UTF16` CMap cuts its own codes, any other font has a fixed width. */
-function codesOfString(bytes: Uint8Array, codeForm: ReturnType<typeof unicodeCodeForm>, composite: boolean): number[] {
+function readStringCodes(
+  bytes: Uint8Array,
+  codeForm: ReturnType<typeof unicodeCodeForm>,
+  isComposite: boolean,
+): number[] {
   if (codeForm === "utf16") return unicodeCodes(bytes, "utf16");
-  return fixedCodes(bytes, composite ? 2 : 1);
+  return readFixedWidthCodes(bytes, isComposite ? 2 : 1);
 }
 
 /** What a page has already painted and unrolled, so that the ceilings apply to the PAGE and not to one operator. */
@@ -220,16 +209,14 @@ const isLowSurrogate = (text: string | undefined): boolean =>
   text?.length === 1 && text.charCodeAt(0) >= 0xdc00 && text.charCodeAt(0) <= 0xdfff;
 
 /** The glyphs of a painted string, cut according to the font's code width.
- *  🔴 THE PAIRING OF HALF-PAIRS IS DONE HERE (31/10/2026: "we have to do it ourselves", for
- *  emojis), because this is the only place that sees the SEQUENCE of painted codes. A producer may write the
- *  UTF-16 units as CIDs — FreeMono and DejaVuSans by LibreOffice do —, so an emoji takes two
- *  neighbouring codes whose CMap each declares one half. `pdf-fonts/to-unicode.ts` refuses them one by one, rightly,
+ *  🔴 THE PAIRING OF SURROGATE HALVES IS DONE HERE, because this is the only place that sees the SEQUENCE of painted
+ *  codes. A producer may write the UTF-16 units as CIDs, so an emoji takes two neighbouring codes whose CMap each
+ *  declares one half. `pdf-fonts/to-unicode.ts` refuses them one by one, rightly,
  *  and keeps what it declared (`state.declared`): two halves THAT FOLLOW EACH OTHER and complete each other
  *  spell a real character, which is returned on the FIRST of the two glyphs.
  *  What we do NOT pair, and each has its test: a high half followed by something else, a low half that
  *  comes first, and two halves separated by the end of a text operator — there, nothing says they are
- *  the same letters, and pairing would invent a character. Before this pairing, pdf.js returned the emoji PLUS an invented
- *  astral character (U+B0000); we returned nothing of the two. */
+ *  the same letters, and pairing would invent a character. */
 export function glyphsOfString(bytes: Uint8Array, state: TextState, into: OurGlyph[], budget: GlyphBudget): void {
   const codes = state.codesOf(bytes);
 
@@ -238,11 +225,11 @@ export function glyphsOfString(bytes: Uint8Array, state: TextState, into: OurGly
     if (budget.painted > MAX_SHOWN_GLYPHS_PER_PAGE) throw new PdfObjectsRefusal("glyphs-too-many");
     let unicode = state.text(code);
     if (unicode === "") {
-      const mine = state.declared(code);
+      const ownHalf = state.declared(code);
       const next = codes[index + 1];
-      const theirs = next === undefined ? undefined : state.declared(next);
+      const nextHalf = next === undefined ? undefined : state.declared(next);
       // A high half FOLLOWED by a low one, in the same painting: the two spell a character.
-      if (isHighSurrogate(mine) && isLowSurrogate(theirs)) unicode = `${mine as string}${theirs as string}`;
+      if (isHighSurrogate(ownHalf) && isLowSurrogate(nextHalf)) unicode = `${ownHalf as string}${nextHalf as string}`;
     }
     into.push({
       unicode,
@@ -257,8 +244,8 @@ export function glyphsOfString(bytes: Uint8Array, state: TextState, into: OurGly
 /** A text operator of a page: the glyphs it paints, in stream order. */
 export type ShownGlyphs = readonly OurGlyph[];
 
-/** What `walk` shares across a page's streams: the document, the output, the memo and the page's glyph budget. */
-interface Walking {
+/** What `walkContentStream` shares across a page's streams: the document, the output, the memo and the page's glyph budget. */
+interface PageWalk {
   readonly doc: PdfObjectsDocument;
   readonly into: ShownGlyphs[];
   readonly memo: GlyphMemo;
@@ -266,7 +253,7 @@ interface Walking {
 }
 
 /** `q` saves the state (up to the depth ceiling), `Q` restores the last one saved; returns the state in force. */
-function afterGraphicsState(op: string, state: TextState, saved: TextState[]): TextState {
+function applyGraphicsStateOperator(op: string, state: TextState, saved: TextState[]): TextState {
   if (op === "q") {
     if (saved.length < MAX_STATE_DEPTH) saved.push(state);
     return state;
@@ -275,7 +262,7 @@ function afterGraphicsState(op: string, state: TextState, saved: TextState[]): T
 }
 
 /** The glyphs one show operator paints, or `undefined` when the operator shows nothing. */
-function shownGlyphs(
+function readShownGlyphs(
   op: string,
   operands: readonly PdfValue[],
   state: TextState,
@@ -297,60 +284,61 @@ function shownGlyphs(
 }
 
 /** The state a `Tf` selects: the named font of the resources, or the default when it names none. */
-function fontStateOf(walking: Walking, fonts: PdfDict | undefined, operands: readonly PdfValue[]): TextState {
-  const name = nameOf(operands[0]);
-  return stateOf(walking.doc, name === undefined ? undefined : walking.doc.dictOf(fonts?.get(name)), walking.memo);
+function selectFontState(pageWalk: PageWalk, fonts: PdfDict | undefined, operands: readonly PdfValue[]): TextState {
+  const name = readName(operands[0]);
+  return stateOf(pageWalk.doc, name === undefined ? undefined : pageWalk.doc.dictOf(fonts?.get(name)), pageWalk.memo);
 }
 
 /** A `Do` of a Form XObject: its own stream, walked one level deeper. Anything else is ignored. */
 function walkForm(
-  walking: Walking,
+  pageWalk: PageWalk,
   operands: readonly PdfValue[],
   scope: { readonly resources: PdfDict | undefined; readonly xobjects: PdfDict | undefined },
   depth: number,
   state: TextState,
 ): void {
-  const { doc } = walking;
+  const { doc } = pageWalk;
   const { resources, xobjects } = scope;
-  const name = nameOf(operands[0]);
-  // An XObject we cannot read is not walked: the operator reader counts it as an unread picture (`pdf-ops-ours.ts`,
-  // decision of 24/11/2026).
+  const name = readName(operands[0]);
+  // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
+  // `UNREADABLE_XOBJECT_OP`).
+
   const target = name === undefined ? undefined : partOrAbsent(() => doc.resolve(xobjects?.get(name)));
-  if (target?.kind !== "stream" || nameOf(doc.resolve(target.dict.get("Subtype"))) !== "Form") return;
+  if (target?.kind !== "stream" || readName(doc.resolve(target.dict.get("Subtype"))) !== "Form") return;
   // §8.10.1: the form carries its own resources, or the page's when it declares none.
   const own = doc.dictOf(target.dict.get("Resources")) ?? resources;
-  chargeFormCall(walking.budget);
-  walk(walking, parsedFormOf(doc, target), own, depth + 1, state);
+  chargeFormCall(pageWalk.budget);
+  walkContentStream(pageWalk, parsedFormOf(doc, target), own, depth + 1, state);
 }
 
-/** The text operators of a stream, in order, forms unrolled as pdf.js unrolled them. */
-function walk(
-  walking: Walking,
+/** The text operators of a stream, in order, form XObjects unrolled where they are painted (§8.10.1). */
+function walkContentStream(
+  pageWalk: PageWalk,
   ops: readonly ContentOp[],
   resources: PdfDict | undefined,
   depth: number,
   inherited: TextState,
 ): void {
-  const fonts = walking.doc.dictOf(resources?.get("Font"));
-  const xobjects = walking.doc.dictOf(resources?.get("XObject"));
+  const fonts = pageWalk.doc.dictOf(resources?.get("Font"));
+  const xobjects = pageWalk.doc.dictOf(resources?.get("XObject"));
   let state = inherited;
   const saved: TextState[] = [];
 
   for (const { op, operands } of ops) {
     if (op === "q" || op === "Q") {
-      state = afterGraphicsState(op, state, saved);
+      state = applyGraphicsStateOperator(op, state, saved);
       continue;
     }
     if (op === "Tf") {
-      state = fontStateOf(walking, fonts, operands);
+      state = selectFontState(pageWalk, fonts, operands);
       continue;
     }
-    const glyphs = shownGlyphs(op, operands, state, walking.budget);
+    const glyphs = readShownGlyphs(op, operands, state, pageWalk.budget);
     if (glyphs !== undefined) {
-      walking.into.push(glyphs);
+      pageWalk.into.push(glyphs);
       continue;
     }
-    if (op === "Do" && depth < MAX_FORM_DEPTH) walkForm(walking, operands, { resources, xobjects }, depth, state);
+    if (op === "Do" && depth < MAX_FORM_DEPTH) walkForm(pageWalk, operands, { resources, xobjects }, depth, state);
   }
 }
 
@@ -362,7 +350,7 @@ export interface OurGlyphSource {
    *  one opening per document — reopening it would cost the whole parse a second time. */
   readonly document: PdfObjectsDocument;
   /** The text operators of the page at index `index`, read at the call.
-   *  Throws what our reader throws (`PdfObjectsRefusal`): the caller no longer has a fallback reading (pdf.js's, removed on 01/11/2026). */
+   *  Throws what our reader throws (`PdfObjectsRefusal`): the caller has no other reading to fall back on. */
   glyphsOfPage(index: number): readonly ShownGlyphs[];
   /** What every page of this document shares: its fonts, its CMaps and the count of table entries kept (a DOCUMENT budget). */
   readonly memo: GlyphMemo;
@@ -386,7 +374,7 @@ export function openOurGlyphs(bytes: Uint8Array): OurGlyphSource {
       const page = pages[index];
       if (page === undefined) throw new PdfObjectsRefusal("page-missing");
       const into: ShownGlyphs[] = [];
-      walk(
+      walkContentStream(
         { doc, into, memo, budget: { painted: 0, forms: 0 } },
         readContentOps(pageContentOf(doc, page)),
         page.resources,

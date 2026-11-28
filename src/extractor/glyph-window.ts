@@ -1,9 +1,7 @@
 /** The glyphs a text run paints, picked from a page's glyphs by position: same baseline, inside the run's width.
  *  NOT here: reading the glyphs (`extractor/glyph-positions.ts`) nor what a caller does with them (links:
  *  `extractor/pdf-links.ts`; letter-spaced runs: `extractor/pdf-letter-spacing.ts`).
- *  Called by: `extractor/pdf-links.ts`, `extractor/pdf-letter-spacing.ts`. */
-
-/**
+ *
  * ONE SELECTION, TWO WINDOWS. Both callers pick the glyphs on the run's baseline (|dy| < 0.25 em, found by bisection
  * on a list sorted by `y`) and then cut them by `x`. They cut differently on purpose:
  *
@@ -12,12 +10,11 @@
  *    on one.
  *  - LETTER-SPACING (`anchor: "start"`) rebuilds the run's text, spaces included, to find word cuts again, so the
  *    list keeps the space glyphs and the glyph belongs to the run when it STARTS in
- *    [run.x - 0.25 em, run.x + width - 0.1 em). On fixture 26 a space run follows the word at a zero gap, so its first
- *    glyph starts exactly at the word's end: the last 0.1 em is the NEXT run's. A centre would take it in.
+ *    [run.x - 0.25 em, run.x + width - 0.1 em). A space run may follow the word at a zero gap, so its first glyph
+ *    starts exactly at the word's end: the last 0.1 em is the NEXT run's. A centre would take it in.
  *
- * Measured 08/10/2026 on 42 PDFs: 434 of 16 343 cycles read differently under the two windows (space or edge glyphs);
- * none of the letter-spaced runs of fixtures/pdf is affected. Merging the two windows would change one of the two
- * outputs, so each caller names its own.
+ * The two windows read space and edge glyphs differently, so merging them would change one of the two outputs: each
+ * caller names its own.
  *
  * Ties: glyphs at exactly the same `x` keep the order of the `y`-sorted list (a stable sort), not the page's order.
  */
@@ -52,24 +49,24 @@ export const glyphsOfRun = (
   options: GlyphWindowOptions,
 ): GlyphFragment[] => {
   const em = Math.max(run.fontSize, 1);
-  const reach = 0.25 * em;
-  let lo = 0;
-  let hi = byY.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (byY[mid]!.y <= run.y - reach) lo = mid + 1;
-    else hi = mid;
+  const baselineReach = 0.25 * em;
+  let low = 0;
+  let high = byY.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (byY[middle]!.y <= run.y - baselineReach) low = middle + 1;
+    else high = middle;
   }
   const found: GlyphFragment[] = [];
   const right = run.x + run.width;
   const startFrom = run.x - options.leftSlackEm * em;
   const startBefore = right - options.rightTrimEm * em;
-  for (let i = lo; i < byY.length && byY[i]!.y < run.y + reach; i++) {
-    const g = byY[i]!;
+  for (let index = low; index < byY.length && byY[index]!.y < run.y + baselineReach; index++) {
+    const glyph = byY[index]!;
     if (options.anchor === "centre") {
-      const cx = g.x + g.width / 2;
-      if (cx >= run.x && cx <= right) found.push(g);
-    } else if (g.x >= startFrom && g.x < startBefore) found.push(g);
+      const centreX = glyph.x + glyph.width / 2;
+      if (centreX >= run.x && centreX <= right) found.push(glyph);
+    } else if (glyph.x >= startFrom && glyph.x < startBefore) found.push(glyph);
   }
   return found.sort((a, b) => a.x - b.x);
 };

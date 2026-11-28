@@ -2,7 +2,7 @@
  * A control character a font DECLARES never reaches the published text, nor the text the conservation check reads.
  * Decision of 24/11/2026, found by the PDF fuzz (lot 4): a `/ToUnicode` CMap (ISO 32000-1 §9.10.3) mapping a code to
  * « A » + U+0007 published the U+0007, because only a glyph whose WHOLE text is control characters was dropped.
- * Both readings come from the same glyph text (`glyph-positions.ts#placedTextOf`): the published runs and the second
+ * Both readings come from the same glyph text (`glyph-positions.ts#readPlacedText`): the published runs and the second
  * reading (`textSource.reference`) must hold the same letters, so the check reports no false loss.
  */
 import { PDFDict, PDFDocument, PDFName, StandardFonts } from "@cantoo/pdf-lib";

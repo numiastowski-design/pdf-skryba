@@ -2,8 +2,7 @@
  *  + name`, the key our operators' `setFont` carries (`pdf-ops-ours.ts`). Each font is read in the resources of ITS scope:
  *  the page, or the form that declares it, at any nesting (ISO 32000-1 §8.10.1).
  *  Decides: nothing. NOT here: the verdict of a font (`./pdf-symbol-verdict.ts`), the fields of a font object
- *  (`./pdf-font-objects.ts`), the key's parts (`./pdf-font-bridge.ts`).
- *  Called by: `extractor/pdf-source.ts#readPageText`, `pdf-symbol-page.test.ts`. */
+ *  (`./pdf-font-objects.ts`), the key's parts (`./pdf-font-bridge.ts`). */
 
 import { ourFontNamesIn, SCOPE_SEPARATOR, type FormResolver } from "./pdf-font-bridge";
 import { ourFontObject, type OurFontObject } from "./pdf-font-objects";
@@ -17,11 +16,11 @@ import { pageContentOf, parsedFormOf } from "./pdf-page-content";
 export function fontObjectsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry): ReadonlyMap<string, OurFontObject> {
   // The resources that apply to each scope: the page's, and each form's (its own, or the calling scope's when it has none).
   const resourcesOf = new Map<string, PdfDict | undefined>([["", page.resources]]);
-  const resolve: FormResolver = (name, scope) => {
+  const resolveForm: FormResolver = (name, scope) => {
     const parent = resourcesOf.get(scope);
     const xobjects = doc.dictOf(parent?.get("XObject"));
-    // An XObject we cannot read is not walked: the operator reader counts it as an unread picture (`pdf-ops-ours.ts`,
-    // decision of 24/11/2026).
+    // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
+    // `UNREADABLE_XOBJECT_OP`).
     const target = partOrAbsent(() => doc.resolve(xobjects?.get(name)));
     if (target?.kind !== "stream") return undefined;
     if ((doc.resolve(target.dict.get("Subtype")) as { value?: string } | undefined)?.value !== "Form") return undefined;
@@ -37,7 +36,7 @@ export function fontObjectsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry): 
     return { ops, scope: childScope };
   };
   // Walking the content visits every form that paints text, so that its resources are in `resourcesOf`.
-  ourFontNamesIn(pageContentOf(doc, page), resolve);
+  ourFontNamesIn(pageContentOf(doc, page), resolveForm);
 
   const objects = new Map<string, OurFontObject>();
   // One object per font DICTIONARY: several resource names naming the same font share it, which is how the runs tell

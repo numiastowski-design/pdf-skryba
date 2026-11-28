@@ -1,5 +1,5 @@
 /** A picture painted on every page is decoded ONCE for the document (performance review of 02/11/2026, finding 2).
- *  `ourImagesOf` decoded every painted picture on every page: a masked logo of 16 MB decoded, on 16 pages, charged 256 MB to the 200 MB
+ *  `decodePagePictures` decoded every painted picture on every page: a masked logo of 16 MB decoded, on 16 pages, charged 256 MB to the 200 MB
  *  document budget, so the last pages reported the picture as unreadable (and, past the budget, the whole document was refused). */
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";

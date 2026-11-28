@@ -1,19 +1,18 @@
-/** The BOOKMARKS of a PDF (ISO 32000-1:2008 §12.3.3: /Outlines, /First, /Next, /Title), read by OUR reader, and
- *  flattened in reading order with their depth. Decides: the bounds (2 000 nodes, 300 characters per title),
- *  the normalisation of a title, and the abstention on a structure that cannot be read.
- *  Rewritten on 31/10/2026: the reading used to go through pdf.js's `getOutline()`. Our reading gives the same titles on
- *  the 10 documents that have bookmarks (`tools/poc/outline-shadow.ts` (deleted, see git history)), once the title is decoded according to the standard
- *  (`./pdf-text-string.ts`): latin1 lost the "’" of 0x90.
- *  NOT here: the decoding of a string (`./pdf-text-string.ts`), the use of the titles (`./pdf-false-headings.ts`).
- *  Called by: `extractor/pdf-source.ts`, `pdf-outline.test.ts`. */
+/** The BOOKMARKS of a PDF (ISO 32000-1 §12.3.3: /Outlines, /First, /Next, /Title), read by OUR reader, and
+ *  flattened in reading order with their depth. Decides: the bounds (`OUTLINE_READ_MAX_ENTRIES` nodes,
+ *  `OUTLINE_TITLE_MAX_CHARS` characters per title), the normalisation of a title, and the abstention on a structure
+ *  that cannot be read. A title is a text string decoded by the standard's rules (`./pdf-text-string.ts`), never as
+ *  Latin-1, which loses the PDFDocEncoding characters such as the "’" of 0x90.
+ *  NOT here: the decoding of a string (`./pdf-text-string.ts`), the use of the titles (the caller compares them with the
+ *  headings read). */
 
 import { decodePdfTextString } from "./pdf-text-string";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDict, PdfValue } from "./pdf-objects/objects";
 import { partOrAbsent } from "./pdf-objects/refusal";
 
-/** One bookmark of the PDF's outline (/Outlines, ISO 32000-1 §12.3.3): its title and its depth (1 = top level). The
- *  title is client text: it stays in memory, only compared with the headings read (`pdf-false-headings.ts`). */
+/** One bookmark of the PDF's outline (/Outlines, §12.3.3): its title and its depth (1 = top level). The title is the
+ *  document's own text: it stays in memory, only compared with the headings read. */
 export interface PdfOutlineEntry {
   title: string;
   depth: number;
@@ -24,8 +23,8 @@ export interface PdfOutlineEntry {
 export const OUTLINE_READ_MAX_ENTRIES = 2_000;
 
 /** Characters kept of a bookmark title: one indirect string can be shared by every bookmark, and 2000 copies of a
- *  multi-megabyte title would be gigabytes. Same value as `TITLE_MAX_CHARS` (`pdf-false-headings.ts`): a longer title
- *  names no line of a page. Starting value to calibrate: the longest true heading of the 169 Word PDFs is 235. */
+ *  multi-megabyte title would be gigabytes. A longer title names no line of a page. Starting value to calibrate: the
+ *  longest true heading we know is about 240 characters. */
 export const OUTLINE_TITLE_MAX_CHARS = 300;
 
 /** A node of the bookmark tree: its title if it has one, and its children. */
@@ -35,7 +34,7 @@ export interface OutlineNode {
 }
 
 /** Title of a bookmark: cut, normalised, then cut (normalisation can lengthen or shorten). */
-const bookmarkTitle = (raw: string): string =>
+const normalizeBookmarkTitle = (raw: string): string =>
   raw
     .trim()
     .slice(0, 2 * OUTLINE_TITLE_MAX_CHARS)
@@ -52,10 +51,11 @@ export function flattenOutline(tree: readonly OutlineNode[] | null | undefined):
   const stack: { node: OutlineNode; depth: number }[] = tree.map((node) => ({ node, depth: 1 })).reverse();
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
     if (++visited > OUTLINE_READ_MAX_ENTRIES) return undefined;
-    const title = typeof next.node.title === "string" ? bookmarkTitle(next.node.title) : "";
+    const title = typeof next.node.title === "string" ? normalizeBookmarkTitle(next.node.title) : "";
     if (title.length > 0) entries.push({ title, depth: next.depth });
     const children = next.node.items ?? [];
-    for (let i = children.length - 1; i >= 0; i--) stack.push({ node: children[i]!, depth: next.depth + 1 });
+    for (let index = children.length - 1; index >= 0; index--)
+      stack.push({ node: children[index]!, depth: next.depth + 1 });
   }
   return entries.length > 0 ? entries : undefined;
 }
@@ -64,15 +64,15 @@ export function flattenOutline(tree: readonly OutlineNode[] | null | undefined):
  *  `undefined`: no bookmarks, hence no comparison — an ignorance, never a verdict. */
 export function outlineTreeOf(doc: PdfObjectsDocument): OutlineNode[] | undefined {
   const catalog = doc.dictOf(doc.trailer().get("Root"));
-  // §12.3.3: the outline is a part that carries no text. A node we cannot read is absent, and the read goes on
-  // (decision of 24/11/2026): its `/Next` and `/First` are inside it, so its children and the siblings after it go too.
+  // §12.3.3: the outline is a part that carries no text. A node we cannot read is absent, and the read goes on: its
+  // `/Next` and `/First` are inside it, so its children and the siblings after it go too.
   const root = partOrAbsent(() => doc.dictOf(catalog?.get("Outlines")));
   if (root === undefined) return undefined;
   // Is a node already seen? A bookmark does not repeat, and a /Next loop must not turn forever.
   const seen = new Set<PdfDict>();
   let count = 0;
   const readSiblings = (first: PdfValue | undefined): OutlineNode[] | undefined => {
-    const out: OutlineNode[] = [];
+    const siblings: OutlineNode[] = [];
     let node = partOrAbsent(() => doc.dictOf(first));
     while (node !== undefined && !seen.has(node)) {
       seen.add(node);
@@ -84,10 +84,10 @@ export function outlineTreeOf(doc: PdfObjectsDocument): OutlineNode[] | undefine
       const title = titleValue?.kind === "string" ? decodePdfTextString(titleValue.bytes) : undefined;
       const children = readSiblings(node.get("First"));
       if (children === undefined) return undefined;
-      out.push({ title, items: children });
+      siblings.push({ title, items: children });
       node = partOrAbsent(() => doc.dictOf(current.get("Next")));
     }
-    return out;
+    return siblings;
   };
   return readSiblings(root.get("First"));
 }

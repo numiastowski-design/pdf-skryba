@@ -18,7 +18,7 @@ export const PDF_FUZZ_SEED = 20261124;
 export type PdfRead = (bytes: Uint8Array) => Promise<PdfExtractResult>;
 export type TrialOutcome = "read" | "refused";
 
-/** The messages a refusal may carry. All are ours: the generic one of `pdf-source.ts#openOrRefuse` and `pdf-open.ts`,
+/** The messages a refusal may carry. All are ours: the generic one of `pdf-source.ts#openDocumentOrRefuse` and `pdf-open.ts`,
  *  or the one `PdfObjectsRefusal` composes from its closed reason (and an object number). */
 const OUR_REFUSAL_MESSAGE = /^(?:the file is damaged or is not a valid PDF|pdf-objects: [a-z-]+(?: \(object \d+\))?)$/;
 

@@ -1,129 +1,64 @@
-/** Where every single glyph sits on a PDF page, rebuilt from the operator
- *  stream of our own reader — a resolution no run of text gives, and what every
- *  geometric decision downstream stands on. Each glyph's own text is also
- *  decomposed here for the six Latin ligature presentation forms
- *  (U+FB00-FB06, `LIGATURE_PRESENTATION_FORMS` below), so that a table cell
- *  (`layout/cell-text.ts`), which reads glyphs and never any other text, sees
- *  the same letters as the rest of the pipeline.
- *  Decides: that a glyph whose text is a CONTROL character is not published at
- *  all (31/10/2026: "we abstain" — a font naming a glyph `g03` used to
- *  publish U+0003), and that a control inside a glyph's text is removed
- *  (`withoutControls`, 24/11/2026); and that reading the glyphs
- *  (`readGlyphs`) is SEPARATE from leaving the hidden ones out and merging
- *  overpaint (`filteredGlyphs`), `buildGlyphFragments` being the two in a row:
- *  a caller that decides its hide policy FROM the glyphs filters them instead of
- *  walking the operators a second time (performance review, 02/11/2026).
- *  NOT here: decoding the operators themselves (`extractor/pdf-ops.ts`), nor
- *  what the positions prove (`layout/**`, `extractor/pdf.ts`).
- *  Called by: `extractor/pdf-source.ts` (the reader), the PDF stages and layout
- *  helpers that use its types and helpers (`extractor/pdf-*.ts`, `glyph-window.ts`), and two probes in `tools/`. */
-
-/**
- * glyph-positions — rebuilds the position of EVERY GLYPH from the operator
- * stream, where `getTextContent()` only returned aggregated runs.
- *
- * WHY THIS FILE EXISTS (measured on 09/09/2026, in the inventory of pdf.js and
- * unpdf, purged on 27/09/2026). On a real bordered table, twelve ambiguous fragments out of fifteen
- * came from a single text run crossing three cells — 383.7 pt
- * wide over a column 18.4 pt wide. The aggregation was the doing neither of the
- * file nor of `unpdf`: **the document emits 2990 `moveText` and 2990
- * `showText`, one glyph each**. It was `getTextContent`, a view DERIVED from the paint
- * stream, that glued them back together. The sub-cell position is therefore in the file,
- * and `getOperatorList()` — which `pdf-table-detector.ts#walkPage` already walked
- * — exposed it.
- *
- * TWO SHORTCUTS CLOSED BEFORE GETTING HERE, so that they are not reopened:
- * `getStructTree()` could NOT give what this file looks for — the structure
- * tree declares a reading ORDER and ROLES, never a coordinate,
- * hence never a sub-cell position (this is the structural reason, the one
- * that does not expire; `pdf-source.ts#declaredOrder` says what we take from it).
- * ⚠️ This header carried until 28/10/2026 a FALSE claim — "returns
- * `null` on the real documents measured, never tagged": measurement of
- * 28/10/2026, most of our PDFs in the repo return a non-empty declared
- * order (the count lives in `STATUS` and in the day's journal, not here: a
- * comment does not carry a verifiable external fact). And
- * `disableCombineTextItems` **no longer existed** in `pdfjs-dist` 6.2.108, where
- * passing it was a silent no-op.
- *
- * THIS FILE IS ON THE COUPLED SIDE OF THE BOUNDARY, and that is deliberate
- * (`layout/geometry.ts`, header): it is format decoding, and it is the
- * part where we went wrong. It therefore has its own tests, against operator lists
- * written by hand.
+/** Where every single glyph sits on a PDF page, rebuilt from the operators of the page's content stream (ISO 32000-1
+ *  §9.4.4 text space details) — a resolution no run of text gives, and what every geometric decision downstream stands
+ *  on. Each glyph's own text is also decomposed here for the six Latin ligature presentation forms (U+FB00-FB06,
+ *  `LIGATURE_PRESENTATION_FORMS` below), so that a table cell (`layout/cell-text.ts`), which reads glyphs and never any
+ *  other text, sees the same letters as the rest of the pipeline.
+ *  Decides: that a glyph whose text is a CONTROL character is not published at all, and that a control inside a glyph's
+ *  text is removed (`withoutControls`); and that reading the glyphs (`readGlyphs`) is SEPARATE from leaving the hidden
+ *  ones out and merging overpaint (`filteredGlyphs`), `buildGlyphFragments` being the two in a row: a caller that
+ *  decides its hide policy FROM the glyphs filters them instead of walking the operators a second time.
+ *  NOT here: decoding the operators themselves (`extractor/pdf-ops-ours.ts`, `extractor/pdf-ops.ts`), nor what the
+ *  positions prove (`layout/**`, `extractor/pdf.ts`).
  *
  * ─────────────────────────────────────────────────────────────────────────
- * THE RECONSTRUCTION, AND WHY TWO NAIVE ATTEMPTS RETURNED `NaN`
+ * THE RECONSTRUCTION (ISO 32000-1 §9.4.2, §9.4.4)
  * ─────────────────────────────────────────────────────────────────────────
- * Three matrices compose, and all three are needed:
+ * Three matrices compose, and all three are needed — the text rendering matrix:
  *
  *   Trm = P × Tm × CTM,  with  P = | Tfs×Th   0    0 |
  *                                  |   0     Tfs   0 |
  *                                  |   0     Ts    1 |
  *
- * - **CTM**: the graphics state stack (`save`/`restore`/`transform`). It is
- *   what the first attempt ignored. `setFont` returns **75** on the
- *   measured document while the effective size is **9.0008**: the factor
- *   ~0.12 is in the CTM. Forgetting it does not give `NaN` but a wrong order of
- *   magnitude, hence a plausible one — the worse of the two.
- * - **Tm / Tlm**: `Td` translates the LINE matrix (`Tlm`), then `Tm ← Tlm`.
- *   The second attempt only followed `Tm` through `setTextMatrix` — but the
- *   document emits 28 `setTextMatrix` for 2990 `moveText`. Hence `NaN`:
- *   almost all the position came from an operator that was not read.
- * - **P**: `Tfs` (size), `Th` (horizontal scale), `Ts` (rise).
+ * - **CTM**: the current transformation matrix of the graphics state (`q`/`Q`/`cm`). A font size of 75 under a CTM
+ *   scaling by 0.12 is a 9 pt glyph: forgetting the CTM gives a wrong order of magnitude, hence a plausible one.
+ * - **Tm / Tlm**: `Td` translates the text LINE matrix (`Tlm`), then `Tm ← Tlm`. A producer may emit a `Td` per glyph
+ *   and a `Tm` per line: following `Tm` alone loses almost every position.
+ * - **P**: the text space parameters — `Tfs` (font size), `Th` (horizontal scaling), `Ts` (text rise).
  *
- * The arithmetic checks out on the measured values: `Td 763 −90` with
- * CTM = [0.12; 0; 0; 0.12; 28.31; 810.9] gives
- * 763 × 0.12 + 28.31 = **119.87** and −90 × 0.12 + 810.9 = **800.10**, which is
- * exactly what `getTextContent` returned for this glyph. And 28.3 / 810.9 are
- * moreover the left margin and the top edge of the page.
- *
- * THE ADVANCE, which gives the width (PDF 32000-1, 9.4.4):
+ * THE ADVANCE, which gives the width (§9.4.4, horizontal writing):
  *
  *   tx = ((w0 − Tj/1000) × Tfs + Tc + Tw[if space]) × Th
  *
- * `w0` is the glyph's `width` read by our font reader (`pdf-fonts/widths.ts`, thousandths of an em); `Tj` the
- * kerning offset of a `TJ`, where a NEGATIVE number moves to the right.
+ * `w0` is the glyph's width read by our font reader (`pdf-fonts/widths.ts`, thousandths of an em); `Tj` the position
+ * adjustment of a `TJ`, where a NEGATIVE number moves to the right.
  *
- * The width in page space is NOT `w0/1000 × Tfs`: it is taken as the
- * distance between the glyph's origin and that of the next one, both passed
- * through `Trm`. This is what makes it right under rotation, with no special case.
+ * The width in page space is NOT `w0/1000 × Tfs`: it is taken as the distance between the glyph's origin and that of the
+ * next one, both passed through `Trm`. This is what makes it right under rotation, with no special case.
  *
  * ─────────────────────────────────────────────────────────────────────────
  * WHAT IS COVERED, AND A FAILURE THAT NAMES WHAT IS NOT
  * ─────────────────────────────────────────────────────────────────────────
- * Covered: `BT`, `ET`, `Tm`, `Td`, `TD`, `T*`, `TL`, `Tf`, `Ts`, `Tr`, `Tc`,
- * `Tw`, `Tz`, `Tj`, `TJ`, and `q`/`Q`/`cm`.
+ * Covered: `BT`, `ET`, `Tm`, `Td`, `TD`, `T*`, `TL`, `Tf`, `Ts`, `Tr`, `Tc`, `Tw`, `Tz`, `Tj`, `TJ`, and `q`/`Q`/`cm`.
  *
- * - `Tc`, `Tw`, `Tz` are state values (22/09/2026). Until then any non-neutral
- *   value threw, and 68 pages of 18 PDFs lost every glyph: `Tc` first on 54,
- *   `TD` on 13, `Tw` on 1 — Word justifies with `Tc`, InDesign moves with `TD`.
- *   `Tw` applies to a glyph our reader marks `isSpace` only (a single-byte code 32, ISO 32000-1 9.3.3), the rule
- *   pdf.js applied before it was removed.
- * - `TD tx ty` sets the leading to −ty, then moves as `Td` (PDF 32000-1, 9.4.2).
- * - `q`/`Q` save and restore the text state with the CTM (PDF 32000-1, 8.4.1:
- *   `Tc`, `Tw`, `Tz`, `TL`, the font size, `Tr`, `Ts`). The text matrices are
- *   not part of it and are not restored.
- * - `'` and `"` never reach this module: our reader (`pdf-ops-ours.ts`) rewrites them into `T*` (plus
- *   `Tw` and `Tc`) and `Tj`.
- *   They still throw if they ever arrive.
+ * - `Tc`, `Tw`, `Tz` are text state parameters (§9.3). `Tw` applies to a glyph our reader marks `isSpace` only: a
+ *   single-byte code 32 (§9.3.3).
+ * - `TD tx ty` sets the leading to −ty, then moves as `Td` (§9.4.2).
+ * - `q`/`Q` save and restore the text state with the CTM (§8.4.1: `Tc`, `Tw`, `Tz`, `TL`, the font size, `Tr`, `Ts`).
+ *   The text matrices are not part of it and are not restored.
+ * - `'` and `"` never reach this module: our reader (`pdf-ops-ours.ts`) rewrites them into `T*` (plus `Tw` and `Tc`)
+ *   and `Tj`. They still throw if they ever arrive.
  *
- * Everything else that looks like a text operator THROWS, naming it, and so
- * does a glyph of a vertical font (its advance runs down the page; 0 pages of
- * the corpus measured). Returning made-up coordinates in silence on the first
- * document that uses them is exactly what this repository refuses everywhere
- * else. The page then keeps no text at all, `PdfSourcePage.glyphsUnavailable`
- * says why (`unsupported`), and a `pdf-text-unread` notice names the page.
+ * Everything else that looks like a text operator THROWS, naming it, and so does a glyph of a vertical font (its advance
+ * runs down the page). Made-up coordinates returned in silence would be worse than a page that says it is unread. The
+ * page then keeps no text at all, `PdfSourcePage.glyphsUnavailable` says why (`unsupported`), and a `pdf-text-unread`
+ * notice names the page.
  *
- * `width` stays the ADVANCE, spacing included. Tried on 22/09/2026 and set
- * aside: the ink width alone (`w0` without `Tc`/`Tw`). No table on the 19
- * pages that gain glyphs changed its outcome, and one paragraph moved
- * (safedocs 0000609 p2).
+ * `width` stays the ADVANCE, spacing included. Tried and set aside: the ink width alone (`w0` without `Tc`/`Tw`), which
+ * changed no table outcome and moved a paragraph.
  *
- * Type 3 fonts (font matrix other than 0.001): the caller may give each font's
- * glyph-space scale (`FontScaleOf`, the `[0]` of the font's FontMatrix, read from
- * our font object, `pdf-font-objects.ts`); the advance is then `w0 × scale × Tfs`, as pdf.js's canvas did
- * before its removal. Without it `w0 / 1000` stays. Fixture 26 declares eight Type 3
- * fonts (`/FontMatrix [1/1024 …]`); the earlier claim here, "no document of the
- * corpus is known to carry one", was false (14/10/2026).
+ * Type 3 fonts (§9.6.5, a font matrix other than 0.001): the caller may give each font's glyph-space scale
+ * (`FontScaleOf`, the `[0]` of the font's `/FontMatrix`, read from our font object, `pdf-font-objects.ts`); the advance
+ * is then `w0 × scale × Tfs`. Without it `w0 / 1000` stays.
  */
 
 import { ReaderError } from "doc-ir";
@@ -136,9 +71,8 @@ import { composeAccents } from "./glyph-accents";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
 
-/** An operation of the stream, already named and UNFOLDED — see `./pdf-ops`, which is
- *  now the only file to know the encoding of the arguments (the shape inherited from pdf.js).
- *  Alias kept for the callers; the type lives behind the boundary. */
+/** An operation of the stream, already named and UNFOLDED — see `./pdf-ops`, the only file to know the encoding of the
+ *  arguments. Alias kept for the callers; the type lives behind the boundary. */
 export type NamedOp = PdfOp;
 
 /** What the glyph builder REFUSES to guess, as a closed tag set where it throws: the caller classifies the abstention by
@@ -163,33 +97,16 @@ export class GlyphBuilderAbstention extends ReaderError {
 
 export interface GlyphFragment {
   /**
-   * One character — except a Latin ligature (see `LIGATURE_PRESENTATION_FORMS`
-   * below in this file), ALWAYS decomposed into its letters.
-   *
-   * ⚠️ **pdf.js DID NOT DECOMPOSE HERE** (historical; corrected 29/09/2026 — an
-   * independent counter-diagnosis found the former explanation false, see
-   * `pdf-ligatures.test.ts`). The glyph a ligature paints carries an ALREADY
-   * precomposed `unicode` (U+FB00-FB06) in the object pdf.js used to return for
-   * `showText` — measured on the SYNTHETIC fixture `14-Ligatures-ToUnicode.pdf`
-   * as well as on the REAL fixture `37-Circulaire-Rentree-2023-Pages.pdf`
-   * (Apple Pages), whose `/ToUnicode` CMaps themselves map TO that precomposed
-   * form. `showText` and `getTextContent()` resolved this Unicode the SAME way
-   * (`font.charsToGlyphs()` → `_charToGlyph()`'s `toUnicode.get(charcode)`,
-   * pdf.worker.mjs ~l.28767, fed to both paths — ~l.34704 for `showText`,
-   * ~l.36098 for `getTextContent()`). What decomposed `getTextContent()`'s text
-   * was a POST-PROCESSING step only that path ran, `normalizeUnicode()`
-   * (~l.720, NFKC over a closed code-point list), called from
-   * `runBidiTransform()` (~l.35856-35859); `showText`'s glyphs never went
-   * through it, which is why this module decomposes on its own instead.
+   * One character — except a Latin ligature, ALWAYS decomposed into its letters (see `LIGATURE_PRESENTATION_FORMS`
+   * below in this file): a `/ToUnicode` CMap (§9.10.3) may map a code TO the precomposed ligature, so the glyph's own
+   * Unicode carries it.
    */
   text: string;
   x: number;
   y: number;
   width: number;
   height: number;
-  /** `Trm` — carries the rotation, which the bounding box cannot carry
-   *  (point 13: `extractTextItems` returned `dir: "ltr"` and a wrong width
-   *  for a vertical text). */
+  /** `Trm`, the text rendering matrix (§9.4.4) — carries the rotation, which the bounding box cannot carry. */
   matrix: Matrix2D;
   /** Index of the originating paint operation. Two glyphs with the same `runId`
    *  came from the same run: this is what will allow recomposing the text
@@ -205,21 +122,19 @@ export interface GlyphFragment {
    *  see the definition at the top of `collapseOverpaint`.
    *
    *  It carries information that the merge would otherwise destroy, and that serves as a
-   *  SECOND signal for `colspan`: a generator paints the label of a merged
-   *  cell once per sub-column covered. Measured on two templates —
-   *  `"Moyennes"` painted 4 times for a colspan of 4, 3 times for a colspan
-   *  of 3. Two independent readings that must agree. */
+   *  SECOND signal for `colspan`: a generator may paint the label of a merged
+   *  cell once per sub-column covered. Two independent readings that must agree. */
   paintCount: number;
   /**
    * Is the glyph STROKED in addition to being filled — text rendering mode 2
-   * or 6?
+   * or 6 (§9.3.6, Table 106)?
    *
    * **THIS IS FAKE BOLD**, the kind a word processor makes when the
    * font family has no weight: it fills the glyph, then
    * outlines its edge, which thickens it. Nothing in the font's name says
    * so, nor does the descriptor — it is a drawing decision, not a
    * property of the font (`pdf-table-detector.ts#textPositionSignals` carries
-   * the measurement and the three forms of bold).
+   * the three forms of bold).
    *
    * Mode 1 (outline ONLY) is deliberately excluded: that is hollow text,
    * a drop cap or a title effect, not bold.
@@ -231,10 +146,11 @@ export interface GlyphFragment {
   /**
    * Set ONLY by `readGlyphs` (never by a plain `buildGlyphFragments(ops)`): why a viewer does not show this glyph —
    * `"mode"` for text rendering mode 3 (neither fill nor stroke; ISO 32000-1 §9.3.6, Table 106), `"layer"` for
-   * optional content whose group is OFF (§8.11), `"paint"` for a glyph filled WHITE on the bare page — the typesetter's
-   * marks of the Federal Register `sd-4133285` (« VerDate Sep<11>2014 … », drawn after `1 g`, 05/11/2026). A
-   * white glyph over a non-white box painted before it on the page is shown. Written limit: only white is the page's
-   * colour here; a text painted in the colour of a coloured box is not caught. "Nothing invisible" (09/10/2026).
+   * optional content whose group is OFF (§8.11), `"paint"` for a glyph filled WHITE on the bare page — a typesetter's
+   * marks drawn after `1 g`, for instance. A white glyph over a non-white box painted before it on the page is shown.
+   * Written limit: only white is the page's colour here; a text painted in the colour of a coloured box is not caught.
+   * `"size"` marks a glyph under `MIN_VISIBLE_HEIGHT`, `"clip"` a mode 7 glyph through which nothing was painted.
+   * The rule is "nothing invisible is published".
    */
   hidden?: "mode" | "layer" | "paint" | "size" | "clip";
   /** Set ONLY by `readGlyphs`, on a glyph in a `NOT_PAINTED_MODES` mode that is NOT hidden (mode 7): published, but
@@ -243,7 +159,7 @@ export interface GlyphFragment {
   /** The `Tf` font name in force (the name our reader gives its font object; `PdfTextRun.fontId`). Set by `readGlyphs`. */
   font?: string;
   /** What the text rise (`Ts`) added to `x`, `y`, in page space: `{ x: 0, y: 0 }` without a rise. The baseline of the
-   *  glyph is `(x - rise.x, y - rise.y)`: a superscript at the same size stays on its line (defect H, 22/09/2026). */
+   *  glyph is `(x - rise.x, y - rise.y)`: a superscript at the same size stays on its line. */
   rise?: { x: number; y: number };
   /** Counts the boundaries met so far: every marked-content begin or end and every form XObject begin or end adds one.
    *  Two glyphs with the same number lie in the same section of the stream; a text run never crosses a boundary. */
@@ -252,7 +168,7 @@ export interface GlyphFragment {
   mcid?: number;
   /** Is any open marked-content level an `/Artifact`? */
   artifact?: boolean;
-  /** Set ONLY by `readGlyphs`, on the stand-in of a glyph whose font could not be read (`read: "not-ours"`, 17/11/2026): its
+  /** Set ONLY by `readGlyphs`, on the stand-in of a glyph whose font could not be read (`read: "not-ours"`): its
    *  text is empty, `filteredGlyphs` never publishes it. It is placed and marked like any other glyph so that ONE filter
    *  says whether that glyph would have been published (`unreadFontKept`). */
   unreadFont?: true;
@@ -263,14 +179,14 @@ export interface GlyphFragment {
 export type FontScaleOf = (fontName: string) => number | undefined;
 
 /** Is the font under this name the Symbol font, whose private-use points are translated to the characters they draw
- *  (`lib/symbol-font.ts`)? Called once per font name per walk. */
+ *  (`symbolFontText` of `doc-ir`)? Called once per font name per walk. */
 export type SymbolFontOf = (fontName: string) => boolean;
 
 interface GlyphLike {
   unicode?: string;
   width?: number;
   isSpace?: boolean;
-  /** Set on a glyph of a VERTICAL font only (`pdf-ops-ours.ts`; formerly pdf.js). */
+  /** Set on a glyph of a VERTICAL font only (`pdf-ops-ours.ts`). */
   vmetric?: unknown;
   /** Who read the glyph (`pdf-glyph-source.ts#OurGlyph.read`): `"not-ours"` for a font we could not read. */
   read?: unknown;
@@ -284,45 +200,24 @@ interface GlyphLike {
  * matching this pattern (`UnicodeData.txt`, the `<compat>` field); nothing
  * else a real PDF glyph paints is touched.
  *
- * WHY DECOMPOSE AT ALL, CORRECTED 29/09/2026 — an independent counter-
- * diagnosis of this fix (commit bc3900d) found the mechanism below false.
- * `getTextContent()`'s own text (`PdfTextRun.text`, what everything outside a
- * table cell was built from) never carried one of these — measured on the
- * corpus, `pdf-ligatures.test.ts` — but NOT because it read the font's
- * `/ToUnicode` CMap while `showText` didn't: both paths resolved a glyph's
- * `unicode` the SAME way (`_charToGlyph`'s `toUnicode.get(charcode)`,
- * pdf.worker.mjs ~l.28767, shared by `handleText` ~l.34704 and the
- * text-content builder ~l.36098), and on `14-Ligatures-ToUnicode.pdf` and
- * `37-Circulaire-Rentree-2023-Pages.pdf` alike that CMap maps TO the
- * precomposed ligature, not away from it. What actually decomposed
- * `getTextContent()`'s text was `normalizeUnicode()` (~l.720, NFKC over a
- * closed code-point list including U+FB00-FB06), a POST-PROCESSING step run
- * only inside `runBidiTransform()` (~l.35856-35859) when text-content items
- * were composed. `showText`'s per-glyph objects, which THIS module read,
- * never went through it — hence the decomposition below. Left uncorrected, a
- * ligature word inside a table cell (`layout/cell-text.ts` reads glyphs, not
- * runs) publishes with the precomposed character instead of its letters: 73
- * occurrences over 5 cells of `37-Circulaire-Rentree-2023-Pages.pdf`, 0
- * outside a table.
+ * WHY DECOMPOSE HERE: a `/ToUnicode` CMap may map a code TO the precomposed
+ * ligature, and the runs are normalised later (NFKC) but a table cell reads
+ * the glyphs, never the runs (`layout/cell-text.ts`). Without this, a ligature
+ * word inside a cell would be published with the precomposed character instead
+ * of its letters, and would not be found by a search for those letters.
  *
- * KNOWN DIVERGENCE, not fixed: `normalizeUnicode()` also mapped U+00A0 and
- * U+2000-200A/202F to an ordinary space; this module keeps NBSP as-is (123 on
- * fixture 37). No effect measured — search treats it as a word boundary, and
- * `conservationKey` drops non-letters.
+ * Other compatibility characters (a no-break space, the typographic spaces)
+ * are kept as they are here: search reads them as word boundaries.
  */
 const LIGATURE_PRESENTATION_FORMS = /^[\uFB00-\uFB06]$/;
 
-/** The glyph's text — decomposed as `getTextContent()`'s own text was for five
- *  of the six forms; NOT for U+FB05, where pdf.js's own `normalizeUnicode()`
- *  special-cased the result to "ſt" (long s) while plain NFKC here gives
- *  "st" — see `pdf-ligatures.test.ts`. Kept: "st" is the better outcome for
- *  search (`LIGATURE_PRESENTATION_FORMS` above has the mechanism).
+/** The glyph's text — a ligature decomposed by NFKC (U+FB05 gives "st", which search finds better than a long s;
+ *  `LIGATURE_PRESENTATION_FORMS` above has the mechanism).
  *
- *  A glyph of more than one code unit is also composed (NFC): Word 2010 gives « é » the Unicode « e » + U+0301, which
- *  pdf.js's own text kept decomposed (fixture 48), so a search typed with the precomposed « é » did not match it
- *  (14/10/2026, design of the PDF text from glyphs). It is done HERE, on the glyph, so that a run built from glyphs,
- *  a link walking the glyphs of a word (`pdf-links.ts`) and a table cell all count the same characters. A mark painted
- *  as a glyph of its own after its base is not composed. */
+ *  A glyph of more than one code unit is also composed (NFC): a producer may give « é » the Unicode « e » + U+0301,
+ *  which a search typed with the precomposed « é » does not match. It is done HERE, on the glyph, so that a run built
+ *  from glyphs, a link walking the glyphs of a word (`pdf-links.ts`) and a table cell all count the same characters. A
+ *  mark painted as a glyph of its own after its base is not composed here (`glyph-accents.ts` does it). */
 const glyphText = (unicode: string): string =>
   LIGATURE_PRESENTATION_FORMS.test(unicode)
     ? unicode.normalize("NFKC")
@@ -335,47 +230,42 @@ const glyphText = (unicode: string): string =>
  *
  *  `'` and `"` are here although our reader never emits them (see the header): if
  *  that changes, the page keeps no text (and says so) instead of being misplaced.
- *
- *  `nextLine` (`T*`) left this set on 09/09/2026: the five PDF fixtures of the
- *  time emitted `T*` and never `Td`, the real document measured the reverse, so
- *  leaving it out made the oracle inert. `T*` ≡ `Td 0 −TL`: covering it adds no
- *  unknown. `setLeadingMoveText` (`TD`) left it on 22/09/2026 for the same
- *  reason: it is fully determined. */
-const UNSUPPORTED_MOVING_OPS = new Set(["nextLineShowText", "nextLineSetSpacingShowText"]);
+ *  `T*` and `TD` are not: both are fully determined by `Td` and `TL` (§9.4.2). */
+const UNSUPPORTED_MOVING_OPERATORS = new Set(["nextLineShowText", "nextLineSetSpacingShowText"]);
 
 /** The part of the graphics state this module reads — what `q` saves and `Q`
- *  restores (PDF 32000-1, 8.4.1). The text and line matrices are NOT in it. */
+ *  restores (§8.4.1). The text and text line matrices are NOT in it. */
 interface TextState {
   ctm: Matrix2D;
-  /** `Tf`'s size, before the CTM. */
+  /** `Tf`'s size (Tfs), before the CTM. */
   fontSize: number;
   /** `Tf`'s font name. */
   fontName: string;
-  /** `Ts`. */
+  /** `Ts`, the text rise. */
   rise: number;
-  /** `Tr`. 0 by default: fill only. */
+  /** `Tr`, the text rendering mode. 0 by default: fill only. */
   textRenderMode: number;
   /** The non-stroking colour in force, `#rrggbb` lower-case; black on a fresh page (§8.6.8), `undefined` after a colour
    *  set in a space we do not convert (`setFillColourUnknown`). Saved and restored with the graphics state. */
-  fill: string | undefined;
+  fillColour: string | undefined;
   /** `TL`. Moves nothing by itself: read by `T*` and set by `TD`. */
   leading: number;
-  /** `Tz` / 100. */
-  hScale: number;
+  /** `Tz` / 100 (Th). */
+  horizontalScaling: number;
   /** `Tc`, in unscaled text space units. */
-  charSpacing: number;
+  characterSpacing: number;
   /** `Tw`, added to a glyph marked `isSpace` only. */
   wordSpacing: number;
 }
 
 /** Text operators with no effect on the GEOMETRY — ignored knowingly.
- *  `setTextRenderingMode` decides visibility, not
- *  position (the invisible OCR layer is detected elsewhere, `walkPage`). */
-const IGNORED_TEXT_OPS = new Set(["setTextRenderingMode", "beginText", "endText"]);
+ *  `setTextRenderingMode` decides visibility, not position (the invisible OCR layer is detected by
+ *  `pdf-table-detector.ts#walkPage`). */
+const IGNORED_TEXT_OPERATORS = new Set(["setTextRenderingMode", "beginText", "endText"]);
 
 /**
  * The floor under which nobody reads a glyph, in points. One measure, the rendered height of the glyph
- * (`hypot(trm.c, trm.d)`, the definition of `PdfTextRun.fontSize`), refuses two gaps of « What Users See Is Not What
+ * (`hypot(textRenderingMatrix.c, textRenderingMatrix.d)`, the definition of `PdfTextRun.fontSize`), refuses two gaps of « What Users See Is Not What
  * Models Read » (arXiv:2606.15020): EG07, a near-zero font size (`0.01 Tf`), and EG12, a degenerate text matrix
  * (`d = 0`).
  *
@@ -400,7 +290,7 @@ export const NOT_PAINTED_MODES: ReadonlySet<number> = new Set([3, 7]);
 const CLIP_ONLY_MODE = 7;
 
 /** The modes whose text is HIDDEN by the rule "Nothing invisible" (what is dropped): only 3. Mode 7 is published
- *  (09/10/2026: a gradient title exported from PowerPoint is visible through its clip). Bias, chosen: an
+ *  (a gradient title exported from a slide program is visible through its clip). Bias, chosen: an
  *  unpainted stencil is published. */
 export const INVISIBLE_TEXT_MODES: ReadonlySet<number> = new Set([3]);
 
@@ -408,7 +298,7 @@ export const INVISIBLE_TEXT_MODES: ReadonlySet<number> = new Set([3]);
 export const isGlyphDropped = (hidden: GlyphFragment["hidden"], dropModeHidden: boolean): boolean =>
   hidden === "layer" || hidden === "paint" || (hidden === "mode" && dropModeHidden);
 
-/** How `buildGlyphFragments` treats glyphs a viewer does not show ("Nothing invisible", 09/10/2026). */
+/** How `buildGlyphFragments` treats glyphs a viewer does not show ("nothing invisible is published"). */
 export interface HidePolicy {
   /** Whether an optional-content group (`pdf-layers.ts`, ISO 32000-1 §8.11) is shown. */
   isLayerVisible: (group: unknown) => boolean;
@@ -424,14 +314,12 @@ const STROKED_TEXT_MODES = new Set([2, 6]);
 /** Anything that is neither handled, nor ignored, nor a text operator at all.
  *  We only throw on what LOOKS like text: the stream also holds
  *  colours, paths and images, which do not concern us. */
-const looksLikeTextOp = (op: string): boolean => /text|font|leading|charspac|wordspac|hscale/i.test(op);
+const looksLikeTextOperator = (op: string): boolean => /text|font|leading|charspac|wordspac|hscale/i.test(op);
 
-/** `transform` and `setTextMatrix` ALREADY arrive as a `Matrix2D`:
- *  `decodeOps` untangled the four encodings of the former pdf.js upstream, and that is
- *  exactly what the boundary moved. This module only knows ordinary
- *  matrices; if it receives anything else, it throws rather than
- *  build on an invented geometry. */
-const asMatrix = (args: unknown, op: string): Matrix2D => {
+/** `transform` and `setTextMatrix` ALREADY arrive as a `Matrix2D` (`pdf-ops-ours.ts`, `pdf-ops.ts#decodeOps`). This
+ *  module only knows ordinary matrices; if it receives anything else, it throws rather than build on an invented
+ *  geometry. */
+const readMatrixOperand = (args: unknown, op: string): Matrix2D => {
   const m = args as Partial<Matrix2D> | undefined;
   if (
     m === undefined ||
@@ -442,15 +330,16 @@ const asMatrix = (args: unknown, op: string): Matrix2D => {
     typeof m.e !== "number" ||
     typeof m.f !== "number"
   ) {
-    // An INTERNAL contract broken, never the file's fault: `UNKNOWN`, which a page's reason reads as `unexpected` (17/11/2026).
+    // An INTERNAL contract broken, never the file's fault: `UNKNOWN`, which a page's reason reads as `unexpected`.
     throw new ReaderError("UNKNOWN", `${op}: expected a decoded matrix (see pdf-ops.decodeOps), got something else`);
   }
   return { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f };
 };
 
-const numberArg = (args: unknown, index: number): number => {
-  const v: unknown = Array.isArray(args) ? args[index] : undefined;
-  return typeof v === "number" ? v : 0;
+/** The operand at `index` when it is a number, else 0. */
+const readNumberOperand = (args: unknown, index: number): number => {
+  const operand: unknown = Array.isArray(args) ? args[index] : undefined;
+  return typeof operand === "number" ? operand : 0;
 };
 
 /**
@@ -472,7 +361,7 @@ export function buildGlyphFragments(
 /** The second half of `buildGlyphFragments`: the glyphs `readGlyphs` gave, the hidden ones left out, overpaint merged. A caller that has already
  *  read the glyphs (to decide the hide policy from them) passes them here instead of walking the operators a second time. */
 export function filteredGlyphs(all: GlyphFragment[], hide?: HidePolicy): GlyphFragment[] {
-  const readable = pageIsReadable(all);
+  const readable = hasVisibleText(all);
   const kept: GlyphFragment[] = [];
   // `unpainted` is a marker for the filter only: it is taken out of the published glyph. `hidden` too — and it is
   // stripped on BOTH paths, since a size mark is set whether or not the page has a hiding policy.
@@ -486,10 +375,10 @@ export function filteredGlyphs(all: GlyphFragment[], hide?: HidePolicy): GlyphFr
 }
 
 /** Would a glyph of a font we could not read have been PUBLISHED, its font readable? The one filter of the published
- *  text (`isFilteredOut`, the same page-level `readable`) decides, on the stand-ins `readGlyphs` places (17/11/2026: nothing
+ *  text (`isFilteredOut`, the same page-level `readable`) decides, on the stand-ins `readGlyphs` places (nothing
  *  invisible in the source is published nor expected, so an invisible glyph of such a font is no missing word). */
 export function unreadFontKept(all: readonly GlyphFragment[], hide?: HidePolicy): boolean {
-  const readable = pageIsReadable(all);
+  const readable = hasVisibleText(all);
   return all.some((glyph) => glyph.unreadFont === true && !isFilteredOut(glyph.hidden, readable, hide));
 }
 
@@ -497,8 +386,11 @@ export function unreadFontKept(all: readonly GlyphFragment[], hide?: HidePolicy)
  *  is no injection, it is a page drawn at a scale (an imposition, a `cm` of 0.05). A tiny glyph is dropped only when
  *  the page carries one that is not. A
  *  stand-in of an unreadable font has no text, so it never makes a page readable. */
-const pageIsReadable = (all: readonly GlyphFragment[]): boolean =>
-  all.some((g) => g.hidden === undefined && g.unpainted === undefined && !g.isSpace && g.text.trim() !== "");
+const hasVisibleText = (all: readonly GlyphFragment[]): boolean =>
+  all.some(
+    (glyph) =>
+      glyph.hidden === undefined && glyph.unpainted === undefined && !glyph.isSpace && glyph.text.trim() !== "",
+  );
 
 /** Is a glyph with this mark left out of the published text? `size` and `clip` hold without a hiding policy:
  *  neither a size nor an empty clip shows in an operator, so no pre-scan can announce them. */
@@ -542,25 +434,25 @@ interface GlyphWalk {
   stack: GraphicsStateStack<TextState>;
   textMatrix: Matrix2D;
   lineMatrix: Matrix2D;
-  out: GlyphFragment[];
+  glyphs: GlyphFragment[];
   /** Boundary counter (`GlyphFragment.section`). */
   section: number;
   /** The open marked-content levels. */
-  marked: MarkedContentStack;
+  markedContent: MarkedContentStack;
   /** The boxes of every NON-white fill and every image painted so far, in page space: what shelters a white glyph drawn over them. */
-  darkFills: { xMin: number; xMax: number; yMin: number; yMax: number }[];
-  /** Set once `darkFills` holds `MAX_SHELTER_BOXES_PER_PAGE`: from then on no white glyph is dropped. */
-  sheltersFull: boolean;
+  shelterBoxes: { xMin: number; xMax: number; yMin: number; yMax: number }[];
+  /** Set once `shelterBoxes` holds `MAX_SHELTER_BOXES_PER_PAGE`: from then on no white glyph is dropped. */
+  isShelterListFull: boolean;
   fontScaleOf: FontScaleOf | undefined;
   /** `fontScaleOf` answers, by font name. */
   fontScales: Map<string, number | undefined>;
   symbolFontOf: SymbolFontOf | undefined;
   /** `symbolFontOf` answers, by font name. */
   symbolFonts: Map<string, boolean>;
-  /** Mode 7 (EG11): a clip text is visible only through what is painted through it. Three values say it: the
+  /** Mode 7: a clip text is visible only through what is painted through it. Three values say it: the
    *  current `q`/`Q` depth, the number of paints since the page began, and the clip glyphs not yet judged. */
   depth: number;
-  paints: number;
+  paintsSoFar: number;
   clipGlyphs: { index: number; depth: number; paintsAt: number }[];
 }
 
@@ -573,8 +465,8 @@ function settleClipGlyphs(walk: GlyphWalk, toDepth: number): void {
       pending.push(clip);
       continue;
     }
-    if (walk.paints === clip.paintsAt) {
-      const glyph = walk.out[clip.index];
+    if (walk.paintsSoFar === clip.paintsAt) {
+      const glyph = walk.glyphs[clip.index];
       if (glyph !== undefined) glyph.hidden = "clip";
     }
   }
@@ -588,7 +480,7 @@ const moveLine = (walk: GlyphWalk, tx: number, ty: number): void => {
 };
 
 /** `q`, `Q`, `cm`, `Tr`: the graphics-state operators. Returns false for any other operator. */
-function applyStateOp(op: string, args: unknown, walk: GlyphWalk): boolean {
+function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
   const { stack } = walk;
   if (op === "save") {
     stack.save();
@@ -599,9 +491,9 @@ function applyStateOp(op: string, args: unknown, walk: GlyphWalk): boolean {
     settleClipGlyphs(walk, walk.depth);
   } else if (op === "transform") {
     const state = stack.current;
-    state.ctm = composeMatrix(asMatrix(args, "transform"), state.ctm);
+    state.ctm = composeMatrix(readMatrixOperand(args, "transform"), state.ctm);
   } else if (op === "setTextRenderingMode") {
-    stack.current.textRenderMode = typeof args === "number" ? args : numberArg(args, 0);
+    stack.current.textRenderMode = typeof args === "number" ? args : readNumberOperand(args, 0);
   } else {
     return false;
   }
@@ -613,7 +505,7 @@ const WHITE = "#ffffff";
  *  says nothing about what is painted: such a glyph is never called white on the bare page. */
 const STROKING_MODES: ReadonlySet<number> = new Set([1, 2, 5, 6]);
 
-/** HOW MANY SHELTER BOXES A PAGE KEEPS (06/11/2026, review). Each white glyph is tested against every box, so a page of
+/** HOW MANY SHELTER BOXES A PAGE KEEPS. Each white glyph is tested against every box, so a page of
  *  B boxes and G white glyphs costs B x G. Past the cap no box is kept and no white glyph of the page is dropped: the
  *  bias is « we publish ». Starting value to calibrate. */
 export const MAX_SHELTER_BOXES_PER_PAGE = 20_000;
@@ -629,14 +521,14 @@ const UNIT_SQUARE = [
 const IMAGE_PAINTS = new Set(["paintImageXObject", "paintInlineImageXObject"]);
 
 /** The fill colour in force (`rg`, `g`, `k`, or a space we do not convert). Returns false for any other operator. */
-function applyColourOp(op: string, args: unknown, walk: GlyphWalk): boolean {
+function applyFillColourOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
   if (op === "setFillRGBColor") {
     const hex: unknown = Array.isArray(args) ? args[0] : args;
-    if (typeof hex === "string") walk.stack.current.fill = hex.toLowerCase();
+    if (typeof hex === "string") walk.stack.current.fillColour = hex.toLowerCase();
     return true;
   }
   if (op === "setFillColourUnknown") {
-    walk.stack.current.fill = undefined;
+    walk.stack.current.fillColour = undefined;
     return true;
   }
   return false;
@@ -644,27 +536,27 @@ function applyColourOp(op: string, args: unknown, walk: GlyphWalk): boolean {
 
 /** What shelters a white glyph: the paths filled in a non-white colour, the images painted, a stencil painted dark.
  *  Returns false for any other operator. */
-function applyShelterOp(op: string, args: unknown, walk: GlyphWalk): boolean {
-  const { fill } = walk.stack.current;
+function applyShelterOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
+  const { fillColour } = walk.stack.current;
   // An UNKNOWN colour (`setFillColourUnknown`: a space we do not convert, a pattern) counts as not white: the bias is
   // « we publish », so what it paints shelters the white text above it.
-  const dark = fill !== WHITE;
+  const isDark = fillColour !== WHITE;
   if (op === "paintShading") {
     // `sh` paints the whole clip, which we do not track: its box is unknown, so it shelters the whole page from here on.
-    walk.darkFills.push({ xMin: -Infinity, xMax: Infinity, yMin: -Infinity, yMax: Infinity });
-    walk.paints += 1;
+    walk.shelterBoxes.push({ xMin: -Infinity, xMax: Infinity, yMin: -Infinity, yMax: Infinity });
+    walk.paintsSoFar += 1;
     return true;
   }
   if (op === "constructPath") {
-    if (dark) rememberDarkFill(args, walk);
+    if (isDark) rememberFilledPath(args, walk);
     const paint = (args as { paint?: string } | null)?.paint;
-    if (paint !== undefined && (FILL_PAINTS.has(paint) || STROKE_PAINTS.has(paint))) walk.paints += 1;
+    if (paint !== undefined && (FILL_PAINTS.has(paint) || STROKE_PAINTS.has(paint))) walk.paintsSoFar += 1;
     return true;
   }
-  if (IMAGE_PAINTS.has(op) || (op === "paintImageMaskXObject" && dark)) {
-    walk.paints += 1;
+  if (IMAGE_PAINTS.has(op) || (op === "paintImageMaskXObject" && isDark)) {
+    walk.paintsSoFar += 1;
     // An image is drawn in the unit square under the CTM (§8.9.4); a stencil is painted with the fill colour.
-    rememberShelter(UNIT_SQUARE, walk);
+    rememberShelterBox(UNIT_SQUARE, walk);
     return true;
   }
   return false;
@@ -673,12 +565,12 @@ function applyShelterOp(op: string, args: unknown, walk: GlyphWalk): boolean {
 /** A path FILLED (the caller checked the colour is not white): its box, in page space, joins what shelters white text
  *  drawn after it. The box is the path's `minMax` (curves included — a disc is all curves, and the decoded subpaths stop
  *  at the first), else its decoded points. */
-function rememberDarkFill(args: unknown, walk: GlyphWalk): void {
+function rememberFilledPath(args: unknown, walk: GlyphWalk): void {
   const path = args as { paint?: string; subpaths?: { x: number; y: number }[][]; minMax?: number[] } | null;
   if (path === null || typeof path !== "object" || path.paint === undefined || !FILL_PAINTS.has(path.paint)) return;
   const box = path.minMax;
   if (box !== undefined && box.length === 4) {
-    rememberShelter(
+    rememberShelterBox(
       [
         { x: box[0]!, y: box[1]! },
         { x: box[2]!, y: box[1]! },
@@ -689,35 +581,35 @@ function rememberDarkFill(args: unknown, walk: GlyphWalk): void {
     );
     return;
   }
-  if (Array.isArray(path.subpaths)) rememberShelter(path.subpaths.flat(), walk);
+  if (Array.isArray(path.subpaths)) rememberShelterBox(path.subpaths.flat(), walk);
 }
 
 /** The box of these points, under the CTM, joins what shelters white text drawn after it. */
-function rememberShelter(points: readonly { x: number; y: number }[], walk: GlyphWalk): void {
+function rememberShelterBox(points: readonly { x: number; y: number }[], walk: GlyphWalk): void {
   if (points.length === 0) return;
-  if (walk.darkFills.length >= MAX_SHELTER_BOXES_PER_PAGE) {
-    walk.sheltersFull = true;
+  if (walk.shelterBoxes.length >= MAX_SHELTER_BOXES_PER_PAGE) {
+    walk.isShelterListFull = true;
     return;
   }
   const { ctm } = walk.stack.current;
-  const placed = points.map((pt) => applyMatrix(ctm, pt.x, pt.y));
-  walk.darkFills.push({
-    xMin: minOf(placed, (pt) => pt.x),
-    xMax: maxOf(placed, (pt) => pt.x),
-    yMin: minOf(placed, (pt) => pt.y),
-    yMax: maxOf(placed, (pt) => pt.y),
+  const placed = points.map((point) => applyMatrix(ctm, point.x, point.y));
+  walk.shelterBoxes.push({
+    xMin: minOf(placed, (point) => point.x),
+    xMax: maxOf(placed, (point) => point.x),
+    yMin: minOf(placed, (point) => point.y),
+    yMax: maxOf(placed, (point) => point.y),
   });
 }
 
 /** Is a glyph at (x, y) painted WHITE on the bare page — over no non-white box painted before it? Then a viewer does not show it. */
-const whiteOnPageAt = (walk: GlyphWalk, x: number, y: number): boolean =>
-  walk.stack.current.fill === WHITE &&
-  !walk.sheltersFull &&
+const isWhiteOnBarePageAt = (walk: GlyphWalk, x: number, y: number): boolean =>
+  walk.stack.current.fillColour === WHITE &&
+  !walk.isShelterListFull &&
   !STROKING_MODES.has(walk.stack.current.textRenderMode) &&
-  !walk.darkFills.some((box) => x >= box.xMin && x <= box.xMax && y >= box.yMin && y <= box.yMax);
+  !walk.shelterBoxes.some((box) => x >= box.xMin && x <= box.xMax && y >= box.yMin && y <= box.yMax);
 
 /** The begin and end of a form XObject. Returns false for any other operator. */
-function applyFormOp(op: string, args: unknown, walk: GlyphWalk): boolean {
+function applyFormOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
   const { stack } = walk;
   if (op === "paintFormXObjectBegin") {
     // A form XObject runs in its own graphics state; its /Matrix is concatenated
@@ -737,7 +629,7 @@ function applyFormOp(op: string, args: unknown, walk: GlyphWalk): boolean {
 }
 
 /** `BMC`/`BDC`/`EMC`: the marked-content operators. Returns false for any other operator. */
-function applyMarkedContentOp(
+function applyMarkedContentOperator(
   op: string,
   args: unknown,
   walk: GlyphWalk,
@@ -746,17 +638,17 @@ function applyMarkedContentOp(
   if (op === "beginMarkedContent" || op === "beginMarkedContentProps") {
     walk.layers.enter(op, args, isLayerVisible);
     // `BDC`: [tag, MCID or null], the tag already a string; `BMC`: [tag] with the tag still a name object `{ name }`
-    // (the operator list, not a text-content view: fixture 33, page 6, tags its footer that way).
+    // (a producer may tag its footer with `BMC`).
     const list = Array.isArray(args) ? (args as unknown[]) : [];
     const tag = typeof list[0] === "string" ? list[0] : (list[0] as { name?: unknown } | null | undefined)?.name;
-    walk.marked.push(
+    walk.markedContent.push(
       typeof list[1] === "number" && Number.isInteger(list[1]) ? list[1] : undefined,
       tag === "Artifact",
     );
     walk.section += 1;
   } else if (op === "endMarkedContent") {
     walk.layers.leave();
-    walk.marked.pop();
+    walk.markedContent.pop();
     walk.section += 1;
   } else {
     return false;
@@ -765,40 +657,37 @@ function applyMarkedContentOp(
 }
 
 /** The operators of the graphics state, of form XObjects and of marked content. Returns false for any other operator. */
-function applyGraphicsOp(
+function applyNonTextOperator(
   op: string,
   args: unknown,
   walk: GlyphWalk,
   isLayerVisible: ((group: unknown) => boolean) | undefined,
 ): boolean {
   return (
-    applyStateOp(op, args, walk) ||
-    applyColourOp(op, args, walk) ||
-    applyShelterOp(op, args, walk) ||
-    applyFormOp(op, args, walk) ||
-    applyMarkedContentOp(op, args, walk, isLayerVisible)
+    applyGraphicsStateOperator(op, args, walk) ||
+    applyFillColourOperator(op, args, walk) ||
+    applyShelterOperator(op, args, walk) ||
+    applyFormOperator(op, args, walk) ||
+    applyMarkedContentOperator(op, args, walk, isLayerVisible)
   );
 }
 
 /** The operators that place the text and line matrices: `BT`, `Tm`, `Td`, `TD`, `T*`. Returns false for any other operator. */
-function applyTextPlacementOp(op: string, args: unknown, walk: GlyphWalk): boolean {
+function applyTextPositioningOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
   if (op === "beginText") {
     walk.textMatrix = IDENTITY_MATRIX;
     walk.lineMatrix = IDENTITY_MATRIX;
   } else if (op === "setTextMatrix") {
-    walk.textMatrix = asMatrix(args, "setTextMatrix");
+    walk.textMatrix = readMatrixOperand(args, "setTextMatrix");
     walk.lineMatrix = walk.textMatrix;
   } else if (op === "moveText") {
-    // Td: the translation applies to the LINE matrix, then Tm takes Tlm.
-    // This is the operator the second attempt did not read, although it
-    // carries 2990 of the 3018 moves of the measured document.
-    moveLine(walk, numberArg(args, 0), numberArg(args, 1));
+    moveLine(walk, readNumberOperand(args, 0), readNumberOperand(args, 1));
   } else if (op === "setLeadingMoveText") {
-    // `TD tx ty` ≡ `−ty TL` then `tx ty Td` (PDF 32000-1, 9.4.2).
-    walk.stack.current.leading = -numberArg(args, 1);
-    moveLine(walk, numberArg(args, 0), numberArg(args, 1));
+    // `TD tx ty` ≡ `−ty TL` then `tx ty Td` (§9.4.2).
+    walk.stack.current.leading = -readNumberOperand(args, 1);
+    moveLine(walk, readNumberOperand(args, 0), readNumberOperand(args, 1));
   } else if (op === "nextLine") {
-    // `T*` ≡ `Td 0 −TL`, to the letter (PDF 32000-1, 9.4.2).
+    // `T*` ≡ `Td 0 −TL`, to the letter (§9.4.2).
     moveLine(walk, 0, -walk.stack.current.leading);
   } else {
     return false;
@@ -807,22 +696,22 @@ function applyTextPlacementOp(op: string, args: unknown, walk: GlyphWalk): boole
 }
 
 /** The operators that set a field of the text state: `TL`, `Tf`, `Ts`, `Tc`, `Tw`, `Tz`. Returns false for any other operator. */
-function applyTextStateOp(op: string, args: unknown, state: TextState): boolean {
+function applyTextStateOperator(op: string, args: unknown, state: TextState): boolean {
   if (op === "setLeading") {
     // `TL` alone moves nothing: it feeds `T*`. Following it is what makes
     // `T*` exact instead of guessed.
-    state.leading = numberArg(args, 0);
+    state.leading = readNumberOperand(args, 0);
   } else if (op === "setFont") {
-    state.fontSize = Math.abs(numberArg(args, 1));
+    state.fontSize = Math.abs(readNumberOperand(args, 1));
     state.fontName = Array.isArray(args) && typeof args[0] === "string" ? args[0] : "";
   } else if (op === "setTextRise") {
-    state.rise = numberArg(args, 0);
+    state.rise = readNumberOperand(args, 0);
   } else if (op === "setCharSpacing") {
-    state.charSpacing = numberArg(args, 0);
+    state.characterSpacing = readNumberOperand(args, 0);
   } else if (op === "setWordSpacing") {
-    state.wordSpacing = numberArg(args, 0);
+    state.wordSpacing = readNumberOperand(args, 0);
   } else if (op === "setHScale") {
-    state.hScale = numberArg(args, 0) / 100;
+    state.horizontalScaling = readNumberOperand(args, 0) / 100;
   } else {
     return false;
   }
@@ -830,8 +719,8 @@ function applyTextStateOp(op: string, args: unknown, state: TextState): boolean 
 }
 
 /** Is this an operator that moves or sets text and that no branch above covers? Guessing a position would be worse than failing. */
-const isUnsupportedTextOp = (op: string): boolean =>
-  UNSUPPORTED_MOVING_OPS.has(op) || (looksLikeTextOp(op) && !IGNORED_TEXT_OPS.has(op));
+const isUnsupportedTextOperator = (op: string): boolean =>
+  UNSUPPORTED_MOVING_OPERATORS.has(op) || (looksLikeTextOperator(op) && !IGNORED_TEXT_OPERATORS.has(op));
 
 /** The marks a glyph carries when the caller asked to know what a viewer does not show (`GlyphFragment.hidden`). */
 const NO_MARK = {};
@@ -842,8 +731,8 @@ const SIZE_MARK = { hidden: "size" as const };
 const UNPAINTED_MARK = { unpainted: true as const };
 const UNREAD_FONT_MARK = { unreadFont: true as const };
 /** A glyph's mark, in the order of the verdicts: its size first (it holds without a hiding policy), then its layer,
- *  its mode, and white on white. `whiteOnPageAt` costs a search, so it is evaluated in its branch only. */
-function markOfGlyph(
+ *  its mode, and white on white. `isWhiteOnBarePageAt` costs a search, so it is evaluated in its branch only. */
+function readGlyphMark(
   walk: GlyphWalk,
   isLayerVisible: ((group: unknown) => boolean) | undefined,
   textRenderMode: number,
@@ -852,10 +741,10 @@ function markOfGlyph(
 ): Pick<GlyphFragment, "hidden" | "unpainted"> {
   if (height < MIN_VISIBLE_HEIGHT) return SIZE_MARK;
   if (isLayerVisible === undefined) return NO_MARK;
-  return hiddenMarkOf(walk.layers.hidden, textRenderMode, whiteOnPageAt(walk, origin.x, origin.y));
+  return readHiddenMark(walk.layers.hidden, textRenderMode, isWhiteOnBarePageAt(walk, origin.x, origin.y));
 }
 
-function hiddenMarkOf(
+function readHiddenMark(
   layerHidden: boolean,
   textRenderMode: number,
   whiteOnPage: boolean,
@@ -869,14 +758,14 @@ function hiddenMarkOf(
 const NO_RISE: Readonly<{ x: number; y: number }> = Object.freeze({ x: 0, y: 0 });
 
 /** The scale of a font's glyph space, asked of the caller once per font name per walk. */
-function fontScaleOfWalk(walk: GlyphWalk, fontName: string): number | undefined {
+function readFontScale(walk: GlyphWalk, fontName: string): number | undefined {
   if (walk.fontScaleOf === undefined) return undefined;
   if (!walk.fontScales.has(fontName)) walk.fontScales.set(fontName, walk.fontScaleOf(fontName));
   return walk.fontScales.get(fontName);
 }
 
 /** Is the font the Symbol font, asked of the caller once per font name per walk. */
-function isSymbolFontOfWalk(walk: GlyphWalk, fontName: string): boolean {
+function isSymbolFontInWalk(walk: GlyphWalk, fontName: string): boolean {
   if (walk.symbolFontOf === undefined) return false;
   let answer = walk.symbolFonts.get(fontName);
   if (answer === undefined) {
@@ -887,51 +776,42 @@ function isSymbolFontOfWalk(walk: GlyphWalk, fontName: string): boolean {
 }
 
 /** The glyph's Unicode text, its private-use points translated when the font is Symbol. */
-const glyphUnicode = (unicode: string | undefined, inSymbolFont: boolean): string =>
+const readGlyphUnicode = (unicode: string | undefined, inSymbolFont: boolean): string =>
   inSymbolFont ? symbolFontText(unicode ?? "") : (unicode ?? "");
 
-/** 🔴 WE ABSTAIN RATHER THAN PUBLISH WHAT pdf.js INVENTED (31/10/2026: "we abstain").
- *  When nothing says what a code paints — a glyph named `g03`, a CID without `/ToUnicode` — pdf.js returned the CODE
- *  as if it were a character: U+0003 for `g03`. Measured by the POC (`tools/poc/which-names.ts` (deleted, see git history)): 27 glyphs
- *  of `13-Police-Sans-CMap` and `49-GrandSoissons-RPQS` thus became CONTROL characters, which nothing
- *  in the rendering filtered — only `publisher/title.ts` cleans a page's title.
- *  A control character is never the content of a document: it is invisible, and the product rule says
- *  that nothing invisible is published. The tab is kept, because a document can really
- *  carry it.
- *  LIMIT: the other half of the defect needs OUR font layer, which knows that a font has no
- *  `/ToUnicode` (24 glyphs of `25-Notice-Montre-InDesign` where pdf.js returned "x" for CID 0x78); pdf.js did not
- *  say so, so this path could not abstain. */
+/** 🔴 WE ABSTAIN RATHER THAN PUBLISH AN INVENTED CHARACTER. When nothing says what a code paints — a glyph named `g03`,
+ *  a CID without `/ToUnicode` — reading the CODE as if it were a character gives U+0003 for `g03`: a CONTROL character.
+ *  A control character is never the content of a document: it is invisible, and nothing invisible is published. The
+ *  tab is kept, because a document can really carry it. The set: C0 but the tab, DEL, C1. */
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/gu;
 
-/** 🔴 THE CONTROLS ARE REMOVED FROM EVERY GLYPH'S TEXT, not only from a glyph made of them (decision of 24/11/2026).
- *  The PDF fuzz (lot 4) found a `/ToUnicode` (ISO 32000-1 §9.10.3) that maps a code to « A » + U+0007. The glyph
- *  was not all control, so the U+0007 was published: an invented character. The set is the one above: C0 but the
- *  tab, DEL, C1.
+/** 🔴 THE CONTROLS ARE REMOVED FROM EVERY GLYPH'S TEXT, not only from a glyph made of them: a `/ToUnicode` (§9.10.3)
+ *  may map a code to « A » + U+0007, and that U+0007 would be an invented character.
  *  The rule lives HERE because every reading of a glyph's text starts here. The published runs and the second
  *  reading the conservation check compares them with (`pdf-reference-ours.ts`) both take `GlyphFragment.text`, so
  *  the two readings agree. A rule in the font layer would miss the glyph names and the Symbol translation. */
 const withoutControls = (text: string): string => text.replace(CONTROL_CHARACTERS, "");
 
 /** What a shown glyph places: its text without controls, or — for a glyph of a font we could not read
- *  (`read: "not-ours"`, 17/11/2026) — a stand-in with no text, placed and marked like the others so the filter of the
+ *  (`read: "not-ours"`) — a stand-in with no text, placed and marked like the others so the filter of the
  *  published text can judge it (`unreadFontKept`); `undefined` for a glyph that places nothing (no text, or only
  *  invented control characters). */
-function placedTextOf(g: GlyphLike, inSymbolFont: boolean): { text: string; unreadFont?: true } | undefined {
-  const unicode = glyphUnicode(g.unicode, inSymbolFont);
-  if (unicode.length === 0) return g.read === "not-ours" ? { text: "", ...UNREAD_FONT_MARK } : undefined;
+function readPlacedText(shown: GlyphLike, inSymbolFont: boolean): { text: string; unreadFont?: true } | undefined {
+  const unicode = readGlyphUnicode(shown.unicode, inSymbolFont);
+  if (unicode.length === 0) return shown.read === "not-ours" ? { text: "", ...UNREAD_FONT_MARK } : undefined;
   const kept = withoutControls(unicode);
   return kept.length === 0 ? undefined : { text: glyphText(kept) };
 }
 
 /** How far the text rise moved the origin: the gap to where the same glyph would sit with a rise of zero. */
-function riseShiftOf(
+function measureRiseShift(
   rise: number,
-  params: Matrix2D,
+  textSpaceParameters: Matrix2D,
   textToDevice: Matrix2D,
   origin: { x: number; y: number },
 ): { x: number; y: number } {
   if (rise === 0) return NO_RISE;
-  const flat = applyMatrix(composeMatrix({ ...params, f: 0 }, textToDevice), 0, 0);
+  const flat = applyMatrix(composeMatrix({ ...textSpaceParameters, f: 0 }, textToDevice), 0, 0);
   return { x: origin.x - flat.x, y: origin.y - flat.y };
 }
 
@@ -944,60 +824,68 @@ function showGlyphs(
 ): void {
   const items = (Array.isArray(args) ? args[0] : undefined) as unknown[] | undefined;
   if (!Array.isArray(items)) return;
-  const { ctm, fontSize, fontName, rise, textRenderMode, hScale, charSpacing, wordSpacing } = walk.stack.current;
-  const fontScale = fontScaleOfWalk(walk, fontName);
-  const inSymbolFont = isSymbolFontOfWalk(walk, fontName);
-  const mcid = walk.marked.innermostMcid;
-  const artifact = walk.marked.inArtifact;
+  const { ctm, fontSize, fontName, rise, textRenderMode, horizontalScaling, characterSpacing, wordSpacing } =
+    walk.stack.current;
+  const fontScale = readFontScale(walk, fontName);
+  const inSymbolFont = isSymbolFontInWalk(walk, fontName);
+  const mcid = walk.markedContent.innermostMcid;
+  const artifact = walk.markedContent.inArtifact;
   for (const item of items) {
     if (typeof item === "number") {
       // Kerning of a TJ: a NEGATIVE number moves to the right.
-      const tx = (-item / 1000) * fontSize * hScale;
+      const tx = (-item / 1000) * fontSize * horizontalScaling;
       walk.textMatrix = composeMatrix(translateMatrix(tx, 0), walk.textMatrix);
       continue;
     }
-    const g = item as GlyphLike;
-    if (g.vmetric !== undefined && g.vmetric !== null) {
+    const shown = item as GlyphLike;
+    if (shown.vmetric !== undefined && shown.vmetric !== null) {
       // A vertical font advances DOWN the page, by an amount this module
       // does not compute: a named abstention, never a guessed position.
       throw new GlyphBuilderAbstention("vertical-writing");
     }
-    const params: Matrix2D = { a: fontSize * hScale, b: 0, c: 0, d: fontSize, e: 0, f: rise };
-    const trm = composeMatrix(params, composeMatrix(walk.textMatrix, ctm));
-    const origin = applyMatrix(trm, 0, 0);
+    const textSpaceParameters: Matrix2D = { a: fontSize * horizontalScaling, b: 0, c: 0, d: fontSize, e: 0, f: rise };
+    const textRenderingMatrix = composeMatrix(textSpaceParameters, composeMatrix(walk.textMatrix, ctm));
+    const origin = applyMatrix(textRenderingMatrix, 0, 0);
 
-    const glyphAdvance = fontScale === undefined ? (g.width ?? 0) / 1000 : (g.width ?? 0) * fontScale;
-    const advance = (glyphAdvance * fontSize + charSpacing + (g.isSpace === true ? wordSpacing : 0)) * hScale;
+    const glyphAdvance = fontScale === undefined ? (shown.width ?? 0) / 1000 : (shown.width ?? 0) * fontScale;
+    const advance =
+      (glyphAdvance * fontSize + characterSpacing + (shown.isSpace === true ? wordSpacing : 0)) * horizontalScaling;
     const nextTextMatrix = composeMatrix(translateMatrix(advance, 0), walk.textMatrix);
     // The width is the distance between the two origins, not a product:
     // that is what keeps it right under rotation, with no special case.
-    const nextOrigin = applyMatrix(composeMatrix(params, composeMatrix(nextTextMatrix, ctm)), 0, 0);
+    const nextOrigin = applyMatrix(composeMatrix(textSpaceParameters, composeMatrix(nextTextMatrix, ctm)), 0, 0);
     const width = Math.hypot(nextOrigin.x - origin.x, nextOrigin.y - origin.y);
 
-    const placed = placedTextOf(g, inSymbolFont);
+    const placed = readPlacedText(shown, inSymbolFont);
     if (placed !== undefined) {
-      const riseShift = riseShiftOf(rise, params, composeMatrix(walk.textMatrix, ctm), origin);
-      walk.out.push({
+      const riseShift = measureRiseShift(rise, textSpaceParameters, composeMatrix(walk.textMatrix, ctm), origin);
+      walk.glyphs.push({
         ...placed,
         x: origin.x,
         y: origin.y,
         width,
-        height: Math.hypot(trm.c, trm.d),
-        matrix: trm,
+        height: Math.hypot(textRenderingMatrix.c, textRenderingMatrix.d),
+        matrix: textRenderingMatrix,
         runId,
         stroked: STROKED_TEXT_MODES.has(textRenderMode),
-        isSpace: g.isSpace === true,
+        isSpace: shown.isSpace === true,
         paintCount: 1,
         font: fontName,
         rise: riseShift,
         section: walk.section,
         ...(mcid === undefined ? {} : { mcid }),
         artifact,
-        ...markOfGlyph(walk, isLayerVisible, textRenderMode, Math.hypot(trm.c, trm.d), origin),
+        ...readGlyphMark(
+          walk,
+          isLayerVisible,
+          textRenderMode,
+          Math.hypot(textRenderingMatrix.c, textRenderingMatrix.d),
+          origin,
+        ),
       });
       // Its verdict waits for what gets painted: `settleClipGlyphs` gives it at the `Q` that closes its clip.
       if (textRenderMode === CLIP_ONLY_MODE)
-        walk.clipGlyphs.push({ index: walk.out.length - 1, depth: walk.depth, paintsAt: walk.paints });
+        walk.clipGlyphs.push({ index: walk.glyphs.length - 1, depth: walk.depth, paintsAt: walk.paintsSoFar });
     }
     walk.textMatrix = nextTextMatrix;
   }
@@ -1024,20 +912,20 @@ export function readGlyphs(
       rise: 0,
       textRenderMode: 0,
       leading: 0,
-      hScale: 1,
-      charSpacing: 0,
+      horizontalScaling: 1,
+      characterSpacing: 0,
       wordSpacing: 0,
-      fill: "#000000",
+      fillColour: "#000000",
     }),
     textMatrix: IDENTITY_MATRIX,
     lineMatrix: IDENTITY_MATRIX,
-    out: [],
+    glyphs: [],
     section: 0,
-    marked: new MarkedContentStack(),
-    darkFills: [],
-    sheltersFull: false,
+    markedContent: new MarkedContentStack(),
+    shelterBoxes: [],
+    isShelterListFull: false,
     depth: 0,
-    paints: 0,
+    paintsSoFar: 0,
     clipGlyphs: [],
     fontScaleOf,
     fontScales: new Map(),
@@ -1050,18 +938,18 @@ export function readGlyphs(
     if (op === "showText" || op === "showSpacedText") {
       showGlyphs(args, i, walk, isLayerVisible);
     } else if (!(
-      applyGraphicsOp(op, args, walk, isLayerVisible) ||
-      applyTextPlacementOp(op, args, walk) ||
-      applyTextStateOp(op, args, walk.stack.current)
+      applyNonTextOperator(op, args, walk, isLayerVisible) ||
+      applyTextPositioningOperator(op, args, walk) ||
+      applyTextStateOperator(op, args, walk.stack.current)
     )) {
-      if (isUnsupportedTextOp(op)) {
+      if (isUnsupportedTextOperator(op)) {
         throw new GlyphBuilderAbstention("text-operator", op);
       }
     }
   }
 
   settleClipGlyphs(walk, -1);
-  return walk.out;
+  return walk.glyphs;
 }
 
 /**
@@ -1080,9 +968,7 @@ export function readGlyphs(
  *
  * **No restriction of context, and that is intended.** The merge does not
  * only apply to merged cells: two strictly co-located glyphs
- * are a paint duplicate everywhere. Measured on real documents — over-painting
- * only exists on the header row, 0.6 % to 1.7 % of the glyphs,
- * all at a single ordinate per page. Restricting would therefore protect against nothing
+ * are a paint duplicate everywhere. Restricting would protect against nothing
  * and add a condition that would have to be explained.
  *
  * **It is the STRICT condition that protects**: same character, same position.
@@ -1096,17 +982,17 @@ export function readGlyphs(
  */
 function collapseOverpaint(glyphs: readonly GlyphFragment[]): GlyphFragment[] {
   const seen = new Map<string, GlyphFragment>();
-  const out: GlyphFragment[] = [];
-  for (const g of glyphs) {
-    const key = `${Math.round(g.x * 100)}|${Math.round(g.y * 100)}|${g.text}`;
+  const collapsed: GlyphFragment[] = [];
+  for (const glyph of glyphs) {
+    const key = `${Math.round(glyph.x * 100)}|${Math.round(glyph.y * 100)}|${glyph.text}`;
     const first = seen.get(key);
     if (first === undefined) {
-      const kept = { ...g };
+      const kept = { ...glyph };
       seen.set(key, kept);
-      out.push(kept);
+      collapsed.push(kept);
       continue;
     }
     first.paintCount += 1;
   }
-  return out;
+  return collapsed;
 }

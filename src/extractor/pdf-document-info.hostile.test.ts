@@ -1,6 +1,6 @@
 /** The walks of `pdf-document-info.ts` over the form fields and the attachment tree are bounded on hostile files (security
- *  review of 02/11/2026, finding 8). `onlyInvisibleSignatures` remembered nothing, so a field listing the next one five
- *  times over nine levels made 5^9 visits (and a hundred times over, 10^18); `fieldsOf` and `attachmentCount` had no depth
+ *  review of 02/11/2026, finding 8). `hasOnlyInvisibleSignatures` remembered nothing, so a field listing the next one five
+ *  times over nine levels made 5^9 visits (and a hundred times over, 10^18); `collectFields` and `countAttachments` had no depth
  *  limit, so a long chain of `/Kids` overflowed the stack with a bare `RangeError` that is not a refusal. */
 import { describe, expect, it } from "vitest";
 
@@ -48,7 +48,7 @@ describe("documentInfoOf : un formulaire hostile ne fait ni boucler ni déborder
   });
 
   it("🔴 une chaîne de 12 000 champs imbriqués ne déborde pas la pile", () => {
-    // Objects 6..12005: field n has `/Kids [n+1]`; the last has none. Unbounded, `fieldsOf` recurses 12 000 deep.
+    // Objects 6..12005: field n has `/Kids [n+1]`; the last has none. Unbounded, `collectFields` recurses 12 000 deep.
     const more: string[] = [];
     for (let n = 6; n < 12_006; n += 1) more.push(`<< /FT /Sig /V << >> /Kids [${n + 1} 0 R] >>`);
     more.push("<< /FT /Sig >>");

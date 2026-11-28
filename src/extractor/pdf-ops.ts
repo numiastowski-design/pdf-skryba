@@ -1,57 +1,20 @@
-/** The only file that knows how an operator's arguments are encoded (the shape pdf.js gave, which our reader reproduces):
- *  the operator stream decoded once, into names and plain values.
- *  NOT here: what the operators mean geometrically
- *  (`extractor/glyph-positions.ts`, `extractor/pdf-table-detector.ts`), nor the
- *  object store (`extractor/pdf-images.ts`).
- *  Called by: `extractor/{glyph-positions,pdf-source,pdf-table-detector}.ts`. */
-
-/**
- * pdf-ops — THE DECODING HALF OF THE BOUNDARY: the operator stream, in the
- * shape inherited from pdf.js that our reader reproduces, translated once and for all.
+/** The only file that knows how an operator's arguments are encoded in the named operator list our reader produces
+ *  (`pdf-ops-ours.ts`): the operator stream decoded once, into names and plain values, and the two stacks every walk
+ *  of it keeps (the graphics state, §8.4.2, and optional content, §8.11.3.2).
+ *  NOT here: what the operators mean geometrically (`extractor/glyph-positions.ts`, `extractor/pdf-table-detector.ts`),
+ *  nor the object store (`extractor/pdf-images.ts`).
  *
- * ⚠️ **THIS FILE IS THE ONLY ONE THAT KNOWS THE ENCODING OF OPERATOR
- * ARGUMENTS.** That is its reason for being (14/09/2026): this knowledge lived in nine places of `glyph-positions.ts`,
- * mixed with the geometric reconstruction, and nothing named it.
+ * WHY ONE FILE KNOWS THE ENCODING: spread across the walkers, mixed with the geometric reconstruction, the encoding of
+ * a matrix was read wrongly twice — once as `args as number[]` on an object with numeric keys — and both readings
+ * returned `NaN`.
  *
- * ═══════════════════════════════════════════════════════════════════════════
- * WHY THIS ONE FIRST, AND NOT `constructPath` OR `objs.get`
- * ═══════════════════════════════════════════════════════════════════════════
- * The four undeclared accesses of the repo were ordered by what ALREADY
- * failed, not by what could fail. This one is the only one of the three
- * remaining to have produced a real defect: **two successive reconstructions
- * returned `NaN`** (09/09/2026), one because it read
- * `args as number[]` on an object with numeric keys, the other because it
- * only followed one matrix out of two.
+ * A matrix may arrive under FOUR encodings: six flat numbers, a `Float32Array`, an object with numeric keys, and either
+ * of these forms WRAPPED in a one-element array. **The reading is INDEXED, never based on `.length`**: a `Float32Array`
+ * has one, an object with numeric keys does not. We check what we need — six numbers at indices 0 to 5 — rather than
+ * the type of the container. After `decodeOps`, `transform` and `setTextMatrix` carry an ordinary `Matrix2D`.
  *
- * `constructPath` and `objs.get` never failed, and the second one fails closed
- * (`undefined` on anything unexpected). They come after.
- *
- * ═══════════════════════════════════════════════════════════════════════════
- * THE REAL SHAPES, MEASURED AND NOT GUESSED
- * ═══════════════════════════════════════════════════════════════════════════
- * A matrix arrives under FOUR encodings depending on the operator and the version:
- * six flat numbers, a `Float32Array`, an object with numeric keys, and either
- * of these forms WRAPPED in a one-element array. Measured:
- *
- *     setTextMatrix -> [{"0":1,"1":0,"2":0,"3":1,"4":0,"5":0}]
- *
- * **The reading is INDEXED, never based on `.length`**: a `Float32Array`
- * has one, an object with numeric keys does not, and both are met.
- * We check what we need — six numbers at indices 0 to 5 — rather than
- * the type of the container.
- *
- * After `decodeOps`, `transform` and `setTextMatrix` carry an ordinary
- * `Matrix2D`. No consumer has to know these four forms any more, and (history: before the removal of pdf.js) a
- * `pdfjs-dist` upgrade that changed one of them made
- * `pdf-ops.test.ts` fail — a named test — instead of silently moving a page.
- *
- * ═══════════════════════════════════════════════════════════════════════════
- * WHAT IS DELIBERATELY NOT NORMALISED
- * ═══════════════════════════════════════════════════════════════════════════
- * The other arguments are already ordinary arrays and pass through as they are.
- * Normalising them too would require specifying every operator, hence
- * describing this shape more widely than necessary — the opposite of the goal. We decode
- * what is TRICKY, not everything that exists.
+ * WHAT IS DELIBERATELY NOT NORMALISED: the other arguments are already ordinary arrays and pass through as they are.
+ * Normalising them too would require specifying every operator. We decode what is TRICKY, not everything that exists.
  */
 
 import { ReaderError } from "doc-ir";
@@ -70,7 +33,7 @@ export interface PdfOp {
 
 /** The operations whose argument IS a matrix, and which are therefore the only ones
  *  to go through the unfolding above. */
-const MATRIX_OPS = new Set(["transform", "setTextMatrix"]);
+const MATRIX_OPERATORS = new Set(["transform", "setTextMatrix"]);
 
 /** A point in PATH space — the current matrix has not yet been
  *  applied to it, that is the consumer's role. */
@@ -80,7 +43,7 @@ interface PathPoint {
 }
 
 /** `constructPath`, unfolded: the paint operation, the sub-paths already
- *  decoded, and the box that pdf.js sometimes joined. */
+ *  decoded, and the bounding box when the path carries one. */
 export interface PdfPathArg {
   /** The raw code of the paint operation. */
   paintOp: number;
@@ -96,30 +59,30 @@ export interface PdfPathArg {
 
 /** `n` numbers at indices 0..n-1, whatever the container — `Array`,
  *  `Float32Array`, or object with numeric keys. `undefined` otherwise. */
-function numbersAt(source: unknown, n: number): number[] | undefined {
-  const values = Array.from({ length: n }, (_, k) => {
-    const v = (source as Record<number, unknown> | undefined)?.[k];
-    return typeof v === "number" ? v : undefined;
+function readNumbersAt(source: unknown, count: number): number[] | undefined {
+  const values = Array.from({ length: count }, (_, index) => {
+    const value = (source as Record<number, unknown> | undefined)?.[index];
+    return typeof value === "number" ? value : undefined;
   });
-  return values.every((v): v is number => v !== undefined) ? values : undefined;
+  return values.every((value): value is number => value !== undefined) ? values : undefined;
 }
 
 /** Six numbers at indices 0..5 (a matrix); `undefined` when the shape carries fewer. */
-const sixAt = (source: unknown): number[] | undefined => numbersAt(source, 6);
+const readSixNumbers = (source: unknown): number[] | undefined => readNumbersAt(source, 6);
 
-/** A matrix in the shape pdf.js had, under any of its four encodings. */
-function readMatrixArg(args: unknown): Matrix2D {
-  const m = sixAt(args) ?? (Array.isArray(args) ? sixAt(args[0]) : undefined);
-  if (m === undefined) throw new ReaderError("EXTRACT_FAILED", "text matrix: unrecognized argument shape");
-  return matrixOfSix(m);
+/** A matrix operand, under any of its four encodings. */
+function readMatrixOperand(args: unknown): Matrix2D {
+  const numbers = readSixNumbers(args) ?? (Array.isArray(args) ? readSixNumbers(args[0]) : undefined);
+  if (numbers === undefined) throw new ReaderError("EXTRACT_FAILED", "text matrix: unrecognized argument shape");
+  return createMatrix(numbers);
 }
 
 /** The form XObject `/Matrix` of a `paintFormXObjectBegin` op (`args[0]`: an
  *  Array, a Float32Array or null), or `undefined` when it is not six finite numbers. */
 export function readFormMatrix(args: unknown): Matrix2D | undefined {
-  const m = Array.isArray(args) ? sixAt(args[0]) : undefined;
-  if (m === undefined || !m.every(Number.isFinite)) return undefined;
-  return matrixOfSix(m);
+  const numbers = Array.isArray(args) ? readSixNumbers(args[0]) : undefined;
+  if (numbers === undefined || !numbers.every(Number.isFinite)) return undefined;
+  return createMatrix(numbers);
 }
 
 /** Deepest `q` nesting kept by the PDF walks. Past it `q` pushes nothing and the
@@ -165,9 +128,9 @@ export class GraphicsStateStack<S extends object> {
   }
 }
 
-/** The optional-content (`BDC /OC … EMC`) nesting of a PDF walk. Every marked-content begin pushes a level, so a
- *  plain `BMC` nests correctly; a level hides when it is a switched-off layer. A surplus `EMC` is ignored.
- *  Optional content arrives as `["OC", group]`, the shape pdf.js gave (`group` null when it could not read it: shown). */
+/** The optional-content (`BDC /OC … EMC`, ISO 32000-1 §8.11.3.2) nesting of a PDF walk. Every marked-content begin
+ *  pushes a level, so a plain `BMC` nests correctly; a level hides when it is a switched-off layer. A surplus `EMC` is
+ *  ignored. Optional content arrives as `["OC", group]` (`group` null when it could not be read: shown). */
 export class HiddenLayerStack {
   private readonly levels: boolean[] = [];
   private hiddenCount = 0;
@@ -196,17 +159,18 @@ export class HiddenLayerStack {
   }
 }
 
-const matrixOfSix = (m: readonly number[]): Matrix2D => ({
-  a: m[0]!,
-  b: m[1]!,
-  c: m[2]!,
-  d: m[3]!,
-  e: m[4]!,
-  f: m[5]!,
+/** The matrix of six numbers `[a b c d e f]`. */
+const createMatrix = (numbers: readonly number[]): Matrix2D => ({
+  a: numbers[0]!,
+  b: numbers[1]!,
+  c: numbers[2]!,
+  d: numbers[3]!,
+  e: numbers[4]!,
+  f: numbers[5]!,
 });
 
 /**
- * The numeric `fnArray` (shape inherited from pdf.js, which our reader reproduces) → named, unfolded operations.
+ * A numeric operator list (`fnArray` of codes, `argsArray` of their arguments) → named, unfolded operations.
  *
  * `OPS` is INJECTED rather than imported: this module depends on no reader,
  * so it stays testable without paying for the import. It is the boundary (`pdf-source.ts`) that
@@ -220,31 +184,24 @@ export function decodeOps(
   opList: { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> },
   OPS: Record<string, number>,
 ): PdfOp[] {
-  const byCode = new Map<number, string>(Object.entries(OPS).map(([name, code]) => [code, name]));
-  const out: PdfOp[] = [];
-  for (let i = 0; i < opList.fnArray.length; i++) {
-    const name = byCode.get(opList.fnArray[i]!);
+  const nameByCode = new Map<number, string>(Object.entries(OPS).map(([name, code]) => [code, name]));
+  const decoded: PdfOp[] = [];
+  for (let index = 0; index < opList.fnArray.length; index++) {
+    const name = nameByCode.get(opList.fnArray[index]!);
     if (name === undefined) continue;
-    const raw = opList.argsArray[i];
-    if (MATRIX_OPS.has(name)) out.push({ op: name, args: readMatrixArg(raw) });
-    else if (name === "constructPath") out.push({ op: name, args: readPathArg(raw, OPS) });
-    else out.push({ op: name, args: raw });
+    const rawArgs = opList.argsArray[index];
+    if (MATRIX_OPERATORS.has(name)) decoded.push({ op: name, args: readMatrixOperand(rawArgs) });
+    else if (name === "constructPath") decoded.push({ op: name, args: readPathArg(rawArgs, OPS) });
+    else decoded.push({ op: name, args: rawArgs });
   }
-  return out;
+  return decoded;
 }
 
-/** Empirically verified (04/09/2026) against the real operator list of the
- *  pdf.js then installed (removed 01/11/2026; our reader reproduces this encoding) — not documented upstream, so
- *  its tests pin it. Inside a `constructPath` op's
- *  packed args (a flat numeric array), sub-path segments are encoded as
- *  `[segCode, ...coords]` repeated: `0` = moveTo (2 coords), `1` = lineTo
- *  (2 coords), `4` = closePath (no coords, and it REPEATS the sub-path's
- *  starting point — see the code). Confirmed to reconstruct both a
- *  `rectangle()` call and a plain two-point line exactly. Any other code
- *  (curves, anything this codebase hasn't seen) stops decoding THAT
- *  path — a straight-line-only table border is exactly what this detector
- *  needs, a curve is never one, so bailing out on an unrecognized segment
- *  is a safe, documented limitation, not a silently wrong answer. */
+/** The sub-paths of a `constructPath` op's packed segments (a flat numeric array, an encoding pinned by its tests):
+ *  `[segmentCode, ...coordinates]` repeated, `0` = moveTo (2 coordinates), `1` = lineTo (2 coordinates), `4` =
+ *  closePath (no coordinates, and it REPEATS the sub-path's starting point — see the code). Any other code (a curve)
+ *  stops decoding THAT path: a straight-line table border is what the detector needs, a curve is never one, so
+ *  stopping on an unrecognized segment is a documented limitation, not a silently wrong answer. */
 export function decodePathSubpaths(packed: ArrayLike<number>): { x: number; y: number }[][] {
   const subpaths: { x: number; y: number }[][] = [];
   let current: { x: number; y: number }[] = [];
@@ -259,19 +216,9 @@ export function decodePathSubpaths(packed: ArrayLike<number>): { x: number; y: n
       current.push({ x: packed[i + 1]!, y: packed[i + 2]! });
       i += 3;
     } else if (code === 4) {
-      // SUB-PATH CLOSING — fixed on 11/09/2026. Skipping this code without
-      // doing anything cost the LAST SIDE of every rectangle: four points
-      // only describe three segments, and the fourth connects the last point
-      // to the first. Measured on a real report card: the header frame of
-      // page 1 offered only ONE vertical where a grid requires two, so
-      // no region could form and the block disappeared WITHOUT
-      // ANY SIGNAL. The page frame lost its own in the same way.
-      //
-      // The table of the same page did not suffer from it: its borders are
-      // painted as dozens of overlapping paths, and the missing side
-      // of one rectangle is given back there by the next. A frame drawn ONCE
-      // has no such safety net — that is why the defect stayed
-      // invisible until now.
+      // SUB-PATH CLOSING (§8.5.2.1, `h`). Skipping this code would cost the LAST SIDE of every rectangle: four points
+      // only describe three segments, and the fourth connects the last point to the first. A frame drawn ONCE then
+      // offers one vertical where a grid needs two, and the block it frames disappears without any signal.
       //
       // Repeating the starting point is the faithful form of a closed polyline:
       // `subpathsToSegments` draws the missing side from it without having to
@@ -292,24 +239,12 @@ export function decodePathSubpaths(packed: ArrayLike<number>): { x: number; y: n
  * `constructPath`, unfolded — **its wrapper included**.
  *
  * `args = [paintOp, [packedSegments], minMax]`: the segments are themselves
- * in a one-element array. `args[1][0]`, never `args[1]`. Established
- * empirically on 04/09/2026, **not documented upstream**, and this unwrapping
- * used to live in a comment at two call sites without a single test.
+ * in a one-element array. `args[1][0]`, never `args[1]`; the tests pin this shape.
  *
- * ⚠️ **A PATH WITHOUT SEGMENTS IS A NORMAL STATE, NOT AN UNKNOWN SHAPE.**
- * Measured on 14/09/2026 on the 34 `constructPath` of the corpus:
+ * ⚠️ **A PATH WITHOUT SEGMENTS IS A NORMAL STATE, NOT AN UNKNOWN SHAPE**: `args[1]` is then `[null]`, and the path
+ * returns `subpaths: []`.
  *
- *     20 x   args[1] = Array(1), [0] = object     (segments)
- *     14 x   args[1] = Array(1), [0] = null       (no segment)
- *
- * Four out of ten carry none. The old code never saw it: it
- * decoded AFTER having filtered on the paint operation. By moving the
- * decoding up into the boundary, this case becomes visible — it returns `subpaths: []`,
- * and it is the oracle that found it by tripping over it.
- *
- * The NON-wrapped form has **never been observed** (34 out of 34 are
- * wrapped). It is accepted anyway because telling it apart costs one
- * line and because it is toward it that a version upgrade would tip.
+ * The NON-wrapped form is accepted too: telling it apart costs one line.
  *
  * Throws on a truly unknown shape rather than returning an empty path: an
  * empty path would be indistinguishable from a path without segments, and the detector
@@ -324,26 +259,19 @@ export function readPathArg(args: unknown, OPS?: Record<string, number>): PdfPat
     throw new ReaderError("EXTRACT_FAILED", "constructPath: unrecognized argument shape");
   }
   const packed: unknown = Array.isArray(wrapper) && typeof wrapper[0] !== "number" ? wrapper[0] : wrapper;
-  // `args[0]` lives in the SAME code space as `OPS` — its numeric value
-  // is literally `OPS.stroke`, `OPS.fill`, etc. (verified on 04/09/2026 by
-  // printing both side by side against a synthetic `drawLine`). Naming it
-  // here is what lets a consumer classify a paint without
-  // knowing pdf.js.
+  // `args[0]` lives in the SAME code space as `OPS` — its numeric value is `OPS.stroke`, `OPS.fill`, etc. Naming it
+  // here is what lets a consumer classify a paint without knowing the codes.
   const paint = OPS === undefined ? undefined : Object.keys(OPS).find((name) => OPS[name] === paintOp);
   return {
     paintOp,
     ...(paint !== undefined ? { paint } : {}),
     subpaths: packed === null || packed === undefined ? [] : decodePathSubpaths(packed as ArrayLike<number>),
-    // ⚠️ `minMax` is a **Float32Array**, measured: 20 out of 20 of those that
-    // carry one. `Array.isArray` returns `false` on it — I wrote it that way on the
-    // first draft and the colour dots disappeared, because their
-    // detection rests entirely on this box (a disc is a path with
-    // CURVES that `decodePathSubpaths` refuses: `minMax` is then the only
-    // trace of its extent). The test caught it; this is exactly the
-    // trap that this file's header describes.
+    // ⚠️ `minMax` may be a **Float32Array**, on which `Array.isArray` returns `false`: it is read by index. A disc is a
+    // path of CURVES that `decodePathSubpaths` refuses, so `minMax` is then the only trace of its extent — and the
+    // colour dots are detected from it.
     ...(() => {
-      const mm = numbersAt(minMax, 4);
-      return mm === undefined ? {} : { minMax: mm };
+      const box = readNumbersAt(minMax, 4);
+      return box === undefined ? {} : { minMax: box };
     })(),
   };
 }
