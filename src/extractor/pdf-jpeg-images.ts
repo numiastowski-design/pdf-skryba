@@ -134,11 +134,16 @@ function decodeJpegPixels(
   if (readAlpha === undefined) return rgb.data;
   const alpha = readAlpha();
   if (alpha === undefined) return new Uint8Array(0);
-  const rgba = new Uint8Array(width * height * 4);
-  for (let pixel = 0; pixel < width * height; pixel += 1) {
-    rgba[pixel * 4] = rgb.data[pixel * 3]!;
-    rgba[pixel * 4 + 1] = rgb.data[pixel * 3 + 1]!;
-    rgba[pixel * 4 + 2] = rgb.data[pixel * 3 + 2]!;
+  return interleaveRgbAlpha(rgb.data, alpha, width * height);
+}
+
+/** RGB pixels and one alpha byte per pixel, as RGBA. */
+function interleaveRgbAlpha(rgb: Uint8Array, alpha: Uint8Array, pixelCount: number): Uint8Array {
+  const rgba = new Uint8Array(pixelCount * 4);
+  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
+    rgba[pixel * 4] = rgb[pixel * 3]!;
+    rgba[pixel * 4 + 1] = rgb[pixel * 3 + 1]!;
+    rgba[pixel * 4 + 2] = rgb[pixel * 3 + 2]!;
     rgba[pixel * 4 + 3] = alpha[pixel]!;
   }
   return rgba;

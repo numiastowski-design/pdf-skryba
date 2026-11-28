@@ -69,12 +69,16 @@ function buildPixels(
   return data;
 }
 
+/** A stencil mask's size and the sample value that paints (0 or 1). */
+interface StencilLayout {
+  readonly width: number;
+  readonly height: number;
+  readonly paintsOn: number;
+}
+
 /** The size and the sample that PAINTS, or `undefined` when the stencil mask is not one we read. §8.9.6.2: the default
  *  `/Decode` of an image mask is [0 1], so a sample of 0 paints; [1 0] swaps them. */
-function readStencilLayout(
-  doc: PdfObjectsDocument,
-  dict: PdfDict,
-): { width: number; height: number; paintsOn: number } | undefined {
+function readStencilLayout(doc: PdfObjectsDocument, dict: PdfDict): StencilLayout | undefined {
   if (!isStencilSupported(doc, dict)) return undefined;
   const width = numberOf(doc.resolve(dict.get("Width")));
   const height = numberOf(doc.resolve(dict.get("Height")));

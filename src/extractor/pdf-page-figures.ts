@@ -28,6 +28,34 @@ export interface PageFigures {
   lost: () => { slow: number; unreadable: number; places: readonly LostPlace[] };
 }
 
+/** The block lists nested in a block that `placeDocumentImages` walks: the cells of a table and of columns, the items of
+ *  a list. `footnote`, `section` and `tabs` are not walked (a limit, written). */
+function nestedBlockListsOf(block: IRBlock): readonly (readonly IRBlock[])[] {
+  switch (block.kind) {
+    case "table":
+      return block.rows.flatMap((row) => row.cells.map((cell) => cell.blocks));
+    case "columns":
+      return block.cells;
+    case "list":
+      return block.items;
+    case "heading":
+    case "paragraph":
+    case "image":
+    case "chart":
+    case "footnote":
+    case "equation":
+    case "toc":
+    case "section":
+    case "tabs":
+    case "diagramText":
+      return [];
+    default: {
+      const unexpected: never = block;
+      return unexpected;
+    }
+  }
+}
+
 /** The PNG of a picture's pixels, by the pixel object itself (`encodeOurPixels`). Weak: it goes with the document's
  *  cache entry. */
 const pngByPixels = new WeakMap<object, { png: { bytes: Uint8Array; mimeType: string } | undefined }>();
@@ -66,10 +94,7 @@ export const pageFigures = (
     for (const block of blocks) {
       const raw = documentImages.get(block);
       if (raw !== undefined) store.keep(raw);
-      if (block.kind === "table")
-        for (const row of block.rows) for (const cell of row.cells) placeDocumentImages(cell.blocks);
-      else if (block.kind === "columns" || block.kind === "list")
-        for (const part of block.kind === "columns" ? block.cells : block.items) placeDocumentImages(part);
+      for (const nested of nestedBlockListsOf(block)) placeDocumentImages(nested);
     }
   };
 

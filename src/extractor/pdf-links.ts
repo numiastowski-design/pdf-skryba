@@ -84,12 +84,9 @@ const mapGlyphsToCodeUnits = (
   return glyphAt;
 };
 
-/** Rule 4, between: the spaces and punctuation flanked by two characters of the same target take it. `linkAt` holds
- *  an index per code unit of `text`, filled in place; `targetOf` names an index's target. */
-export const fillBetween = (text: string, linkAt: (number | undefined)[], targetOf: (link: number) => string): void => {
-  // Two passes, never a scan per character: a dot leader of n dots would cost n².
-  // `left[index]`: the link of the nearest character before `index` that is linked or a word character, read across
-  // spaces and punctuation; `undefined` when that character is an unlinked word, or none.
+/** The first pass of `fillBetween`: for each code unit, the link of the nearest character before it that is linked or a
+ *  word character, read across spaces and punctuation; `undefined` when that character is an unlinked word, or none. */
+function findLinksToTheLeft(text: string, linkAt: readonly (number | undefined)[]): (number | undefined)[] {
   const left: (number | undefined)[] = new Array<number | undefined>(text.length).fill(undefined);
   let last: number | undefined;
   for (let index = 0; index < text.length; index++) {
@@ -98,6 +95,14 @@ export const fillBetween = (text: string, linkAt: (number | undefined)[], target
     if (link !== undefined) last = link;
     else if (WORD_CHARACTER.test(text[index]!)) last = undefined;
   }
+  return left;
+}
+
+/** Rule 4, between: the spaces and punctuation flanked by two characters of the same target take it. `linkAt` holds
+ *  an index per code unit of `text`, filled in place; `targetOf` names an index's target. */
+export const fillBetween = (text: string, linkAt: (number | undefined)[], targetOf: (link: number) => string): void => {
+  // Two passes, never a scan per character: a dot leader of n dots would cost n².
+  const left = findLinksToTheLeft(text, linkAt);
   let next: number | undefined;
   for (let index = text.length - 1; index >= 0; index--) {
     const link = linkAt[index];
@@ -128,10 +133,13 @@ export const linkSpansOfPage = <T extends PdfTextRun>(
 
 /** A run whose words some link covers: its glyph per code unit, and each covered word with the links that cover it. */
 type PlacedRun<T> = {
-  run: T;
-  at: (GlyphFragment | undefined)[];
-  words: { start: number; end: number; links: number[] }[];
+  readonly run: T;
+  readonly at: readonly (GlyphFragment | undefined)[];
+  readonly words: readonly CoveredWord[];
 };
+
+/** A word of a run, `[start, end)` in code units, and the links that cover all its glyphs. */
+type CoveredWord = { readonly start: number; readonly end: number; readonly links: readonly number[] };
 
 /** Rules 1 to 3: ties each word of each run to the links whose rectangle holds the centre of all its glyphs. A link
  *  that is only partly on a word, that covers one word with another target, or that sits on a run the glyphs do not
@@ -154,26 +162,37 @@ function tieWordsToLinks<T extends PdfTextRun>(
       for (const index of touching) abstained.add(index);
       continue;
     }
-    const words: PlacedRun<T>["words"] = [];
+    const words: CoveredWord[] = [];
     for (const match of run.text.matchAll(WORDS)) {
       const start = match.index;
       const end = start + match[0].length;
       const wordGlyphs = [...new Set(at.slice(start, end))].filter(
         (glyph): glyph is GlyphFragment => glyph !== undefined,
       );
-      const covering: number[] = [];
-      for (const index of touching) {
-        const insideCount = wordGlyphs.filter((glyph) => centreIn(links[index]!.rect, glyph)).length;
-        if (insideCount === wordGlyphs.length) covering.push(index);
-        else if (insideCount > 0) abstained.add(index);
-      }
-      if (new Set(covering.map((index) => links[index]!.url)).size > 1)
-        for (const index of covering) abstained.add(index);
+      const covering = findCoveringLinks(wordGlyphs, touching, links, abstained);
       if (covering.length > 0) words.push({ start, end, links: covering });
     }
     if (words.length > 0) placed.push({ run, at, words });
   }
   return placed;
+}
+
+/** Rules 2 and 3 for one word: the touching links whose rectangle holds the centre of every glyph of the word. A link
+ *  that holds some of them only, and every covering link when they name different targets, is added to `abstained`. */
+function findCoveringLinks(
+  wordGlyphs: readonly GlyphFragment[],
+  touching: readonly number[],
+  links: readonly PdfLinkAnnotation[],
+  abstained: Set<number>,
+): number[] {
+  const covering: number[] = [];
+  for (const index of touching) {
+    const insideCount = wordGlyphs.filter((glyph) => centreIn(links[index]!.rect, glyph)).length;
+    if (insideCount === wordGlyphs.length) covering.push(index);
+    else if (insideCount > 0) abstained.add(index);
+  }
+  if (new Set(covering.map((index) => links[index]!.url)).size > 1) for (const index of covering) abstained.add(index);
+  return covering;
 }
 
 /** Rule 4, glued punctuation: outward from a linked word character, in both directions, while the glyph centre stays

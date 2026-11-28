@@ -91,11 +91,7 @@ function writeSampleColours(
   const { data, channels } = into;
   const { components, bitsPerComponent } = layout;
   const samplesPerPixel = components === 3 ? 3 : 1;
-  // The scale is a table built once, so that the innermost loop neither divides nor rounds.
-  const maxSampleValue = (1 << bitsPerComponent) - 1;
-  const scale = new Uint8Array(maxSampleValue + 1);
-  for (let value = 0; value <= maxSampleValue; value += 1)
-    scale[value] = bitsPerComponent === 8 ? value : Math.round((value * 255) / maxSampleValue);
+  const scale = buildScaleTable(bitsPerComponent);
   // Two loops on purpose: a grey sample is read and scaled once, then written three times.
   if (components === 3) {
     for (let i = 0; i < pixels; i += 1) {
@@ -112,6 +108,16 @@ function writeSampleColours(
     data[outputOffset + 1] = grey;
     data[outputOffset + 2] = grey;
   }
+}
+
+/** The 8-bit value of each sample value of `bitsPerComponent` bits (0 → 0, the largest value → 255): a table built
+ *  once, so that the innermost loop neither divides nor rounds. */
+function buildScaleTable(bitsPerComponent: number): Uint8Array {
+  const maxSampleValue = (1 << bitsPerComponent) - 1;
+  const scale = new Uint8Array(maxSampleValue + 1);
+  for (let value = 0; value <= maxSampleValue; value += 1)
+    scale[value] = bitsPerComponent === 8 ? value : Math.round((value * 255) / maxSampleValue);
+  return scale;
 }
 
 /** The lookup-table entry of each index in the three channels (an index above `hival` reads the entry of `hival`): the

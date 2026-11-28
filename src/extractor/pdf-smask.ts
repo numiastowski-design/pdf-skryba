@@ -62,8 +62,10 @@ function decodeCcittMaskSamples(
 ): Uint8Array | undefined {
   const decodeParms = doc.dictOf(doc.resolve(mask.dict.get("DecodeParms")));
   const readParm = (key: string): PdfValue | undefined => doc.resolve(decodeParms?.get(key));
-  const readFlag = (key: string): boolean =>
-    readParm(key)?.kind === "bool" && (readParm(key) as { value: boolean }).value;
+  const readFlag = (key: string): boolean => {
+    const value = readParm(key);
+    return value?.kind === "bool" && value.value;
+  };
   const image = decodeCcittFax(doc.rawStreamBytes(mask), {
     K: numberOf(readParm("K")) ?? 0,
     EndOfLine: readFlag("EndOfLine"),
@@ -124,7 +126,7 @@ function readMaskSamples(
   doc: PdfObjectsDocument,
   mask: PdfStream,
   filter: string | undefined,
-  size: { maskWidth: number; maskHeight: number },
+  size: { readonly maskWidth: number; readonly maskHeight: number },
 ): Uint8Array | undefined {
   try {
     if (filter === "CCITTFaxDecode") return decodeCcittMaskSamples(doc, mask, size.maskWidth, size.maskHeight);
@@ -156,15 +158,36 @@ export function alphaOf(
   )
     return undefined;
   const filter = singleFilterOf(doc, mask.dict);
-  let samples = readMaskSamples(doc, mask, filter, { maskWidth, maskHeight });
+  const samples = readMaskSamples(doc, mask, filter, { maskWidth, maskHeight });
   if (samples === undefined || samples.length < maskWidth * maskHeight) return undefined;
-  // A mask's `/Decode` is applied to its 8-bit samples as a picture's is (`decodeSample`); a CCITT mask applied it
-  // while it was decoded.
+  const decoded = applyMaskDecode(doc, mask, filter, samples, maskWidth * maskHeight);
+  return resampleNearest(decoded, { maskWidth, maskHeight }, width, height);
+}
+
+/** The mask's samples under its `/Decode`, applied to its 8-bit samples as a picture's is (`decodeSample`); a CCITT mask
+ *  applied it while it was decoded, and a mask with no `/Decode` keeps its samples as they are. */
+function applyMaskDecode(
+  doc: PdfObjectsDocument,
+  mask: PdfStream,
+  filter: string | undefined,
+  samples: Uint8Array,
+  sampleCount: number,
+): Uint8Array {
   const pairs = filter === "CCITTFaxDecode" ? undefined : decodeArrayOf(doc, mask.dict, 1);
-  if (pairs !== undefined && pairs !== null) {
-    const pair = pairs[0]!;
-    samples = Uint8Array.from(samples.subarray(0, maskWidth * maskHeight), (sample) => decodeSample(sample, pair));
-  }
+  if (pairs === undefined || pairs === null) return samples;
+  const pair = pairs[0]!;
+  return Uint8Array.from(samples.subarray(0, sampleCount), (sample) => decodeSample(sample, pair));
+}
+
+/** The mask resampled to the picture's size: each picture pixel takes the mask sample at
+ *  `floor(x · maskWidth / width)`, `floor(y · maskHeight / height)`. */
+function resampleNearest(
+  samples: Uint8Array,
+  size: { readonly maskWidth: number; readonly maskHeight: number },
+  width: number,
+  height: number,
+): Uint8Array {
+  const { maskWidth, maskHeight } = size;
   const alpha = new Uint8Array(width * height);
   for (let y = 0; y < height; y += 1) {
     const maskY = Math.floor((y * maskHeight) / height);

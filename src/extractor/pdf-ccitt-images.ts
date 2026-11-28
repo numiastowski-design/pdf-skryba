@@ -9,7 +9,7 @@
 import { decodeCcittFax } from "./codecs/ccitt-fax";
 import { singleFilterOf, type PdfObjectsDocument } from "./pdf-objects/document";
 import { objectRefOf, pictureSizeOk, type PictureScope } from "./pdf-image-pixels";
-import type { PdfValue } from "./pdf-objects/objects";
+import type { PdfStream, PdfValue } from "./pdf-objects/objects";
 import { partOrAbsent } from "./pdf-objects/refusal";
 
 /** The object the image reader reads: `kind` is one of the image reader's pixel kinds (`ImageKindLike`). */
@@ -39,7 +39,7 @@ function isTrue(value: PdfValue | undefined): boolean {
 
 /** The image stream declared under a page's resource name, when it is one we decode: an image (not a mask), filtered by
  *  CCITTFaxDecode only. */
-function readCcittStream(doc: PdfObjectsDocument, declared: PdfValue | undefined) {
+function readCcittStream(doc: PdfObjectsDocument, declared: PdfValue | undefined): PdfStream | undefined {
   const stream = doc.resolve(declared);
   if (stream?.kind !== "stream") return undefined;
   const dict = stream.dict;

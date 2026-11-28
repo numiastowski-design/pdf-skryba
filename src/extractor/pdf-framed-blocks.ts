@@ -65,10 +65,10 @@ const computeBaseline = (run: PdfTextRun): [{ x: number; y: number }, { x: numbe
 /** The box of every baseline end of a line's inked fragments, computed ONCE per line; `undefined` for a line of blanks only,
  *  which is nowhere. Every end inside a rectangle is the same as this box inside it. */
 interface LineBox {
-  xMin: number;
-  xMax: number;
-  yMin: number;
-  yMax: number;
+  readonly xMin: number;
+  readonly xMax: number;
+  readonly yMin: number;
+  readonly yMax: number;
 }
 
 /** The smallest box holding both; either may be absent. */
@@ -100,6 +100,17 @@ const isBoxInside = (box: LineBox, frame: ContainerBox): boolean => {
     box.xMax <= frame.right + overhang &&
     box.yMin >= frame.bottom - overhang &&
     box.yMax <= frame.top + overhang
+  );
+};
+
+/** Whether the frame, each edge widened by `MAX_FRAME_OVERHANG_PT`, meets the band's ink box. */
+const isReaching = (frame: ContainerBox, reach: LineBox): boolean => {
+  const overhang = MAX_FRAME_OVERHANG_PT;
+  return (
+    frame.right + overhang >= reach.xMin &&
+    frame.left - overhang <= reach.xMax &&
+    frame.top + overhang >= reach.yMin &&
+    frame.bottom - overhang <= reach.yMax
   );
 };
 
@@ -135,15 +146,7 @@ export const splitFramed = (lines: readonly PdfTextRun[][], frames: readonly Con
   const inkedCount = boxes.filter((box) => box !== undefined).length;
   // A frame that does not reach the band's own ink holds none of its lines: left out before any line is tested.
   const reach = boxes.reduce<LineBox | undefined>(joinBoxes, undefined);
-  const overhang = MAX_FRAME_OVERHANG_PT;
-  const candidates = sortByArea(frames).filter(
-    (frame) =>
-      reach !== undefined &&
-      frame.right + overhang >= reach.xMin &&
-      frame.left - overhang <= reach.xMax &&
-      frame.top + overhang >= reach.yMin &&
-      frame.bottom - overhang <= reach.yMax,
-  );
+  const candidates = sortByArea(frames).filter((frame) => reach !== undefined && isReaching(frame, reach));
   const owners = boxes.map((box) =>
     box === undefined ? undefined : candidates.find((frame) => isBoxInside(box, frame)),
   );

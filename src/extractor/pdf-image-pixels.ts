@@ -69,8 +69,7 @@ export function jpegFrameOf(raw: Uint8Array): { components: number; width: numbe
     if (marker === 0xda || marker === 0xd9) return undefined; // start of scan or end of image: no frame header before it
     const length = (raw[offset + 2]! << 8) | raw[offset + 3]!;
     if (length < 2) return undefined;
-    const isFrame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-    if (isFrame) {
+    if (isStartOfFrameMarker(marker)) {
       if (offset + 10 > raw.length) return undefined;
       const height = (raw[offset + 5]! << 8) | raw[offset + 6]!;
       const width = (raw[offset + 7]! << 8) | raw[offset + 8]!;
@@ -79,6 +78,12 @@ export function jpegFrameOf(raw: Uint8Array): { components: number; width: numbe
     offset += 2 + length;
   }
   return undefined;
+}
+
+/** Whether a JPEG marker is a start of frame (SOF0..SOF15), the three markers of that range that are not excluded:
+ *  DHT (C4), JPG (C8), DAC (CC). */
+function isStartOfFrameMarker(marker: number): boolean {
+  return marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
 }
 
 /** The components the colour space declares (§8.6.4, §8.6.5.5): 4 for DeviceCMYK, 3 for DeviceRGB and ICCBased N = 3,
@@ -108,29 +113,28 @@ export function rgbOf(
   }
   const pixelCount = decoded.width * decoded.height;
   const data = new Uint8Array(pixelCount * 3);
-  if (decoded.numComponents === 1) {
-    for (let pixel = 0; pixel < pixelCount; pixel += 1) data.fill(decoded.data[pixel]!, pixel * 3, pixel * 3 + 3);
-  } else if (decoded.numComponents === 3) {
-    // YCbCr -> RGB with the reference decoder's constants and rounding when the colour transform is due (the components
-    // are then Y, Cb, Cr); the components as they are otherwise (R, G, B).
-    for (let pixel = 0; pixel < pixelCount; pixel += 1) {
-      const first = decoded.data[pixel * 3]!;
-      const second = decoded.data[pixel * 3 + 1]!;
-      const third = decoded.data[pixel * 3 + 2]!;
-      if (decoded.transform) {
-        data[pixel * 3] = roundToByte(first - 179.456 + 1.402 * third);
-        data[pixel * 3 + 1] = roundToByte(first + 135.459 - 0.344 * second - 0.714 * third);
-        data[pixel * 3 + 2] = roundToByte(first - 226.816 + 1.772 * second);
-      } else {
-        data[pixel * 3] = first;
-        data[pixel * 3 + 1] = second;
-        data[pixel * 3 + 2] = third;
-      }
-    }
-  } else {
-    return undefined;
-  }
+  if (decoded.numComponents === 1) writeGreyAsRgb(decoded.data, data, pixelCount);
+  else if (decoded.numComponents !== 3) return undefined;
+  else if (decoded.transform) writeYCbCrAsRgb(decoded.data, data, pixelCount);
+  else data.set(decoded.data.subarray(0, pixelCount * 3));
   return { width: decoded.width, height: decoded.height, data };
+}
+
+/** One grey sample per pixel, written three times into `data`. */
+function writeGreyAsRgb(grey: Uint8Array, data: Uint8Array, pixelCount: number): void {
+  for (let pixel = 0; pixel < pixelCount; pixel += 1) data.fill(grey[pixel]!, pixel * 3, pixel * 3 + 3);
+}
+
+/** Y, Cb, Cr per pixel, converted into R, G, B in `data` with the reference decoder's constants and rounding. */
+function writeYCbCrAsRgb(yCbCr: Uint8Array, data: Uint8Array, pixelCount: number): void {
+  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
+    const first = yCbCr[pixel * 3]!;
+    const second = yCbCr[pixel * 3 + 1]!;
+    const third = yCbCr[pixel * 3 + 2]!;
+    data[pixel * 3] = roundToByte(first - 179.456 + 1.402 * third);
+    data[pixel * 3 + 1] = roundToByte(first + 135.459 - 0.344 * second - 0.714 * third);
+    data[pixel * 3 + 2] = roundToByte(first - 226.816 + 1.772 * second);
+  }
 }
 
 /** A value stored in an 8-bit clamped array: clamped to [0, 255], rounded half to even (the rounding of

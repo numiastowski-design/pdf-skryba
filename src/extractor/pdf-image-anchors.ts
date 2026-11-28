@@ -76,19 +76,19 @@ export function interleaveImages(
 /** A text line of a rendered segment, with its geometry (non-blank items only: a blank has height 0). */
 interface PlacedLine {
   /** Index of the rendered segment that holds the line, and of the line inside it. */
-  segment: number;
-  line: number;
-  middle: number;
-  top: number;
-  bottom: number;
-  left: number;
-  right: number;
+  readonly segment: number;
+  readonly line: number;
+  readonly middle: number;
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
 }
 
 /** A place between two lines: `at` lines of segment `segment` come before it (`at` = 0 is the start of the segment). */
 interface Cut {
-  segment: number;
-  at: number;
+  readonly segment: number;
+  readonly at: number;
 }
 
 /** The lines of the rendered segments in reading order. A line of blanks only is left out. */
@@ -149,9 +149,9 @@ const findWantedCut = (anchor: ImageAnchor, lines: readonly PlacedLine[]): { cut
 /** What `settleCut` remembers across the anchors of one page: the blocks of each whole segment, the segments that read
  *  as ONE block (no interior boundary to look for), and the boundary answers already computed. */
 interface SettleCache {
-  whole: Map<number, string>;
-  single: Set<number>;
-  boundaries: Map<string, boolean>;
+  readonly whole: Map<number, string>;
+  readonly single: Set<number>;
+  readonly boundaries: Map<string, boolean>;
 }
 /**
  * A place INSIDE a segment is kept only when it falls on a block boundary: reading the two halves apart gives exactly the blocks of
@@ -181,7 +181,7 @@ const settleCut = (
     // below would walk every line for nothing, two `toBlocks` runs a step.
     if (blocks.length <= 1) single.add(cut.segment);
   }
-  if (single.has(cut.segment)) return retreat ? { segment: cut.segment, at: 0 } : { segment: cut.segment + 1, at: 0 };
+  if (single.has(cut.segment)) return segmentEdge(cut.segment, retreat);
   // Boundary answers are MEMOIZED across anchors: each test costs two toBlocks runs of the segment, and several anchors
   // walk the same indexes — without the cache a long segment costs O(anchors x lines^2) toBlocks runs.
   const isBoundary = (at: number): boolean => {
@@ -196,8 +196,12 @@ const settleCut = (
   const step = retreat ? -1 : 1;
   for (let at = cut.at; at > 0 && at < lines.length; at += step)
     if (isBoundary(at)) return { segment: cut.segment, at };
-  return retreat ? { segment: cut.segment, at: 0 } : { segment: cut.segment + 1, at: 0 };
+  return segmentEdge(cut.segment, retreat);
 };
+
+/** The place before the segment (`retreat`) or after it, which is the start of the next. */
+const segmentEdge = (segment: number, retreat: boolean): Cut =>
+  retreat ? { segment, at: 0 } : { segment: segment + 1, at: 0 };
 
 /** A TAGGED page: the text of the WHOLE page is read in the declared order once, the images are then slid between its blocks. */
 const readTaggedPage = (
@@ -220,12 +224,7 @@ const readTaggedPage = (
       .flatMap((region) => region.blocks);
   const out: IRBlock[] = [];
   read.forEach((linesOfSegment, segment) => {
-    const cutIndexes = [
-      ...new Set([
-        0,
-        ...[...byPlace.keys()].flatMap((key) => (key.startsWith(`${segment}:`) ? [Number(key.split(":")[1])] : [])),
-      ]),
-    ].sort((first, second) => first - second);
+    const cutIndexes = cutIndexesOf(byPlace, segment);
     cutIndexes.forEach((at, i) => {
       out.push(...imagesAt(segment, at));
       out.push(...toBlocks(linesOfSegment.slice(at, cutIndexes[i + 1] ?? linesOfSegment.length)));
@@ -234,6 +233,15 @@ const readTaggedPage = (
   out.push(...imagesAt(read.length, 0));
   return out;
 };
+
+/** Where segment `segment` is cut: its start, then every place an image settled in it, in ascending order. */
+const cutIndexesOf = (byPlace: ReadonlyMap<string, PageRegion[]>, segment: number): number[] =>
+  [
+    ...new Set([
+      0,
+      ...[...byPlace.keys()].flatMap((key) => (key.startsWith(`${segment}:`) ? [Number(key.split(":")[1])] : [])),
+    ]),
+  ].sort((first, second) => first - second);
 
 /**
  * Does the chunked reading put a ranked line BEFORE a line of a later chunk that the document declares earlier? `chunks` holds, per
@@ -282,18 +290,18 @@ export interface BandRendering {
 /** What `rowBlocks` needs beyond the bands: the frames of the page and the option that says what to do with them, and the
  *  figures that follow a row of bands (`figuresUnder`). */
 interface RowExtras {
-  framed: FramedBlocks;
-  frames: readonly ContainerBox[];
-  figuresUnder: (bands: readonly PdfTextRun[][][]) => IRBlock[];
+  readonly framed: FramedBlocks;
+  readonly frames: readonly ContainerBox[];
+  readonly figuresUnder: (bands: readonly PdfTextRun[][][]) => IRBlock[];
 }
 
 /** What the figures of a column table need: the cuts and the band centres of the page, the overflowing images still to
  *  place, and the figure of an anchor (image and caption in their one-cell table; marks the anchor placed). */
 interface FigureContext {
-  cuts: readonly number[];
-  centres: readonly number[];
-  pending: () => ImageAnchor[];
-  figure: (a: ImageAnchor) => IRBlock[];
+  readonly cuts: readonly number[];
+  readonly centres: readonly number[];
+  readonly pending: () => ImageAnchor[];
+  readonly figure: (a: ImageAnchor) => IRBlock[];
 }
 
 /** The centre of each band of the page, between its edges and its cuts. */
@@ -353,8 +361,8 @@ function renderBands(
 
 /** The segments grouped: a run of neighbouring bands, or one full-width block. */
 interface BandRun<T> {
-  column: boolean;
-  bands: T[][][];
+  readonly column: boolean;
+  readonly bands: T[][][];
 }
 
 /** The segments in runs: neighbouring column bands together, every full-width block on its own. */
@@ -513,49 +521,73 @@ const rowBlocks = (
     for (const fragment of lines.flat()) if (fragment.text.trim().length > 0 && fragment.x < left) left = fragment.x;
     return cuts.filter((cut) => cut <= left).length;
   };
+  return groupIntoRows(run.bands, findColumn).flatMap((bands) => renderRow(bands, toBlocks, extras, bandLayout));
+};
+
+/** The bands of a run grouped into table rows: a band whose column does not rise above the previous one's opens the
+ *  next row. */
+const groupIntoRows = (
+  bands: readonly PdfTextRun[][][],
+  findColumn: (lines: PdfTextRun[][]) => number,
+): PdfTextRun[][][][] => {
   const rows: PdfTextRun[][][][] = [];
   let previous = Number.POSITIVE_INFINITY;
-  for (const band of run.bands) {
+  for (const band of bands) {
     const column = findColumn(band);
     if (column > previous) rows[rows.length - 1]!.push(band);
     else rows.push([band]);
     previous = column;
   }
-  return rows.flatMap((bands) => {
-    if (bands.length < 2) return bands.flatMap(toBlocks);
-    const items =
-      bandLayout === "items" || bandLayout === "item-cells"
-        ? buildItemRows(bands, toBlocks, bandLayout === "item-cells")
-        : undefined;
-    if (items !== undefined) return [items, ...extras.figuresUnder(bands)];
-    const read = bands.map((band) => renderFramedCell(band, toBlocks, extras));
-    const cells = read.map(({ blocks }) => ({ blocks }));
-    // THE TITLE THAT OPENS THE FIRST COLUMN STANDS ABOVE THE TABLE WHEN IT CAPS THE WHOLE ZONE. A title that sits on
-    // the first baseline of the right column is taken by the band reading for column 1's first line; taken out in
-    // front of its table, the reading order is the same word for word. But a rule for EVERY document would lift
-    // « Introduction » above a page whose columns each open with their own title (« Introduction » left, « Results »
-    // right) and break the hierarchy. The discriminant is a fact the code already holds, no threshold: the FIRST block
-    // of the neighbouring cell, which shares the title's line. Running text there — the title caps the zone and goes
-    // above; another HEADING there — each column has its title, and it stays in its cell. ONE block only, never the
-    // whole cell.
-    const first = cells[0]!.blocks[0];
-    const neighbourFirst = cells[1]?.blocks[0];
-    const isZoneTitle =
-      first?.kind === "heading" &&
-      cells[0]!.blocks.length > 1 &&
-      neighbourFirst !== undefined &&
-      neighbourFirst.kind !== "heading";
-    const title = isZoneTitle ? cells[0]!.blocks.shift() : undefined;
-    // The figures that overflow a column of this row FOLLOW its table (`figuresUnder`), then the boxed blocks that left
-    // their cell (`below`), cell after cell, each in its reading order.
-    const table: IRTable = { kind: "table", rows: [{ cells }] };
-    return [
-      ...(title === undefined ? [] : [title]),
-      table,
-      ...extras.figuresUnder(bands),
-      ...read.flatMap(({ below }) => below),
-    ];
-  });
+  return rows;
+};
+
+/** One row of bands: prose for a single band, a table of numbered items when the layout asks for it and the columns
+ *  are items, otherwise one table of one row with the zone title above it; then the figures under it and the boxed
+ *  blocks that left their cells. */
+const renderRow = (
+  bands: PdfTextRun[][][],
+  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
+  extras: RowExtras,
+  bandLayout: BandLayout,
+): IRBlock[] => {
+  if (bands.length < 2) return bands.flatMap(toBlocks);
+  const items =
+    bandLayout === "items" || bandLayout === "item-cells"
+      ? buildItemRows(bands, toBlocks, bandLayout === "item-cells")
+      : undefined;
+  if (items !== undefined) return [items, ...extras.figuresUnder(bands)];
+  const read = bands.map((band) => renderFramedCell(band, toBlocks, extras));
+  const cells = read.map(({ blocks }) => ({ blocks }));
+  const title = liftZoneTitle(cells);
+  // The figures that overflow a column of this row FOLLOW its table (`figuresUnder`), then the boxed blocks that left
+  // their cell (`below`), cell after cell, each in its reading order.
+  const table: IRTable = { kind: "table", rows: [{ cells }] };
+  return [
+    ...(title === undefined ? [] : [title]),
+    table,
+    ...extras.figuresUnder(bands),
+    ...read.flatMap(({ below }) => below),
+  ];
+};
+
+/**
+ * THE TITLE THAT OPENS THE FIRST COLUMN STANDS ABOVE THE TABLE WHEN IT CAPS THE WHOLE ZONE: it is taken out of its
+ * cell here. A title that sits on the first baseline of the right column is taken by the band reading for column 1's
+ * first line; taken out in front of its table, the reading order is the same word for word. But a rule for EVERY
+ * document would lift « Introduction » above a page whose columns each open with their own title (« Introduction »
+ * left, « Results » right) and break the hierarchy. The discriminant is a fact the code already holds, no threshold: the FIRST block of
+ * the neighbouring cell, which shares the title's line. Running text there — the title caps the zone and goes above;
+ * another HEADING there — each column has its title, and it stays in its cell. ONE block only, never the whole cell.
+ */
+const liftZoneTitle = (cells: readonly { blocks: IRBlock[] }[]): IRBlock | undefined => {
+  const first = cells[0]!.blocks[0];
+  const neighbourFirst = cells[1]?.blocks[0];
+  const isZoneTitle =
+    first?.kind === "heading" &&
+    cells[0]!.blocks.length > 1 &&
+    neighbourFirst !== undefined &&
+    neighbourFirst.kind !== "heading";
+  return isZoneTitle ? cells[0]!.blocks.shift() : undefined;
 };
 
 /**
@@ -654,11 +686,11 @@ const findNextImageTop = (anchor: ImageAnchor, anchors: readonly ImageAnchor[]):
 /** What a column page is read with: ITS PLAN — which holds the cuts and the bound of a painted cell, and which is
  *  asked for every reading — the rendering of its bands, and its paragraph builder. */
 interface ColumnReading {
-  plan: PagePlanReader;
-  rendering: BandRendering;
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[];
+  readonly plan: PagePlanReader;
+  readonly rendering: BandRendering;
+  readonly toBlocks: (segment: PdfTextRun[][]) => IRBlock[];
   /** The side-by-side tables already built for this page (`pdf-aside-figures.ts`), to order with the images. */
-  figures: readonly PageRegion[];
+  readonly figures: readonly PageRegion[];
 }
 
 /** THE CAPTION IS ONE PARAGRAPH: its lines were kept because they fit the image's width, and a size change inside
@@ -708,6 +740,35 @@ function findCaptions(
   return { captions, rest: items.filter((run) => !captioned.has(run)) };
 }
 
+/** The anchors by their placement against the columns, each list in the anchors' order. */
+function partitionByPlacement(
+  anchors: readonly ImageAnchor[],
+  placementOfAnchor: (a: ImageAnchor) => ImagePlacement,
+): { spanning: ImageAnchor[]; overflowing: ImageAnchor[]; within: ImageAnchor[] } {
+  const spanning: ImageAnchor[] = [];
+  const overflowing: ImageAnchor[] = [];
+  const within: ImageAnchor[] = [];
+  for (const a of anchors) {
+    const placement = placementOfAnchor(a);
+    switch (placement) {
+      case "spanning":
+        spanning.push(a);
+        break;
+      case "overflowing":
+        overflowing.push(a);
+        break;
+      case "within":
+        within.push(a);
+        break;
+      default: {
+        const unexpected: never = placement;
+        return unexpected;
+      }
+    }
+  }
+  return { spanning, overflowing, within };
+}
+
 /** A page with column cuts: each image placed by `placementOf`, the bands read through the plan, the figures under
  *  their zone or their chunk, and any image left over at the end. */
 function readColumnsWithImages(
@@ -719,10 +780,9 @@ function readColumnsWithImages(
   const ink = filterInked([items]);
   const left = minOf(ink, (run) => run.x);
   const right = maxOf(ink, (run) => run.x + run.width);
-  const placed = anchors.map((a) => ({ a, placement: placementOf(a, cuts, left, right, ink) }));
-  const spanning = placed.filter((entry) => entry.placement === "spanning").map((entry) => entry.a);
-  const overflowing = placed.filter((entry) => entry.placement === "overflowing").map((entry) => entry.a);
-  const within = placed.filter((entry) => entry.placement === "within").map((entry) => entry.a);
+  const { spanning, overflowing, within } = partitionByPlacement(anchors, (a) =>
+    placementOf(a, cuts, left, right, ink),
+  );
 
   const { captions, rest } = findCaptions(items, anchors, overflowing, ink);
 

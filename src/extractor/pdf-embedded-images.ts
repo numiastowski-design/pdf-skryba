@@ -67,14 +67,8 @@ function decodeFlatePixels(
     numberOf(doc.resolve(stream.dict.get("BitsPerComponent"))) !== 8
   )
     return undefined;
-  let contents: Uint8Array;
-  try {
-    contents = doc.rawStreamBytes(stream);
-  } catch (error) {
-    // A refusal for security refuses the document; the others leave the picture unread.
-    rethrowSecurityRefusal(error);
-    return undefined;
-  }
+  const contents = readRawStreamBytes(doc, stream);
+  if (contents === undefined) return undefined;
   // The ceiling comes from the DECLARED size: the exact length the later checks accept, so anything
   // longer is refused by zlib itself instead of being inflated first (like `png-decode.ts`).
   const decodeParms = doc.resolve(stream.dict.get("DecodeParms"));
@@ -92,12 +86,34 @@ function decodeFlatePixels(
     spent.bytes + expectedLength > MAX_DOCUMENT_BYTES
   )
     return undefined;
-  let samples: Uint8Array;
+  const samples = inflateWithinBudget(contents, expectedLength, spent);
+  if (samples === undefined) return undefined;
+  return undoPredictor(samples, { decodeParms, decodeParmsDict, readParmNumber }, shape);
+}
+
+/** The stream's bytes, decrypted and not decoded (`rawStreamBytes`), or `undefined` on a refusal of the reader. */
+function readRawStreamBytes(doc: PdfObjectsDocument, stream: PdfStream): Uint8Array | undefined {
+  try {
+    return doc.rawStreamBytes(stream);
+  } catch (error) {
+    // A refusal for security refuses the document; the others leave the picture unread.
+    rethrowSecurityRefusal(error);
+    return undefined;
+  }
+}
+
+/** The inflated samples, at most `expectedLength` bytes, charged to `spent`; `undefined` when zlib refuses them. */
+function inflateWithinBudget(
+  contents: Uint8Array,
+  expectedLength: number,
+  spent: { bytes: number },
+): Uint8Array | undefined {
   try {
     const inflated = inflateSync(contents, { maxOutputLength: expectedLength });
     // A view on the Buffer's memory, not a second copy of it.
-    samples = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
+    const samples = new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength);
     spent.bytes += samples.length;
+    return samples;
   } catch {
     // Any failure is charged the declared size: zlib may have inflated all of it before it threw (a truncated stream, a
     // bad checksum), and what it did cannot be read back. A hostile file loses its own later pictures; an ordinary one
@@ -105,6 +121,24 @@ function decodeFlatePixels(
     spent.bytes += expectedLength;
     return undefined;
   }
+}
+
+/** What `/DecodeParms` declares, as `decodeFlatePixels` read it: the entry itself, its dictionary when it is one, and a
+ *  reader of its numbers. */
+interface DecodeParmsReading {
+  readonly decodeParms: PdfValue | undefined;
+  readonly decodeParmsDict: PdfDict | undefined;
+  readonly readParmNumber: (key: string) => number | undefined;
+}
+
+/** The pixels with the PNG predictor undone (§7.4.4.4), or the samples as they are when no predictor is declared;
+ *  `undefined` when the parameters are ones we do not read or the length is not the picture's. */
+function undoPredictor(
+  samples: Uint8Array,
+  { decodeParms, decodeParmsDict, readParmNumber }: DecodeParmsReading,
+  shape: { width: number; height: number; channels: number },
+): Uint8Array | undefined {
+  const { width, height, channels } = shape;
   const checkUnpredicted = (): Uint8Array | undefined =>
     samples.length === width * height * channels ? samples : undefined;
   if (decodeParms === undefined) return checkUnpredicted();
@@ -202,56 +236,90 @@ export async function openEmbeddedImages(source: Uint8Array | PdfObjectsDocument
     // once the Flate is undone — the bytes delivered are then the JPEG the document really carries.
     if (imageFilterOf(doc, dict) === "DCTDecode") {
       if (softMask !== undefined) return undefined;
-      let raw: Uint8Array;
-      try {
-        raw = doc.imageStreamOf(stream).data;
-      } catch (error) {
-        // A refusal for security refuses the document; the others leave the picture unread.
-        rethrowSecurityRefusal(error);
-        return undefined;
-      }
-      // 🔴 WE NEVER DELIVER BYTES WHOSE DECLARED TYPE DOES NOT MATCH THE CONTENT. `/DCTDecode` ANNOUNCES a JPEG;
-      // three bytes (the SOI marker and the next marker's FF) suffice to check that it IS one, rather than return the
-      // stream on the word of the dictionary. The guard does not speak of encryption, and that is deliberate: it
-      // catches the whole family — ciphertext read as a stream, a truncated stream, a misread filter, a fanciful
-      // producer. The abstention hands control back to `extractPdf`, which goes back through the pixels that OUR
-      // reader decodes (`pdf-images.ts`).
-      if (!(raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff)) return undefined;
-      // A view only under the DCT filter alone: a chain (`[/FlateDecode /DCTDecode]`) inflated these bytes just now.
-      const isViewOfFile = !isEncrypted && singleFilterOf(doc, dict) === "DCTDecode";
-      return {
-        bytes: raw,
-        mimeType: "image/jpeg",
-        width,
-        height,
-        ...(isViewOfFile ? { viewOfFile: true as const } : {}),
-      };
+      return readJpegAsIs(doc, stream, { width, height }, isEncrypted);
     }
-
-    const pixels = decodeFlatePixels(doc, stream, { width, height, channels }, spent);
-    if (pixels === undefined) return undefined;
-    let output = pixels;
-    let outputChannels: 1 | 2 | 3 | 4 = channels;
-    if (softMask !== undefined) {
-      const alpha = readSoftMaskAlpha(doc, softMask, { width, height }, { spent, cache });
-      if (alpha === undefined) return undefined;
-      outputChannels = channels === 3 ? 4 : 2;
-      output = new Uint8Array(width * height * outputChannels);
-      // A flat loop: a `subarray` per pixel would be one view per pixel.
-      for (
-        let pixel = 0, inputOffset = 0, outputOffset = 0;
-        pixel < width * height;
-        pixel++, inputOffset += channels, outputOffset += outputChannels
-      ) {
-        for (let channel = 0; channel < channels; channel++)
-          output[outputOffset + channel] = pixels[inputOffset + channel]!;
-        output[outputOffset + channels] = alpha[pixel]!;
-      }
-    }
-    const png = encodePngDeflate(width, height, outputChannels, output);
-    return png === undefined ? undefined : { bytes: png, mimeType: "image/png", width, height };
+    return encodeFlateImage(doc, stream, { width, height, channels }, softMask, { spent, cache });
   };
   return readOnce;
+}
+
+/** A JPEG image XObject's own bytes, checked to be a JPEG, or `undefined`. */
+function readJpegAsIs(
+  doc: PdfObjectsDocument,
+  stream: PdfStream,
+  size: { width: number; height: number },
+  isEncrypted: boolean,
+): EmbeddedImage | undefined {
+  const { width, height } = size;
+  let raw: Uint8Array;
+  try {
+    raw = doc.imageStreamOf(stream).data;
+  } catch (error) {
+    // A refusal for security refuses the document; the others leave the picture unread.
+    rethrowSecurityRefusal(error);
+    return undefined;
+  }
+  // 🔴 WE NEVER DELIVER BYTES WHOSE DECLARED TYPE DOES NOT MATCH THE CONTENT. `/DCTDecode` ANNOUNCES a JPEG;
+  // three bytes (the SOI marker and the next marker's FF) suffice to check that it IS one, rather than return the
+  // stream on the word of the dictionary. The guard does not speak of encryption, and that is deliberate: it
+  // catches the whole family — ciphertext read as a stream, a truncated stream, a misread filter, a fanciful
+  // producer. The abstention hands control back to `extractPdf`, which goes back through the pixels that OUR
+  // reader decodes (`pdf-images.ts`).
+  if (!(raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff)) return undefined;
+  // A view only under the DCT filter alone: a chain (`[/FlateDecode /DCTDecode]`) inflated these bytes just now.
+  const isViewOfFile = !isEncrypted && singleFilterOf(doc, stream.dict) === "DCTDecode";
+  return {
+    bytes: raw,
+    mimeType: "image/jpeg",
+    width,
+    height,
+    ...(isViewOfFile ? { viewOfFile: true as const } : {}),
+  };
+}
+
+/** An 8-bit Flate image XObject as a PNG: its pixels, with the alpha of its soft mask when it has one. */
+function encodeFlateImage(
+  doc: PdfObjectsDocument,
+  stream: PdfStream,
+  shape: { width: number; height: number; channels: 1 | 3 },
+  softMask: PdfValue | undefined,
+  state: { spent: { bytes: number }; cache: DocumentCache },
+): EmbeddedImage | undefined {
+  const { width, height, channels } = shape;
+  const pixels = decodeFlatePixels(doc, stream, { width, height, channels }, state.spent);
+  if (pixels === undefined) return undefined;
+  let output = pixels;
+  let outputChannels: 1 | 2 | 3 | 4 = channels;
+  if (softMask !== undefined) {
+    const alpha = readSoftMaskAlpha(doc, softMask, { width, height }, state);
+    if (alpha === undefined) return undefined;
+    outputChannels = channels === 3 ? 4 : 2;
+    output = interleaveAlpha(pixels, alpha, width * height, { channels, outputChannels });
+  }
+  const png = encodePngDeflate(width, height, outputChannels, output);
+  return png === undefined ? undefined : { bytes: png, mimeType: "image/png", width, height };
+}
+
+/** The pixels with the alpha appended to each one: `channels` colour bytes, then the alpha byte. */
+function interleaveAlpha(
+  pixels: Uint8Array,
+  alpha: Uint8Array,
+  pixelCount: number,
+  layout: { channels: number; outputChannels: number },
+): Uint8Array {
+  const { channels, outputChannels } = layout;
+  const output = new Uint8Array(pixelCount * outputChannels);
+  // A flat loop: a `subarray` per pixel would be one view per pixel.
+  for (
+    let pixel = 0, inputOffset = 0, outputOffset = 0;
+    pixel < pixelCount;
+    pixel++, inputOffset += channels, outputOffset += outputChannels
+  ) {
+    for (let channel = 0; channel < channels; channel++)
+      output[outputOffset + channel] = pixels[inputOffset + channel]!;
+    output[outputOffset + channels] = alpha[pixel]!;
+  }
+  return output;
 }
 
 /** Kept here for the existing importers; the one implementation lives in `png-unfilter.ts`. */
