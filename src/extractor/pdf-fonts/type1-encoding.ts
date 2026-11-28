@@ -49,10 +49,12 @@ export function builtInType1Encoding(program: Uint8Array): readonly string[] | u
   return readCustomEncoding(afterEncoding);
 }
 
-/** §10: the table of an encoding the program names (`/Encoding StandardEncoding def`); `undefined` when we hold none. */
+/** §10: the table of an encoding the program names (`/Encoding StandardEncoding def`); `undefined` when we hold none.
+ *  `Object.hasOwn`, never a bare lookup: the name comes from the FILE, and `/Encoding toString def` would otherwise find
+ *  a function inherited from `Object.prototype` (the same guard as `../pdf-objects/streams.ts#findStreamFilter`). */
 function readNamedEncoding(name: string): readonly string[] | undefined {
-  const table = NAMED_ENCODINGS[name];
-  return table === undefined ? undefined : [...table];
+  if (!Object.hasOwn(NAMED_ENCODINGS, name)) return undefined;
+  return [...NAMED_ENCODINGS[name]!];
 }
 
 /** §10: the 256 names a custom `/Encoding` array places with its `dup <code> /<name> put` lines; `undefined` when it

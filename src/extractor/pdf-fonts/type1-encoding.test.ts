@@ -51,6 +51,16 @@ describe("builtInType1Encoding", () => {
     expect(builtInType1Encoding(program("/Encoding ExpertEncoding def"))).toBeUndefined();
   });
 
+  // 🔴 The name comes from the FILE (hostile by default): a name that only exists on `Object.prototype` is not an
+  // encoding we hold. A bare lookup returned the inherited function and the spread threw, losing the font's glyphs
+  // instead of abstaining (found by the review of the cleaning, 28/11/2026).
+  it("abstains on a name inherited from Object.prototype (`toString`, `constructor`, `valueOf`…)", () => {
+    for (const name of ["toString", "constructor", "valueOf", "hasOwnProperty", "isPrototypeOf"]) {
+      expect(() => builtInType1Encoding(program(`/Encoding ${name} def`)), name).not.toThrow();
+      expect(builtInType1Encoding(program(`/Encoding ${name} def`)), name).toBeUndefined();
+    }
+  });
+
   it("ignores a code outside 0-255 instead of growing the array", () => {
     const enc = builtInType1Encoding(
       program("/Encoding 256 array\ndup 300 /A put\ndup -1 /B put\ndup 65 /C put\nreadonly def"),
