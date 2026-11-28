@@ -1,15 +1,9 @@
-/** The block images of ONE page: whether they are read at all, and how their bytes
- *  are recovered. A QR code is published as the picture it is, like any image:
- *  QR codes are no longer decoded (06/10/2026). jsQR read every placed
- *  image of a PDF for 4 distinct QR codes in the whole corpus (169 reads over
- *  79 PDFs), and a shape/colour pre-filter cannot separate them (a QR inside a
- *  screenshot: ratio 2.33, 4 % black/white pixels; many non-QR pictures are
- *  100 % black/white). Nothing is added after the picture.
+/** The block images of ONE page: whether they are read at all, and how their bytes are recovered. A QR code is published
+ *  as the picture it is, like any image: QR codes are not decoded, and no shape or colour pre-filter tells a QR code
+ *  from the many pictures that are black and white too. Nothing is added after the picture.
  *  Also walks the IR tree (tables, columns, lists) to register the images placed inside containers.
- *  NOT here: where an image sits in the reading order
- *  (`extractor/pdf-image-anchors.ts`), nor which images are page furniture,
- *  which the caller decides.
- *  Called by: `extractor/pdf.ts`. */
+ *  NOT here: where an image sits in the reading order (`extractor/pdf-image-anchors.ts`), nor which images are page
+ *  furniture, which the caller decides. */
 
 import { sha256Hex } from "doc-ir/internal";
 
@@ -30,12 +24,13 @@ export interface PageFigures {
   /** Keeps for publication the images of the blocks retained. */
   place: (blocks: readonly IRBlock[]) => void;
   /** The placements lost so far on this page: read for good by neither reader, by cause — and NAMED, each by the PDF
-   *  object it is (`id`) and by WHY it was refused (`why`), so a count can be checked by eye (03/11/2026). */
+   *  object it is (`id`) and by WHY it was refused (`why`), so a count can be checked by eye. */
   lost: () => { slow: number; unreadable: number; places: readonly LostPlace[] };
 }
 
-/** The PNG of a picture's pixels, by the pixel object itself (`readOurPixels`). Weak: it goes with the document's cache entry. */
-const encodedPixels = new WeakMap<object, { png: { bytes: Uint8Array; mimeType: string } | undefined }>();
+/** The PNG of a picture's pixels, by the pixel object itself (`encodeOurPixels`). Weak: it goes with the document's
+ *  cache entry. */
+const pngByPixels = new WeakMap<object, { png: { bytes: Uint8Array; mimeType: string } | undefined }>();
 
 export const pageFigures = (
   store: ImageStore,
@@ -47,32 +42,26 @@ export const pageFigures = (
   },
 ): PageFigures => {
   const { source: sourcePage, blockImages, readEmbedded } = page;
-  // No `selfDescribed`: a screenshot or a diagram of the document, not a fill we made. (No image goes to vision
-  // since 17/09/2026, `orchestrator/doc-processor.ts`.)
-  // Registered only once PLACED — in the flow or in a table cell. An image kept
-  // out of every block would reach neither vision nor attachments (only
-  // referenced images do), but `doc-processor` counts EVERY registered image:
-  // vision cost (`recordVisionCost`) and the budget guard (`images.length > 0`).
+  // No `selfDescribed`: a screenshot or a diagram of the document, not a fill we made.
+  // Registered only once PLACED — in the flow or in a table cell. Only referenced images become attachments, but the
+  // publisher's application counts EVERY registered image, so an image kept out of every block must not be one.
   const documentImages = new Map<IRBlock, RawImage>();
-  // THE WIDTH IS THE ONE THE PAGE DRAWS, per block and not per file (22/09/2026,
-  // lot « 31 »): the same object painted twice at two sizes keeps one
-  // attachment (sha256) and two widths. The file's pixel width is NOT it —
-  // Confluence displayed that one, and a 1 559-px footer band drawn 548 pt wide
-  // scrolled the page sideways.
-  // The file's own pixel width travels with the drawn one: the page never
-  // publishes an image wider than its pixels (G2, renderer/storage.ts).
-  const pixelWidthOf = (imgBytes: Uint8Array): { pixelWidth?: number } => {
-    const pixelWidth = imagePixelWidth(imgBytes);
+  // THE WIDTH IS THE ONE THE PAGE DRAWS, per block and not per file: the same object painted twice at two sizes keeps
+  // one attachment (sha256) and two widths. The file's pixel width is NOT it — shown at its pixel width, a wide footer
+  // band drawn narrow would scroll the published page sideways.
+  // The file's own pixel width travels with the drawn one: the page never publishes an image wider than its pixels.
+  const readPixelWidth = (imageBytes: Uint8Array): { pixelWidth?: number } => {
+    const pixelWidth = imagePixelWidth(imageBytes);
     return pixelWidth !== undefined ? { pixelWidth } : {};
   };
-  const collectDocumentImage = (imgBytes: Uint8Array, mimeType: string, widthPt: number): IRBlock => {
-    const sha256 = sha256Hex(imgBytes);
-    const block: IRBlock = { kind: "image", ref: { sha256, mimeType, widthPt, ...pixelWidthOf(imgBytes) } };
-    documentImages.set(block, { sha256, bytes: imgBytes, mimeType });
+  const collectDocumentImage = (imageBytes: Uint8Array, mimeType: string, widthPt: number): IRBlock => {
+    const sha256 = sha256Hex(imageBytes);
+    const block: IRBlock = { kind: "image", ref: { sha256, mimeType, widthPt, ...readPixelWidth(imageBytes) } };
+    documentImages.set(block, { sha256, bytes: imageBytes, mimeType });
     return block;
   };
-  // Walks INTO containers: an image placed in a table cell (21/09/2026) is
-  // nested, and one left unregistered would be referenced but never uploaded.
+  // Walks INTO containers: an image placed in a table cell is nested, and one left unregistered would be referenced but
+  // never uploaded.
   const placeDocumentImages = (blocks: readonly IRBlock[]): void => {
     for (const block of blocks) {
       const raw = documentImages.get(block);
@@ -84,30 +73,27 @@ export const pageFigures = (
     }
   };
 
-  /** 🔴 THE SECOND READING OF A PICTURE, AND IT IS NOT A COMFORT (17/09/2026; back on the 03/11/2026 with OUR pixels).
+  /** 🔴 THE SECOND READING OF A PICTURE, AND IT IS NOT A COMFORT.
    *  `readEmbedded` gives the file's own stream, not re-encoded — the faithful path, tried first. But it abstains as
    *  soon as the bytes are not what the dictionary announces, and on every shape it cannot wrap: a JPEG that carries a
-   *  soft mask, an UNCODED picture, CMYK, an indexed palette, a `/Decode`, a TIFF predictor, a depth other than 8 bits
-   *  — and the case that revealed it, an ENCRYPTED PDF, whose stored bytes are unusable as such.
-   *  Without this second reading, that abstention costs a PUBLISHED picture. Measured on
-   *  safedocs 0000713, a third-party PDF of the measurement corpus: our reader decodes all FOUR of its painted pictures, and page 1
-   *  published 2 of its 3 — the missing one carries a soft mask on a JPEG. This fallback existed until the
-   *  01/11/2026 and left with pdf.js because the pixels were pdf.js's; they are ours now (`pdf-source.ts#readImage`).
-   *  `encodePngDeflate` and NOT `encodePng`: the second writes no filter and does not compress. Measured on the
-   *  encrypted bulletin, the SAME picture: 400 031 bytes without compression, 127 825 with, against 33 500 for the
-   *  original JPEG. The factor twelve becomes a factor four, and the four do not come back here: we re-encode pixels
-   *  losslessly where the original was a lossy JPEG, and compressing a second time would damage the picture.
+   *  soft mask, an UNCODED picture, CMYK, an indexed colour space, a `/Decode`, a TIFF predictor, a depth other than
+   *  8 bits — and an ENCRYPTED PDF, whose stored bytes are unusable as such.
+   *  Without this second reading, that abstention would cost a PUBLISHED picture: here the pixels our reader decodes
+   *  (`pdf-source.ts#readImage`) are encoded as a PNG.
+   *  `encodePngDeflate` and NOT `encodePng`: the second writes no filter and does not compress, several times larger.
+   *  The pixels are re-encoded losslessly where the original was often a lossy JPEG, so the PNG stays larger than the
+   *  original; compressing it lossily a second time would damage the picture.
    *  `gray-1` is the exception: PNG's bit order is already ours (MSB first, 1 = white, as DeviceGray) and a 1-bit
    *  picture is small, so it is copied without compression. An unwritable format publishes NOTHING, rather than
    *  channels read awry. */
-  const readOurPixels = (name: string): { bytes: Uint8Array; mimeType: string } | undefined => {
+  const encodeOurPixels = (name: string): { bytes: Uint8Array; mimeType: string } | undefined => {
     const pixels = sourcePage?.readImage(name);
     if (pixels === undefined) return undefined;
-    // ONCE per pixel object (review 06/11/2026): the document's cache hands back the SAME object for every placement of
-    // a picture, and compressing it again at each placement cost as much as the first time. The memo lives and dies
-    // with that object, so it never outlives the cache entry.
-    const known = encodedPixels.get(pixels);
-    if (known !== undefined) return known.png;
+    // ONCE per pixel object: the document's cache hands back the SAME object for every placement of a picture, and
+    // compressing it again at each placement would cost as much as the first time. The memo lives and dies with that
+    // object, so it never outlives the cache entry.
+    const memo = pngByPixels.get(pixels);
+    if (memo !== undefined) return memo.png;
     const samples = pixels.data instanceof Uint8Array ? pixels.data : Uint8Array.from(pixels.data);
     const channels = pixels.format === "rgb-24" ? 3 : 4;
     const encoded =
@@ -115,7 +101,7 @@ export const pageFigures = (
         ? encodePng(pixels.width, pixels.height, "gray-1", samples)
         : encodePngDeflate(pixels.width, pixels.height, channels, samples);
     const png = encoded === undefined ? undefined : { bytes: encoded, mimeType: "image/png" };
-    encodedPixels.set(pixels, { png });
+    pngByPixels.set(pixels, { png });
     return png;
   };
 
@@ -125,31 +111,31 @@ export const pageFigures = (
     places: [],
   };
   /** Called only for a placed image. */
-  const readBlockImage = (b: BlockImage, order: number): IRBlock[] | undefined => {
-    const img = readEmbedded?.(b.ref) ?? readOurPixels(b.name);
-    if (img === undefined) {
-      lostPlacements[sourcePage?.imageFailure(b.name) ?? "unreadable"] += 1;
+  const readBlockImage = (blockImage: BlockImage, order: number): IRBlock[] | undefined => {
+    const image = readEmbedded?.(blockImage.ref) ?? encodeOurPixels(blockImage.name);
+    if (image === undefined) {
+      lostPlacements[sourcePage?.imageFailure(blockImage.name) ?? "unreadable"] += 1;
       // The PDF object names the picture best: unique in the file, and what a probe takes. The fallback, for a picture
       // the detector kept without one, is its ORDER on the page, composed here: the resource name is written by the file,
-      // so it is client content and never goes in a notice (review 06/11/2026). `bytes` when the boundary has no reason
-      // to give: the shape was ours to read and the reading failed, which is exactly what that word means.
+      // so it is client content and never goes in a notice. `bytes` when the boundary has no reason to give: the shape
+      // was ours to read and the reading failed, which is exactly what that word means.
       lostPlacements.places.push({
-        id: b.ref.length > 0 ? b.ref : `#${String(order + 1)}`,
-        why: sourcePage?.imageRefusal(b.name) ?? "bytes",
+        id: blockImage.ref.length > 0 ? blockImage.ref : `#${String(order + 1)}`,
+        why: sourcePage?.imageRefusal(blockImage.name) ?? "bytes",
       });
       return undefined;
     }
     count(cost, "imagesRead");
-    return [collectDocumentImage(img.bytes, img.mimeType, b.drawnWidth)];
+    return [collectDocumentImage(image.bytes, image.mimeType, blockImage.drawnWidth)];
   };
   const imageCandidates: ImageCandidate[] = blockImages
     // Which images a rendered table takes is decided in `renderPageTables`: only it knows which tables render.
-    .map((b, order) => ({
-      top: b.yMax,
-      bottom: b.yMin,
-      xMin: b.xMin,
-      xMax: b.xMax,
-      read: () => readBlockImage(b, order),
+    .map((blockImage, order) => ({
+      top: blockImage.yMax,
+      bottom: blockImage.yMin,
+      xMin: blockImage.xMin,
+      xMax: blockImage.xMax,
+      read: () => readBlockImage(blockImage, order),
     }));
 
   return {

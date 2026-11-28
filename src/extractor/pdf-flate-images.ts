@@ -1,18 +1,13 @@
-/** The pictures of a Flate or uncoded image XObject, decoded here as pdf.js drew them (the product has no pdf.js now)
- *  (`pdf-images.ts` takes the object: width, height, kind, data): RGBA, 32 bits, when the picture carries a soft mask
- *  (`/SMask`), and RGB, 24 bits, when it carries none.
- *  Decided here, for an 8-bit image with no `/Decode`: a DeviceRGB, DeviceGray, ICCBased (N = 3 or 1) or Indexed
- *  picture. The colours are the samples themselves (a grey picture repeated in three channels, a palette looked up);
- *  the alpha, when there is a mask, is the mask's (`alphaOf`), not premultiplied, as pdf.js wrote it.
- *  🔴 THE MASKLESS PICTURES CAME BACK ON 03/11/2026. Taking pdf.js out (01/11/2026) left them undecoded, hence
- *  "unreadable", hence absent from the page: measured 44 pictures on the 57 fixtures and 146 over 90 documents of the
- *  corpus, and EVERY refusal of this reader was that one cause. A picture with a mask was never the common case.
+/** The pixels of a Flate-coded or uncoded image XObject (ISO 32000-1 §8.9.5, `FlateDecode` §7.4.4), decoded here in the
+ *  object shape the image reader takes (`pdf-images.ts`: width, height, kind, data): RGBA, 32 bits, when the picture
+ *  carries a soft mask (`/SMask`, §11.6.5.3), and RGB, 24 bits, when it carries none.
+ *  Decided here, for an image with 1, 2, 4 or 8 bits per component and no `/Decode`: a DeviceRGB, DeviceGray, ICCBased
+ *  (N = 3 or 1) or Indexed picture. The colours are the samples themselves (a grey picture repeated in three channels,
+ *  a lookup table read for an indexed one); the alpha, when there is a soft mask, is the mask's (`alphaOf`), not
+ *  premultiplied.
  *  LIMIT, written: a picture whose `/SMask` is a stream we do not read (`maskSupported`) stays unreadable, rather than
- *  being published opaque — its transparency is part of what it shows. Measured: zero such picture on the fixtures and
- *  on the 90 documents.
- *  Measured against pdf.js on the corpus, before its removal: see `pdf-flate-images.test.ts`.
- *  NOT here: the placement, the mask itself (`pdf-smask.ts`).
- *  Called by: `extractor/pdf-source.ts` (ahead of the other image decoders). */
+ *  being published opaque — its transparency is part of what it shows.
+ *  NOT here: the placement, the soft mask itself (`pdf-smask.ts`). */
 
 import { singleFilterOf } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
@@ -34,17 +29,18 @@ import {
 
 type Palette = NonNullable<ReturnType<typeof indexedOf>>;
 
-/** The image dictionary's entries this module reads, once checked: the unpacked-sample layout of a masked Flate picture. */
+/** The image dictionary's entries this module reads, once checked: the layout of the unpacked samples. */
 interface FlateLayout {
   readonly width: number;
   readonly height: number;
-  readonly bpc: number;
+  readonly bitsPerComponent: number;
   readonly components: number;
   readonly palette: Palette | undefined;
 }
 
-/** Whether the dictionary is one this module decodes: Flate or uncoded, no stencil, no `/Decode`, no predictor, 1/2/4/8 bits. */
-function flateDictSupported(doc: PdfObjectsDocument, dict: PdfDict): boolean {
+/** Whether the dictionary is one this module decodes: Flate or uncoded, no stencil mask, no `/Decode`, no predictor,
+ *  1, 2, 4 or 8 bits per component. */
+function isFlateDictSupported(doc: PdfObjectsDocument, dict: PdfDict): boolean {
   if (nameOf(doc.resolve(dict.get("Subtype"))) !== "Image") return false;
   // Flate-coded, or not coded at all (the samples as they are): the two a picture can carry here.
   const filter = singleFilterOf(doc, dict);
@@ -58,35 +54,34 @@ function flateDictSupported(doc: PdfObjectsDocument, dict: PdfDict): boolean {
     (imageMask?.kind === "bool" && imageMask.value)
   )
     return false;
-  const bpc = numberOf(doc.resolve(dict.get("BitsPerComponent")));
-  if (bpc !== 1 && bpc !== 2 && bpc !== 4 && bpc !== 8) return false;
-  const parms = doc.dictOf(doc.resolve(dict.get("DecodeParms")));
-  return parms === undefined || !parms.has("Predictor");
+  const bitsPerComponent = numberOf(doc.resolve(dict.get("BitsPerComponent")));
+  if (bitsPerComponent !== 1 && bitsPerComponent !== 2 && bitsPerComponent !== 4 && bitsPerComponent !== 8)
+    return false;
+  const decodeParms = doc.dictOf(doc.resolve(dict.get("DecodeParms")));
+  return decodeParms === undefined || !decodeParms.has("Predictor");
 }
 
 /** The size, depth and colour layout of the picture, or `undefined` when it is not one we read. */
-function flateLayoutOf(doc: PdfObjectsDocument, dict: PdfDict): FlateLayout | undefined {
-  const bpc = numberOf(doc.resolve(dict.get("BitsPerComponent")));
+function readFlateLayout(doc: PdfObjectsDocument, dict: PdfDict): FlateLayout | undefined {
+  const bitsPerComponent = numberOf(doc.resolve(dict.get("BitsPerComponent")));
   const width = numberOf(doc.resolve(dict.get("Width")));
   const height = numberOf(doc.resolve(dict.get("Height")));
-  if (bpc === undefined || width === undefined || height === undefined || !pictureSizeOk(width, height))
+  if (bitsPerComponent === undefined || width === undefined || height === undefined || !pictureSizeOk(width, height))
     return undefined;
-  const space = doc.resolve(dict.get("ColorSpace"));
-  // An indexed picture: one index per pixel, looked up in the palette (its highest index clamps, as pdf.js's `IndexedCS`).
-  const palette = indexedOf(doc, space);
-  const components = palette !== undefined ? 1 : componentsOfSpace(doc, space);
+  const colourSpace = doc.resolve(dict.get("ColorSpace"));
+  // An indexed picture (§8.6.6.3): one index per pixel, looked up in the lookup table.
+  const palette = indexedOf(doc, colourSpace);
+  const components = palette !== undefined ? 1 : componentsOfSpace(doc, colourSpace);
   if (components !== 1 && components !== 3) return undefined;
-  return { width, height, bpc, components, palette };
+  return { width, height, bitsPerComponent, components, palette };
 }
 
 /** The samples themselves in the three channels: three per pixel for a colour picture, the same one three times for a
  *  grey one. The two strides are computed ONCE, outside the pixels.
- *  🔴 A SAMPLE OF FEWER THAN 8 BITS IS SCALED TO 8 (code review of 03/11/2026, constat 1). `unpackSamples` returns the
- *  sample's VALUE, not a byte: a 1-bit grey picture gives 0 or 1, and writing that straight into the channels published
- *  a BLACK rectangle — wrong and invisible, the bias this project refuses. The maskless lot of the same day is what
- *  made those pictures reachable at all (they were refused before, so the defect could not show). `pdf-smask.ts`
- *  already scaled its own samples this way: the two readers of the same thing now agree.
- *  The palette branch does NOT scale, and must not: an index is an index, never a colour. */
+ *  🔴 A SAMPLE OF FEWER THAN 8 BITS IS SCALED TO 8. `unpackSamples` returns the sample's VALUE, not a byte: a 1-bit grey
+ *  picture gives 0 or 1, and writing that straight into the channels would publish a BLACK rectangle — wrong and
+ *  invisible. `pdf-smask.ts` scales its own samples this way: the two readers of the same thing agree.
+ *  The indexed branch does NOT scale, and must not: an index is an index, never a colour. */
 function writeSampleColours(
   samples: Uint8Array,
   layout: FlateLayout,
@@ -94,31 +89,33 @@ function writeSampleColours(
   into: { data: Uint8Array; channels: number },
 ): void {
   const { data, channels } = into;
-  const { components, bpc } = layout;
-  const stride = components === 3 ? 3 : 1;
+  const { components, bitsPerComponent } = layout;
+  const samplesPerPixel = components === 3 ? 3 : 1;
   // The scale is a table built once, so that the innermost loop neither divides nor rounds.
-  const full = (1 << bpc) - 1;
-  const scale = new Uint8Array(full + 1);
-  for (let v = 0; v <= full; v += 1) scale[v] = bpc === 8 ? v : Math.round((v * 255) / full);
+  const maxSampleValue = (1 << bitsPerComponent) - 1;
+  const scale = new Uint8Array(maxSampleValue + 1);
+  for (let value = 0; value <= maxSampleValue; value += 1)
+    scale[value] = bitsPerComponent === 8 ? value : Math.round((value * 255) / maxSampleValue);
   // Two loops on purpose: a grey sample is read and scaled once, then written three times.
   if (components === 3) {
     for (let i = 0; i < pixels; i += 1) {
-      const at = i * stride;
-      for (let c = 0; c < 3; c += 1) data[i * channels + c] = scale[samples[at + c]!]!;
+      const sampleOffset = i * samplesPerPixel;
+      for (let channel = 0; channel < 3; channel += 1)
+        data[i * channels + channel] = scale[samples[sampleOffset + channel]!]!;
     }
     return;
   }
   for (let i = 0; i < pixels; i += 1) {
     const grey = scale[samples[i]!]!;
-    const out = i * channels;
-    data[out] = grey;
-    data[out + 1] = grey;
-    data[out + 2] = grey;
+    const outputOffset = i * channels;
+    data[outputOffset] = grey;
+    data[outputOffset + 1] = grey;
+    data[outputOffset + 2] = grey;
   }
 }
 
-/** The palette entry of each index in the three channels (its highest index clamps, as pdf.js's `IndexedCS`): the three
- *  components of the entry for a colour palette, its single one three times for a grey palette. */
+/** The lookup-table entry of each index in the three channels (an index above `hival` reads the entry of `hival`): the
+ *  three components of the entry for an RGB base, its single one three times for a grey base. */
 function writePaletteColours(
   samples: Uint8Array,
   palette: Palette,
@@ -126,16 +123,17 @@ function writePaletteColours(
   into: { data: Uint8Array; channels: number },
 ): void {
   const { data, channels } = into;
-  const step = palette.base === 3 ? 1 : 0;
+  const componentStep = palette.base === 3 ? 1 : 0;
   for (let i = 0; i < pixels; i += 1) {
-    const entry = Math.min(samples[i]!, palette.hival) * palette.base;
-    for (let c = 0; c < 3; c += 1) data[i * channels + c] = palette.lookup[entry + c * step]!;
+    const entryOffset = Math.min(samples[i]!, palette.hival) * palette.base;
+    for (let channel = 0; channel < 3; channel += 1)
+      data[i * channels + channel] = palette.lookup[entryOffset + channel * componentStep]!;
   }
 }
 
 /** The pixels: the colours in three channels, plus the mask's alpha in a fourth when the picture has a mask. Three
  *  channels when it has none — the image reader then takes it as RGB, 24 bits. */
-function pixelsOf(samples: Uint8Array, alpha: Uint8Array | undefined, layout: FlateLayout): Uint8Array {
+function buildPixels(samples: Uint8Array, alpha: Uint8Array | undefined, layout: FlateLayout): Uint8Array {
   const pixels = layout.width * layout.height;
   const channels = alpha === undefined ? 3 : 4;
   const into = { data: new Uint8Array(pixels * channels), channels };
@@ -146,31 +144,31 @@ function pixelsOf(samples: Uint8Array, alpha: Uint8Array | undefined, layout: Fl
 }
 
 /** The decoded samples, one byte each (a picture of fewer bits is unpacked), or `undefined` on a refusal of the reader. */
-function samplesOf(doc: PdfObjectsDocument, stream: PdfStream, layout: FlateLayout): Uint8Array | undefined {
+function readSamples(doc: PdfObjectsDocument, stream: PdfStream, layout: FlateLayout): Uint8Array | undefined {
   let samples: Uint8Array;
   try {
     samples = doc.streamBytes(stream);
   } catch (error) {
-    // A refusal for security refuses the document (decision of 25/10/2026); the others leave the picture unread.
+    // A refusal for security refuses the document; the others leave the picture unread.
     rethrowSecurityRefusal(error);
     return undefined;
   }
-  return unpackSamples(samples, layout.width, layout.height, layout.components, layout.bpc);
+  return unpackSamples(samples, layout.width, layout.height, layout.components, layout.bitsPerComponent);
 }
 
 /** What the picture's `/SMask` gives: an `alpha` for a mask we read, an `alpha` of `undefined` for a picture that has no
  *  mask at all (an opaque one), and `undefined` for a mask we do NOT read — a refusal, because publishing such a picture
  *  opaque would show what the mask hides. */
-function maskOf(
+function readSoftMask(
   doc: PdfObjectsDocument,
   dict: PdfDict,
   size: { width: number; height: number },
 ): { alpha: Uint8Array | undefined } | undefined {
-  const smask = doc.resolve(dict.get("SMask"));
+  const softMask = doc.resolve(dict.get("SMask"));
   // An absent `/SMask`, or one that is not a stream (`/SMask null` is written by real producers): an opaque picture.
-  if (smask?.kind !== "stream") return { alpha: undefined };
-  if (!maskSupported(doc, smask)) return undefined;
-  const alpha = alphaOf(doc, smask, size.width, size.height);
+  if (softMask?.kind !== "stream") return { alpha: undefined };
+  if (!maskSupported(doc, softMask)) return undefined;
+  const alpha = alphaOf(doc, softMask, size.width, size.height);
   return alpha === undefined ? undefined : { alpha };
 }
 
@@ -186,15 +184,15 @@ export function flateImageObjectOf(
   const xobjects = doc.dictOf(scope.resources?.get("XObject"));
   const declared = xobjects?.get(name);
   const stream = doc.resolve(declared);
-  if (stream?.kind !== "stream" || !flateDictSupported(doc, stream.dict)) return undefined;
-  const layout = flateLayoutOf(doc, stream.dict);
+  if (stream?.kind !== "stream" || !isFlateDictSupported(doc, stream.dict)) return undefined;
+  const layout = readFlateLayout(doc, stream.dict);
   if (layout === undefined) return undefined;
   // The mask is read BEFORE the samples: a picture refused for its mask then costs no inflating at all.
-  const mask = maskOf(doc, stream.dict, layout);
+  const mask = readSoftMask(doc, stream.dict, layout);
   if (mask === undefined) return undefined;
-  const samples = samplesOf(doc, stream, layout);
+  const samples = readSamples(doc, stream, layout);
   if (samples === undefined) return undefined;
-  const data = pixelsOf(samples, mask.alpha, layout);
+  const data = buildPixels(samples, mask.alpha, layout);
   return {
     ref: objectRefOf(declared),
     width: layout.width,

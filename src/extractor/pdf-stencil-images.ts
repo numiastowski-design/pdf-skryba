@@ -1,21 +1,16 @@
-/** A STENCIL MASK (`/ImageMask true`, ISO 32000-1:2008 §8.9.6.2) as the object the image reader takes: a one-bit
+/** A STENCIL MASK (`/ImageMask true`, ISO 32000-1 §8.9.6.2) as the object the image reader takes: a one-bit
  *  picture that is not a colour picture at all — it says, for each pixel, « paint the current fill colour here » or
  *  « leave the page showing ». A monochrome logo, a stamp, a rule. Decoded here as RGBA, 32 bits: the fill colour
  *  where it paints, fully transparent elsewhere.
  *  Decided here: a sample of 0 paints and a 1 does not (`/Decode [0 1]`, the default); `/Decode [1 0]` swaps them
- *  (§8.9.5.2). Rows are padded to the byte, which `unpackSamples` undoes. The colour comes from the PAGE's graphics
- *  state at the moment of the painting, read by the boundary (`pdf-source.ts`), because a stencil has no colour of its
- *  own — the same stencil painted twice in two colours is two different pictures.
- *  🔴 WHY IT EXISTS (03/11/2026). Until that day a stencil left the page in SILENCE: no decoder read one, and
- *  no path even looked at `paintImageMaskXObject`, so the stamp was neither published nor counted. pdf.js did not
- *  publish them either — it named the operator, which is how we know the case exists, but our box recording never took
- *  it (verified in the history: the condition has excluded it since the first day). MEASURED FIRST: ZERO stencil over
- *  the 57 fixtures and the 251 documents of the corpus, which is a population of zero and is written as such; our
- *  corpus leans towards documents exported from Office, which do not emit stencils, so the rate elsewhere is unknown.
- *  LIMIT, written: a stencil coded with `CCITTFaxDecode` is NOT read here (its decoder refuses an image mask), and a
- *  depth other than one bit is not a stencil at all. Both keep the cause `mask` at the counter, which says to look.
- *  NOT here: where the colour comes from (`pdf-source.ts`), the PNG (`png.ts`), the placement (`pdf-page-figures.ts`).
- *  Called by: `extractor/pdf-source.ts` (with the other image decoders). */
+ *  (§8.9.6.2). Rows are padded to the byte, which `unpackSamples` undoes. The colour comes from the PAGE's graphics
+ *  state at the moment of the painting, read by the boundary (`pdf-source.ts`), because a stencil mask has no colour
+ *  of its own — the same stencil mask painted twice in two colours is two different pictures.
+ *  🔴 WHY IT EXISTS: without it a stencil mask would leave the page in SILENCE, neither published nor counted.
+ *  LIMIT, written: a stencil mask coded with `CCITTFaxDecode` is NOT read here (its decoder refuses an image mask), and
+ *  a depth other than one bit is not a stencil mask at all (§8.9.6.2: `BitsPerComponent` shall be 1). Both keep the
+ *  cause `mask` at the counter, which says to look.
+ *  NOT here: where the colour comes from (`pdf-source.ts`), the PNG (`png.ts`), the placement (`pdf-page-figures.ts`). */
 
 import { singleFilterOf } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
@@ -32,9 +27,9 @@ import {
   unpackSamples,
 } from "./pdf-image-pixels";
 
-/** The three bytes of a `#rrggbb` colour, or `undefined` for anything else. A stencil without a colour we can read is
- *  not guessed: black would be a colour the document never asked for. */
-function rgbOfHex(colour: string | undefined): readonly [number, number, number] | undefined {
+/** The three bytes of a `#rrggbb` colour, or `undefined` for anything else. A stencil mask without a colour we can read
+ *  is not guessed: black would be a colour the document never asked for. */
+function parseHexColour(colour: string | undefined): readonly [number, number, number] | undefined {
   if (colour === undefined || !/^#[0-9a-f]{6}$/i.test(colour)) return undefined;
   return [
     Number.parseInt(colour.slice(1, 3), 16),
@@ -43,21 +38,21 @@ function rgbOfHex(colour: string | undefined): readonly [number, number, number]
   ];
 }
 
-/** Whether the dictionary is a stencil this module reads: an image mask of one bit, Flate-coded or uncoded. */
-function stencilSupported(doc: PdfObjectsDocument, dict: PdfDict): boolean {
+/** Whether the dictionary is a stencil mask this module reads: an image mask of one bit, Flate-coded or uncoded. */
+function isStencilSupported(doc: PdfObjectsDocument, dict: PdfDict): boolean {
   if (nameOf(doc.resolve(dict.get("Subtype"))) !== "Image") return false;
-  // By its value: `/ImageMask false` is no stencil. An ordinary image reaching this module would otherwise be painted
-  // as a stencil, in one colour.
+  // By its value: `/ImageMask false` is no stencil mask. An ordinary image reaching this module would otherwise be
+  // painted as a stencil mask, in one colour.
   const imageMask = doc.resolve(dict.get("ImageMask"));
   if (imageMask?.kind !== "bool" || !imageMask.value) return false;
-  const bpc = numberOf(doc.resolve(dict.get("BitsPerComponent")));
-  if (bpc !== undefined && bpc !== 1) return false;
+  const bitsPerComponent = numberOf(doc.resolve(dict.get("BitsPerComponent")));
+  if (bitsPerComponent !== undefined && bitsPerComponent !== 1) return false;
   const filter = singleFilterOf(doc, dict);
   return filter === undefined || filter === "FlateDecode";
 }
 
-/** The RGBA pixels: the colour where the stencil paints, fully transparent where it does not. */
-function pixelsOf(
+/** The RGBA pixels: the colour where the stencil mask paints, fully transparent where it does not. */
+function buildPixels(
   samples: Uint8Array,
   rgb: readonly [number, number, number],
   paintsOn: number,
@@ -74,13 +69,13 @@ function pixelsOf(
   return data;
 }
 
-/** The size and the sample that PAINTS, or `undefined` when the stencil is not one we read. §8.9.5.2: the default
+/** The size and the sample that PAINTS, or `undefined` when the stencil mask is not one we read. §8.9.6.2: the default
  *  `/Decode` of an image mask is [0 1], so a sample of 0 paints; [1 0] swaps them. */
-function stencilLayoutOf(
+function readStencilLayout(
   doc: PdfObjectsDocument,
   dict: PdfDict,
 ): { width: number; height: number; paintsOn: number } | undefined {
-  if (!stencilSupported(doc, dict)) return undefined;
+  if (!isStencilSupported(doc, dict)) return undefined;
   const width = numberOf(doc.resolve(dict.get("Width")));
   const height = numberOf(doc.resolve(dict.get("Height")));
   if (width === undefined || height === undefined || !pictureSizeOk(width, height)) return undefined;
@@ -89,19 +84,24 @@ function stencilLayoutOf(
   return { width, height, paintsOn: decodes?.[0]?.[0] === 1 ? 1 : 0 };
 }
 
-/** The stencil's samples, one byte each (one bit unpacked), or `undefined` on a refusal of the reader. */
-function samplesOf(doc: PdfObjectsDocument, stream: PdfStream, width: number, height: number): Uint8Array | undefined {
+/** The stencil mask's samples, one byte each (one bit unpacked), or `undefined` on a refusal of the reader. */
+function readSamples(
+  doc: PdfObjectsDocument,
+  stream: PdfStream,
+  width: number,
+  height: number,
+): Uint8Array | undefined {
   try {
     return unpackSamples(doc.streamBytes(stream), width, height, 1, 1);
   } catch (error) {
-    // A refusal for security refuses the document (decision of 25/10/2026); the others leave the picture unread.
+    // A refusal for security refuses the document; the others leave the picture unread.
     rethrowSecurityRefusal(error);
     return undefined;
   }
 }
 
-/** The stencil `name` of the page, painted in `colour`, as the object the image reader takes (RGBA), or `undefined`
- *  when it is not one we read. */
+/** The stencil mask `name` of the page, painted in `colour`, as the object the image reader takes (RGBA), or
+ *  `undefined` when it is not one we read. */
 export function stencilImageObjectOf(
   doc: PdfObjectsDocument,
   scope: PictureScope,
@@ -109,15 +109,15 @@ export function stencilImageObjectOf(
   kinds: { rgba: number },
   colour: string | undefined,
 ): DecodedImageObject | undefined {
-  const rgb = rgbOfHex(colour);
+  const rgb = parseHexColour(colour);
   if (rgb === undefined) return undefined;
   const declared = doc.dictOf(scope.resources?.get("XObject"))?.get(name);
   const stream = doc.resolve(declared);
   if (stream?.kind !== "stream") return undefined;
-  const layout = stencilLayoutOf(doc, stream.dict);
+  const layout = readStencilLayout(doc, stream.dict);
   if (layout === undefined) return undefined;
-  const samples = samplesOf(doc, stream, layout.width, layout.height);
+  const samples = readSamples(doc, stream, layout.width, layout.height);
   if (samples === undefined) return undefined;
-  const data = pixelsOf(samples, rgb, layout.paintsOn, layout.width * layout.height);
+  const data = buildPixels(samples, rgb, layout.paintsOn, layout.width * layout.height);
   return { ref: objectRefOf(declared), width: layout.width, height: layout.height, kind: kinds.rgba, data };
 }

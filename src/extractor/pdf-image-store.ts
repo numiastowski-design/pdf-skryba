@@ -1,9 +1,7 @@
-/** One attachment per content: the sha256 is the name, so two identical bars
- *  share one file and a republication renames nothing.
- *  NOT here: what an image means, nor where it goes in the page
- *  (`extractor/pdf-page-markers.ts`, `extractor/pdf-page-figures.ts`).
- *  Called by: `extractor/pdf.ts`, `extractor/pdf-page-markers.ts`,
- *  `extractor/pdf-page-figures.ts`. */
+/** One attachment per content: the sha256 is the name, so two identical bars share one file and a republication renames
+ *  nothing.
+ *  NOT here: what an image means, nor where it goes in the page (`extractor/pdf-page-markers.ts`,
+ *  `extractor/pdf-page-figures.ts`). */
 
 import { sha256Hex } from "doc-ir/internal";
 
@@ -23,16 +21,16 @@ export interface ImageStore {
 
 /** One store per extraction, never module state: two concurrent extractions must not mix their attachments. */
 export const createImageStore = (): ImageStore => {
-  const bySha = new Map<string, RawImage>();
+  const imagesBySha256 = new Map<string, RawImage>();
   return {
     collect: (bytes, mimeType) => {
       const sha256 = sha256Hex(bytes);
-      if (!bySha.has(sha256)) bySha.set(sha256, { sha256, bytes, mimeType, selfDescribed: true });
+      if (!imagesBySha256.has(sha256)) imagesBySha256.set(sha256, { sha256, bytes, mimeType, selfDescribed: true });
       return { sha256, mimeType };
     },
     keep: (image) => {
-      if (!bySha.has(image.sha256)) bySha.set(image.sha256, image);
+      if (!imagesBySha256.has(image.sha256)) imagesBySha256.set(image.sha256, image);
     },
-    images: () => [...bySha.values()],
+    images: () => [...imagesBySha256.values()],
   };
 };

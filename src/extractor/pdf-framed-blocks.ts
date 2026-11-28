@@ -1,39 +1,32 @@
 /** Which lines of a PDF column stand inside a closed rectangle DRAWN on the page (a boxed masthead, a « Register here »
- *  box), and how the reader publishes them: flat in their cell, nested at their place, or below the column table (the
- *  product) (`FramedBlocks`, the two variants the maintainer judges at the bench, 06/11/2026). Decides frame membership and the
- *  split of a band into framed groups and the lines between them.
+ *  box), and how the reader publishes them: flat in their cell, nested at their place, or below the column table
+ *  (`FramedBlocks`). Decides frame membership and the split of a band into framed groups and the lines between them.
  *  NOT here: the rectangles themselves (`extractor/pdf-table-detector.ts`, `boxesByPage`), nor what the groups become
- *  (`extractor/pdf-image-anchors.ts#rowBlocks`).
- *  Called by: `extractor/pdf-image-anchors.ts`. */
+ *  (`extractor/pdf-image-anchors.ts#rowBlocks`). */
 
 import type { ContainerBox } from "./pdf-line-breaks";
 import type { PdfTextRun } from "./pdf-source";
 
 /**
- * HOW THE BOXED BLOCKS OF A COLUMN ARE PUBLISHED (06/11/2026: « essaye table imbriquée dans sa colonne et
- * tables séparées sous les colonnes en a/b »). The specimen is page 2 of `fixtures/pdf/58-Alouette-Colloque-journal.pdf`:
- * the « Alouette / Parution trimestrielle » masthead, ADHÉREZ, « Informations pratiques », « Inscriptions » and the
- * turned « P.P. 1000 LAUSANNE 12 » banner, each drawn as a closed rectangle inside its column.
- *   - `flat`: the lines of a frame read in the flow of their cell (the product until 06/11/2026);
+ * HOW THE BOXED BLOCKS OF A COLUMN ARE PUBLISHED. A newsletter page carries a masthead, a membership box, practical
+ * information and a turned postal banner, each drawn as a closed rectangle inside its column.
+ *   - `flat`: the lines of a frame read in the flow of their cell;
  *   - `nested`: each frame is a one-cell table (`framed: true`, `lib/ir.ts`) at its place inside the cell;
  *   - `below`: the frames leave the cell and follow the column table as one-cell tables, in reading order.
- * The choice will be made by switching the default here, nothing more.
- * ⚠️ `nested` MEASURED ON A PUBLISHED PAGE (06/11/2026, FIDREVIEW 110297110, `docs/PLATFORM-STATUS.md` §97): Confluence
- * stores each nested table as a `nested-table` MIGRATION EXTENSION — the form search does not index (29/09/2026). `below`
- * (FIDREVIEW 110526465) is stored native: 0 extension in a cell. DECIDED on that page (06/11/2026, « on part
- * là-dessus »): `below` is the product's default.
+ * The choice is made by switching the default here, nothing more.
+ * ⚠️ `nested`, measured on a published page: the publisher's wiki stores a table nested in a cell in a form its search
+ * does not index. `below` is stored native. `below` is the default.
  */
 export type FramedBlocks = "flat" | "nested" | "below";
 
-/** The default of the product: `below` (06/11/2026, see above). */
+/** The default: `below` (see above). */
 export const DEFAULT_FRAMED_BLOCKS: FramedBlocks = "below";
 
 /**
- * HOW FAR A FRAGMENT MAY STEP OUT OF A FRAME AND STILL BELONG TO IT, in points, on each edge. Starting value to calibrate
- * (06/11/2026). Measured on the five frames of the Alouette bulletin, page 2: the inked lines of a frame sit 2 pt or more
- * inside its edges (« Inscriptions » runs x 366..656 in a box 364..660; the masthead's lines 131..341 in 125..349) ; the
- * nearest line OUTSIDE a frame is a neighbouring column, 15 pt and more away. Nothing between 2 and 15: the value sits at
- * the inner edge of the measured population, so a frame drawn tight on its text still holds it.
+ * HOW FAR A FRAGMENT MAY STEP OUT OF A FRAME AND STILL BELONG TO IT, in points, on each edge. Starting value to
+ * calibrate. Measured on the five frames of one newsletter page: the inked lines of a frame sit 2 pt or more inside
+ * its edges; the nearest line OUTSIDE a frame is a neighbouring column, 15 pt and more away. Nothing between 2 and 15:
+ * the value sits at the inner edge of the measured population, so a frame drawn tight on its text still holds it.
  */
 export const MAX_FRAME_OVERHANG_PT = 2;
 
@@ -53,14 +46,20 @@ export interface FramedSplit {
 
 /** The two ends of a fragment's BASELINE: from its origin, `width` along its writing direction. A turned run (`rotated`,
  *  `pdf-source.ts`) runs along `matrix` (a, b); its `width`/`height` box describes nothing of its extent. The baseline
- *  is what decides membership: the glyphs' ascent may poke out of a frame drawn tight on the text (the 18 pt « P. P. » of the
- *  turned banner, whose full-height box reaches 4 pt past the frame while its baseline stands inside). */
-const baselineOf = (it: PdfTextRun): [{ x: number; y: number }, { x: number; y: number }] => {
-  const start = { x: it.x, y: it.y };
-  if (!it.rotated) return [start, { x: it.x + it.width, y: it.y }];
-  const n = Math.hypot(it.matrix.a, it.matrix.b);
-  if (n === 0) return [start, start];
-  return [start, { x: it.x + (it.width * it.matrix.a) / n, y: it.y + (it.width * it.matrix.b) / n }];
+ *  is what decides membership: the glyphs' ascent may poke out of a frame drawn tight on the text (a large turned
+ *  banner whose full-height box reaches past the frame while its baseline stands inside). */
+const computeBaseline = (run: PdfTextRun): [{ x: number; y: number }, { x: number; y: number }] => {
+  const start = { x: run.x, y: run.y };
+  if (!run.rotated) return [start, { x: run.x + run.width, y: run.y }];
+  const directionLength = Math.hypot(run.matrix.a, run.matrix.b);
+  if (directionLength === 0) return [start, start];
+  return [
+    start,
+    {
+      x: run.x + (run.width * run.matrix.a) / directionLength,
+      y: run.y + (run.width * run.matrix.b) / directionLength,
+    },
+  ];
 };
 
 /** The box of every baseline end of a line's inked fragments, computed ONCE per line; `undefined` for a line of blanks only,
@@ -73,43 +72,47 @@ interface LineBox {
 }
 
 /** The smallest box holding both; either may be absent. */
-const joinBoxes = (a: LineBox | undefined, b: LineBox | undefined): LineBox | undefined => {
-  if (a === undefined || b === undefined) return a ?? b;
+const joinBoxes = (first: LineBox | undefined, second: LineBox | undefined): LineBox | undefined => {
+  if (first === undefined || second === undefined) return first ?? second;
   return {
-    xMin: Math.min(a.xMin, b.xMin),
-    xMax: Math.max(a.xMax, b.xMax),
-    yMin: Math.min(a.yMin, b.yMin),
-    yMax: Math.max(a.yMax, b.yMax),
+    xMin: Math.min(first.xMin, second.xMin),
+    xMax: Math.max(first.xMax, second.xMax),
+    yMin: Math.min(first.yMin, second.yMin),
+    yMax: Math.max(first.yMax, second.yMax),
   };
 };
 
-const boxOfLine = (line: readonly PdfTextRun[]): LineBox | undefined => {
+/** The box of a line's baseline ends (`LineBox`). */
+const computeLineBox = (line: readonly PdfTextRun[]): LineBox | undefined => {
   let box: LineBox | undefined;
-  for (const it of line.filter((f) => f.text.trim() !== "")) {
-    for (const p of baselineOf(it)) box = joinBoxes(box, { xMin: p.x, xMax: p.x, yMin: p.y, yMax: p.y });
+  for (const run of line.filter((fragment) => fragment.text.trim() !== "")) {
+    for (const end of computeBaseline(run))
+      box = joinBoxes(box, { xMin: end.x, xMax: end.x, yMin: end.y, yMax: end.y });
   }
   return box;
 };
 
 /** Every inked fragment's baseline inside the frame, each edge widened by `MAX_FRAME_OVERHANG_PT`. */
-const boxInside = (box: LineBox, frame: ContainerBox): boolean => {
-  const t = MAX_FRAME_OVERHANG_PT;
+const isBoxInside = (box: LineBox, frame: ContainerBox): boolean => {
+  const overhang = MAX_FRAME_OVERHANG_PT;
   return (
-    box.xMin >= frame.left - t &&
-    box.xMax <= frame.right + t &&
-    box.yMin >= frame.bottom - t &&
-    box.yMax <= frame.top + t
+    box.xMin >= frame.left - overhang &&
+    box.xMax <= frame.right + overhang &&
+    box.yMin >= frame.bottom - overhang &&
+    box.yMax <= frame.top + overhang
   );
 };
 
 /** The frames of a page by growing area, SORTED ONCE per frames array (one page calls `splitFramed` for each of its bands). */
-const sortedByArea = ((): ((frames: readonly ContainerBox[]) => ContainerBox[]) => {
+const sortByArea = ((): ((frames: readonly ContainerBox[]) => ContainerBox[]) => {
   const memo = new WeakMap<readonly ContainerBox[], ContainerBox[]>();
   return (frames) => {
     let sorted = memo.get(frames);
     if (sorted === undefined) {
       sorted = [...frames].sort(
-        (p, q) => (p.right - p.left) * (p.top - p.bottom) - (q.right - q.left) * (q.top - q.bottom),
+        (first, second) =>
+          (first.right - first.left) * (first.top - first.bottom) -
+          (second.right - second.left) * (second.top - second.bottom),
       );
       memo.set(frames, sorted);
     }
@@ -128,22 +131,24 @@ const sortedByArea = ((): ((frames: readonly ContainerBox[]) => ContainerBox[]) 
  * column or of the page, and it frames nothing. A rectangle that holds no line of the band is not a frame of this band.
  */
 export const splitFramed = (lines: readonly PdfTextRun[][], frames: readonly ContainerBox[]): FramedSplit => {
-  const boxes = lines.map(boxOfLine);
-  const inkedCount = boxes.filter((b) => b !== undefined).length;
+  const boxes = lines.map(computeLineBox);
+  const inkedCount = boxes.filter((box) => box !== undefined).length;
   // A frame that does not reach the band's own ink holds none of its lines: left out before any line is tested.
   const reach = boxes.reduce<LineBox | undefined>(joinBoxes, undefined);
-  const t = MAX_FRAME_OVERHANG_PT;
-  const candidates = sortedByArea(frames).filter(
-    (f) =>
+  const overhang = MAX_FRAME_OVERHANG_PT;
+  const candidates = sortByArea(frames).filter(
+    (frame) =>
       reach !== undefined &&
-      f.right + t >= reach.xMin &&
-      f.left - t <= reach.xMax &&
-      f.top + t >= reach.yMin &&
-      f.bottom - t <= reach.yMax,
+      frame.right + overhang >= reach.xMin &&
+      frame.left - overhang <= reach.xMax &&
+      frame.top + overhang >= reach.yMin &&
+      frame.bottom - overhang <= reach.yMax,
   );
-  const owners = boxes.map((b) => (b === undefined ? undefined : candidates.find((f) => boxInside(b, f))));
+  const owners = boxes.map((box) =>
+    box === undefined ? undefined : candidates.find((frame) => isBoxInside(box, frame)),
+  );
   const borders = new Set(
-    candidates.filter((f) => inkedCount > 0 && owners.filter((o) => o === f).length === inkedCount),
+    candidates.filter((frame) => inkedCount > 0 && owners.filter((owner) => owner === frame).length === inkedCount),
   );
   const groups: FramedGroup[] = [];
   const rest: FramedSplit["rest"] = [];
@@ -153,7 +158,7 @@ export const splitFramed = (lines: readonly PdfTextRun[][], frames: readonly Con
       rest.push({ at, line: [...line] });
       return;
     }
-    const group = groups.find((g) => g.frame === owner);
+    const group = groups.find((candidate) => candidate.frame === owner);
     if (group === undefined) groups.push({ frame: owner, at, lines: [[...line]] });
     else group.lines.push([...line]);
   });

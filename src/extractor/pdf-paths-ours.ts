@@ -1,25 +1,22 @@
-/** The PATHS of a page (ISO 32000-1:2008 §8.5.2 path construction, §8.5.3 painting), read from OUR content stream, in the
- *  shape `pdf-ops.ts` decodes (pdf.js's `constructPath` shape, inherited): one operator per painting, with its painted name and its
- *  sub-paths.
- *  Decides: which segments a painting carries, and the sub-paths `decodePathSubpaths` makes of them. A rectangle with a
- *  zero side is a diagonal, as pdf.js drew it (`buildPath`, OPS.rectangle); a curve stops its sub-path there, as
- *  `decodePathSubpaths` stops at a curve; `s`, `b` and `b*` close before they paint; coordinates are Float32 values,
- *  as pdf.js stored them. The packed form is pdf.js's own, inherited, so the same decoder reads it.
- *  NOT here: the bounding box (`minMax`: no consumer reads it), the clipping (`W`, `W*`: no consumer reads a clip),
- *  the colour and the transformation of the path (`pdf-table-detector.ts`, `glyph-positions.ts`).
- *  Measured against pdf.js's `constructPath` before its removal, on the fixtures (0 difference outside form pages): `tools/poc/paths-shadow.ts` (deleted, see git history).
- *  Called by: `extractor/pdf-ops-ours.ts` (the path operators of a page, in their order), `pdf-paths-ours.test.ts`. */
+/** The PATHS of a page (ISO 32000-1 §8.5.2 path construction, §8.5.3 path painting), read from OUR content stream, in
+ *  the packed shape `pdf-ops.ts` decodes: one operator per painting, with its painting name and its subpaths.
+ *  Decides: which segments a painting carries, and the subpaths `decodePathSubpaths` makes of them. A rectangle (`re`)
+ *  with a zero side is a diagonal; a curve stops its subpath there, as `decodePathSubpaths` stops at a curve; `s`, `b`
+ *  and `b*` close before they paint (§8.5.3.1, Table 60); coordinates are Float32 values. These rules and the packed
+ *  form reproduce the reference reader this one replaced, kept for identical output.
+ *  NOT here: the clipping (`W`, `W*`: no consumer reads a clipping path), the colour and the transformation of the path
+ *  (`pdf-table-detector.ts`, `glyph-positions.ts`). */
 
 import type { PdfValue } from "./pdf-objects/objects";
 import { decodePathSubpaths, type PdfPathArg } from "./pdf-ops";
 
-/** pdf.js's packed segment codes (its `DrawOPS`): moveTo, lineTo, curve, closePath. */
+/** The packed segment codes: move to (`m`), line to (`l`), cubic Bézier curve (`c`, `v`, `y`), close subpath (`h`). */
 const MOVE = 0;
 const LINE = 1;
 const CURVE = 2;
 const CLOSE = 4;
 
-/** The painting operator's name, as pdf.js named it: `n` paints nothing (`endPath`). */
+/** The name of each path-painting operator (§8.5.3.1, Table 60) in the packed form: `n` paints nothing (`endPath`). */
 const PAINT_NAME: Readonly<Record<string, string>> = {
   f: "fill",
   F: "fill",
@@ -33,8 +30,8 @@ const PAINT_NAME: Readonly<Record<string, string>> = {
   n: "endPath",
 };
 
-/** The paintings that close their path first: `s`, `b`, `b*`. */
-const CLOSING_PAINTS = new Set(["s", "b", "b*"]);
+/** The path-painting operators that close their subpath first: `s`, `b`, `b*`. */
+const CLOSING_PAINT_OPERATORS = new Set(["s", "b", "b*"]);
 
 /** The path-construction and painting operators: the only ones a path builder takes. */
 export const PATH_OPS = new Set(["m", "l", "c", "v", "y", "h", "re", ...Object.keys(PAINT_NAME), "W", "W*"]);
@@ -42,32 +39,30 @@ export const PATH_OPS = new Set(["m", "l", "c", "v", "y", "h", "re", ...Object.k
 const numberOf = (value: PdfValue | undefined): number | undefined =>
   value?.kind === "number" ? value.value : undefined;
 
-/** One page's path under construction. `feed` takes each operator of the path family, in order, and returns the painted
- *  path when the operator paints (`f`, `S`, `n`…), `undefined` otherwise. Clipping (`W`, `W*`) only sets the clip flag:
- *  nothing consumes it, so it paints nothing. */
-/** THE BOX OF A PACKED PATH, CURVES INCLUDED (05/11/2026): `decodePathSubpaths` stops at the first curve, so a disc or a
- *  rounded box had no extent — and a white digit on a green disc (`pdf.test.ts`) passed for text on the bare page. The
- *  control points of a curve bound it, so the box is exact enough to say what a glyph sits on. `[xMin, yMin, xMax, yMax]`,
- *  `undefined` for a path without a point. */
+/** The number of coordinates that follow each packed code: six for a curve, none for a close, two otherwise. */
 const OPERANDS_BY_CODE: Readonly<Record<number, number>> = { [CURVE]: 6, [CLOSE]: 0 };
 
 /** Every point of a packed path (a curve's control points included), one `[x, y]` at a time. */
-function* packedPoints(packed: readonly number[]): Generator<[number, number]> {
+function* iteratePackedPoints(packed: readonly number[]): Generator<[number, number]> {
   let i = 0;
   while (i < packed.length) {
     const count = OPERANDS_BY_CODE[packed[i]!] ?? 2;
-    for (let k = 0; k < count; k += 2) yield [packed[i + 1 + k]!, packed[i + 2 + k]!];
+    for (let offset = 0; offset < count; offset += 2) yield [packed[i + 1 + offset]!, packed[i + 2 + offset]!];
     i += 1 + count;
   }
 }
 
-const minMaxOf = (packed: readonly number[]): [number, number, number, number] | undefined => {
+/** THE BOX OF A PACKED PATH, CURVES INCLUDED: `decodePathSubpaths` stops at the first curve, so a disc or a rounded box
+ *  would have no extent — and a white digit on a green disc (`pdf.test.ts`) would pass for text on the bare page. The
+ *  control points of a Bézier curve bound it (§8.5.2.2), so the box is exact enough to say what a glyph sits on.
+ *  `[xMin, yMin, xMax, yMax]`, `undefined` for a path without a point. */
+const computeMinMax = (packed: readonly number[]): [number, number, number, number] | undefined => {
   // By LOOP, never `Math.min(...xs)`: a path of 120 000 points or more threw a RangeError and failed the document.
   let xMin = Infinity;
   let yMin = Infinity;
   let xMax = -Infinity;
   let yMax = -Infinity;
-  for (const [x, y] of packedPoints(packed)) {
+  for (const [x, y] of iteratePackedPoints(packed)) {
     xMin = Math.min(xMin, x);
     xMax = Math.max(xMax, x);
     yMin = Math.min(yMin, y);
@@ -77,44 +72,67 @@ const minMaxOf = (packed: readonly number[]): [number, number, number, number] |
   return [xMin, yMin, xMax, yMax];
 };
 
+/** One page's path under construction. `feed` takes each operator of the path family, in order, and returns the painted
+ *  path when the operator paints (`f`, `S`, `n`…), `undefined` otherwise. Clipping (`W`, `W*`) paints nothing: nothing
+ *  consumes a clipping path. */
 export class PathBuilder {
   private packed: number[] = [];
   private current = { x: 0, y: 0 };
   private start: { x: number; y: number } | undefined;
 
   feed(op: string, operands: readonly PdfValue[]): PdfPathArg | undefined {
-    const n = operands.map(numberOf);
+    const numbers = operands.map(numberOf);
     // An operator whose operands are not all numbers is read as having none: a painting still paints what it has.
-    const v = n.every((x): x is number => x !== undefined) ? n.map((x) => Math.fround(x)) : [];
-    if (v.length !== n.length) return this.paint(op);
+    const coordinates = numbers.every((value): value is number => value !== undefined)
+      ? numbers.map((value) => Math.fround(value))
+      : [];
+    if (coordinates.length !== numbers.length) return this.paint(op);
     switch (op) {
       case "m":
-        this.packed.push(MOVE, v[0]!, v[1]!);
-        this.current = { x: v[0]!, y: v[1]! };
+        this.packed.push(MOVE, coordinates[0]!, coordinates[1]!);
+        this.current = { x: coordinates[0]!, y: coordinates[1]! };
         this.start = { ...this.current };
         return undefined;
       case "l":
-        this.packed.push(LINE, v[0]!, v[1]!);
-        this.current = { x: v[0]!, y: v[1]! };
+        this.packed.push(LINE, coordinates[0]!, coordinates[1]!);
+        this.current = { x: coordinates[0]!, y: coordinates[1]! };
         return undefined;
       case "c":
-        this.packed.push(CURVE, ...v.slice(0, 6));
-        this.current = { x: v[4]!, y: v[5]! };
+        this.packed.push(CURVE, ...coordinates.slice(0, 6));
+        this.current = { x: coordinates[4]!, y: coordinates[5]! };
         return undefined;
       case "v":
-        this.packed.push(CURVE, this.current.x, this.current.y, v[0]!, v[1]!, v[2]!, v[3]!);
-        this.current = { x: v[2]!, y: v[3]! };
+        // §8.5.2.2: `v` takes the current point as its first control point.
+        this.packed.push(
+          CURVE,
+          this.current.x,
+          this.current.y,
+          coordinates[0]!,
+          coordinates[1]!,
+          coordinates[2]!,
+          coordinates[3]!,
+        );
+        this.current = { x: coordinates[2]!, y: coordinates[3]! };
         return undefined;
       case "y":
-        this.packed.push(CURVE, v[0]!, v[1]!, v[2]!, v[3]!, v[2]!, v[3]!);
-        this.current = { x: v[2]!, y: v[3]! };
+        // §8.5.2.2: `y` takes its end point as its second control point.
+        this.packed.push(
+          CURVE,
+          coordinates[0]!,
+          coordinates[1]!,
+          coordinates[2]!,
+          coordinates[3]!,
+          coordinates[2]!,
+          coordinates[3]!,
+        );
+        this.current = { x: coordinates[2]!, y: coordinates[3]! };
         return undefined;
       case "h":
         this.packed.push(CLOSE);
         if (this.start !== undefined) this.current = { ...this.start };
         return undefined;
       case "re":
-        this.rectangle(n as number[]);
+        this.rectangle(numbers as number[]);
         return undefined;
       case "W":
       case "W*":
@@ -124,18 +142,19 @@ export class PathBuilder {
     }
   }
 
-  /** As pdf.js did, the sides are added in double precision, from the operands as read, and only then stores each corner in a
-   *  Float32 buffer: the sum is taken before the rounding, not after it. */
-  private rectangle(raw: readonly number[]): void {
-    const [rx, ry, rw, rh] = [raw[0], raw[1], raw[2], raw[3]];
-    if (rx === undefined || ry === undefined || rw === undefined || rh === undefined) return;
-    const x = Math.fround(rx);
-    const y = Math.fround(ry);
-    const xw = Math.fround(rx + rw);
-    const yh = Math.fround(ry + rh);
-    // As pdf.js did: a zero side draws the diagonal only; otherwise the four sides, closed.
-    if (rw === 0 || rh === 0) this.packed.push(MOVE, x, y, LINE, xw, yh, CLOSE);
-    else this.packed.push(MOVE, x, y, LINE, xw, y, LINE, xw, yh, LINE, x, yh, CLOSE);
+  /** `x y width height re` (§8.5.2.1). The sides are added in double precision, from the operands as read, and only then
+   *  is each corner stored as a Float32 value: the sum is taken before the rounding, not after it (the reference
+   *  reader's arithmetic, kept for identical output). */
+  private rectangle(operands: readonly number[]): void {
+    const [operandX, operandY, width, height] = [operands[0], operands[1], operands[2], operands[3]];
+    if (operandX === undefined || operandY === undefined || width === undefined || height === undefined) return;
+    const x = Math.fround(operandX);
+    const y = Math.fround(operandY);
+    const right = Math.fround(operandX + width);
+    const top = Math.fround(operandY + height);
+    // A zero side draws the diagonal only; otherwise the four sides, closed.
+    if (width === 0 || height === 0) this.packed.push(MOVE, x, y, LINE, right, top, CLOSE);
+    else this.packed.push(MOVE, x, y, LINE, right, y, LINE, right, top, LINE, x, top, CLOSE);
     this.current = { x, y };
     this.start = { x, y };
   }
@@ -143,9 +162,9 @@ export class PathBuilder {
   private paint(op: string): PdfPathArg | undefined {
     const paint = PAINT_NAME[op];
     if (paint === undefined) return undefined;
-    // `s`, `b` and `b*` close the path first (as pdf.js did: closePath, then the painting), so the close is packed too.
-    if (CLOSING_PAINTS.has(op)) this.packed.push(CLOSE);
-    const minMax = minMaxOf(this.packed);
+    // `s`, `b` and `b*` close the subpath first (§8.5.3.1, Table 60), so the close is packed too.
+    if (CLOSING_PAINT_OPERATORS.has(op)) this.packed.push(CLOSE);
+    const minMax = computeMinMax(this.packed);
     const painted: PdfPathArg = {
       paintOp: 0,
       paint,

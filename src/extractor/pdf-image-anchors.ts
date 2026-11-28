@@ -1,15 +1,14 @@
 /** Where each large image outside a table sits in the reading order (`readPageWithImages`, banded reading in the
  *  declared order), and the WHOLE-PAGE reading of a tagged page whose chunks break its declared order (`readTaggedPage`, guarded:
  *  a page that reads as one segment keeps its chunked reading).
- *  Also decides what the bands of a page BECOME (`rowBlocks`, 06/11/2026): a band of N >= 2 columns is one table of one
- *  row x N cells, a band of one column stays prose; the boxed blocks of a cell follow the `framed` option (`BandRendering`).
- *  Since 13/11/2026 it asks the PAGE PLAN for every reading (`extractor/pdf-page-plan.ts`) instead of calling the
- *  band reader itself: the plan holds the cuts and records the slices the page is read in.
+ *  Also decides what the bands of a page BECOME (`rowBlocks`): a band of N >= 2 columns is one table of one row x N
+ *  cells, a band of one column stays prose; the boxed blocks of a cell follow the `framed` option (`BandRendering`).
+ *  It asks the PAGE PLAN for every reading (`extractor/pdf-page-plan.ts`) instead of calling the band reader itself: the
+ *  plan holds the cuts and records the slices the page is read in.
  *  NOT here: the reading of the bytes themselves
  *  (`extractor/pdf-embedded-images.ts`, `extractor/pdf-source.ts`), nor the
  *  ordering rule, which is `extractor/pdf-region-order.ts`, nor the band reading, which the plan delegates to
- *  `extractor/pdf-bands.ts`, nor frame membership (`extractor/pdf-framed-blocks.ts`).
- *  Called by: `extractor/pdf.ts`, `extractor/pdf-page-tables.ts`. */
+ *  `extractor/pdf-bands.ts`, nor frame membership (`extractor/pdf-framed-blocks.ts`). */
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
@@ -34,9 +33,11 @@ import type { PdfTextRun } from "./pdf-source";
  * them in their cell, unscanned (`pdf-table-render.ts#renderTableRegion`).
  */
 export function placeImages(candidates: readonly ImageCandidate[]): ImageAnchor[] {
-  return candidates.flatMap((c) => {
-    const blocks = c.read();
-    return blocks === undefined ? [] : [{ top: c.top, bottom: c.bottom, xMin: c.xMin, xMax: c.xMax, blocks }];
+  return candidates.flatMap((candidate) => {
+    const blocks = candidate.read();
+    return blocks === undefined
+      ? []
+      : [{ top: candidate.top, bottom: candidate.bottom, xMin: candidate.xMin, xMax: candidate.xMax, blocks }];
   });
 }
 
@@ -72,7 +73,7 @@ export function interleaveImages(
   return interleaveRegions(items, [...anchors.map(imageRegion), ...extra], prose);
 }
 
-/** A text line of a rendered segment, with its geometry (non-blank items only: a blank has height 0, lesson of 21/09/2026). */
+/** A text line of a rendered segment, with its geometry (non-blank items only: a blank has height 0). */
 interface PlacedLine {
   /** Index of the rendered segment that holds the line, and of the line inside it. */
   segment: number;
@@ -91,61 +92,62 @@ interface Cut {
 }
 
 /** The lines of the rendered segments in reading order. A line of blanks only is left out. */
-const placedLines = (read: readonly PdfTextRun[][][]): PlacedLine[] =>
-  read.flatMap((segment, index) =>
+const listPlacedLines = (read: readonly PdfTextRun[][][]): PlacedLine[] =>
+  read.flatMap((segment, segmentIndex) =>
     segment.flatMap((line, lineIndex) => {
-      const ink = line.filter((it) => it.text.trim() !== "");
+      const ink = line.filter((run) => run.text.trim() !== "");
       if (ink.length === 0) return [];
       return [
         {
-          segment: index,
+          segment: segmentIndex,
           line: lineIndex,
-          ...extentOf(ink),
+          ...measureExtent(ink),
         },
       ];
     }),
   );
 
 /** The nearest line (by middle) at or above `median`, the first in reading order on a tie; `undefined` when none. */
-const nearestAbove = (lines: readonly PlacedLine[], median: number): PlacedLine | undefined =>
+const findNearestAbove = (lines: readonly PlacedLine[], median: number): PlacedLine | undefined =>
   lines.reduce<PlacedLine | undefined>(
-    (best, l) => (l.middle >= median && (best === undefined || l.middle - median < best.middle - median) ? l : best),
+    (best, line) =>
+      line.middle >= median && (best === undefined || line.middle - median < best.middle - median) ? line : best,
     undefined,
   );
 
 /**
- * WHERE AN IMAGE WANTS TO STAND ON A TAGGED PAGE, as a place between two lines (the rule 2 of the design):
+ * WHERE AN IMAGE WANTS TO STAND ON A TAGGED PAGE, as a place between two lines:
  *  - lines the image COVERS on both sides of its median (a background, a banner): before the first covered line
- *    (`sharedImageFrontier`, the 23/09/2026 rule); `retreat` is true;
+ *    (`sharedImageFrontier`); `retreat` is true;
  *  - else after its reference line: the nearest line above its median that overlaps it in width (its own column), else the nearest
  *    above in any column; an anchor without a box takes the all-columns rule;
  *  - no line above at all: before all the text.
  * `retreat` says which way to go when the wanted place would cut a paragraph, a list or a heading: before the segment (true) or after it.
  */
-const wantedCut = (anchor: ImageAnchor, lines: readonly PlacedLine[]): { cut: Cut; retreat: boolean } => {
+const findWantedCut = (anchor: ImageAnchor, lines: readonly PlacedLine[]): { cut: Cut; retreat: boolean } => {
   const median = anchor.bottom === undefined ? anchor.top : (anchor.top + anchor.bottom) / 2;
   const { bottom, xMax } = anchor;
-  const after = (l: PlacedLine): { cut: Cut; retreat: boolean } => ({
-    cut: { segment: l.segment, at: l.line + 1 },
+  const cutAfter = (line: PlacedLine): { cut: Cut; retreat: boolean } => ({
+    cut: { segment: line.segment, at: line.line + 1 },
     retreat: false,
   });
   if (bottom !== undefined && xMax !== undefined) {
-    const covered = lines.filter((l) => l.bottom >= bottom && l.top <= anchor.top);
+    const covered = lines.filter((line) => line.bottom >= bottom && line.top <= anchor.top);
     if (sharedImageFrontier(median, anchor.top, covered) !== median) {
       return { cut: { segment: covered[0]!.segment, at: covered[0]!.line }, retreat: true };
     }
-    const sameColumn = nearestAbove(
-      lines.filter((l) => Math.min(l.right, xMax) - Math.max(l.left, anchor.xMin) > 0),
+    const sameColumn = findNearestAbove(
+      lines.filter((line) => Math.min(line.right, xMax) - Math.max(line.left, anchor.xMin) > 0),
       median,
     );
-    if (sameColumn !== undefined) return after(sameColumn);
+    if (sameColumn !== undefined) return cutAfter(sameColumn);
   }
-  const reference = nearestAbove(lines, median);
-  return reference === undefined ? { cut: { segment: 0, at: 0 }, retreat: true } : after(reference);
+  const reference = findNearestAbove(lines, median);
+  return reference === undefined ? { cut: { segment: 0, at: 0 }, retreat: true } : cutAfter(reference);
 };
 
-/** What `settle` remembers across the anchors of one page: the blocks of each whole segment, the segments that read as ONE
- *  block (no interior boundary to look for), and the boundary answers already computed. */
+/** What `settleCut` remembers across the anchors of one page: the blocks of each whole segment, the segments that read
+ *  as ONE block (no interior boundary to look for), and the boundary answers already computed. */
 interface SettleCache {
   whole: Map<number, string>;
   single: Set<number>;
@@ -153,16 +155,16 @@ interface SettleCache {
 }
 /**
  * A place INSIDE a segment is kept only when it falls on a block boundary: reading the two halves apart gives exactly the blocks of
- * the whole (`toBlocks`), so no paragraph, list or heading is cut. WRITTEN LIMIT (revue 27/10/2026): each cut is verified as a
- * PAIRWISE split of the whole segment; with TWO cuts in one segment the rendering composes three slices, which is only proven for a
- * SLICE-LOCAL block builder (ours groups by the gaps inside the slice, so it is one); a context-sensitive builder would need a
- * composed check across all cuts of the segment — not written, STATUS carries it. Otherwise the image goes to the NEAREST such boundary in the
- * direction its rule names (forward after its reference line, back before its first covered line), else to the end of the segment
- * (or its start). Without the boundary test, a tagged page read as ONE segment pushed all its images to the end of the page
- * (fixture 24 p1, p7); without the nearest boundary, an image whose reference line sits inside a paragraph went to the end of the
- * segment, behind the labels of its own column (fixture 24 p7, the phone screenshot under "Pas 6").
+ * the whole (`toBlocks`), so no paragraph, list or heading is cut. WRITTEN LIMIT: each cut is verified as a PAIRWISE split of the
+ * whole segment; with TWO cuts in one segment the rendering composes three slices, which is only proven for a SLICE-LOCAL block
+ * builder (ours groups by the gaps inside the slice, so it is one); a context-sensitive builder would need a composed check across
+ * all cuts of the segment — not written. Otherwise the image goes to the NEAREST such boundary in the direction its rule names
+ * (forward after its reference line, back before its first covered line), else to the end of the segment (or its start). Without
+ * the boundary test, a tagged page read as ONE segment would push all its images to the end of the page; without the nearest
+ * boundary, an image whose reference line sits inside a paragraph would go to the end of the segment, behind the labels of its
+ * own column.
  */
-const settle = (
+const settleCut = (
   read: readonly PdfTextRun[][][],
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
   cache: SettleCache,
@@ -175,13 +177,13 @@ const settle = (
   if (!whole.has(cut.segment)) {
     const blocks = toBlocks(lines);
     whole.set(cut.segment, JSON.stringify(blocks));
-    // A segment that reads as ONE block has no interior boundary at all (any split gives two blocks or more): the scan below
-    // would walk every line for nothing, two `toBlocks` runs a step (revue 27/10/2026, tour 9).
+    // A segment that reads as ONE block has no interior boundary at all (any split gives two blocks or more): the scan
+    // below would walk every line for nothing, two `toBlocks` runs a step.
     if (blocks.length <= 1) single.add(cut.segment);
   }
   if (single.has(cut.segment)) return retreat ? { segment: cut.segment, at: 0 } : { segment: cut.segment + 1, at: 0 };
-  // Boundary answers are MEMOIZED across anchors (revue 27/10/2026): each test costs two toBlocks runs of the segment,
-  // and several anchors walk the same indexes — without the cache a long segment costs O(anchors x lines^2) toBlocks runs.
+  // Boundary answers are MEMOIZED across anchors: each test costs two toBlocks runs of the segment, and several anchors
+  // walk the same indexes — without the cache a long segment costs O(anchors x lines^2) toBlocks runs.
   const isBoundary = (at: number): boolean => {
     const key = `${cut.segment}:${at}`;
     const cached = boundaries.get(key);
@@ -203,30 +205,30 @@ const readTaggedPage = (
   anchors: readonly ImageAnchor[],
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
 ): IRBlock[] => {
-  const lines = placedLines(read);
+  const lines = listPlacedLines(read);
   const cache: SettleCache = { whole: new Map(), single: new Set(), boundaries: new Map() };
   // Several images in one place: bands from top to bottom, each band from left to right (`readingOrder`, as for an untagged page).
   const byPlace = new Map<string, PageRegion[]>();
-  const key = (c: Cut): string => `${c.segment}:${c.at}`;
+  const placeKey = (cut: Cut): string => `${cut.segment}:${cut.at}`;
   for (const anchor of anchors) {
-    const place = settle(read, toBlocks, cache, wantedCut(anchor, lines));
-    byPlace.set(key(place), [...(byPlace.get(key(place)) ?? []), imageRegion(anchor)]);
+    const place = settleCut(read, toBlocks, cache, findWantedCut(anchor, lines));
+    byPlace.set(placeKey(place), [...(byPlace.get(placeKey(place)) ?? []), imageRegion(anchor)]);
   }
   const imagesAt = (segment: number, at: number): IRBlock[] =>
-    readingOrder(byPlace.get(key({ segment, at })) ?? [])
+    readingOrder(byPlace.get(placeKey({ segment, at })) ?? [])
       .flat()
       .flatMap((region) => region.blocks);
   const out: IRBlock[] = [];
   read.forEach((linesOfSegment, segment) => {
-    const ats = [
+    const cutIndexes = [
       ...new Set([
         0,
-        ...[...byPlace.keys()].flatMap((k) => (k.startsWith(`${segment}:`) ? [Number(k.split(":")[1])] : [])),
+        ...[...byPlace.keys()].flatMap((key) => (key.startsWith(`${segment}:`) ? [Number(key.split(":")[1])] : [])),
       ]),
-    ].sort((x, y) => x - y);
-    ats.forEach((at, i) => {
+    ].sort((first, second) => first - second);
+    cutIndexes.forEach((at, i) => {
       out.push(...imagesAt(segment, at));
-      out.push(...toBlocks(linesOfSegment.slice(at, ats[i + 1] ?? linesOfSegment.length)));
+      out.push(...toBlocks(linesOfSegment.slice(at, cutIndexes[i + 1] ?? linesOfSegment.length)));
     });
   });
   out.push(...imagesAt(read.length, 0));
@@ -241,8 +243,8 @@ const chunksBreakDeclaredOrder = (chunks: readonly (readonly number[])[]): boole
   let highestBefore = Number.NEGATIVE_INFINITY;
   for (const ranks of chunks) {
     if (ranks.length === 0) continue;
-    // Loops, never `Math.min(...ranks)` (revue 27/10/2026, tour 8): one entry per ranked LINE, so a hostile page with
-    // ~100k lines would spread past the argument limit and throw « Maximum call stack size exceeded » in the product path.
+    // Loops, never `Math.min(...ranks)`: one entry per ranked LINE, so a hostile page with many lines would spread past
+    // the argument limit and throw « Maximum call stack size exceeded ».
     let lowest = Number.POSITIVE_INFINITY;
     let highest = Number.NEGATIVE_INFINITY;
     for (const rank of ranks) {
@@ -255,40 +257,23 @@ const chunksBreakDeclaredOrder = (chunks: readonly (readonly number[])[]): boole
   return false;
 };
 
-/**
- * A PAGE WITHOUT A TABLE: the images and the reading in bands, inside each vertical chunk the images cut. Exported to pin the
- * reading order without a fixture.
- *
- * ON A TAGGED PAGE (`declaredRank` defined) whose chunked reading BREAKS the declared order across chunks (an icon in the middle of a
- * table row: 014 p35, 141 p70), the page is read whole in the declared order and each image stands between two blocks
- * (`readTaggedPage`). A tagged page whose chunked reading already follows the declared order keeps its output unchanged (24/10/2026).
- * KNOWN LIMIT, ugly but written, for every page that keeps the chunked reading (15/09/2026): the images cut the page by height BEFORE
- * the column cut. An image in the left column also cuts the right column, and the reading order gets mixed up
- * (`pdf-block-images.test.ts`).
- */
-/** What the bands of a page become. `rows` is the PRODUCT since 06/11/2026: a band of N >= 2 columns is one table of one
- *  row x N cells (`rowBlocks`). `flow` is the older rendering, used by the scanned page and the tests that pin it: one
- *  column, then the next below. Tried and dropped on 04/11/2026: a page of columns rendered by `ac:layout` (Confluence degrades
- *  an `ac:layout` inside a tab to `legacy-content`, `docs/PLATFORM-STATUS.md` §85) and a whole-page grid (« on vire l'essai
- *  table »). The product publishes a band of columns as a table of one row (option C).
- *  `items` and `item-cells` (10/11/2026, tried on the word, « essaye 1, 2 et 3 sur 3 pages différentes ») publish
- *  columns of NUMBERED ITEMS as one table row per rank of item (`itemRows`); any other band keeps the one-row table. */
+/** What the bands of a page become. `rows`: a band of N >= 2 columns is one table of one row x N cells (`rowBlocks`).
+ *  `flow` is the older rendering, used by the scanned page and the tests that pin it: one column, then the next below.
+ *  `items` and `item-cells` publish columns of NUMBERED ITEMS as one table row per rank of item (`buildItemRows`); any
+ *  other band keeps the one-row table.
+ *  Tried and dropped: a page of columns rendered as a page layout (the publisher's wiki degrades a layout inside a tab),
+ *  and a whole-page grid. */
 export type BandLayout = "rows" | "flow" | "items" | "item-cells";
 
-/** 🔴 WHAT THE PRODUCT MAKES OF A BAND OF N >= 2 COLUMNS — `item-cells` since 11/11/2026 (« oui » to the
- *  four-column catalogue page 115408897): columns of NUMBERED ITEMS become one table row per rank of item, number and
- *  text in their own cells; EVERY OTHER band stays one table of one row x N cells, the `rows` rendering (option C,
- *  decided 06/11/2026), which is what the Alouette bulletin (FIDREVIEW 114425870, its golden) publishes.
- *  How option C was lost once, written so nobody falls into it again: on 10/11 I removed it, wrongly believing it caused
- *  the regression the maintainer saw, and put it back the same evening. I had taken as reference a published page of unknown
- *  provenance; the recap mail of 06/11 11:22 is what dated the product's rendering. RECAP MAILS DATE WHAT THE PRODUCT
- *  RENDERED; a published page does not. `flow` (prose in reading order) stays reachable by `extractPdf`'s `bands`. */
+/** 🔴 WHAT A BAND OF N >= 2 COLUMNS BECOMES BY DEFAULT — `item-cells`: columns of NUMBERED ITEMS become one table row
+ *  per rank of item, number and text in their own cells; EVERY OTHER band stays one table of one row x N cells, the
+ *  `rows` rendering. `flow` (prose in reading order) stays reachable by `extractPdf`'s `bands`. */
 export const DEFAULT_BAND_LAYOUT: BandLayout = "item-cells";
 
-/** What the bands of a page become, and how the boxed blocks of a cell are published (06/11/2026). */
+/** What the bands of a page become, and how the boxed blocks of a cell are published. */
 export interface BandRendering {
   layout: BandLayout;
-  /** The boxed blocks of a column (`pdf-framed-blocks.ts#FramedBlocks`). Absent: the product's default. */
+  /** The boxed blocks of a column (`pdf-framed-blocks.ts#FramedBlocks`). Absent: the default. */
   framed?: FramedBlocks;
   /** The closed rectangles drawn on the page — the candidate frames. Absent or empty: nothing is framed. */
   frames?: readonly ContainerBox[];
@@ -312,57 +297,57 @@ interface FigureContext {
 }
 
 /** The centre of each band of the page, between its edges and its cuts. */
-const centresOf = (cuts: readonly number[], left: number, right: number): number[] => {
+const computeBandCentres = (cuts: readonly number[], left: number, right: number): number[] => {
   const edges = [left, ...cuts, right];
   return edges.slice(0, -1).map((edge, i) => (edge + edges[i + 1]!) / 2);
 };
 
 /**
- * THE FIGURE UNDER THE TABLE OF ITS OWN ZONE (06/11/2026, decided on the published page: under the table, not
- * above). The photo of the APF article (Alouette bulletin p3, fixture 58 p1) covers two of the four
- * columns right under the article's title and by-line. The 05/11 rule (the figure goes under the block of columns) put it
- * at the BOTTOM of the page, after every column block of the chunk, where it lost its article. A first reading of that
- * decision put it INSIDE the article's table, a `colspan` row above the prose — refused on the published page the same
- * day: the photo topped the prose and the empty cells of the row left visible borders. The rule: in `rows`, an image that
- * OVERFLOWS its column follows the column table of the zone it belongs to, OUTSIDE it, in the one-cell table as wide as
- * the image of 05/11 (image and caption, `figure`), before the next block of the page. It belongs to a row of bands when
- * it overlaps it in height and covers the CENTRE of a column one of its cells holds (the test `placementOf` already makes;
- * a cell covers the grid columns from its band's left column to the next band's). An image that belongs to no row keeps
- * the 05/11 form: after the column block of its chunk (`liftedIn`). Several images under one table: highest first.
+ * THE FIGURE UNDER THE TABLE OF ITS OWN ZONE. A photo that covers two of four columns right under an article's title
+ * and by-line belongs to that article. Placed under the whole block of columns, it would land at the BOTTOM of the
+ * page, after every column block of the chunk, away from its article; placed INSIDE the article's table, as a row that
+ * spans the columns above the prose, it would top the prose and leave empty cells with visible borders. The rule: in
+ * `rows`, an image that OVERFLOWS its column follows the column table of the zone it belongs to, OUTSIDE it, in the
+ * one-cell table as wide as the image (image and caption, `figure`), before the next block of the page. It belongs to a
+ * row of bands when it overlaps it in height and covers the CENTRE of a column one of its cells holds (the test
+ * `placementOf` already makes; a cell covers the grid columns from its band's left column to the next band's). An image
+ * that belongs to no row is placed after the column block of its chunk (`placeLiftedFigures`). Several images under one
+ * table: highest first.
  */
 const figuresUnder = (
   bands: readonly PdfTextRun[][][],
   { cuts, centres, pending, figure }: FigureContext,
 ): IRBlock[] => {
-  const inks = bands.map(inkOf);
+  const inks = bands.map(filterInked);
   if (inks.some((ink) => ink.length === 0)) return [];
-  const extent = extentOf(inks.flat());
-  const columnOf = (x: number): number => cuts.filter((cut) => cut <= x).length;
-  const starts = inks.map((ink) => columnOf(extentOf(ink).left));
+  const extent = measureExtent(inks.flat());
+  const findColumn = (x: number): number => cuts.filter((cut) => cut <= x).length;
+  const starts = inks.map((ink) => findColumn(measureExtent(ink).left));
   const spans = starts.map((start, i) => ({ from: start, to: (starts[i + 1] ?? cuts.length + 1) - 1 }));
   return pending()
-    .filter((a) => a.bottom !== undefined && a.top >= extent.bottom && a.bottom <= extent.top)
-    .sort((p, q) => q.top - p.top)
-    .flatMap((a) => {
-      const covered = centres.flatMap((centre, i) => (a.xMin <= centre && (a.xMax ?? a.xMin) >= centre ? [i] : []));
-      const belongs = spans.some((span) => covered.some((c) => c >= span.from && c <= span.to));
-      return belongs ? figure(a) : [];
+    .filter((anchor) => anchor.bottom !== undefined && anchor.top >= extent.bottom && anchor.bottom <= extent.top)
+    .sort((first, second) => second.top - first.top)
+    .flatMap((anchor) => {
+      const covered = centres.flatMap((centre, i) =>
+        anchor.xMin <= centre && (anchor.xMax ?? anchor.xMin) >= centre ? [i] : [],
+      );
+      const isBelonging = spans.some((span) => covered.some((column) => column >= span.from && column <= span.to));
+      return isBelonging ? figure(anchor) : [];
     });
 };
 
-/** The blocks of the bands of a page, as `bandLayout` says: one table per run of columns (`rows`) or the bands one after the other (`flow`).
- *  Tried on 04/11/2026 and dropped: a page of columns rendered by `ac:layout`, because Confluence degrades an `ac:layout`
- *  inside a tab to `legacy-content` (`docs/PLATFORM-STATUS.md` §85). The product publishes a band of columns as a table of one row (option C). */
-function blocksOfBands(
+/** The blocks of the bands of a page, as `bandLayout` says: one table per run of columns (`rows`) or the bands one after
+ *  the other (`flow`). */
+function renderBands(
   segments: readonly ReadSegment<PdfTextRun>[],
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
   bandLayout: BandLayout,
   cuts: readonly number[],
   extras: RowExtras,
 ): IRBlock[] {
-  const runs = bandRuns(segments);
+  const runs = groupBandRuns(segments);
   return bandLayout === "flow"
-    ? runs.flatMap((run) => runBlocks(run, toBlocks))
+    ? runs.flatMap((run) => renderFlatRun(run, toBlocks))
     : runs.flatMap((run) => rowBlocks(run, toBlocks, cuts, extras, bandLayout));
 }
 
@@ -372,7 +357,8 @@ interface BandRun<T> {
   bands: T[][][];
 }
 
-const bandRuns = <T>(segments: readonly ReadSegment<T>[]): BandRun<T>[] => {
+/** The segments in runs: neighbouring column bands together, every full-width block on its own. */
+const groupBandRuns = <T>(segments: readonly ReadSegment<T>[]): BandRun<T>[] => {
   const runs: BandRun<T>[] = [];
   for (const segment of segments) {
     const last = runs[runs.length - 1];
@@ -382,29 +368,18 @@ const bandRuns = <T>(segments: readonly ReadSegment<T>[]): BandRun<T>[] => {
   return runs;
 };
 
-/** The blocks of a run that is not a column. */
-const runBlocks = (run: BandRun<PdfTextRun>, toBlocks: (segment: PdfTextRun[][]) => IRBlock[]): IRBlock[] =>
+/** The blocks of a run read as prose, band after band. */
+const renderFlatRun = (run: BandRun<PdfTextRun>, toBlocks: (segment: PdfTextRun[][]) => IRBlock[]): IRBlock[] =>
   run.bands.flatMap(toBlocks);
 
-/**
- * A BAND OF N >= 2 COLUMNS IS ONE TABLE OF ONE ROW x N CELLS, one column per cell, blocks in the order the bands are read
- * (06/11/2026, option C of the columns arbitration: layouts cannot live in tabs, so the columns go in a table).
- * A change of RENDERING only: the bands, their cuts and their order come from `pdf-bands.ts` untouched. What crosses the cut
- * is not a column run and stays outside; a run of ONE band stays flat prose (the 26/10 rule). On purpose this path
- * leaves NO `flattenedGridPages` trace (20/11/2026): a single band facing an N-column truth is a reading defect, and
- * the bench must keep counting it `table_missed` — only the one-column REGION of `pdf-table-render.ts` is a decision.
- *
- * Two zones that touch with no full-width line between them arrive as one run: a band whose column does not rise above the
- * previous one's opens the next table, so a table never holds two bands of the same column.
- */
 /**
  * THE BLOCKS OF ONE CELL, AND THE BOXED BLOCKS THAT LEAVE IT. The lines a drawn frame holds (`splitFramed`) become a
  * one-cell table marked `framed` (`lib/ir.ts`): at their place in the cell (`nested`), or handed back in `below` for the
  * caller to publish after the column table. The lines between two frames are read as their own segment: a frame is a
- * block boundary by nature, so the paragraphs around it never cross it. `flat`, the product's default, reads the band
- * whole, as before the option existed.
+ * block boundary by nature, so the paragraphs around it never cross it. `flat` reads the band whole, as if no frame
+ * were drawn.
  */
-const framedCell = (
+const renderFramedCell = (
   band: PdfTextRun[][],
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
   { framed, frames }: RowExtras,
@@ -412,26 +387,26 @@ const framedCell = (
   if (framed === "flat" || frames.length === 0) return { blocks: toBlocks(band), below: [] };
   const { rest, groups } = splitFramed(band, frames);
   if (groups.length === 0) return { blocks: toBlocks(band), below: [] };
-  const starts = new Map(groups.map((g) => [g.at, g]));
-  const restAt = new Map(rest.map((r) => [r.at, r.line]));
+  const groupByStart = new Map(groups.map((group) => [group.at, group]));
+  const restLineAt = new Map(rest.map((entry) => [entry.at, entry.line]));
   const blocks: IRBlock[] = [];
   const below: IRBlock[] = [];
   let run: PdfTextRun[][] = [];
-  const flush = (): void => {
+  const closeRun = (): void => {
     if (run.length > 0) blocks.push(...toBlocks(run));
     run = [];
   };
   band.forEach((_, at) => {
-    const group = starts.get(at);
+    const group = groupByStart.get(at);
     if (group !== undefined) {
-      flush();
+      closeRun();
       const table: IRTable = { kind: "table", framed: true, rows: [{ cells: [{ blocks: toBlocks(group.lines) }] }] };
       (framed === "nested" ? blocks : below).push(table);
     }
-    const line = restAt.get(at);
+    const line = restLineAt.get(at);
     if (line !== undefined) run.push(line);
   });
-  flush();
+  closeRun();
   return { blocks, below };
 };
 
@@ -439,11 +414,11 @@ const framedCell = (
 const ITEM_MARKER = /^(?:\(?\d{1,4}[.)]?|[•·▪◦‣–-])$/u;
 
 /** The marker that opens an item on this line: its first inked fragment is a marker, and the next inked fragment stands
- *  at least one em (the marker's font size) to its right — a blank, not a space (« un ou plusieurs espaces,
- *  selon ce que dit le pdf »). Starting value to calibrate: the catalogue's lot numbers stand 29 pt from their text at
- *  10 pt; a word space is a quarter to a third of an em. */
-const itemMarkerOf = (line: readonly PdfTextRun[]): PdfTextRun | undefined => {
-  const inked = line.filter((it) => it.text.trim().length > 0);
+ *  at least one em (the marker's font size) to its right — a blank, not a word space. Starting value to calibrate:
+ *  the lot numbers of a catalogue stand about three ems from their text; a word space is a quarter to a third of an
+ *  em. */
+const findItemMarker = (line: readonly PdfTextRun[]): PdfTextRun | undefined => {
+  const inked = line.filter((run) => run.text.trim().length > 0);
   const [first, next] = inked;
   if (first === undefined || next === undefined || !ITEM_MARKER.test(first.text.trim())) return undefined;
   return next.x - (first.x + first.width) >= first.fontSize ? first : undefined;
@@ -451,68 +426,80 @@ const itemMarkerOf = (line: readonly PdfTextRun[]): PdfTextRun | undefined => {
 
 /** The lines of a column cut into items at each marker line. Undefined when the column holds inked text before its first
  *  marker, or fewer than two items: it is not a column of items, and the band keeps the one-row table. */
-const itemsOf = (band: readonly PdfTextRun[][]): PdfTextRun[][][] | undefined => {
+const splitIntoItems = (band: readonly PdfTextRun[][]): PdfTextRun[][][] | undefined => {
   const items: PdfTextRun[][][] = [];
   for (const line of band) {
-    if (itemMarkerOf(line) !== undefined) items.push([line]);
+    if (findItemMarker(line) !== undefined) items.push([line]);
     else if (items.length > 0) items[items.length - 1]!.push(line);
-    else if (line.some((it) => it.text.trim().length > 0)) return undefined;
+    else if (line.some((run) => run.text.trim().length > 0)) return undefined;
   }
   return items.length >= 2 ? items : undefined;
 };
 
 /**
- * COLUMNS OF NUMBERED ITEMS, ONE TABLE ROW PER RANK OF ITEM (10/11/2026, auction catalogue `sd-1026348`). The k-th item
- * of each column goes in row k, whole: `items` puts it in one cell (its number at the head, then a space), `item-cells`
- * gives the number a cell of its own (number | text). Items pair by RANK, not by height: the catalogue's lots 2 and 6
- * start 11 pt apart. A column with fewer items leaves its cells empty. Undefined when one column is not a column of
- * items (`itemsOf`).
+ * COLUMNS OF NUMBERED ITEMS, ONE TABLE ROW PER RANK OF ITEM (an auction catalogue). The k-th item of each column goes in
+ * row k, whole: `items` puts it in one cell (its number at the head, then a space), `item-cells` gives the number a cell
+ * of its own (number | text). Items pair by RANK, not by height: two items of the same rank may start well apart. A
+ * column with fewer items leaves its cells empty. Undefined when one column is not a column of items
+ * (`splitIntoItems`).
  */
-const itemRows = (
+const buildItemRows = (
   bands: readonly PdfTextRun[][][],
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
-  ownCell: boolean,
+  hasOwnMarkerCell: boolean,
 ): IRTable | undefined => {
   const columns: PdfTextRun[][][][] = [];
   for (const band of bands) {
-    const items = itemsOf(band);
+    const items = splitIntoItems(band);
     if (items === undefined) return undefined;
     columns.push(items);
   }
   const ranks = Math.max(...columns.map((items) => items.length));
-  const rows = Array.from({ length: ranks }, (_, k) => ({
+  const rows = Array.from({ length: ranks }, (_, rank) => ({
     cells: columns.flatMap((items) => {
-      const item = items[k];
-      if (item === undefined) return ownCell ? [{ blocks: [] }, { blocks: [] }] : [{ blocks: [] }];
-      if (!ownCell) return [{ blocks: toBlocks(item) }];
-      const marker = itemMarkerOf(item[0]!)!;
-      const firstLine = item[0]!.filter((it) => it !== marker);
+      const item = items[rank];
+      if (item === undefined) return hasOwnMarkerCell ? [{ blocks: [] }, { blocks: [] }] : [{ blocks: [] }];
+      if (!hasOwnMarkerCell) return [{ blocks: toBlocks(item) }];
+      const marker = findItemMarker(item[0]!)!;
+      const firstLine = item[0]!.filter((run) => run !== marker);
       return [{ blocks: toBlocks([[marker]]) }, { blocks: toBlocks([firstLine, ...item.slice(1)]) }];
     }),
   }));
-  return ownCell ? { kind: "table", rows, columnWidths: columns.flatMap(itemColumnWidths) } : { kind: "table", rows };
+  return hasOwnMarkerCell
+    ? { kind: "table", rows, columnWidths: columns.flatMap(measureItemColumnWidths) }
+    : { kind: "table", rows };
 };
 
-/** The widths the PDF gives a column of items, number then text (« on peut réduire largeur des cols de numéros ? »):
- *  from the leftmost marker to the leftmost text, then from there to the rightmost ink. Proportions only: Confluence
- *  shares the table's width by them (`renderer/storage.ts#columnGroup`). Measured on the catalogue, page 1: 35 pt then
- *  about 215 pt. */
-const itemColumnWidths = (items: readonly PdfTextRun[][][]): number[] => {
+/** The widths the PDF gives a column of items, number then text, so the number column stays narrow: from the leftmost
+ *  marker to the leftmost text, then from there to the rightmost ink. Proportions only: the publisher shares the
+ *  table's width by them. */
+const measureItemColumnWidths = (items: readonly PdfTextRun[][][]): number[] => {
   let markerLeft = Number.POSITIVE_INFINITY;
   let textLeft = Number.POSITIVE_INFINITY;
   let right = Number.NEGATIVE_INFINITY;
   for (const item of items) {
-    const marker = itemMarkerOf(item[0]!)!;
+    const marker = findItemMarker(item[0]!)!;
     markerLeft = Math.min(markerLeft, marker.x);
-    for (const it of item.flat()) {
-      if (it === marker || it.text.trim().length === 0) continue;
-      textLeft = Math.min(textLeft, it.x);
-      right = Math.max(right, it.x + it.width);
+    for (const run of item.flat()) {
+      if (run === marker || run.text.trim().length === 0) continue;
+      textLeft = Math.min(textLeft, run.x);
+      right = Math.max(right, run.x + run.width);
     }
   }
   return [Math.max(1, textLeft - markerLeft), Math.max(1, right - textLeft)];
 };
 
+/**
+ * A BAND OF N >= 2 COLUMNS IS ONE TABLE OF ONE ROW x N CELLS, one column per cell, blocks in the order the bands are
+ * read: a page layout cannot live in a tab of the publisher's wiki, so the columns go in a table.
+ * A change of RENDERING only: the bands, their cuts and their order come from `pdf-bands.ts` untouched. What crosses the cut
+ * is not a column run and stays outside; a run of ONE band stays flat prose. On purpose this path leaves NO
+ * `flattenedGridPages` trace: a single band facing an N-column truth is a reading defect, and the bench must keep
+ * counting it `table_missed` — only the one-column REGION of `pdf-table-render.ts` is a decision.
+ *
+ * Two zones that touch with no full-width line between them arrive as one run: a band whose column does not rise above the
+ * previous one's opens the next table, so a table never holds two bands of the same column.
+ */
 const rowBlocks = (
   run: BandRun<PdfTextRun>,
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
@@ -520,16 +507,16 @@ const rowBlocks = (
   extras: RowExtras,
   bandLayout: BandLayout = DEFAULT_BAND_LAYOUT,
 ): IRBlock[] => {
-  if (!run.column || run.bands.length < 2) return runBlocks(run, toBlocks);
-  const columnOf = (lines: PdfTextRun[][]): number => {
+  if (!run.column || run.bands.length < 2) return renderFlatRun(run, toBlocks);
+  const findColumn = (lines: PdfTextRun[][]): number => {
     let left = Number.POSITIVE_INFINITY;
-    for (const it of lines.flat()) if (it.text.trim().length > 0 && it.x < left) left = it.x;
+    for (const fragment of lines.flat()) if (fragment.text.trim().length > 0 && fragment.x < left) left = fragment.x;
     return cuts.filter((cut) => cut <= left).length;
   };
   const rows: PdfTextRun[][][][] = [];
   let previous = Number.POSITIVE_INFINITY;
   for (const band of run.bands) {
-    const column = columnOf(band);
+    const column = findColumn(band);
     if (column > previous) rows[rows.length - 1]!.push(band);
     else rows.push([band]);
     previous = column;
@@ -538,27 +525,27 @@ const rowBlocks = (
     if (bands.length < 2) return bands.flatMap(toBlocks);
     const items =
       bandLayout === "items" || bandLayout === "item-cells"
-        ? itemRows(bands, toBlocks, bandLayout === "item-cells")
+        ? buildItemRows(bands, toBlocks, bandLayout === "item-cells")
         : undefined;
     if (items !== undefined) return [items, ...extras.figuresUnder(bands)];
-    const read = bands.map((band) => framedCell(band, toBlocks, extras));
+    const read = bands.map((band) => renderFramedCell(band, toBlocks, extras));
     const cells = read.map(({ blocks }) => ({ blocks }));
-    // THE TITLE THAT OPENS THE FIRST COLUMN STANDS ABOVE THE TABLE WHEN IT CAPS THE WHOLE ZONE (06/11/2026, finding 9
-    // of the review). « Programme » of the Alouette bulletin sits on the first baseline of the right column, so the band
-    // reading takes it for column 1's first line; taken out in front of its table, the reading order is the same word for
-    // word. But a rule for EVERY document would lift « Introduction » above a page whose columns each open with their own
-    // title (« Introduction » left, « Results » right) and break the hierarchy. The discriminant is a fact the code already
-    // holds, no threshold: the FIRST block of the neighbouring cell, which shares the title's line. Running text there
-    // (« Performances de slam… ») — the title caps the zone and goes above; another HEADING there — each column has its
-    // title, and it stays in its cell. ONE block only, never the whole cell.
+    // THE TITLE THAT OPENS THE FIRST COLUMN STANDS ABOVE THE TABLE WHEN IT CAPS THE WHOLE ZONE. A title that sits on
+    // the first baseline of the right column is taken by the band reading for column 1's first line; taken out in
+    // front of its table, the reading order is the same word for word. But a rule for EVERY document would lift
+    // « Introduction » above a page whose columns each open with their own title (« Introduction » left, « Results »
+    // right) and break the hierarchy. The discriminant is a fact the code already holds, no threshold: the FIRST block
+    // of the neighbouring cell, which shares the title's line. Running text there — the title caps the zone and goes
+    // above; another HEADING there — each column has its title, and it stays in its cell. ONE block only, never the
+    // whole cell.
     const first = cells[0]!.blocks[0];
     const neighbourFirst = cells[1]?.blocks[0];
-    const caps =
+    const isZoneTitle =
       first?.kind === "heading" &&
       cells[0]!.blocks.length > 1 &&
       neighbourFirst !== undefined &&
       neighbourFirst.kind !== "heading";
-    const title = caps ? cells[0]!.blocks.shift() : undefined;
+    const title = isZoneTitle ? cells[0]!.blocks.shift() : undefined;
     // The figures that overflow a column of this row FOLLOW its table (`figuresUnder`), then the boxed blocks that left
     // their cell (`below`), cell after cell, each in its reading order.
     const table: IRTable = { kind: "table", rows: [{ cells }] };
@@ -572,19 +559,18 @@ const rowBlocks = (
 };
 
 /**
- * WHERE AN IMAGE STANDS AGAINST THE COLUMNS (05/11/2026, front page of the newspaper `sd-2479793`). Until then
- * every image cut the page at its height before the columns were read, and the front page's sidebar — one column
- * running from top to bottom — came out in four slices around a logo and a photo. Three cases, by what the image
- * covers:
+ * WHERE AN IMAGE STANDS AGAINST THE COLUMNS. If every image cut the page at its height before the columns were read, a
+ * sidebar — one column running from top to bottom — would come out in slices around a logo and a photo. Three cases,
+ * by what the image covers:
  *   within ONE column (crosses no cut)        → in the flow of its column, at its height (`interleaveImages` on the band);
  *   OVERFLOWING its column (crosses a cut,
- *     but not every column)                   → image and caption in a one-cell table as wide as the image (
- *                                               05/11/2026, forme A), placed in `rows` right UNDER the column table of the
- *                                               zone it belongs to (`figuresUnder`, 06/11/2026), otherwise below
- *                                               the column block of its chunk (`liftedIn`);
+ *     but not every column)                   → image and caption in a one-cell table as wide as the image, placed in
+ *                                               `rows` right UNDER the column table of the zone it belongs to
+ *                                               (`figuresUnder`), otherwise below the column block of its chunk
+ *                                               (`placeLiftedFigures`);
  *   SPANNING every column (covers the centre
- *     of each band)                           → cuts the page at its height, as before (the median rule of 16/09).
- * An anchor without a known box keeps the old behaviour. The caption of a lifted image: the lines right under it, within
+ *     of each band)                           → cuts the page at its height (the median rule).
+ * An anchor without a known box keeps the median rule. The caption of a lifted image: the lines right under it, within
  * its width, smaller than the body size, up to the first line that is not. No image is lost: one that found no chunk
  * nor band is published at the end of the page.
  */
@@ -598,62 +584,69 @@ const placementOf = (
   ink: readonly PdfTextRun[],
 ): ImagePlacement => {
   if (a.xMax === undefined || a.bottom === undefined || cuts.length === 0) return "spanning";
-  // 🔴 NO TEXT AT ITS HEIGHT, NO COLUMN TO BELONG TO (10/11/2026, auction catalogue `sd-1026348`: its logo, across the cut
-  // and above every line, was published last on the page). An image that no line of text meets in height stands where no
-  // column runs: it cuts the page at its height, as a spanning one does.
+  // 🔴 NO TEXT AT ITS HEIGHT, NO COLUMN TO BELONG TO: a logo across the cut and above every line would otherwise be
+  // published last on the page. An image that no line of text meets in height stands where no column runs: it cuts the
+  // page at its height, as a spanning one does.
   const bottom = a.bottom;
-  if (!ink.some((it) => it.y + it.height > bottom && it.y < a.top)) return "spanning";
+  if (!ink.some((run) => run.y + run.height > bottom && run.y < a.top)) return "spanning";
   const [xMin, xMax] = [a.xMin, a.xMax];
   if (!cuts.some((cut) => xMin < cut && xMax > cut)) return "within";
-  return centresOf(cuts, left, right).every((centre) => xMin <= centre && xMax >= centre) ? "spanning" : "overflowing";
+  return computeBandCentres(cuts, left, right).every((centre) => xMin <= centre && xMax >= centre)
+    ? "spanning"
+    : "overflowing";
 };
 
-const inkOf = (lines: readonly (readonly PdfTextRun[])[]): PdfTextRun[] =>
-  lines.flat().filter((it) => it.text.trim() !== "");
+/** The inked runs of the lines, flattened: blanks left out. */
+const filterInked = (lines: readonly (readonly PdfTextRun[])[]): PdfTextRun[] =>
+  lines.flat().filter((run) => run.text.trim() !== "");
 
-/** HOW FAR A CAPTION MAY STEP OUT OF ITS IMAGE'S WIDTH, on either side, as a share of that width (05/11/2026 :
- *  « mets genre 2 % de tolérance »). The caption of the newspaper's photo spans 317..550 under a photo 317..551 (0 and
- *  0.4 %) ; the column beside it starts 4 pt past the photo's right edge (1.7 %) but runs to 660 (47 %), and the
- *  column before it starts 110 pt before the left edge. */
+/** HOW FAR A CAPTION MAY STEP OUT OF ITS IMAGE'S WIDTH, on either side, as a share of that width. Starting value to
+ *  calibrate. Measured on one newspaper photo: its caption steps out by 0 and 0.4 %; the column beside it starts 1.7 %
+ *  past the photo's edge but runs on to 47 %, and the column before it starts far before the left edge. */
 export const MAX_CAPTION_OVERHANG_RATIO = 0.02;
 
 /** The caption of a lifted image: the FRAGMENTS under its bottom edge and within its width (`MAX_CAPTION_OVERHANG_RATIO`)
  *  — not the page's lines, which would weld the caption to the neighbouring column at the same height — grouped into
  *  lines, nearest first, smaller than the body, up to the first line that is not. A fragment stands no lower than `floor`:
- *  the top of the next image under this one (review 06/11/2026: two stacked images, no body line between them, the
- *  upper one swallowed the lower one's caption and the words came out twice). */
-const captionOf = (a: ImageAnchor, items: readonly PdfTextRun[], bodySize: number, floor: number): PdfTextRun[][] => {
-  if (a.bottom === undefined || a.xMax === undefined) return [];
-  const [bottom, xMin, xMax] = [a.bottom, a.xMin, a.xMax];
+ *  the top of the next image under this one (two stacked images with no body line between them: the upper one would
+ *  otherwise swallow the lower one's caption, and the words would come out twice). */
+const findCaption = (
+  anchor: ImageAnchor,
+  items: readonly PdfTextRun[],
+  bodySize: number,
+  floor: number,
+): PdfTextRun[][] => {
+  if (anchor.bottom === undefined || anchor.xMax === undefined) return [];
+  const [bottom, xMin, xMax] = [anchor.bottom, anchor.xMin, anchor.xMax];
   const overhang = (xMax - xMin) * MAX_CAPTION_OVERHANG_RATIO;
   const fragments = items.filter(
-    (it) =>
-      it.text.trim() !== "" &&
-      it.y >= floor &&
-      it.y + it.height <= bottom + it.fontSize &&
-      it.x >= xMin - overhang &&
-      it.x + it.width <= xMax + overhang,
+    (run) =>
+      run.text.trim() !== "" &&
+      run.y >= floor &&
+      run.y + run.height <= bottom + run.fontSize &&
+      run.x >= xMin - overhang &&
+      run.x + run.width <= xMax + overhang,
   );
   const under = groupItemsIntoLines(fragments)
-    .map((line) => ({ line, ink: inkOf([line]) }))
+    .map((line) => ({ line, ink: filterInked([line]) }))
     .filter(({ ink }) => ink.length > 0)
-    .sort((p, q) => q.ink[0]!.y - p.ink[0]!.y);
+    .sort((first, second) => second.ink[0]!.y - first.ink[0]!.y);
   const caption: PdfTextRun[][] = [];
   for (const { line, ink } of under) {
-    if (ink.some((it) => it.fontSize >= bodySize)) break;
+    if (ink.some((run) => run.fontSize >= bodySize)) break;
     caption.push(line);
   }
   return caption;
 };
 
-/** The top edge of the nearest image UNDER `a` that shares part of its width — where `a`'s caption must stop; `-Infinity`
- *  when there is none. */
-const nextImageTop = (a: ImageAnchor, anchors: readonly ImageAnchor[]): number => {
-  if (a.bottom === undefined || a.xMax === undefined) return Number.NEGATIVE_INFINITY;
+/** The top edge of the nearest image UNDER `anchor` that shares part of its width — where its caption must stop;
+ *  `-Infinity` when there is none. */
+const findNextImageTop = (anchor: ImageAnchor, anchors: readonly ImageAnchor[]): number => {
+  if (anchor.bottom === undefined || anchor.xMax === undefined) return Number.NEGATIVE_INFINITY;
   let floor = Number.NEGATIVE_INFINITY;
   for (const other of anchors) {
-    if (other === a || other.xMax === undefined || other.top > a.bottom) continue;
-    if (other.xMin < a.xMax && other.xMax > a.xMin && other.top > floor) floor = other.top;
+    if (other === anchor || other.xMax === undefined || other.top > anchor.bottom) continue;
+    if (other.xMin < anchor.xMax && other.xMax > anchor.xMin && other.top > floor) floor = other.top;
   }
   return floor;
 };
@@ -668,80 +661,83 @@ interface ColumnReading {
   figures: readonly PageRegion[];
 }
 
-/** THE CAPTION IS ONE PARAGRAPH (05/11/2026 : « la largeur décide »). Its lines were kept because they fit the
- *  image's width, like the caption of the newspaper's photo (x 317..550 under a photo 317..551) ; a size change inside
- *  them — a book title in italics at 8.15 pt in a caption set in 8 pt — splits nothing. Paragraphs only : a caption the
- *  builder read otherwise (a heading, a list) is left as it came. */
-const oneCaption = (blocks: readonly IRBlock[]): IRBlock[] => {
-  const paragraphs = blocks.filter((b): b is Extract<IRBlock, { kind: "paragraph" }> => b.kind === "paragraph");
+/** THE CAPTION IS ONE PARAGRAPH: its lines were kept because they fit the image's width, and a size change inside
+ *  them — a book title in italics a little larger than the caption's body — splits nothing. Paragraphs only: a caption
+ *  the builder read otherwise (a heading, a list) is left as it came. */
+const mergeCaption = (blocks: readonly IRBlock[]): IRBlock[] => {
+  const paragraphs = blocks.filter(
+    (block): block is Extract<IRBlock, { kind: "paragraph" }> => block.kind === "paragraph",
+  );
   if (paragraphs.length < 2 || paragraphs.length !== blocks.length) return [...blocks];
   // The joining space goes on the piece before, as the paragraph builder does between two lines: a sentence read
-  // across the join stays one string (fixture 24 p7, « Note : si vous avez un code »).
-  const inlines = paragraphs[0]!.inlines.map((i) => ({ ...i }));
-  for (const p of paragraphs.slice(1)) {
+  // across the join stays one string.
+  const inlines = paragraphs[0]!.inlines.map((inline) => ({ ...inline }));
+  for (const paragraph of paragraphs.slice(1)) {
     const last = inlines[inlines.length - 1];
     if (last !== undefined && last.image === undefined && last.marks === undefined) last.text += " ";
     else inlines.push({ text: " " });
-    inlines.push(...p.inlines);
+    inlines.push(...paragraph.inlines);
   }
   return [{ ...paragraphs[0]!, inlines }];
 };
 
 /** The caption of each overflowing image, and the runs no caption claimed (`rest`). */
-function captionsOf(
+function findCaptions(
   items: readonly PdfTextRun[],
   anchors: readonly ImageAnchor[],
   overflowing: readonly ImageAnchor[],
   ink: readonly PdfTextRun[],
 ): { captions: Map<ImageAnchor, PdfTextRun[][]>; rest: PdfTextRun[] } {
   const charsBySize = new Map<number, number>();
-  for (const it of ink) charsBySize.set(it.fontSize, (charsBySize.get(it.fontSize) ?? 0) + it.text.trim().length);
+  for (const run of ink) charsBySize.set(run.fontSize, (charsBySize.get(run.fontSize) ?? 0) + run.text.trim().length);
   const bodySize = bodySizeOf(charsBySize) ?? 0;
   // Highest image first, so that a fragment claimed by one caption is not offered to the next: it belongs to ONE caption.
   const claimed = new Set<PdfTextRun>();
   const captions = new Map<ImageAnchor, PdfTextRun[][]>();
-  for (const a of [...overflowing].sort((p, q) => q.top - p.top)) {
-    const own = captionOf(
-      a,
-      items.filter((it) => !claimed.has(it)),
+  for (const anchor of [...overflowing].sort((first, second) => second.top - first.top)) {
+    const own = findCaption(
+      anchor,
+      items.filter((run) => !claimed.has(run)),
       bodySize,
-      nextImageTop(a, anchors),
+      findNextImageTop(anchor, anchors),
     );
-    for (const it of own.flat()) claimed.add(it);
-    captions.set(a, own);
+    for (const run of own.flat()) claimed.add(run);
+    captions.set(anchor, own);
   }
   const captioned = claimed;
-  return { captions, rest: items.filter((it) => !captioned.has(it)) };
+  return { captions, rest: items.filter((run) => !captioned.has(run)) };
 }
 
+/** A page with column cuts: each image placed by `placementOf`, the bands read through the plan, the figures under
+ *  their zone or their chunk, and any image left over at the end. */
 function readColumnsWithImages(
   items: readonly PdfTextRun[],
   anchors: readonly ImageAnchor[],
   { plan, rendering, toBlocks, figures }: ColumnReading,
 ): IRBlock[] {
   const { cuts } = plan;
-  const ink = inkOf([items]);
-  const left = minOf(ink, (it) => it.x);
-  const right = maxOf(ink, (it) => it.x + it.width);
+  const ink = filterInked([items]);
+  const left = minOf(ink, (run) => run.x);
+  const right = maxOf(ink, (run) => run.x + run.width);
   const placed = anchors.map((a) => ({ a, placement: placementOf(a, cuts, left, right, ink) }));
-  const spanning = placed.filter((p) => p.placement === "spanning").map((p) => p.a);
-  const overflowing = placed.filter((p) => p.placement === "overflowing").map((p) => p.a);
-  const within = placed.filter((p) => p.placement === "within").map((p) => p.a);
+  const spanning = placed.filter((entry) => entry.placement === "spanning").map((entry) => entry.a);
+  const overflowing = placed.filter((entry) => entry.placement === "overflowing").map((entry) => entry.a);
+  const within = placed.filter((entry) => entry.placement === "within").map((entry) => entry.a);
 
-  const { captions, rest } = captionsOf(items, anchors, overflowing, ink);
+  const { captions, rest } = findCaptions(items, anchors, overflowing, ink);
 
   const emitted = new Set<ImageAnchor>();
   /** The image and its caption, and the anchor is placed. */
-  const figureBlocks = (a: ImageAnchor): IRBlock[] => {
-    emitted.add(a);
-    const caption = captions.get(a) ?? [];
-    return [...a.blocks, ...(caption.length > 0 ? oneCaption(toBlocks(caption)) : [])];
+  const figureBlocks = (anchor: ImageAnchor): IRBlock[] => {
+    emitted.add(anchor);
+    const caption = captions.get(anchor) ?? [];
+    return [...anchor.blocks, ...(caption.length > 0 ? mergeCaption(toBlocks(caption)) : [])];
   };
   // THE FIGURE, OUT OF ITS COLUMNS: image and caption in a one-cell table that takes the image's width at publication
-  // (`lib/ir.ts` `width: "image"`), so the caption wraps exactly under the photo (05/11/2026).
-  const figure = (a: ImageAnchor): IRBlock[] => {
-    const blocks = figureBlocks(a);
-    return blocks.some((b) => b.kind === "image")
+  // (`lib/ir.ts` `width: "image"`), so the caption wraps exactly under the photo.
+  const figure = (anchor: ImageAnchor): IRBlock[] => {
+    const blocks = figureBlocks(anchor);
+    return blocks.some((block) => block.kind === "image")
       ? [{ kind: "table", width: "image", rows: [{ cells: [{ blocks }] }] }]
       : blocks;
   };
@@ -751,57 +747,71 @@ function readColumnsWithImages(
     figuresUnder: (bands) =>
       figuresUnder(bands, {
         cuts,
-        centres: centresOf(cuts, left, right),
-        pending: () => overflowing.filter((a) => !emitted.has(a)),
+        centres: computeBandCentres(cuts, left, right),
+        pending: () => overflowing.filter((anchor) => !emitted.has(anchor)),
         figure,
       }),
   };
-  const bandOf = (x: number): number => cuts.filter((cut) => cut <= x).length;
-  const overlaps = (a: ImageAnchor, lines: readonly (readonly PdfTextRun[])[]): boolean => {
-    const bandInk = inkOf(lines);
-    if (bandInk.length === 0 || a.bottom === undefined) return false;
-    const top = maxOf(bandInk, (it) => it.y + it.height);
-    const bottom = minOf(bandInk, (it) => it.y);
-    return a.top >= bottom && a.bottom <= top;
+  const findBand = (x: number): number => cuts.filter((cut) => cut <= x).length;
+  const overlaps = (anchor: ImageAnchor, lines: readonly (readonly PdfTextRun[])[]): boolean => {
+    const bandInk = filterInked(lines);
+    if (bandInk.length === 0 || anchor.bottom === undefined) return false;
+    const top = maxOf(bandInk, (run) => run.y + run.height);
+    const bottom = minOf(bandInk, (run) => run.y);
+    return anchor.top >= bottom && anchor.bottom <= top;
   };
   // A lifted image goes BELOW the column block of the chunk its height falls in, highest first: by default a
   // picture and its caption go under the table they are taken out of.
-  const liftedIn = (chunk: readonly PdfTextRun[]): IRBlock[] =>
+  const placeLiftedFigures = (chunk: readonly PdfTextRun[]): IRBlock[] =>
     overflowing
-      .filter((a) => !emitted.has(a) && overlaps(a, [chunk]))
-      .sort((p, q) => q.top - p.top)
+      .filter((anchor) => !emitted.has(anchor) && overlaps(anchor, [chunk]))
+      .sort((first, second) => second.top - first.top)
       .flatMap(figure);
   // An image within one column joins the flow of the band of that column it overlaps.
   const toBlocksWithImages = (lines: PdfTextRun[][]): IRBlock[] => {
-    const bandInk = inkOf(lines);
+    const bandInk = filterInked(lines);
     const mine =
       bandInk.length === 0
         ? []
         : within.filter(
-            (a) => !emitted.has(a) && bandOf(a.xMin) === bandOf(minOf(bandInk, (it) => it.x)) && overlaps(a, lines),
+            (anchor) =>
+              !emitted.has(anchor) &&
+              findBand(anchor.xMin) === findBand(minOf(bandInk, (run) => run.x)) &&
+              overlaps(anchor, lines),
           );
     if (mine.length === 0) return toBlocks(lines);
-    for (const a of mine) emitted.add(a);
-    return interleaveImages(lines.flat(), mine, (its) => toBlocks(groupItemsIntoLines(its)));
+    for (const anchor of mine) emitted.add(anchor);
+    return interleaveImages(lines.flat(), mine, (runs) => toBlocks(groupItemsIntoLines(runs)));
   };
   const readChunk = (chunk: readonly PdfTextRun[]): IRBlock[] => {
-    // The columns are read first: `within` images are emitted there, and `liftedIn` then takes what is left.
-    const columns = blocksOfBands(plan.bands(chunk), toBlocksWithImages, rendering.layout, cuts, extras);
-    return [...columns, ...liftedIn(chunk)];
+    // The columns are read first: `within` images are emitted there, and `placeLiftedFigures` then takes what is left.
+    const columns = renderBands(plan.bands(chunk), toBlocksWithImages, rendering.layout, cuts, extras);
+    return [...columns, ...placeLiftedFigures(chunk)];
   };
   const out = interleaveImages(rest, spanning, readChunk, figures);
-  const forgotten = [...overflowing, ...within].filter((a) => !emitted.has(a)).flatMap(figure);
+  const forgotten = [...overflowing, ...within].filter((anchor) => !emitted.has(anchor)).flatMap(figure);
   return [...out, ...forgotten];
 }
 
+/**
+ * A PAGE WITHOUT A TABLE: the images and the reading in bands, inside each vertical chunk the images cut. Exported to pin the
+ * reading order without a fixture.
+ *
+ * ON A TAGGED PAGE (`declaredRank` defined) whose chunked reading BREAKS the declared order across chunks (an icon in the middle of a
+ * table row), the page is read whole in the declared order and each image stands between two blocks (`readTaggedPage`). A tagged
+ * page whose chunked reading already follows the declared order keeps its output unchanged.
+ * KNOWN LIMIT, ugly but written, for every page that keeps the chunked reading: the images cut the page by height BEFORE
+ * the column cut. An image in the left column also cuts the right column, and the reading order gets mixed up
+ * (`pdf-block-images.test.ts`).
+ */
 export function readPageWithImages(
   items: readonly PdfTextRun[],
   anchors: readonly ImageAnchor[],
   /** 🔴 THE PAGE'S PLAN (`extractor/pdf-page-plan.ts`), built once per page. Every reading of this page goes
    *  through it — it holds the column cuts and the bound of a painted cell, and it records each slice the page is
-   *  read in. Nothing here asks `pdf-bands.ts` any more (13/11/2026). */
+   *  read in. Nothing here asks `pdf-bands.ts` directly. */
   plan: PagePlanReader,
-  /** 🔴 WHAT THE PAGE'S BANDS BECOME (`BandLayout`) and their framed blocks (06/11/2026).
+  /** 🔴 WHAT THE PAGE'S BANDS BECOME (`BandLayout`) and their framed blocks.
    *  ⚠️ WRITTEN LIMIT: no effect on a TAGGED page, which keeps its reading in the declared order. */
   rendering: BandRendering,
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
@@ -815,21 +825,24 @@ export function readPageWithImages(
   // that runs along its whole height, and no frontier value changes that. It becomes a two-cell row with the text it
   // runs along. Both paths go through here, so a tagged page is treated like any other.
   const aside = asideFigures(items, anchors, toBlocks);
-  const flow = aside.taken.size === 0 ? items : items.filter((it) => !aside.taken.has(it));
-  const free = aside.figures.length === 0 ? anchors : anchors.filter((a) => !aside.figures.some((f) => f.anchor === a));
-  const figures = aside.figures.map((f) => f.region);
+  const flow = aside.taken.size === 0 ? items : items.filter((run) => !aside.taken.has(run));
+  const free =
+    aside.figures.length === 0
+      ? anchors
+      : anchors.filter((anchor) => !aside.figures.some((asideFigure) => asideFigure.anchor === anchor));
+  const figures = aside.figures.map((asideFigure) => asideFigure.region);
   if (declaredRank === undefined) return readColumnsWithImages(flow, free, { plan, rendering, toBlocks, figures });
-  // ONE pass on a tagged page, blocks built as we go (revue 27/10/2026, tour 9, REVERSING the two-pass of tour 6): deciding the
-  // rewrite needs only the ranks, but `interleaveImages` redoes the whole page geometry (visual lines, gutters, frontiers) on a
-  // second call, and the page that KEEPS its chunked reading — the common case — paid that twice for a byte-identical output.
-  // The rewrite is the rare case, so it is the one that pays: its chunked blocks are built, then dropped.
+  // ONE pass on a tagged page, blocks built as we go: deciding the rewrite needs only the ranks, but `interleaveImages`
+  // redoes the whole page geometry (visual lines, gutters, frontiers) on a second call, and the page that KEEPS its
+  // chunked reading — the common case — would pay that twice for a byte-identical output. The rewrite is the rare case,
+  // so it is the one that pays: its chunked blocks are built, then dropped.
   const chunkRanks: number[][] = [];
   const chunked = interleaveImages(
     flow,
     free,
     (chunk) => {
       const read = plan.declared(chunk, declaredRank);
-      chunkRanks.push(linesRanks(read, declaredRank));
+      chunkRanks.push(computeLineRanks(read, declaredRank));
       return read.flatMap(toBlocks);
     },
     figures,
@@ -838,11 +851,11 @@ export function readPageWithImages(
     return chunked;
   }
   const whole = plan.declaredWholePage(flow, declaredRank);
-  // ONE-SEGMENT GUARD (27/10/2026, measured on the port of lot F): when the page read WHOLE is a single segment, the chunked
-  // text is the same text in the same order — the rank inversion that triggered us is an artifact of the image cuts themselves —
-  // so the declared-order rewrite can only LOSE the image interleaving (fixture 24 p7: two labels merged into one paragraph, the
-  // two screenshots swapped). Measured populations: the one damaged page reads as 1 segment; every repaired page of 014
-  // (p5/35/36/106/111) reads as 4 to 255 segments. The chunked reading stays.
+  // ONE-SEGMENT GUARD: when the page read WHOLE is a single segment, the chunked text is the same text in the same
+  // order — the rank inversion that triggered us is an artifact of the image cuts themselves — so the declared-order
+  // rewrite can only LOSE the image interleaving (two labels merged into one paragraph, two screenshots swapped).
+  // Measured populations: the one damaged page reads as 1 segment; every repaired page reads as 4 segments or more.
+  // The chunked reading stays.
   if (whole.length < 2) {
     return chunked;
   }
@@ -852,8 +865,8 @@ export function readPageWithImages(
 }
 
 /** The extent of a line's inked items, by LOOP: a spread (`Math.max(...items)`) throws « Maximum call stack size exceeded »
- *  past ~100k arguments, and a hostile page may draw one line of that many items (revue 28/10/2026, tour 10). */
-const extentOf = (
+ *  past the engine's argument limit, and a hostile page may draw one line of that many items. */
+const measureExtent = (
   ink: readonly PdfTextRun[],
 ): { middle: number; top: number; bottom: number; left: number; right: number } => {
   let middle = Number.NEGATIVE_INFINITY;
@@ -861,19 +874,22 @@ const extentOf = (
   let bottom = Number.POSITIVE_INFINITY;
   let left = Number.POSITIVE_INFINITY;
   let right = Number.NEGATIVE_INFINITY;
-  for (const it of ink) {
-    if (it.y + it.height / 2 > middle) middle = it.y + it.height / 2;
-    if (it.y + it.height > top) top = it.y + it.height;
-    if (it.y < bottom) bottom = it.y;
-    if (it.x < left) left = it.x;
-    if (it.x + it.width > right) right = it.x + it.width;
+  for (const run of ink) {
+    if (run.y + run.height / 2 > middle) middle = run.y + run.height / 2;
+    if (run.y + run.height > top) top = run.y + run.height;
+    if (run.y < bottom) bottom = run.y;
+    if (run.x < left) left = run.x;
+    if (run.x + run.width > right) right = run.x + run.width;
   }
   return { middle, top, bottom, left, right };
 };
 /** The declared rank of each ranked line of the segments, in reading order (the lowest rank among its items). */
-const linesRanks = (read: readonly PdfTextRun[][][], rankOf: (item: PdfTextRun) => number | undefined): number[] =>
+const computeLineRanks = (
+  read: readonly PdfTextRun[][][],
+  rankOf: (item: PdfTextRun) => number | undefined,
+): number[] =>
   read.flat().flatMap((line) => {
-    // By LOOP, never `Math.min(...ranks)`: one argument per ITEM of the line (same crash as `chunksBreakDeclaredOrder`, tour 10).
+    // By LOOP, never `Math.min(...ranks)`: one argument per ITEM of the line (same crash as `chunksBreakDeclaredOrder`).
     let lowest = Number.POSITIVE_INFINITY;
     for (const item of line) {
       const rank = rankOf(item);

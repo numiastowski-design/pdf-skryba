@@ -1,35 +1,36 @@
-/** The fill colour of a device colour operator (ISO 32000-1:2008 §8.6.4.2: `g`, `rg`, `k`), as the table detector reads it:
- *  a `#rrggbb` string, the form the operator reader carries.
- *  Decides: the RGB bytes of a DeviceGray, DeviceRGB or DeviceCMYK colour. CMYK uses the polynomial of the Adobe-style
- *  approximation pdf.js used before its removal (`DeviceCmykCS` in its worker, kept for byte-identical output), with its coefficients written here: a linear
- *  conversion would paint the same black a different grey, and the swatch test compares colours.
+/** The fill colour of a device colour operator (`g`, `rg`, `k`, ISO 32000-1 §8.6.8) as the table detector reads it: a
+ *  `#rrggbb` string, the form the operator reader carries.
+ *  Decides: the RGB bytes of a DeviceGray, DeviceRGB or DeviceCMYK colour (§8.6.4.2-§8.6.4.4). The standard leaves the
+ *  CMYK to RGB conversion to the reader; ours is the polynomial of an Adobe-style approximation, its coefficients
+ *  written here, kept for byte-identical output: a linear conversion would paint the same black a different grey, and
+ *  the swatch test compares colours.
  *  NOT here: the other colour spaces (ICCBased, Indexed, Separation, DeviceN, Pattern, CalRGB, Lab): a colour in those
- *  spaces is not converted, and the caller keeps the colour it had (a limit, written in `pdf-ops-ours.ts`).
- *  Called by: `extractor/pdf-ops-ours.ts`, `pdf-colour-ours.test.ts`. */
+ *  spaces is not converted, and the caller keeps the colour it had (a limit, written in `pdf-ops-ours.ts`). */
 
-const byte = (value: number): string => {
+const toHexByte = (value: number): string => {
   const clamped = Math.min(255, Math.max(0, Math.round(value)));
   return clamped.toString(16).padStart(2, "0");
 };
 
 /** A grey level in [0, 1] as the RGB hex string. */
 export function greyHex(grey: number): string {
-  const b = byte(grey * 255);
-  return `#${b}${b}${b}`;
+  const hexByte = toHexByte(grey * 255);
+  return `#${hexByte}${hexByte}${hexByte}`;
 }
 
 /** Red, green and blue in [0, 1] as the RGB hex string. */
 export function rgbHex(red: number, green: number, blue: number): string {
-  return `#${byte(red * 255)}${byte(green * 255)}${byte(blue * 255)}`;
+  return `#${toHexByte(red * 255)}${toHexByte(green * 255)}${toHexByte(blue * 255)}`;
 }
 
-/** Cyan, magenta, yellow and black in [0, 1] as the RGB hex string (the DeviceCMYK polynomial taken from pdf.js, bytes 0–255). */
+/** Cyan, magenta, yellow and black in [0, 1] as the RGB hex string (the DeviceCMYK polynomial, bytes 0–255). */
 export function cmykHex(cyan: number, magenta: number, yellow: number, black: number): string {
   const [red, green, blue] = cmykBytes(cyan, magenta, yellow, black);
-  return `#${byte(red)}${byte(green)}${byte(blue)}`;
+  return `#${toHexByte(red)}${toHexByte(green)}${toHexByte(blue)}`;
 }
 
-/** The same conversion as numbers: red, green, blue in [0, 255] (not rounded), for pixel loops. */
+/** The same conversion as numbers: red, green, blue in [0, 255] (not rounded), for pixel loops. `c`, `m`, `y`, `k`
+ *  are the component names of the standard's DeviceCMYK formulas. */
 export function cmykBytes(cyan: number, magenta: number, yellow: number, black: number): [number, number, number] {
   const c = cyan;
   const m = magenta;

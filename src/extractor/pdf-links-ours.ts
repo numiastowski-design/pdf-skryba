@@ -1,11 +1,11 @@
-/** The LINKS of a page (ISO 32000-1:2008 §12.5.6.5 `/Link`, §12.6.4.5 `/URI` action), read by OUR reader, in the
- *  form the product keeps (`linkAnnotationsOf`). Decides: which link annotations
- *  are visible, and which URI target they carry — the rules are those pdf.js applied before its removal, taken over one by one:
- *  - the target goes through the same treatment: `www.x.y` gets `http://` (addDefaultProtocol), then
- *    WHATWG parsing (`URL`); it is kept only if its protocol is http, https, ftp, mailto or tel;
- *  - a `/NewWindow` action (boolean) is dropped, as the product drops it.
- *  NOT here: the final filter of publishable targets (`extractor/pdf-links.ts#PUBLISHED_SCHEME`), the binding to words.
- *  Called by: `extractor/pdf-source.ts`, `pdf-links-ours.test.ts`. */
+/** The LINKS of a page (`/Link` annotations, ISO 32000-1 §12.5.6.5, with a URI action, §12.6.4.7), read by OUR reader,
+ *  in the form the caller keeps (`linkAnnotationsOfPage`). Decides: which link annotations are visible, and which URI
+ *  target they carry, by the rules of the reference reader this one replaced, kept for identical output:
+ *  - a target `www.x.y` gets `http://`, then goes through WHATWG parsing (`URL`); it is kept only if its protocol is
+ *    http, https, ftp, mailto or tel;
+ *  - an action with a `/NewWindow` entry is dropped.
+ *  NOT here: the final filter of publishable targets (`lib/link-schemes.ts#PUBLISHED_SCHEME`), the binding to words
+ *  (`pdf-links.ts`). */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import type { PdfDict, PdfValue } from "./pdf-objects/objects";
@@ -14,18 +14,17 @@ import type { PdfLinkAnnotation } from "./pdf-source";
 
 const nameOf = (value: PdfValue | undefined): string | undefined => (value?.kind === "name" ? value.value : undefined);
 
-/** §12.5.3 Table 165: the annotation flags that make it invisible on screen. */
+/** §12.5.3, Table 165: the annotation flags that make it invisible on screen (`Invisible`, `Hidden`, `NoView`). */
 const FLAG_INVISIBLE = 1;
 const FLAG_HIDDEN = 2;
-const FLAG_NOVIEW = 32;
+const FLAG_NO_VIEW = 32;
 
-/** The protocols accepted from a target — those pdf.js accepted (`_isValidProtocol`), checked in the bundle before its removal. */
-const VALID_PROTOCOLS = new Set(["http:", "https:", "ftp:", "mailto:", "tel:"]);
+/** The protocols accepted from a target. */
+const ACCEPTED_PROTOCOLS = new Set(["http:", "https:", "ftp:", "mailto:", "tel:"]);
 
-/** Takes over pdf.js's `stringToUTF8String`: each character is taken for a BYTE, and the sequence is read as UTF-8.
- *  A string that is not valid UTF-8, or that carries a character beyond the byte range, stays as it is —
- *  exactly what pdf.js did, whose `decodeURIComponent` threw and returned the original string. */
-function utf8Reinterpreted(text: string): string {
+/** Each character taken for a BYTE, and the sequence read as UTF-8. A string that is not valid UTF-8, or that carries a
+ *  character beyond the byte range, stays as it is. */
+function reinterpretAsUtf8(text: string): string {
   const bytes = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i += 1) {
     const code = text.charCodeAt(i);
@@ -39,70 +38,72 @@ function utf8Reinterpreted(text: string): string {
   }
 }
 
-/** The target of a URI action, treated as pdf.js did: `www.` prefix completed, UTF-8 conversion, then absolute parsing
- *  and protocol. ORDER MATTERS: pdf.js completed `www.` on the original string, then converted. */
+/** The target of a URI action: `www.` prefix completed, UTF-8 conversion, then absolute parsing and protocol. ORDER
+ *  MATTERS: `www.` is completed on the original string, then the string is converted. */
 export function absoluteTargetOf(raw: string): string | undefined {
   if (raw.length === 0) return undefined;
   let text = raw;
   if (text.startsWith("www.") && (text.match(/\./g)?.length ?? 0) >= 2) text = `http://${text}`;
-  text = utf8Reinterpreted(text);
+  text = reinterpretAsUtf8(text);
   try {
     const url = new URL(text);
-    return VALID_PROTOCOLS.has(url.protocol) ? url.href : undefined;
+    return ACCEPTED_PROTOCOLS.has(url.protocol) ? url.href : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** The rectangle of an annotation: four finite numbers, normalised (the product normalises likewise). */
-function rectOf(doc: PdfObjectsDocument, annot: PdfDict): [number, number, number, number] | undefined {
-  const rect = doc.resolve(annot.get("Rect"));
+/** The rectangle of an annotation (`/Rect`, §12.5.2): four finite numbers, normalised to lower-left then upper-right
+ *  corner (§7.9.5: a reader normalises a rectangle given by any two opposite corners). */
+function readRect(doc: PdfObjectsDocument, annotation: PdfDict): [number, number, number, number] | undefined {
+  const rect = doc.resolve(annotation.get("Rect"));
   if (rect?.kind !== "array" || rect.items.length !== 4) return undefined;
   const values = rect.items.map((item) => {
-    const v = doc.resolve(item);
-    return v?.kind === "number" && Number.isFinite(v.value) ? v.value : Number.NaN;
+    const value = doc.resolve(item);
+    return value?.kind === "number" && Number.isFinite(value.value) ? value.value : Number.NaN;
   });
-  if (!values.every((v) => Number.isFinite(v))) return undefined;
+  if (!values.every((value) => Number.isFinite(value))) return undefined;
   const [x0, y0, x1, y1] = values as [number, number, number, number];
   return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
 }
 
-/** Is an annotation visible on screen? Decided by the `/F` flags (§12.5.3). The rule pdf.js had on
- *  `/QuadPoints` is NOT taken over here: it is only true if measurement shows it (`tools/poc/links-shadow.ts` (deleted, see git history)). */
-function isVisible(doc: PdfObjectsDocument, annot: PdfDict): boolean {
-  const flags = doc.resolve(annot.get("F"));
-  const bits = flags?.kind === "number" ? flags.value : 0;
-  return (bits & (FLAG_INVISIBLE | FLAG_HIDDEN | FLAG_NOVIEW)) === 0;
+/** Is an annotation visible on screen? Decided by the `/F` flags (§12.5.3). `/QuadPoints` (§12.5.6.5) does not decide
+ *  it here. */
+function isVisible(doc: PdfObjectsDocument, annotation: PdfDict): boolean {
+  const flags = doc.resolve(annotation.get("F"));
+  const flagBits = flags?.kind === "number" ? flags.value : 0;
+  return (flagBits & (FLAG_INVISIBLE | FLAG_HIDDEN | FLAG_NO_VIEW)) === 0;
 }
 
 /** One annotation as a link, or `undefined` when it is not a visible link to an absolute URI. */
-function linkOf(doc: PdfObjectsDocument, item: PdfValue): PdfLinkAnnotation | undefined {
-  const annot = doc.dictOf(item);
-  if (annot === undefined || nameOf(doc.resolve(annot.get("Subtype"))) !== "Link") return undefined;
-  if (!isVisible(doc, annot)) return undefined;
-  const action = doc.dictOf(annot.get("A"));
+function readLinkAnnotation(doc: PdfObjectsDocument, item: PdfValue): PdfLinkAnnotation | undefined {
+  const annotation = doc.dictOf(item);
+  if (annotation === undefined || nameOf(doc.resolve(annotation.get("Subtype"))) !== "Link") return undefined;
+  if (!isVisible(doc, annotation)) return undefined;
+  const action = doc.dictOf(annotation.get("A"));
   if (action === undefined || nameOf(doc.resolve(action.get("S"))) !== "URI") return undefined;
-  // `/NewWindow` is dropped, as the product drops it: a target that opens in another window is not a link.
+  // An action with `/NewWindow` is dropped: a target that opens in another window is not a link here.
   if (doc.resolve(action.get("NewWindow")) !== undefined) return undefined;
-  const uriValue = doc.resolve(action.get("URI"));
-  if (uriValue?.kind !== "string") return undefined;
-  // A URI target is a SEQUENCE OF BYTES (§12.6.4.7), not a text string: we do NOT apply PDFDocEncoding decoding
-  // to it (which would turn 0xA0 into a euro). pdf.js took the bytes as they are, then re-read them as UTF-8 (and so do we).
-  const url = absoluteTargetOf(Buffer.from(uriValue.bytes).toString("latin1"));
-  const rect = rectOf(doc, annot);
+  const uri = doc.resolve(action.get("URI"));
+  if (uri?.kind !== "string") return undefined;
+  // A URI target is a SEQUENCE OF BYTES (§12.6.4.7: an ASCII string), not a text string: we do NOT apply
+  // PDFDocEncoding decoding to it (which would turn 0xA0 into a euro). The bytes are taken as they are, then re-read as
+  // UTF-8.
+  const url = absoluteTargetOf(Buffer.from(uri.bytes).toString("latin1"));
+  const rect = readRect(doc, annotation);
   if (url === undefined || rect === undefined) return undefined;
   return { url, rect };
 }
 
-/** The links of a page, in the product's format: an absolute URI target and its rectangle.
+/** The links of a page, in the caller's format: an absolute URI target and its rectangle.
  *  §12.5.6.5: a link carries no text. An annotation we cannot read is absent, the others are kept, and the read goes
- *  on (decision of 24/11/2026); an `/Annots` array we cannot read gives no link on the page. */
+ *  on; an `/Annots` array we cannot read gives no link on the page. */
 export function linkAnnotationsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry): PdfLinkAnnotation[] {
   const links: PdfLinkAnnotation[] = [];
-  const annots = partOrAbsent(() => doc.resolve(page.dict.get("Annots")));
-  if (annots?.kind !== "array") return links;
-  for (const item of annots.items) {
-    const link = partOrAbsent(() => linkOf(doc, item));
+  const annotations = partOrAbsent(() => doc.resolve(page.dict.get("Annots")));
+  if (annotations?.kind !== "array") return links;
+  for (const item of annotations.items) {
+    const link = partOrAbsent(() => readLinkAnnotation(doc, item));
     if (link !== undefined) links.push(link);
   }
   return links;

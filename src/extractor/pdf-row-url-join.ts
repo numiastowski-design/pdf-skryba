@@ -12,9 +12,8 @@
  *  not findable.
  *
  *  NOT here: the join of two lines of one cell (`layout/cell-text.ts#wrapSeparator`), that of two lines of a paragraph
- *  (`extractor/pdf-cell-paragraphs.ts#cutAcrossLines`), nor the repair of cut paragraphs of the published page
- *  (`pipeline/cut-paragraph-repair.ts`, which never touches a table).
- *  Called by: `extractor/pdf-table-render.ts`. */
+ *  (`extractor/pdf-cell-paragraphs.ts#cutAcrossLines`), nor the repair of cut paragraphs of the published page (the
+ *  publisher's application, which never touches a table). */
 
 import type { IRBlock } from "doc-ir";
 
@@ -29,27 +28,29 @@ type Cell = Row["cells"][number];
 
 type Paragraph = Extract<IRBlock, { kind: "paragraph" }>;
 
-const paragraphOf = (block: IRBlock | undefined): Paragraph | undefined =>
+/** The block as a paragraph, or `undefined` when it is another kind of block or none. */
+const asParagraph = (block: IRBlock | undefined): Paragraph | undefined =>
   block?.kind === "paragraph" ? block : undefined;
-const textOf = (paragraph: Paragraph): string => paragraph.inlines.map((inline) => inline.text).join("");
+/** The paragraph's text, its inlines joined. */
+const joinInlineText = (paragraph: Paragraph): string => paragraph.inlines.map((inline) => inline.text).join("");
 
 /** The two halves of a URL, from the last cell of a row to the single cell of the next: returned, not only
  *  recognised, so that the reading that decides is the one used afterwards and no precondition is checked twice. */
-const urlHalves = (
+const findUrlHalves = (
   above: Cell | undefined,
   alone: Cell | undefined,
 ): { end: Paragraph; start: Paragraph } | undefined => {
-  const end = paragraphOf(above?.blocks[above.blocks.length - 1]);
-  const start = paragraphOf(alone?.blocks[0]);
+  const end = asParagraph(above?.blocks[above.blocks.length - 1]);
+  const start = asParagraph(alone?.blocks[0]);
   if (end === undefined || start === undefined) return undefined;
-  const text = textOf(end);
-  if (text !== text.trimEnd() || !URL_AT_END.test(text) || !URL_CONTINUES.test(textOf(start))) return undefined;
+  const text = joinInlineText(end);
+  if (text !== text.trimEnd() || !URL_AT_END.test(text) || !URL_CONTINUES.test(joinInlineText(start))) return undefined;
   return { end, start };
 };
 
 /** The cell above, its last paragraph extended by that of the one-cell row, with no separator, then the remaining
  *  blocks of that row. */
-const extended = (above: Cell, alone: Cell, halves: { end: Paragraph; start: Paragraph }): Cell => ({
+const extendCell = (above: Cell, alone: Cell, halves: { end: Paragraph; start: Paragraph }): Cell => ({
   ...above,
   blocks: [
     ...above.blocks.slice(0, -1),
@@ -60,21 +61,21 @@ const extended = (above: Cell, alone: Cell, halves: { end: Paragraph; start: Par
 
 /** The rows of a table, those that only continue a URL folded into the row above. Pure: never mutates its input. */
 export function joinCutUrlRows(rows: readonly Row[]): Row[] {
-  const out: Row[] = [];
+  const joinedRows: Row[] = [];
   for (const row of rows) {
-    const previous = out[out.length - 1];
+    const previous = joinedRows[joinedRows.length - 1];
     // A one-cell row under a row of several cells: the only shape the rule looks at.
     const alone =
       row.cells.length === 1 && previous !== undefined && previous.cells.length > 1 ? row.cells[0] : undefined;
     const above = previous?.cells[previous.cells.length - 1];
-    const halves = urlHalves(above, alone);
+    const halves = findUrlHalves(above, alone);
     if (previous === undefined || alone === undefined || above === undefined || halves === undefined) {
-      out.push(row);
+      joinedRows.push(row);
       continue;
     }
     const cells = [...previous.cells];
-    cells[cells.length - 1] = extended(above, alone, halves);
-    out[out.length - 1] = { ...previous, cells };
+    cells[cells.length - 1] = extendCell(above, alone, halves);
+    joinedRows[joinedRows.length - 1] = { ...previous, cells };
   }
-  return out;
+  return joinedRows;
 }
