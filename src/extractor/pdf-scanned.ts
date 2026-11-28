@@ -1,30 +1,18 @@
-/** The vision half of the PDF path: the pages with no digital text sent to OCR
- *  in batches, and the result merged back in page order.
- *  NOT here: the digital text layer (`extractor/pdf.ts`), the model call
- *  (`vision/**`), nor the budget that may refuse it
- *  (`orchestrator/doc-processor-ai-budget.ts`).
- *  Called by: `src/readers/dispatch.ts`, through the published door `lib/pdf.ts`. */
+/** The vision half of the PDF path: the pages with no digital text sent to a vision reader in batches, and the result
+ *  merged back in page order.
+ *  NOT here: the digital text layer (`extractor/pdf.ts`), the vision reader itself (the `VisionPort` the caller passes),
+ *  nor any budget that may refuse it (the publisher's application). */
 
 /**
- * pdf-scanned — the vision-backed half of the PDF path (MIKSUDOC « Spécification technique » §5.4:
- * "PDF scanné/mixte | pdf-lib : découpage en lots de pages → vision (Gemini)
- * par lots"). `pdf.ts`'s `extractPdf` only ever reads a PDF's digital text
- * layer and reports pages with none; this module OCRs those pages and merges
- * the result back in the right page order — needed for a mixed document
- * (the golden corpus of MIKSUDOC « Spécification fonctionnelle » §8 has one: `05d-Dossier-Mixte.pdf`, digital
- * page 0 + scanned pages 1-2).
+ * `extractPdf` only ever reads a PDF's digital text layer and reports pages with none; this module OCRs those pages and
+ * merges the result back in the right page order — needed for a mixed document (a digital page, then scanned ones).
  *
- * Gemini reads PDF pages natively — no page-to-image rasterization needed,
- * which matters here specifically: rasterizing would need `@napi-rs/canvas`,
- * a native (compiled) addon, a real risk in Forge's sandboxed Node runtime.
- * `pdf-lib` (pure JS) only slices out page *ranges* as small PDFs; Gemini
- * does the actual reading.
+ * The vision reader reads PDF pages natively: no page-to-image rasterization, which would need a native canvas addon.
+ * `pdf-lib` (pure JavaScript) only slices out page *ranges* as small PDFs; the vision reader does the actual reading.
  *
- * The confidence/empty-text gates from §5.5 live HERE, not in the vision
- * port itself: `VisionPort.analyzeImage`/`analyzeDocument` have no way to
- * express "this is a whole scanned page, an empty result is a failure" vs "a
- * standalone image can legitimately be mute" — that distinction only exists
- * at this call site.
+ * The confidence and empty-text gates live HERE, not in the vision port itself: `VisionPort.analyzeDocument` has no way
+ * to express "this is a whole scanned page, an empty result is a failure" against "a standalone image can legitimately
+ * be mute" — that distinction only exists at this call site.
  */
 
 import { chunk } from "../lib/chunk";
@@ -47,36 +35,34 @@ import { objectStreamSource } from "./pdf-objstm-source";
 import { pdfPageTabs } from "./pdf-page-tabs";
 import type { PdfDocumentFacts } from "./pdf-facts";
 
-// Pages per Gemini call, not one call per page (spec: "par lots"). 10 pages per batch is the app's own
-// choice, from the real 40-page scanned fixture (~5.3 MB / 40 pages, ~133 KB/page): most real documents
-// (a handful of scanned pages, per the corpus) then fit in one batch. Heavy pages are cut by bytes below.
+/** Pages per vision call, not one call per page: a document with a handful of scanned pages fits in one batch. Heavy
+ *  pages are cut by bytes (`OCR_BATCH_MAX_BYTES`). */
 const BATCH_SIZE = 10;
 
-// MIKSUDOC « Spécification technique » §5.5 default, calibrated in C1: "confidence < 0,6 sur un
-// scan ⇒ OCR_LOW_CONFIDENCE, jamais de page quasi vide".
+/** A scanned page read below this confidence fails the reading (`OCR_LOW_CONFIDENCE`): no page is published nearly
+ *  empty. Starting value to calibrate. */
 const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
-// Largest saved size of one batch PDF sent to the vision port (valeur de départ à calibrer). The app's own
-// margin below the vision API's documented limits (docs/PLATFORM-STATUS.md §62); base64 inflates the payload by a
-// third. A single page above it still goes alone.
+/** 🔴 SECURITY BOUND: the largest saved size of one batch PDF sent to the vision port, kept below the vision service's
+ *  limits (base64 inflates the payload by a third). A single page above it still goes alone. Starting value to
+ *  calibrate. */
 export const OCR_BATCH_MAX_BYTES = 12_000_000;
 
-/** OCR'd page text has no structural markers at all (not even the line
- *  geometry `pdf.ts` uses for a digital PDF) — a blank line is the only
- *  paragraph-break signal a model's transcription can be expected to
- *  preserve consistently, so that's what's used here. */
+/** OCR'd page text has no structural markers at all (not even the line geometry `pdf.ts` uses for a digital PDF) — a
+ *  blank line is the only paragraph-break signal a transcription can be expected to preserve consistently, so that is
+ *  what is used here. */
 export const textToParagraphs = (text: string): IRBlock[] =>
   text
     .split(/\n{2,}/)
-    .map((p) =>
-      p
+    .map((paragraph) =>
+      paragraph
         .split("\n")
-        .map((l) => l.trim())
-        .filter((l) => l.length > 0)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
         .join(" "),
     )
-    .filter((p) => p.length > 0)
-    .map((p) => ({ kind: "paragraph" as const, inlines: [{ text: p }] }));
+    .filter((paragraph) => paragraph.length > 0)
+    .map((paragraph) => ({ kind: "paragraph" as const, inlines: [{ text: paragraph }] }));
 
 /** Copies `pageIndices` of the already-parsed `source` into a fresh PDF. The source is parsed once per document
  *  (in `ocrScannedPages`), not once per batch: a split-heavy document builds many batches. */
@@ -87,8 +73,8 @@ const buildBatchPdf = async (source: PDFDocument, pageIndices: number[]): Promis
   return out.save();
 };
 
-/** Builds the batch PDF for `pages` and, when it exceeds `OCR_BATCH_MAX_BYTES` with more than one page,
- *  splits the pages in two halves recursively. Page order is kept: the batches come out in reading order. */
+/** Builds the batch PDF for `pages` and, when it exceeds `OCR_BATCH_MAX_BYTES` with more than one page, splits the pages
+ *  in two halves recursively. Page order is kept: the batches come out in reading order. */
 const boundedBatches = async (
   source: PDFDocument,
   pages: number[],
@@ -102,16 +88,18 @@ const boundedBatches = async (
   ];
 };
 
-/** Every batch of `pageIndices`, built before any vision call. The parsed source lives only in here, so it can be collected
- *  while the vision calls run; no page, no parse. */
+/** Every batch of `pageIndices`, built before any vision call. The parsed source lives only in here, so it can be
+ *  collected while the vision calls run; no page, no parse. */
 const planBatches = async (
   bytes: Uint8Array,
   pageIndices: number[],
 ): Promise<{ pages: number[]; bytes: Uint8Array }[]> => {
   if (pageIndices.length === 0) return [];
-  // An owner-password-only PDF (empty user password) opens in our reader; an empty password lets pdf-lib decrypt it, so the batch is
-  // readable. `ignoreEncryption` would copy the pages still encrypted into an unencrypted batch (noise sent to the AI).
-  // `pdf-lib` inflates every object stream of the file with none of our bounds: the bytes are checked first (`pdf-objstm-guard.ts`).
+  // An owner-password-only PDF (empty user password; standard security handler, ISO 32000-1 §7.6.3) opens in our
+  // reader; an empty password lets pdf-lib decrypt it, so the batch is readable. `ignoreEncryption` would copy the pages
+  // still encrypted into an unencrypted batch (noise sent to the vision reader).
+  // 🔴 `pdf-lib` inflates every object stream of the file with none of our bounds: the bytes are checked first
+  // (`pdf-objstm-guard.ts`).
   await assertObjectStreamsBounded(bytes, objectStreamSource(openPdfObjects(bytes)));
   const source = await PDFDocument.load(bytes, { password: "" });
   const batches: { pages: number[]; bytes: Uint8Array }[] = [];
@@ -119,19 +107,15 @@ const planBatches = async (
   return batches;
 };
 
-/** OCRs every page in `pageIndices` (0-based, the `scannedPageIndices` of
- *  MIKSUDOC « Spécification technique » §5.5) and returns its blocks, keyed by that same index —
- *  so a caller merging into a mixed digital/scanned document can substitute
- *  the right pages without losing page order.
+/** OCRs every page in `pageIndices` (0-based, from `scannedPageIndices`) and returns its blocks, keyed by that same index
+ *  — so a caller merging into a mixed digital/scanned document can substitute the right pages without losing page order.
  *
- *  Throws `ReaderError("OCR_LOW_CONFIDENCE")` — aborting the whole call, not
- *  just the offending page — the moment any page fails the confidence/empty
- *  gate: MIKSUDOC « Spécification fonctionnelle » §6.8's "unreadable scan fails loudly" scenario is a
- *  whole-document outcome (the failure queue, a single diagnosis), matching
- *  the granularity DocState already models (no partial-document state).
+ *  Throws `ReaderError("OCR_LOW_CONFIDENCE")` — aborting the whole call, not just the offending page — the moment any page
+ *  fails the confidence or empty-text gate: an unreadable scan fails loudly, as a whole-document outcome with a single
+ *  diagnosis, never a partial document.
  *
- *  NO FALLBACK, AND NO EXCEPTION (02/10/2026). A failed reading never falls back on an invisible OCR layer: since
- *  05/10/2026 a page carrying one belongs to a scan, whose whole document is read here, and the layer is never published. */
+ *  NO FALLBACK. A failed reading never falls back on an invisible OCR layer: a page carrying one belongs to a scan, whose
+ *  whole document is read here, and the layer is never published. */
 export const ocrScannedPages = async (
   bytes: Uint8Array,
   pageIndices: number[],
@@ -148,21 +132,14 @@ export const ocrScannedPages = async (
         `vision returned ${pageResults.length} page results for a ${batch.length}-page batch`,
       );
     }
-    batch.forEach((pageIndex, i) => {
-      const pageResult = pageResults[i];
-      // Fuzz finding, fixed 04/09/2026 (STATUS.md): a one-sided `confidence
-      // < LOW_CONFIDENCE_THRESHOLD` check silently let NaN and any
-      // confidence > 1 (Infinity, a numeric-overflow artifact from a
-      // response like `1e400`) through as "confident enough" — both
-      // `NaN < 0.6` and `Infinity < 0.6` are `false` in JS. A genuinely
-      // trustworthy confidence must be IN RANGE, not merely "not below the
-      // floor" — bounded on both sides now, which also rejects NaN for
-      // free (every comparison against NaN is false, so the bounded check
-      // itself evaluates false, and the surrounding `!` flips that to a
-      // reject).
-      const confidenceInRange =
+    batch.forEach((pageIndex, batchIndex) => {
+      const pageResult = pageResults[batchIndex];
+      // A trustworthy confidence must be IN RANGE, not merely "not below the floor": a one-sided check would let NaN and
+      // any confidence above 1 (Infinity, from a response like `1e400`) through, since `NaN < 0.6` and
+      // `Infinity < 0.6` are both false. Bounded on both sides, NaN is rejected too: every comparison against it is false.
+      const isConfidenceInRange =
         pageResult !== undefined && pageResult.confidence >= LOW_CONFIDENCE_THRESHOLD && pageResult.confidence <= 1;
-      if (!pageResult || !confidenceInRange || pageResult.text.trim().length === 0) {
+      if (!pageResult || !isConfidenceInRange || pageResult.text.trim().length === 0) {
         throw new ReaderError(
           "OCR_LOW_CONFIDENCE",
           `page ${pageIndex}: confidence=${pageResult?.confidence ?? "n/a"}, textLength=${pageResult?.text.length ?? 0}`,
@@ -174,10 +151,10 @@ export const ocrScannedPages = async (
   return results;
 };
 
-/** 🔴 A FILE NO PAGE OF WHICH COULD BE READ IS NOT PUBLISHED (17/11/2026: « on ne publie pas un fichier illisible »): no page
- *  has text, at least one is unread, and the AI will not read them (`aiOff`). Refused as a file that could not be read — not
- *  as a scan, even when the other pages are scans (no pictures of scans beside empty tabs). With the AI on, every page sent
- *  comes back with text or the reading fails as a whole (`ocrScannedPages`), so nothing is left to refuse after it. */
+/** 🔴 A FILE NO PAGE OF WHICH COULD BE READ IS NOT PUBLISHED: no page has text, at least one is unread, and the vision
+ *  reader will not read them (`aiOff`). Refused as a file that could not be read — not as a scan, even when the other
+ *  pages are scans (no pictures of scans beside empty tabs). With the vision reader on, every page sent comes back with
+ *  text or the reading fails as a whole (`ocrScannedPages`), so nothing is left to refuse after it. */
 function refuseUnreadFile(aiOff: boolean, nothingHasText: boolean, unreadPageCount: number): void {
   if (aiOff && nothingHasText && unreadPageCount > 0)
     throw new ReaderError("EXTRACT_FAILED", "no page of the PDF could be read");
@@ -185,14 +162,14 @@ function refuseUnreadFile(aiOff: boolean, nothingHasText: boolean, unreadPageCou
 
 type PdfExtraction = Awaited<ReturnType<typeof extractPdf>>;
 
-/** The error a failed AI reading becomes: its own code kept, the file's counts carried; another error is `cause`. */
+/** The error a failed vision reading becomes: its own code kept, the file's counts carried; another error is `cause`. */
 const aiReadingFailure = (error: unknown, counts: { pageCount: number; scannedPageCount: number }): ReaderError =>
   error instanceof ReaderError
     ? new ReaderError(error.code, error.message, counts)
     : new ReaderError("UNKNOWN", "the AI reading failed", counts, { cause: error });
 
-/** For the text-conservation check on the publish path: the digital text as read, and the pages whose runs are not
- *  text we can check (`toRead`: a scan's layer is not published). */
+/** For a text-conservation check: the digital text as read, and the pages whose runs are not text we can check
+ *  (`toRead`: a scan's layer is not published). */
 const conservationSourceOf = (
   textSource: PdfExtraction["textSource"],
   toRead: readonly number[],
@@ -200,21 +177,22 @@ const conservationSourceOf = (
   runs: textSource.runs,
   deliberateRemovals: textSource.deliberateRemovals,
   excludedPages: new Set(toRead),
-  // The tabs are checked tab by tab (`pipeline/tab-conservation.ts`).
+  // For a check made tab by tab.
   deliberateRemovalsByPage: textSource.deliberateRemovalsByPage,
-  // The second reading of the letters control, beside the word verdict (`pipeline/letter-conservation.ts`).
+  // The second reading of a letters control, beside the word verdict.
   letters: textSource.reference,
 });
 
-/** The three loss notices, composed again after an AI reading. */
+/** The three loss notices, composed again after a vision reading. */
 const LOSS_NOTICES: ReadonlySet<DocumentNotice["kind"]> = new Set([
   "pdf-image-unread",
   "pdf-text-unread",
   "pdf-part-unread",
 ]);
 
-/** The notices and the pictures kept once the AI's text replaced the pages of `replaced`: the three loss notices are composed again
- *  without those pages; every other notice passes through (a withheld table: only a page kept as digital holds a detected table). */
+/** The notices and the pictures kept once a vision reading replaced the pages of `replaced`: the three loss notices are
+ *  composed again without those pages; every other notice passes through (a withheld table: only a page kept as digital
+ *  holds a detected table). */
 const keptAfterAiReading = (
   replaced: ReadonlySet<number>,
   extraction: Pick<PdfExtraction, "imageLossByPage" | "textUnreadByPage" | "unreadObjectsByPage"> & {
@@ -222,7 +200,7 @@ const keptAfterAiReading = (
   },
 ): { keptNotices: DocumentNotice[] | undefined; keptImages: PdfExtraction["images"] } => {
   const { images, pagesOfImage, imageLossByPage, textUnreadByPage, unreadObjectsByPage, notices } = extraction;
-  // A page whose text could not be read and that the AI read is no loss either (16/11/2026).
+  // A page whose text could not be read and that the vision reader read is no loss either.
   const kept = [
     ...(notices ?? []).filter((notice) => !LOSS_NOTICES.has(notice.kind)),
     ...(pdfImageUnreadNotices(imageLossByPage, replaced) ?? []),
@@ -237,18 +215,11 @@ const keptAfterAiReading = (
   return { keptNotices, keptImages };
 };
 
-/** Full PDF path, digital + scanned/mixed (MIKSUDOC « Spécification technique » §5.4): extracts the
- *  digital text layer, OCRs whichever pages have none, and merges both in
- *  original page order — one flat IRDoc, matching MIKSUDOC « Spécification fonctionnelle » §6.8 ("the
- *  published page contains the recognized text of all N pages", no
- *  per-source-page sections, digital or scanned alike).
+/** The full PDF path, digital and scanned or mixed: extracts the digital text layer, OCRs whichever pages have none, and
+ *  merges both in original page order — one tab per page, digital or scanned alike.
  *
- *  `tableDetections` (docs/ARBITRAGE-TABLEAUX-PDF.md [purged 27/09/2026, git history] §8, jalon 1/2) passes
- *  through from `extractPdf` unchanged — computed once there, against the
- *  digital text layer only (a scanned page has none, so it never
- *  contributes one), never recomputed here. `dispatch.ts` sources its own
- *  dashboard-signal copy from THIS return value now, rather than a second,
- *  separate detection pass over the same bytes. */
+ *  `tableDetections` passes through from `extractPdf` unchanged — computed once there, against the digital text layer
+ *  only (a scanned page has none, so it never contributes one), never recomputed here. */
 export const extractPdfWithVision = async (
   bytes: Uint8Array,
   vision: VisionPort,
@@ -257,13 +228,13 @@ export const extractPdfWithVision = async (
   doc: IRDoc;
   images?: RawImage[];
   tableDetections?: PdfTableDetection[];
-  /** The notices of `extractPdf`, passed through — after an AI reading, its `pdf-image-unread` and `pdf-text-unread`
-   *  notices composed again without the pages the AI's text replaced; absent when there is none. */
+  /** The notices of `extractPdf`, passed through — after a vision reading, its loss notices composed again without the
+   *  pages the vision reading replaced; absent when there is none. */
   notices?: DocumentNotice[];
   /** The document's page count, known on opening (the row says « 12 pages »). */
   pageCount: number;
-  /** How many pages are scanned, read or not: the pages with NO text at all, or every page of a scan carrying an invisible
-   *  OCR layer (the AI reads them all, 05/10/2026). Absent when none: a digital PDF. */
+  /** How many pages are scanned, read or not: the pages with NO text at all, or every page of a scan carrying an
+   *  invisible OCR layer (the vision reader reads them all). Absent when none: a digital PDF. */
   scannedPages?: number;
   /** What the file says about itself (`pdf-facts.ts`), passed through from `extractPdf`. */
   docFacts: PdfDocumentFacts;
@@ -285,28 +256,26 @@ export const extractPdfWithVision = async (
   } = await extractPdf(bytes, opts?.pageLanguage, opts?.limits === undefined ? undefined : { limits: opts.limits });
   const language = opts?.pageLanguage ?? "en";
   const pageCount = pages.length;
-  // 🔴 A SCAN (05/10/2026): a PDF whose EVERY page has no text (one page included: a diagram exported as a picture
-  // reads the same), or that carries an invisible OCR layer on ANY page. A PDF has no « scan » marker, and the scanner's own
-  // OCR is often wrong (« 12 OOO EUROS »): that layer is never published. A document with text and a few pages with none
-  // (a cover, a diagram) is NOT a scan: its pages without text are read when the AI is on, else published as they are.
-  // 🔴 AN UNREAD PAGE IS NEVER A SCAN (16/11 then 17/11/2026, docs/CONCEPTION-AVIS-TEXTE-PDF.md): a page with no text
-  // because its text could not be READ (`textUnreadByPage`) still goes to the AI when the AI is on (it is in
-  // `scannedPageIndices`), but it makes no PDF a scan and is counted in no « scanned » figure; its loss is said by a
-  // `pdf-text-unread` notice.
+  // 🔴 A SCAN: a PDF whose EVERY page has no text (one page included: a diagram exported as a picture reads the same),
+  // or that carries an invisible OCR layer on ANY page. A PDF has no « scan » marker, and a scanner's own OCR is often
+  // wrong (« 12 OOO EUROS »): that layer is never published. A document with text and a few pages with none (a cover, a
+  // diagram) is NOT a scan: its pages without text are read when the vision reader is on, else published as they are.
+  // 🔴 AN UNREAD PAGE IS NEVER A SCAN: a page with no text because its text could not be READ (`textUnreadByPage`) still
+  // goes to the vision reader when it is on (it is in `scannedPageIndices`), but it makes no PDF a scan and is counted in
+  // no « scanned » figure; its loss is said by a `pdf-text-unread` notice.
   const unreadPages = scannedPageIndices.filter((pageIndex) => textUnreadByPage.has(pageIndex));
   const hasOcrLayer = (ocrLayerPageIndices?.length ?? 0) > 0;
   const nothingHasText = pageCount > 0 && scannedPageIndices.length === pageCount;
   const isScan = (nothingHasText && unreadPages.length === 0) || hasOcrLayer;
-  // The AI reads the WHOLE scan, so the whole scan is « scanned »; else only the pages without text. `readAll` (the « Convert with AI »
-  // mode, 19/10/2026) sends every page of a PDF that has text too: the AI's text replaces the text layer (never when `ocr` is false).
-  const readAll = opts?.readAll === true && opts.ocr !== false;
-  const toRead = isScan || readAll ? pages.map((_, pageIndex) => pageIndex) : scannedPageIndices;
-  // For the text-conservation check on the publish path: the digital text as
-  // read, and the pages whose runs are not text we can check (a scan's layer is not published).
+  // The vision reader reads the WHOLE scan, so the whole scan is « scanned »; else only the pages without text.
+  // `readAll` sends every page of a PDF that has text too: the vision reading replaces the text layer (never when `ocr`
+  // is false).
+  const isReadAll = opts?.readAll === true && opts.ocr !== false;
+  const toRead = isScan || isReadAll ? pages.map((_, pageIndex) => pageIndex) : scannedPageIndices;
   const conservationSource = conservationSourceOf(textSource, toRead);
-  // What the row says: the pages with no text at all, unread pages left out (the upload's rule « too many scans » reads it,
-  // `core/document-caps.ts#refusesScannedUpload`) — not the pages the AI was asked to read. A PDF with an invisible OCR layer
-  // counts every page, as the AI reads them all (05/10/2026), its unread pages excepted (17/11/2026).
+  // The scanned count: the pages with no text at all, unread pages left out — not the pages the vision reader was asked
+  // to read. A PDF with an invisible OCR layer counts every page, as the vision reader reads them all, its unread pages
+  // excepted.
   const scannedPages = (hasOcrLayer ? pageCount : scannedPageIndices.length) - unreadPages.length;
   // The one shape of the answer; the three exits differ only by the blocks, the pictures and notices kept, and the scan count.
   const result = (
@@ -328,28 +297,27 @@ export const extractPdfWithVision = async (
 
   refuseUnreadFile(opts?.ocr === false, nothingHasText, unreadPages.length);
 
-  // 🔴 OCR IS ON REQUEST (01/10/2026): the sync passes `ocr: false` and publishes what the file gives, except a scan,
-  // which is refused until the AI reads it (03/10 then 05/10/2026). One page limit serves every PDF
-  // (`DOCUMENT_PAGE_LIMIT`, in `extractPdf`): a scan has none of its own.
+  // 🔴 OCR IS ON REQUEST: a caller that passes `ocr: false` publishes what the file gives, except a scan, which is refused
+  // until a vision reader reads it. One page limit serves every PDF (in `extractPdf`): a scan has none of its own.
   if (opts?.ocr === false && isScan && opts.scanAsImages !== true) {
     throw new ReaderError("SCANNED_PDF_NEEDS_AI_OCR", `${scannedPages} scanned pages, AI OCR is off`, {
       pageCount,
       scannedPageCount: scannedPages,
     });
   }
-  // The pages without text are published as they are, their pictures included (`pdf-page-stages.ts`, 07/10/2026).
+  // The pages without text are published as they are, their pictures included (`pdf-page-stages.ts`).
   if (opts?.ocr === false) {
     return result(pdfPageTabs(pages, language, opts?.labels), { images, notices }, scanned);
   }
 
-  // A refused or failed reading keeps its code and carries the file's counts (the row still offers its AI switch). What the OCR
-  // service itself threw is not ours: our sentence replaces its text, and the error rides as `cause` for the caller to classify
-  // (the app keeps the code of its own `AppError`, `core/reader-bridge.ts`); this library reads nothing of it.
+  // A refused or failed reading keeps its code and carries the file's counts. What the vision service itself threw is not
+  // ours: our sentence replaces its text, and the error rides as `cause` for the caller to classify; this library reads
+  // nothing of it.
   const ocrByPage = await ocrScannedPages(bytes, toRead, vision, opts).catch((error: unknown) => {
     throw aiReadingFailure(error, { pageCount, scannedPageCount: scannedPages });
   });
   const merged = pages.map((digitalBlocks, pageIndex) => ocrByPage.get(pageIndex) ?? digitalBlocks);
-  // The images of a page the AI's text replaced were never to be published: not counted as lost, and not published
+  // The images of a page the vision reading replaced were never to be published: not counted as lost, and not published
   // (they were read with the page, `pdf-open.ts`; one also placed on a kept page stays).
   const { keptNotices, keptImages } = keptAfterAiReading(new Set(ocrByPage.keys()), {
     images,

@@ -1,18 +1,16 @@
-/** The single entry point to a page's geometry, and the record of what that geometry gave: the column cuts the page
- *  is read on, and the SLICES it is read in — one per call of the reader, in reading order, each with the segments
- *  it produced. At this step of the page-plan work it decides NOTHING of its own and delegates everything to
- *  `extractor/pdf-bands.ts` and `extractor/pdf-reading-order.ts`, so the published render stays byte-identical.
+/** The single entry point to a page's geometry, and the record of what that geometry gave: the column cuts the page is
+ *  read on, and the SLICES it is read in — one per call of the reader, in reading order, each with the segments it
+ *  produced. It decides nothing of its own beyond seating the drop caps of each column (`seatDropCaps`), and delegates
+ *  the reading to `extractor/pdf-bands.ts` and `extractor/pdf-reading-order.ts`.
  *
  *  It is a RECORDER, not a precomputation: a page is not read whole, so the plan is filled BY the one reading that
- *  already happens, slice by slice (the measurements that impose it are at `pagePlanReader`). It also carries the
- *  page's large pictures, and reads none of them (step 1).
- *  ⚠️ WRITTEN LIMIT (measured 13/11/2026): the plan only knows the pictures the DETECTOR kept. Alouette's two
- *  masked images never become candidates, so no plan can carry them — lifting that means going up to
- *  `pdf-signals.ts`, which step 1 does not do.
+ *  already happens, slice by slice (the reason is at `pagePlanReader`). It also carries the page's large pictures, and
+ *  reads none of them.
+ *  ⚠️ WRITTEN LIMIT: the plan only knows the pictures the DETECTOR kept. A masked image that never becomes a candidate
+ *  is on no plan.
  *  NOT here: which cut a page takes (`extractor/pdf-column-cut.ts`), where a cut comes from (`layout/gutter.ts`,
  *  `extractor/pdf-table-detector.ts`), the band reading itself (`extractor/pdf-bands.ts`), the declared-order rewrite
- *  (`extractor/pdf-reading-order.ts`), nor who carves the slices (`extractor/pdf-region-order.ts`).
- *  Called by: `extractor/pdf.ts` (one plan per page), `extractor/pdf-image-anchors.ts` (every reading). */
+ *  (`extractor/pdf-reading-order.ts`), nor who carves the slices (`extractor/pdf-region-order.ts`). */
 
 import { maxOf, minOf } from "../lib/extent";
 
@@ -51,7 +49,7 @@ export interface PageSlice {
   /** ⚠️ WRITTEN LIMIT — this slice is the WHOLE page, read again. A tagged page whose chunks break its declared
    *  order is re-read in one piece, and the reader then keeps ONE of the two readings
    *  (`pdf-image-anchors.ts#readPageWithImages`, one-segment guard). The plan records both, in the order they
-   *  happened, and does not yet say which one published: that is step 2. */
+   *  happened, and does not say which one published. */
   readonly wholePage?: true;
 }
 
@@ -62,7 +60,7 @@ export interface PicturePlace {
   readonly xMin: number;
   readonly xMax: number;
   /** The column band it stands in, by its x range; `undefined` when it crosses a cut, or when the page has none.
-   *  ⚠️ NOT the read segment it belongs to — that is a decision, and it belongs to step 2. */
+   *  ⚠️ NOT the read segment it belongs to — that is a decision the plan does not take. */
   readonly band: number | undefined;
   /** `true` when `ImageCandidate.read()` gave blocks, `false` when it gave nothing — the place is taken and the
    *  pixels are missing — and `undefined` when nobody read it: its image went into a rendered cell, unscanned
@@ -79,9 +77,8 @@ export interface DropCapPlace {
   /** Where it stands: the slice, then the read segment inside that slice. */
   readonly slice: number;
   readonly segment: number;
-  /** The index, in that segment, of the highest line it overhangs — the line it should open. `undefined` when it
-   *  overhangs none of its column's lines. ⚠️ NOBODY READS THIS YET: `pdf-lines.ts#liftDropCaps` still decides on
-   *  the WHOLE page, which is the defect step 2 corrects. */
+  /** The index, in that segment, of the highest line it opens, after the plan seated it (`seatDropCaps`). `undefined`
+   *  when it overhangs none of its column's lines. */
   readonly opensLine: number | undefined;
 }
 
@@ -90,10 +87,9 @@ export interface PagePlan {
   /** The ordinate above which the cuts hold (`ColumnCut.above`); absent when they hold on the whole page. */
   readonly bound: number | undefined;
   readonly slices: readonly PageSlice[];
-  /** The page's large pictures, in the order the page offered them. Step 1 carries them and reads none of them:
-   *  deciding the columns with an image is step 2 (conception, decision 3). */
+  /** The page's large pictures, in the order the page offered them. The plan carries them and reads none of them. */
   readonly pictures: readonly PicturePlace[];
-  /** The drop caps found in the slices, in reading order. Carried, never read (step 1). */
+  /** The drop caps found in the slices, in reading order. Carried, never read. */
   readonly dropCaps: readonly DropCapPlace[];
 }
 
@@ -116,20 +112,6 @@ export interface PagePlanReader {
   ) => PdfTextRun[][][];
 }
 
-/**
- * 🔴 EACH DROP CAP OPENS THE LINE IT OVERHANGS INSIDE ITS OWN COLUMN — and the plan MOVES it there (step 2,
- * correction 1, 13/11/2026: « lettrine puis image, go »).
- *
- * It is the rule of `pdf-lines.ts#liftDropCaps`, imported and not copied, applied to a narrower set of lines: that
- * module searches the WHOLE page, before the columns are split, and gives the « L » of Alouette page 2 to the
- * « Vaud » line of the THIRD column, 1.6 pt higher (799.8 against 798.2). The page-wide line then reads « LVaud »,
- * and once the columns are cut the « L » stays alone in column 1 — a paragraph of one letter. Searching inside the
- * column finds « a chasse continue », which is the line a reader sees it open.
- *
- * This runs AFTER the page-wide lift, on lines already grouped, so it costs no new line grouping — the measured
- * reason not to regroup each column's items instead, which gives the same answer (« La chasse continue, une
- * chasse ») at the price of one grouping per column.
- */
 /** A drop cap of one segment, and the index of the line it must open — before any line is removed. */
 interface CapInColumn {
   cap: PdfTextRun;
@@ -140,8 +122,7 @@ interface CapInColumn {
 /** Shape is not enough, size decides too: `isDropCap` only tests the shape (one or two letters), because
  *  `liftDropCaps` then rules out on position. Without the size condition the plan lists one-letter words of body
  *  text as drop caps. « Some line of the column is small enough beside it » is « the SMALLEST line is », so the
- *  smallest ink size is taken once per column instead of every line being swept for each candidate (review of
- *  14/11/2026: candidates × lines). */
+ *  smallest ink size is taken once per column instead of every line being swept for each candidate. */
 const isCapOfColumn = (cap: PdfTextRun, line: readonly PdfTextRun[], smallestInk: number): boolean =>
   isDropCap(cap, line) && smallestInk * MIN_DROP_CAP_RATIO <= cap.fontSize;
 
@@ -167,10 +148,10 @@ const capTarget = (
   lineIndex: number,
   inks: readonly (LineInk | undefined)[],
 ): number | undefined => {
-  const seated = line.some(
-    (it) => it !== cap && it.text.trim() !== "" && it.fontSize * MIN_DROP_CAP_RATIO <= cap.fontSize,
+  const isSeated = line.some(
+    (run) => run !== cap && run.text.trim() !== "" && run.fontSize * MIN_DROP_CAP_RATIO <= cap.fontSize,
   );
-  if (seated) return lineIndex;
+  if (isSeated) return lineIndex;
   const found = inks.findIndex((ink) => isOverhungBy(cap, ink));
   return found < 0 ? undefined : found;
 };
@@ -192,18 +173,16 @@ const capsOfColumn = (
 };
 
 /**
- * 🔴 EACH DROP CAP OPENS THE LINE IT OVERHANGS INSIDE ITS OWN COLUMN — and the plan MOVES it there (step 2,
- * correction 1, 13/11/2026: « lettrine puis image, go »).
+ * 🔴 EACH DROP CAP OPENS THE LINE IT OVERHANGS INSIDE ITS OWN COLUMN — and the plan MOVES it there.
  *
  * It is the rule of `pdf-lines.ts#liftDropCaps`, imported and not copied, applied to a narrower set of lines: that
- * module searches the WHOLE page, before the columns are split, and gives the « L » of Alouette page 2 to the
- * « Vaud » line of the THIRD column, 1.6 pt higher (799.8 against 798.2). The page-wide line then reads « LVaud »,
- * and once the columns are cut the « L » stays alone in column 1 — a paragraph of one letter. Searching inside the
- * column finds « a chasse continue », which is the line a reader sees it open.
+ * module searches the WHOLE page, before the columns are split, and may give a cap to a line of ANOTHER column that
+ * stands a point or two higher. The page-wide line then reads the cap glued to that column's first word, and once the
+ * columns are cut the cap stays alone in its own column — a paragraph of one letter. Searching inside the column finds
+ * the line a reader sees it open.
  *
- * This runs AFTER the page-wide lift, on lines already grouped, so it costs no new line grouping — the measured
- * reason not to regroup each column's items instead, which gives the same answer (« La chasse continue, une
- * chasse ») at the price of one grouping per column.
+ * This runs AFTER the page-wide lift, on lines already grouped, so it costs no new line grouping; regrouping each
+ * column's items instead gives the same answer at the price of one grouping per column.
  *
  * A line emptied by a move disappears, exactly as `liftDropCaps` drops it: a paragraph of one letter is what we
  * are removing. The reported `opensLine` is the line's index AFTER that removal.
@@ -219,7 +198,7 @@ const seatDropCaps = (
     const caps = capsOfColumn(lines, lines.map(inkOfLine));
     for (const { cap, from, to } of caps) {
       if (to === undefined || to === from) continue;
-      lines[from] = lines[from]!.filter((it) => it !== cap);
+      lines[from] = lines[from]!.filter((run) => run !== cap);
       lines[to]!.unshift(cap);
     }
     const kept = lines.filter((line) => line.length > 0);
@@ -239,41 +218,39 @@ const seatDropCaps = (
   return { segments: out, dropCaps };
 };
 
+/** The vertical extent of a slice, observed on its items; both absent when it carries none. */
 const extentOf = (items: readonly PdfTextRun[]): { top: number | undefined; bottom: number | undefined } =>
   items.length === 0
     ? { top: undefined, bottom: undefined }
-    : { top: maxOf(items, (it) => it.y + it.height), bottom: minOf(items, (it) => it.y) };
+    : { top: maxOf(items, (run) => run.y + run.height), bottom: minOf(items, (run) => run.y) };
 
 /** The extent is measured on inked text, never on filler blanks: a filler item (`str: " "`) runs from the end of one
  *  column to the start of the next and, counted, would make every column look full width. */
 const segmentExtent = (lines: readonly (readonly PdfTextRun[])[]): SegmentExtent => {
-  const ink = lines.flat().filter((it) => it.text.trim() !== "");
+  const ink = lines.flat().filter((run) => run.text.trim() !== "");
   if (ink.length === 0) return { top: undefined, bottom: undefined, left: undefined, right: undefined };
   return {
-    top: maxOf(ink, (it) => it.y + it.height),
-    bottom: minOf(ink, (it) => it.y),
-    left: minOf(ink, (it) => it.x),
-    right: maxOf(ink, (it) => it.x + it.width),
+    top: maxOf(ink, (run) => run.y + run.height),
+    bottom: minOf(ink, (run) => run.y),
+    left: minOf(ink, (run) => run.x),
+    right: maxOf(ink, (run) => run.x + run.width),
   };
 };
 
 /**
- * 🔴 WHY A RECORDER AND NOT A PRECOMPUTATION (13/11/2026, measured).
+ * 🔴 WHY A RECORDER AND NOT A PRECOMPUTATION.
  *
  * A page is NOT read whole: an image that crosses it cuts it into chunks, and the bands are read per chunk
- * (`pdf-image-anchors.ts#readColumnsWithImages`, `#readPageWithImages`). Measured on five documents the same day:
- * booklet 26 is read in 5.2 chunks per page, Alouette and brochure 11 in one, and guide 34 asks for no geometry at
- * all on more than half of its pages.
+ * (`pdf-image-anchors.ts#readColumnsWithImages`, `#readPageWithImages`). A page may be read in several chunks, in one, or
+ * ask for no geometry at all.
  *
  * Those chunks are not handed out as geometry — `pdf-region-order.ts#interleaveRegions` calls its `prose` callback
  * with item lists as it walks the page, several times per band. So a plan built BEFORE the reading would have to run
- * that whole walk a second time: wired that way on 13/11, the line grouping went 63 → 130 and the band readings
- * 4 → 8, and the ratchet bit within the minute. The reader therefore asks the plan for each slice, and the plan
- * answers and remembers.
+ * that whole walk a second time, doubling the line grouping and the band readings. The reader therefore asks the plan
+ * for each slice, and the plan answers and remembers.
  *
- * REFUSED here for now: `cutBy`, the image that carved a slice. `interleaveRegions` hands its callback items, never
- * the region nor the bounds it cut at; making it say so is a change to the page's ordering module, out of an
- * « identical render » step. A slice's extent is OBSERVED on its items instead.
+ * NOT recorded: the image that carved a slice. `interleaveRegions` hands its callback items, never the region nor the
+ * bounds it cut at. A slice's extent is OBSERVED on its items instead.
  */
 export const pagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
   const cuts = cut === undefined ? [] : (cut.all ?? [cut.cut]);
@@ -293,10 +270,11 @@ export const pagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
     dropCaps.push(...seated.dropCaps);
     return seated.segments;
   };
+  /** Reads a slice in the declared order, seats its drop caps and records it; `isWholePage` marks the whole-page re-read. */
   const inDeclaredOrder = (
     items: readonly PdfTextRun[],
     rankOf: (item: PdfTextRun) => number | undefined,
-    whole: boolean,
+    isWholePage: boolean,
   ): PdfTextRun[][][] => {
     const read = seat(segmentsInDeclaredOrder(readingSegments(items, cuts, bound), rankOf));
     slices.push({
@@ -304,7 +282,7 @@ export const pagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
       ...extentOf(items),
       declared: read,
       extents: read.map(segmentExtent),
-      ...(whole ? { wholePage: true } : {}),
+      ...(isWholePage ? { wholePage: true } : {}),
     });
     return read;
   };
@@ -314,11 +292,11 @@ export const pagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
     },
     cuts,
     bound,
-    // 🔴 THE PLAN LEARNS READABILITY FROM THE READ ITSELF, by wrapping `read()` (13/11/2026). The alternative was to
-    // compare the candidates with the anchors `placeImages` kept, and it is worse twice over: it would have to match
-    // them by box — two pictures sharing one box become one — and it would have to be called at each of the THREE
-    // places that place images, one of which is inside `renderPageTables`, which has no plan. Wrapping is exact and
-    // has one call site. A candidate nobody reads stays `readable: undefined`, which is the truth about it.
+    // 🔴 THE PLAN LEARNS READABILITY FROM THE READ ITSELF, by wrapping `read()`. The alternative was to compare the
+    // candidates with the anchors `placeImages` kept, and it is worse twice over: it would have to match them by box —
+    // two pictures sharing one box become one — and it would have to be called at each of the THREE places that place
+    // images, one of which is inside `renderPageTables`, which has no plan. Wrapping is exact and has one call site. A
+    // candidate nobody reads stays `readable: undefined`, which is the truth about it.
     watchPictures: (candidates) =>
       candidates.map((candidate) => {
         const place: { -readonly [K in keyof PicturePlace]: PicturePlace[K] } = {
@@ -342,7 +320,7 @@ export const pagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
     bands: (items) => {
       const banded = readingBands(items, cuts, bound);
       const seated = seat(banded.map((segment) => segment.lines));
-      const read = banded.map((segment, i) => ({ ...segment, lines: seated[i]! }));
+      const read = banded.map((segment, index) => ({ ...segment, lines: seated[index]! }));
       slices.push({ items, ...extentOf(items), bands: read, extents: seated.map(segmentExtent) });
       return read;
     },

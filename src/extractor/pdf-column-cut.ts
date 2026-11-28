@@ -1,9 +1,7 @@
-/** Which of the two cuts a page is read on: the painted one, or the
- *  document's gutter — decided on whether it actually separates the text.
- *  NOT here: where either cut comes from (`extractor/pdf-table-detector.ts`
- *  paints, `layout/gutter.ts` infers), nor the band reading that uses it
- *  (`extractor/pdf-bands.ts`).
- *  Called by: `extractor/pdf.ts`. */
+/** Which of the two cuts a page is read on: the painted one, or the document's gutter, decided on whether it actually
+ *  separates the text.
+ *  NOT here: where either cut comes from (`extractor/pdf-table-detector.ts` paints, `layout/gutter.ts` infers), nor the
+ *  band reading that uses it (`extractor/pdf-bands.ts`). */
 
 import type { PdfTextRun } from "./pdf-source";
 
@@ -27,7 +25,8 @@ export const pageColumnCut = (
   const crossesText = (x: number, above: number | undefined): boolean =>
     pageItems.some(
       // Above the bound, not below: the band reading only looks at the lines above it, and y grows upwards in PDF.
-      (it) => it.text.trim().length > 0 && (above === undefined || it.y >= above) && it.x < x && it.x + it.width > x,
+      (run) =>
+        run.text.trim().length > 0 && (above === undefined || run.y >= above) && run.x < x && run.x + run.width > x,
     );
   const paintedSeparates = painted !== undefined && !crossesText(painted.cut, painted.above);
   const pageCut: ColumnCut | undefined = paintedSeparates

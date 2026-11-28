@@ -1,41 +1,27 @@
-/** The ordered list of stages a PDF page goes through, and the three stages
- *  themselves: the first one that claims the page decides it.
- *  NOT here: what holds for the WHOLE document — furniture, heading scale,
- *  gutter, signals (`extractor/pdf.ts`, `extractor/pdf-document-scale.ts`) —
- *  nor any geometry decision, which each have their own file
- *  (`extractor/pdf-*.ts`, `layout/*.ts`).
- *  Called by: `extractor/pdf.ts`. */
+/** The ordered list of stages a PDF page goes through, and the three stages themselves: the first one that claims the page
+ *  decides it.
+ *  NOT here: what holds for the WHOLE document — furniture, heading scale, gutter, signals (`extractor/pdf.ts`,
+ *  `extractor/pdf-document-scale.ts`) — nor any geometry decision, which each have their own file (`extractor/pdf-*.ts`,
+ *  `layout/*.ts`). */
 
 /**
- * THE PDF PIPELINE, WRITTEN DOWN (20/09/2026, refactoring lot 5d).
+ * THE PDF PIPELINE, WRITTEN DOWN. The order the stages run in is a LIST here, and the rule it obeys is one sentence:
  *
- * The order the stages run in used to exist only as the shape of one long
- * loop in `pdf.ts`: three `continue`s and a fallthrough. Reading it meant
- * replaying it. It is a LIST here, and the rule it obeys is one sentence:
+ *   **the first stage that claims the page decides it, and the last one never abstains.**
  *
- *   **the first stage that claims the page decides it, and the last one never
- *   abstains.**
+ * A stage answers what it sees (`PageOutcome`) or abstains (`undefined`) — the same answer shape the single-answer
+ * detectors of `layout/` give. Adding a rule later is adding a stage to `PAGE_STAGES`, at the position where it should
+ * get its say; it is never a new branch inside another stage.
  *
- * A stage answers what it sees (`PageOutcome`) or abstains (`undefined`) —
- * the same answer shape the single-answer detectors of `layout/` give
- * (MIKSUDOC « Spécification technique » §5.4.1, which also names the two shapes that deliberately
- * differ). Adding a rule later is adding a stage to `PAGE_STAGES`, at the
- * position where it should get its say; it is never a new branch inside
- * another stage.
+ * ⚠️ THE ORDER IS THE BEHAVIOUR, not a presentation choice. Two pairs cannot be swapped:
+ *  - `scannedPage` before everything: a page with no readable text has no geometry to lay out; it only reads its pictures
+ *    (none on a scan: its operators are never named);
+ *  - `tablePage` before `flowingPage`: the flowing stage is the FALLBACK a refused table lands on (flat text, never a
+ *    silent loss), so it can only run once the table stage has given up.
  *
- * ⚠️ THE ORDER IS THE BEHAVIOUR, not a presentation choice. Two pairs cannot
- * be swapped:
- *  - `scannedPage` before everything: a page with no readable text has no
- *    geometry to lay out; it only reads its pictures (none on a scan: its
- *    operators are never named);
- *  - `tablePage` before `flowingPage`: the flowing stage is the FALLBACK a
- *    refused table lands on (§8, « violation → repli texte plat »), so it can
- *    only run once the table stage has given up.
- *
- * TWO ACCUMULATORS CROSS THE STAGES, and they are passed explicitly rather
- * than reached for: the cost counter and the image store, both built per
- * extraction in `pdf.ts` and both reachable only through `PageContext`. A
- * stage otherwise reads its context and returns its answer.
+ * TWO ACCUMULATORS CROSS THE STAGES, and they are passed explicitly rather than reached for: the cost counter and the
+ * image store, both built per extraction in `pdf.ts` and both reachable only through `PageContext`. A stage otherwise
+ * reads its context and returns its answer.
  */
 
 import type { IRBlock } from "doc-ir";
@@ -54,9 +40,8 @@ import type { PageMarkers } from "./pdf-page-markers";
 import { asidePictureReader, paragraphsFromSegment } from "./pdf-paragraphs";
 import type { PdfTextRun } from "./pdf-source";
 
-/** What the two LAST stages need and the first two never look at: the colour
- *  fills, the figures and the column cut of one page. Built on first use —
- *  see `PageContext.layout`. */
+/** What the table and flowing stages need and the scanned stage reads only in part: the markers, the figures and the
+ *  column cut of one page. Built on first use — see `PageContext.layout`. */
 export interface PageLayout extends PageMarkers {
   /** Exact width of the first word at an ordinate — abstains with 0. */
   wordWidthAt: (y: number, left?: number) => number;
@@ -73,7 +58,7 @@ export interface PageLayout extends PageMarkers {
    *  (`extractor/pdf-page-plan.ts`): it holds the cuts above, and records the slices the page is read in. */
   planner: PagePlanReader;
   /** The closed rectangles drawn on the page (`pdf-table-detector.ts#boxesByPage`): the candidate frames of the boxed
-   *  blocks of a column (`pdf-framed-blocks.ts`, 06/11/2026). */
+   *  blocks of a column (`pdf-framed-blocks.ts`). */
   frames: readonly ContainerBox[];
 }
 
@@ -82,11 +67,10 @@ export interface PageContext {
   pageIndex: number;
   /** The items as the reader gives them, running headers and footers INCLUDED. */
   rawItems: readonly PdfTextRun[];
-  /** ⚠️ THE SAME ITEMS AS `rawItems`, furniture INCLUDED — what a stage lays out (corrected 04/11/2026: this
-   *  comment claimed the furniture was removed here, and `pdf.ts` passes `rawItems` unchanged). A running header or
-   *  footer IS published; the furniture detection only keeps it out of the document-wide MEASURES (heading sizes,
-   *  column cut, body text area), see `pdf-document-scale.ts`. The two fields are kept apart so that a stage that
-   *  one day needs the furniture-free view can ask for it without changing every caller. */
+  /** ⚠️ THE SAME ITEMS AS `rawItems`, furniture INCLUDED — what a stage lays out. A running header or footer IS
+   *  published; the furniture detection only keeps it out of the document-wide MEASURES (heading sizes, column cut, body
+   *  text area), see `pdf-document-scale.ts`. The two fields are kept apart so that a stage that one day needs the
+   *  furniture-free view can ask for it without changing every caller. */
   items: readonly PdfTextRun[];
   /**
    * Whether the page carries readable text, computed once by `readPdfSource` on the raw runs. Respacing and link marking
@@ -98,14 +82,14 @@ export interface PageContext {
   isBold: (item: PositionedItem) => boolean;
   /** The vertical reach of the grids DETECTED on this page — rendered or not. */
   bands: readonly GridBand[];
-  /** How the boxed blocks of a column come out (`pdf-framed-blocks.ts`): flat by default, the two variants in option (06/11/2026). */
+  /** How the boxed blocks of a column come out (`pdf-framed-blocks.ts`): flat by default, the two variants in option. */
   framed: FramedBlocks;
   /** What a band of N ≥ 2 columns becomes (`pdf-image-anchors.ts#DEFAULT_BAND_LAYOUT`): one table of one row × N
    *  cells, or one row per rank of numbered item (`item-cells`, the default). */
   bandLayout: BandLayout;
   /** The tabular regions detected on this page, if any. */
   regions: readonly { grid: TableGrid; merge?: MergeMap }[] | undefined;
-  /** The heading level of a size, decided for this PAGE on its own sizes (`pdf-document-scale.ts#scaleOfPage`, 05/11/2026). */
+  /** The heading level of a size, decided for this PAGE on its own sizes (`pdf-document-scale.ts#scaleOfPage`). */
   headingLevelOf: (size: number) => HeadingLevel | undefined;
   /** Smaller than the page's body: the paragraph is « Small text ». */
   isSmallSize: (size: number) => boolean;
@@ -131,11 +115,11 @@ export interface PageOutcome {
    *  paintings of one mark), for the text-conservation check. In memory only:
    *  it is the document's own text. */
   deliberateRemovals?: string[];
-  /** Set by `tablePage` ONLY, when it answers: the top/bottom (y up) of the tables it RENDERED, the bands its interleaving consumes. The page's
-   *  prose follows the geometry, so the letters control (`pipeline/letter-conservation.ts`) judges the order of the prose outside these bands
-   *  only. Its presence marks a page laid out by the table stage. */
+  /** Set by `tablePage` ONLY, when it answers: the top/bottom (y up) of the tables it RENDERED, the bands its
+   *  interleaving consumes. The page's prose follows the geometry, so a letters control judges the order of the prose
+   *  outside these bands only. Its presence marks a page laid out by the table stage. */
   tableBands?: { top: number; bottom: number }[];
-  /** Set by `tablePage` ONLY, when at least one one-column region of the page was published FLAT by the 26/10/2026 rule
+  /** Set by `tablePage` ONLY, when at least one one-column region of the page was published FLAT
    *  (`pdf-table-render.ts#flatOneColumnRegion`): the caller lists the page in `PdfExtractResult.flattenedGridPages`. */
   flattenedGrid?: boolean;
 }
@@ -147,26 +131,25 @@ interface PageStage {
   run: (page: PageContext) => PageOutcome | undefined;
 }
 
-/** A page with no extractable text at all. Its index is reported, so `pdf-scanned.ts` can OCR it (a scan, or the AI on).
- *  Its PICTURES are published (07/10/2026, rule of 05/10: a cover or a diagram in a document with text is no
- *  scan and is published as it is): the same figures as on a page with text, in reading order, with no prose between
- *  them. On a scan the page has no candidate at all (its operators are not named, `pdf-open.ts`), so this stays free. */
+/** A page with no extractable text at all. Its index is reported, so `pdf-scanned.ts` can OCR it. Its PICTURES are
+ *  published (a cover or a diagram in a document with text is no scan and is published as it is): the same figures as on
+ *  a page with text, in reading order, with no prose between them. On a scan the page has no candidate at all (its
+ *  operators are not named, `pdf-open.ts`), so this stays free. */
 const scannedPage: PageStage = {
   name: "scanned-page",
   run: (page) => {
     if (page.hasText) return undefined;
     const laid = page.layout();
     const imageAnchors = placeImages(laid.imageCandidates);
-    laid.placeDocumentImages(imageAnchors.flatMap((a) => a.blocks));
+    laid.placeDocumentImages(imageAnchors.flatMap((anchor) => anchor.blocks));
     return { blocks: readPageWithImages([], imageAnchors, laid.planner, { layout: "flow" }, () => []), scanned: true };
   },
 };
 
-// NO STAGE FOR AN INVISIBLE OCR LAYER, AND NO PUBLICATION OF IT EITHER (02/10/2026, then 05/10/2026). A page whose text
-// is hidden under a full-page scan has no stage of its own here, and its hidden text is no longer a fallback. Since 05/10 one such
-// page makes the WHOLE PDF a scan (`pdf.ts` `ocrLayerPageIndices`, `pdf-scanned.ts`): the layer is not published as it stands. The
-// 02/10 version of this comment said the stale layer ("12 OOO" under a scan of "42 000") was published; that is no longer true.
-// A page with no text at all is a scan too (`scannedPage`).
+// NO STAGE FOR AN INVISIBLE OCR LAYER, AND NO PUBLICATION OF IT EITHER. A page whose text is hidden under a full-page scan
+// has no stage of its own here, and its hidden text is no fallback: one such page makes the WHOLE PDF a scan (`pdf.ts`
+// `ocrLayerPageIndices`, `pdf-scanned.ts`), and a scanner's own OCR layer is often wrong. A page with no text at all is a
+// scan too (`scannedPage`).
 
 /**
  * A page carrying one or more grids, laid out in full — its tables, the prose
@@ -222,25 +205,21 @@ const tablePage: PageStage = {
 };
 
 /**
- * THE STAGE THAT CLOSES THE LIST: whatever no stage above claimed is read as
- * flowing text — images first, then the band reading inside each vertical
- * chunk, then paragraphs inside each band.
+ * THE STAGE THAT CLOSES THE LIST: whatever no stage above claimed is read as flowing text — images first, then the band
+ * reading inside each vertical chunk, then paragraphs inside each band.
  *
- * A PAGE CAN BE A TABLE *AND* TWO BANDS, since 11/09/2026 — the comment this
- * one replaces claimed the opposite and was wrong. An UNBOUNDED cut only ever
- * comes out for pages no table stage kept; a BOUNDED one (`above`) also comes
- * out for a page with a grid, and holds only above that grid. With no cut,
- * `readingSegments` returns a single segment.
+ * A PAGE CAN BE A TABLE *AND* TWO BANDS. An UNBOUNDED cut only ever comes out for pages no table stage kept; a BOUNDED one
+ * (`above`) also comes out for a page with a grid, and holds only above that grid. With no cut, `readingSegments` returns
+ * a single segment.
  *
- * Every anchor is kept here: there is no rendered table for an image to fall
- * into.
+ * Every anchor is kept here: there is no rendered table for an image to fall into.
  */
 const flowingPage: PageStage = {
   name: "flowing-page",
   run: (page) => {
     const laid = page.layout();
     const imageAnchors = placeImages(laid.imageCandidates);
-    laid.placeDocumentImages(imageAnchors.flatMap((a) => a.blocks));
+    laid.placeDocumentImages(imageAnchors.flatMap((anchor) => anchor.blocks));
     return {
       blocks: readPageWithImages(
         page.items,

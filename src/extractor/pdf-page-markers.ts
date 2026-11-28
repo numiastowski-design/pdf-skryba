@@ -1,10 +1,8 @@
 /** What the small BITMAP markers of ONE page attach to: a character-sized picture the document puts in front of a label
- *  (the badges of a bulletin's legend). They are the document's own pixels, copied as they are.
+ *  (the badges of a legend). They are the document's own pixels, copied as they are.
  *  NOT here: reading those pictures off the page (`extractor/pdf-table-detector.ts`).
- *  NO COLOUR DISC IS PUBLISHED (07/10/2026): a word on a coloured disc or panel is plain text like any other.
- *  Colour carries nothing for Confluence search or Rovo, and the removed mechanism turned 58 words of a panel into pictures
- *  whose text lived only in the alt attribute (not searchable). Its code, its SVG renderer and their tests are deleted.
- *  Called by: `extractor/pdf.ts`. */
+ *  No colour disc is published: a word on a coloured disc or panel is plain text like any other. Colour carries nothing a
+ *  search can find, and turning a panel into a picture left its words only in the alt attribute. */
 
 import type { ImageRef } from "doc-ir";
 import { lineMiddle } from "../layout/grid-band";
@@ -31,20 +29,20 @@ export const pageMarkers = (
 ): PageMarkers => {
   const { items: pageItems, inlineImages } = page;
   // A marker is placed in front of the FIRST item to its right on the same baseline. No distance, no tolerance: "first to
-  // the right" is unambiguous, and a nearer item cannot exist by construction. Measured on the bulletin: the badge of
-  // « Absent » ends at 322.4 and its label starts at 323.4. When no item follows on the line, the marker is not placed.
+  // the right" is unambiguous, and a nearer item cannot exist by construction. A badge ends about a point before its
+  // label starts. When no item follows on the line, the marker is not placed.
   const markerBefore = (item: PositionedItem): ImageRef | undefined => {
     if (inlineImages.length === 0 || item.text.trim().length === 0) return undefined;
-    const cy = lineMiddle(item);
-    const marker = inlineImages.find((d) => {
-      if (cy < d.yMin || cy > d.yMax || item.x < d.xMax) return false;
+    const middle = lineMiddle(item);
+    const marker = inlineImages.find((image) => {
+      if (middle < image.yMin || middle > image.yMax || item.x < image.xMax) return false;
       return !pageItems.some(
         (other) =>
           other.text.trim().length > 0 &&
           other.x < item.x &&
-          other.x >= d.xMax &&
-          lineMiddle(other) >= d.yMin &&
-          lineMiddle(other) <= d.yMax,
+          other.x >= image.xMax &&
+          lineMiddle(other) >= image.yMin &&
+          lineMiddle(other) <= image.yMax,
       );
     });
     return marker === undefined ? undefined : store.collect(marker.png, PNG_MIME);

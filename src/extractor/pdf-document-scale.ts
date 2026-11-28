@@ -1,9 +1,7 @@
-/** What cannot be decided page by page: which lines are page furniture, which
- *  sizes are headings, and where the column cut falls for the whole document.
- *  NOT here: the rules themselves (`layout/page-furniture.ts`,
- *  `layout/heading-sizes.ts`, `layout/gutter.ts`), nor anything about a single
- *  page (`extractor/pdf.ts`).
- *  Called by: `extractor/pdf.ts`. */
+/** What cannot be decided page by page: which lines are page furniture, which sizes are headings, and where the column
+ *  cut falls for the whole document.
+ *  NOT here: the rules themselves (`layout/page-furniture.ts`, `layout/heading-sizes.ts`, `layout/gutter.ts`), nor
+ *  anything about a single page (`extractor/pdf.ts`). */
 
 import type { PaintedBox } from "../layout/hidden-repaints";
 import { detectColumnGutter } from "../layout/geometry";
@@ -38,7 +36,7 @@ export interface DocumentScale {
   isBodySize: (size: number) => boolean;
   /** The sizes (quarter-point) that are the BODY of at least one page of the document — the size carrying the most
    *  letters on a page that has `MIN_PAGE_BODY_LETTERS` of them, the measure `scaleOfPage` makes. Such a size is never a
-   *  title on any page (06/11/2026, see `scaleOfPage`). */
+   *  title on any page (see `scaleOfPage`). */
   pageBodySizes: ReadonlySet<number>;
   /** The dominant abscissa where the columns are cut, if any: for the decisions that know only two bands. */
   gutterCut: number | undefined;
@@ -57,6 +55,7 @@ export interface DocumentScale {
  *  `gutter` stays the default until the three have been compared on published pages. */
 export type ColumnEvidence = "gutter" | "width" | "chars";
 
+/** The document's dominant column cut, and all its cuts ascending. */
 interface DocumentCuts {
   cut: number | undefined;
   all: readonly number[];
@@ -72,12 +71,13 @@ const gridOfDocument = (
   return { cut: dominant, all };
 };
 
+/** The document's column cuts on the chosen evidence, furniture left out. */
 const documentGutters = (
   items: readonly (readonly PdfTextRun[])[],
   furniture: ReadonlySet<PdfTextRun>,
   evidence: ColumnEvidence,
 ): DocumentCuts => {
-  const pages = items.map((rawItems) => rawItems.filter((it) => !furniture.has(it)));
+  const pages = items.map((rawItems) => rawItems.filter((run) => !furniture.has(run)));
   if (evidence !== "gutter") return gridOfDocument(pages, evidence);
   return { cut: documentColumnCut(pages), all: documentColumnCuts(pages) };
 };
@@ -98,10 +98,11 @@ const documentGutters = (
  */
 export const MIN_PAGE_BODY_LETTERS = 400;
 
-/** A SIZE WITH FEWER LETTERS THAN THIS ON THE PAGE TAKES NO RANK: the drop cap « C' » of the newspaper's front page (36 pt,
- *  two letters) took a rank of its own between the 54 pt title and the 24 pt masthead line. A title has words. */
+/** A SIZE WITH FEWER LETTERS THAN THIS ON THE PAGE TAKES NO RANK: a two-letter drop cap would take a rank of its own
+ *  between the title and the masthead. A title has words. */
 export const MIN_RANK_LETTERS = 3;
 
+/** The scale of one page: its heading levels, its body band and its small text. */
 export interface PageScale {
   headingLevelOf: (size: number) => HeadingLevel | undefined;
   isBodySize: (size: number) => boolean;
@@ -112,11 +113,11 @@ export interface PageScale {
 /** Letters and digits per quarter-point size on a page, rotated runs left out. */
 const lettersBySizeOf = (items: readonly PdfTextRun[]): Map<number, number> => {
   const charsBySize = new Map<number, number>();
-  for (const it of items) {
-    if (it.rotated || it.text.trim().length === 0) continue;
+  for (const run of items) {
+    if (run.rotated || run.text.trim().length === 0) continue;
     let letters = 0;
-    for (const ch of it.text) if (LETTER_OR_DIGIT.test(ch)) letters++;
-    const size = quarterPoint(it.fontSize);
+    for (const character of run.text) if (LETTER_OR_DIGIT.test(character)) letters++;
+    const size = quarterPoint(run.fontSize);
     charsBySize.set(size, (charsBySize.get(size) ?? 0) + letters);
   }
   return charsBySize;
@@ -134,13 +135,13 @@ const rankedLevels = (
   let first: number | undefined;
   for (const size of titles) {
     const documentLevel = documentLevelOf(size);
-    const sameClass = first !== undefined && documentLevel !== undefined && documentLevelOf(first) === documentLevel;
-    const sameLone =
+    const isSameClass = first !== undefined && documentLevel !== undefined && documentLevelOf(first) === documentLevel;
+    const isSameLone =
       first !== undefined &&
       documentLevel === undefined &&
       documentLevelOf(first) === undefined &&
       first / size < ratio;
-    if (!sameClass && !sameLone) {
+    if (!isSameClass && !isSameLone) {
       rank += 1;
       first = size;
     }
@@ -150,7 +151,7 @@ const rankedLevels = (
 };
 
 /** THE BODY OF EACH PAGE, as `scaleOfPage` measures it (raw items, turned runs left out): a size that is the body of one
- *  page is body text of this document, whatever the document-wide classes made of it (06/11/2026). */
+ *  page is body text of this document, whatever the document-wide classes made of it. */
 const pageBodySizesOf = (items: readonly (readonly PdfTextRun[])[]): Set<number> => {
   const sizes = new Set<number>();
   for (const rawItems of items) {
@@ -161,6 +162,7 @@ const pageBodySizesOf = (items: readonly (readonly PdfTextRun[])[]): Set<number>
   return sizes;
 };
 
+/** The scale of one page, decided on its own sizes within the document's (see `MIN_PAGE_BODY_LETTERS`). */
 export const scaleOfPage = (
   items: readonly PdfTextRun[],
   scale: Pick<DocumentScale, "headingLevelOf" | "isBodySize" | "pageBodySizes">,
@@ -174,17 +176,13 @@ export const scaleOfPage = (
   // dropped: the gate "at least the ratio above the page's body" for ranked sizes too, which lost the sections set
   // just under the ratio. A size the document does not rank must pass that gate.
   //
-  // AND A SIZE THAT IS THE BODY OF A PAGE OF THE DOCUMENT IS A HEADING ON NO PAGE (06/11/2026, `pageBodySizes`).
-  // Measured on p4 of the Alouette bulletin (fixture 58 p2, `corpus-local/diag-alouette-tailles.ts`): the programme in
-  // 7.5 pt holds 2,972 letters and is the body of the page; the Argument and "Informations pratiques" in 9 pt hold
-  // 1,739, and 9 pt is the body of p3 (6,960 letters). Yet the DOCUMENT ranks 9 pt as `h6`: on four-column pages,
-  // almost every 9 pt line overlaps the gutter (the 14/09 rule above) and drops out of the distribution,
-  // so 7.5 pt becomes the document's body and 9 pt a heading class. On p4, 9 / 7.5 = 1.2 exactly: the prose
-  // passed the gate and came out as `<h6>`, sentence by sentence. A size that carries the body of a whole page is
-  // not a heading style; the page reads it as paragraphs.
-  // TRIED THEN DROPPED THE SAME DAY: "a size of the document's body BAND (`isBodySize`) is never a
-  // heading" — no effect here (9 pt is not in it), and 08-ontario fell from 8 headings found to 0 on the structure-truth bench:
-  // its Word sections sit at 1.17 of the body, inside the band. The band is too wide; the measured body of a page is not.
+  // AND A SIZE THAT IS THE BODY OF A PAGE OF THE DOCUMENT IS A HEADING ON NO PAGE (`pageBodySizes`). On pages in four
+  // columns, almost every line of the true body size may overlap the gutter and drop out of the document's distribution
+  // (`decideDocumentScale`, third exclusion), so a smaller size becomes the document's body and the true one a heading
+  // class: a page set in it would come out as headings, sentence by sentence. A size that carries the body of a whole
+  // page is not a heading style; the page reads it as paragraphs.
+  // TRIED THEN DROPPED: "a size of the document's body BAND (`isBodySize`) is never a heading": real sections set just
+  // above the body sit inside the band and were all lost. The band is too wide; the measured body of a page is not.
   const isTitle = (size: number): boolean => {
     if (scale.pageBodySizes.has(size)) return false;
     return scale.headingLevelOf(size) !== undefined
@@ -199,8 +197,8 @@ export const scaleOfPage = (
   return {
     headingLevelOf: (size) => levels.get(quarterPoint(size)),
     isBodySize: (size) => {
-      const q = quarterPoint(size);
-      return q < body * ratio && q * ratio > body;
+      const quarter = quarterPoint(size);
+      return quarter < body * ratio && quarter * ratio > body;
     },
     isSmallSize: (size) => quarterPoint(size) * ratio <= body,
   };
@@ -213,10 +211,10 @@ const gutterStraddlers = (linesByPage: readonly PdfTextRun[][][]): Set<PdfTextRu
     const gutter = detectColumnGutter(lines.map((line) => line.map(toFragment)));
     if (gutter === undefined) return;
     for (const line of lines) {
-      const real = line.filter((it) => it.text.trim().length > 0);
-      const left = real.some((it) => it.x + it.width <= gutter.start + SAME_LINE_PT);
-      const right = real.some((it) => it.x >= gutter.end - SAME_LINE_PT);
-      if (left && right) for (const it of real) straddlesGutter.add(it);
+      const inked = line.filter((run) => run.text.trim().length > 0);
+      const hasLeft = inked.some((run) => run.x + run.width <= gutter.start + SAME_LINE_PT);
+      const hasRight = inked.some((run) => run.x >= gutter.end - SAME_LINE_PT);
+      if (hasLeft && hasRight) for (const run of inked) straddlesGutter.add(run);
     }
   });
   return straddlesGutter;
@@ -233,16 +231,17 @@ const bodyTextAreaOf = (
   let areaRight = -Infinity;
   for (const [pageIndex, pageItems] of items.entries()) {
     const bands = bandsByPage[pageIndex] ?? [];
-    for (const it of pageItems) {
-      if (furniture.has(it) || it.rotated || it.text.trim().length === 0 || !isBodySize(it.fontSize)) continue;
-      if (isInBand(it.y + it.fontSize / 2, bands)) continue;
-      areaLeft = Math.min(areaLeft, it.x);
-      areaRight = Math.max(areaRight, it.x + it.width);
+    for (const run of pageItems) {
+      if (furniture.has(run) || run.rotated || run.text.trim().length === 0 || !isBodySize(run.fontSize)) continue;
+      if (isInBand(run.y + run.fontSize / 2, bands)) continue;
+      areaLeft = Math.min(areaLeft, run.x);
+      areaRight = Math.max(areaRight, run.x + run.width);
     }
   }
   return areaRight > areaLeft ? { left: areaLeft, right: areaRight } : undefined;
 };
 
+/** The decisions that hold for the whole document: furniture, heading classes, column cuts, body text area. */
 export const decideDocumentScale = (
   items: readonly PdfTextRun[][],
   bandsByPage: readonly (readonly GridBand[])[],
@@ -262,9 +261,9 @@ export const decideDocumentScale = (
   const pageLines = linesByPage.map((lines) =>
     lines.map((line) => ({
       y: line[0]!.y,
-      x: minOf(line, (it) => it.x),
+      x: minOf(line, (run) => run.x),
       size: line[0]!.fontSize,
-      text: line.map((it) => it.text).join(""),
+      text: line.map((run) => run.text).join(""),
     })),
   );
 
@@ -273,13 +272,13 @@ export const decideDocumentScale = (
   const furnitureByPage = detectPageFurniture(pageLines, bandsByPage, pageHeights, pageBottoms);
   const repeatedByPage = detectRepeatedHeadBlocks(pageLines, bandsByPage, pageHeights, pageBottoms);
 
-  const removed = (pageIndex: number, lineIndex: number): boolean =>
+  const isRemoved = (pageIndex: number, lineIndex: number): boolean =>
     furnitureByPage[pageIndex]?.[lineIndex] === true || repeatedByPage[pageIndex]?.[lineIndex] === true;
 
   const furniture = new Set<PdfTextRun>();
   linesByPage.forEach((lines, pageIndex) => {
     lines.forEach((line, lineIndex) => {
-      if (removed(pageIndex, lineIndex)) for (const it of line) furniture.add(it);
+      if (isRemoved(pageIndex, lineIndex)) for (const run of line) furniture.add(run);
     });
   });
 
@@ -299,17 +298,17 @@ export const decideDocumentScale = (
   const straddlesGutter = gutterStraddlers(linesByPage);
   items.forEach((rawItems, pageIndex) => {
     const bands = bandsByPage[pageIndex] ?? [];
-    for (const it of rawItems) {
-      if (furniture.has(it) || straddlesGutter.has(it)) continue;
-      const chars = it.text.replace(/\s/g, "").length;
-      if (chars === 0 || !(it.fontSize > 0)) continue;
-      const size = quarterPoint(it.fontSize);
-      charsBySizeAll.set(size, (charsBySizeAll.get(size) ?? 0) + chars);
-      const cy = it.y + it.fontSize / 2;
-      if (isInBand(cy, bands)) continue;
-      charsBySize.set(size, (charsBySize.get(size) ?? 0) + chars);
+    for (const run of rawItems) {
+      if (furniture.has(run) || straddlesGutter.has(run)) continue;
+      const characters = run.text.replace(/\s/g, "").length;
+      if (characters === 0 || !(run.fontSize > 0)) continue;
+      const size = quarterPoint(run.fontSize);
+      charsBySizeAll.set(size, (charsBySizeAll.get(size) ?? 0) + characters);
+      const middle = run.y + run.fontSize / 2;
+      if (isInBand(middle, bands)) continue;
+      charsBySize.set(size, (charsBySize.get(size) ?? 0) + characters);
       let letters = 0;
-      for (const ch of it.text) if (LETTER_OR_DIGIT.test(ch)) letters++;
+      for (const character of run.text) if (LETTER_OR_DIGIT.test(character)) letters++;
       lettersBySize.set(size, (lettersBySize.get(size) ?? 0) + letters);
       const pages = pagesBySize.get(size) ?? new Set<number>();
       pages.add(pageIndex);
@@ -332,9 +331,8 @@ export const decideDocumentScale = (
   const headingLevelOf = (size: number): HeadingLevel | undefined => classes.levels.get(quarterPoint(size));
   const isBodySize = (size: number): boolean => classes.body.has(quarterPoint(size));
 
-  // THE BODY TEXT AREA, measured on the whole DOCUMENT: Word's margins hold for
-  // every page, and a page carrying only a centred title would otherwise define
-  // its area as that title. No constant: the leftmost and rightmost edges of the
+  // THE BODY TEXT AREA, measured on the whole DOCUMENT: the margins hold for every page, and a page carrying only a
+  // centred title would otherwise define its area as that title. No constant: the leftmost and rightmost edges of the
   // body-size text, furniture and detected grids excluded.
   const bodyTextArea = bodyTextAreaOf(items, bandsByPage, furniture, isBodySize);
 

@@ -1,9 +1,7 @@
-/** The shapes the PDF path passes around: a positioned item, the line it joins,
- *  the runs inside that line, the regions a page lays out, and what an
- *  extraction returns.
- *  NOT here: every decision taken ON these shapes (`extractor/pdf-*.ts`), nor
- *  the IR they end up in (`lib/ir.ts`).
- *  Called by: `extractor/pdf.ts` and the stages it wires together. */
+/** The shapes the PDF path passes around: a positioned item, the line it joins, the runs inside that line, the regions a
+ *  page lays out, and what an extraction returns.
+ *  NOT here: every decision taken ON these shapes (`extractor/pdf-*.ts`), nor the document model they end up in
+ *  (`doc-ir`). */
 
 import type { ImageRef, IRBlock } from "doc-ir";
 import type { DocumentNotice, PdfTextUnreadReason, PictureRefusal } from "doc-ir";
@@ -33,21 +31,21 @@ export type PositionedItem = {
   links?: readonly PdfLinkSpan[];
   /** Italic, from the font (`pdf-source.ts#PdfTextRun.italic`). Absent on an item whose font said nothing. */
   italic?: boolean;
-  /** Written in a turned direction (`pdf-source.ts#PdfTextRun.rotated`): a line of its own in the page flow, never part of a
-   *  horizontal line (`pdf-lines.ts#groupItemsIntoLines`, 06/11/2026). Absent on an item that says nothing: horizontal. */
+  /** Written in a turned direction (`pdf-source.ts#PdfTextRun.rotated`): a line of its own in the page flow, never part
+   *  of a horizontal line (`pdf-lines.ts#groupItemsIntoLines`). Absent on an item that says nothing: horizontal. */
   rotated?: boolean;
 };
 
-/** `text.slice(start, end)` of an item carries `href`. */
 /** One placement lost on a page: the PDF object the picture is (or its resource name, when our reader gave no object)
- *  and WHY it was refused (`lib/reader-types.ts#PictureRefusal`). The PAGE NUMBER is added by the caller, which alone
- *  knows it (`extractor/pdf.ts`). Declared here and not beside one of its three writers, so that the figures
- *  (`pdf-page-figures.ts`) and the detector (`pdf-table-detector.ts`) do not have to import each other. */
+ *  and WHY it was refused (`PictureRefusal`). The PAGE NUMBER is added by the caller, which alone knows it
+ *  (`extractor/pdf.ts`). Declared here and not beside one of its writers, so that the figures (`pdf-page-figures.ts`) and
+ *  the detector (`pdf-table-detector.ts`) do not have to import each other. */
 export interface LostPlace {
   readonly id: string;
   readonly why: PictureRefusal;
 }
 
+/** `text.slice(start, end)` of an item carries `href`. */
 export interface PdfLinkSpan {
   start: number;
   end: number;
@@ -74,11 +72,8 @@ export interface Line {
    *
    * Read by ONE decision only — whether two centred lines are a wrap
    * (`pdf-line-breaks.ts#continuesCentredLine`). Everything else keeps
-   * `firstWordWidth`, which abstains without glyphs. The estimate was added on
-   * 21/09/2026, when 68 fixture pages had no glyph advances (non-zero Tc/Tw and
-   * TD, refused by `glyph-positions.ts` until 22/09/2026) and 52 of the 70
-   * measured centred pairs sat on those pages. Those pages have glyphs now; the
-   * estimate stays, and whether it is still needed is not measured.
+   * `firstWordWidth`, which abstains without glyphs. The estimate was added when
+   * many pages had no glyph advances; whether it is still needed is not measured.
    */
   firstWordEstimate?: number;
   /** The widest gap inside the line, in body sizes: the signature of a table row, readable even when no grid was
@@ -104,7 +99,8 @@ export interface TextRun {
   marker?: ImageRef;
   /** The link this piece carries (`pdf-links.ts`). Two pieces merge only when they carry the same one. */
   href?: string;
-  /** A note call or an ordinal suffix raised above its line (`pdf-lines.ts#isRaisedCall`): published as a `sup` inline, so it is a token of its own for a search. */
+  /** A note call or an ordinal suffix raised above its line (`pdf-lines.ts#isRaisedCall`): published as a `sup` inline,
+   *  so it is a token of its own for a search. */
   sup?: boolean;
 }
 
@@ -155,26 +151,27 @@ export interface PdfExtractResult {
    *  the right pages without losing overall page order. */
   pages: IRBlock[][];
   scannedPageIndices: number[];
-  /** ZERO-based pages where at least one one-column grid region was published FLAT by the 26/10/2026 rule
-   *  (`pdf-table-render.ts#flatOneColumnRegion`): sorted, without duplicates, empty when none. A trace for the bench,
-   *  which tells a DECIDED flattening from a missed table (03/11/2026): it changes nothing published — neither the
-   *  page, nor the notices, nor anything `tools/pdf-output-hash.ts` hashes. */
+  /** ZERO-based pages where at least one one-column grid region was published FLAT
+   *  (`pdf-table-render.ts#flatOneColumnRegion`): sorted, without duplicates, empty when none. A trace for measurement,
+   *  which tells a DECIDED flattening from a missed table: it changes nothing published, neither the page nor the
+   *  notices. */
   flattenedGridPages: readonly number[];
   /** At most one `pdf-image-unread` notice (a placed image could not be obtained), one `pdf-text-unread` notice per reason
    *  (a page's text could not be read), one `pdf-part-unread` (an XObject could not be read), one `table-withheld`;
    *  absent when there is none. */
   notices?: DocumentNotice[];
-  /** Per page, the placed images no reader could obtain, by cause: `extractPdfWithVision` leaves out the pages the
-   *  AI's text replaced and composes the notice again (`pdfImageUnreadNotices`). */
+  /** Per page, the placed images no reader could obtain, by cause: `extractPdfWithVision` leaves out the pages whose
+   *  text the vision reading replaced and composes the notice again (`pdfImageUnreadNotices`). */
   imageLossByPage: ReadonlyMap<number, { slow: number; unreadable: number; places: readonly LostPlace[] }>;
-  /** 0-based page -> why its glyphs could not be built (`pdf-source.ts#textUnreadReasonOf`): the page is published WITHOUT
-   *  its text; or `font` (17/11/2026), a page that shows glyphs of a font we could not read and lost those words only. `extractPdfWithVision` leaves out the pages the AI's text replaced and composes the notice again
+  /** 0-based page -> why its glyphs could not be built (`pdf-source.ts#textUnreadReasonOf`): the page is published
+   *  WITHOUT its text; or `font`, a page that shows glyphs of a font we could not read and lost those words only.
+   *  `extractPdfWithVision` leaves out the pages the vision reading replaced and composes the notice again
    *  (`pdfTextUnreadNotices`). Empty when every page was read. */
   textUnreadByPage: ReadonlyMap<number, PdfTextUnreadReason>;
-  /** 0-based page -> how many of its XObjects could not be read (decision of 24/11/2026). Their `/Subtype` is in the
-   *  damaged bytes, so each may have been a picture or a form carrying text: the page is published without them, and
-   *  they are never counted as lost pictures: the `pdf-part-unread` notice says them. `extractPdfWithVision` leaves out
-   *  the pages the AI's text replaced and composes the notice again (`pdfPartUnreadNotices`). Empty when none. */
+  /** 0-based page -> how many of its XObjects could not be read. Their `/Subtype` (§8.8) is in the damaged bytes, so each
+   *  may have been an image or a form carrying text: the page is published without them, and they are never counted as
+   *  lost pictures: the `pdf-part-unread` notice says them. `extractPdfWithVision` leaves out the pages the vision reading
+   *  replaced and composes the notice again (`pdfPartUnreadNotices`). Empty when none. */
   unreadObjectsByPage: ReadonlyMap<number, number>;
   /** What the file says about itself, reduced (`pdf-facts.ts`): tool from our table, versions, tagging, page count. */
   docFacts: PdfDocumentFacts;
@@ -184,47 +181,42 @@ export interface PdfExtractResult {
   /** The images the extraction carries. Absent when the document has none. */
   images?: RawImage[];
   /** For each image of the document in `images` (by sha256), the pages that placed it; the markers we make are not
-   *  in it. Present with `images`. `extractPdfWithVision` reads it to leave out the images of the pages the AI's text
-   *  replaced (07/10/2026). */
+   *  in it. Present with `images`. `extractPdfWithVision` reads it to leave out the images of the pages the vision
+   *  reading replaced. */
   pagesOfImage?: ReadonlyMap<string, ReadonlySet<number>>;
-  /** The pages whose text is an INVISIBLE layer under a full-page scan (an OCR layer). Since 05/10/2026 one of them makes
-   *  the whole PDF a scan (`pdf-scanned.ts`): the layer is never published. Never in `scannedPageIndices` (which holds the
-   *  pages with no text at all). Absent when none. */
+  /** The pages whose text is an INVISIBLE layer under a full-page scan (an OCR layer). One of them makes the whole PDF a
+   *  scan (`pdf-scanned.ts`): the layer is never published. Never in `scannedPageIndices` (which holds the pages with no
+   *  text at all). Absent when none. */
   ocrLayerPageIndices?: number[];
-  /** Table rendering, regime 1 — one entry per
-   *  page carrying a table candidate, whether or not it actually rendered
-   *  as a real table (a conservation-invariant violation falls back to
-   *  flat text — §8's own rule, "violation → flat-text fallback +
-   *  notice", never a silent one — without clearing this signal). */
+  /** One entry per page carrying a table candidate, whether or not it actually rendered as a table (a region whose
+   *  content does not fit its grid falls back to flat text, never silently, without clearing this signal). */
   tableDetections?: PdfTableDetection[];
-  /** The text runs as `readPdfSource` read them, one list per page, and those
-   *  this extraction removed as page furniture. Handed on so the
-   *  text-conservation check (`pipeline/text-conservation.ts`) compares the
-   *  render with the document without reading the PDF a second time.
+  /** The text runs as `readPdfSource` read them, one list per page. Handed on so a text-conservation check compares
+   *  the render with the document without reading the PDF a second time.
    *  `deliberateRemovals`: the texts the extraction dropped ON PURPOSE — the
    *  collapsed paintings of a merged table header, the repeated header row of
    *  a continued table — one entry per removed copy, in memory only.
    *  `deliberateRemovalsByPage`: the removals made INSIDE a page (a table header painted several times, a table withheld), by
-   *  the page that made them; the removals across pages (a joined table) are in no page. The tab layout's check reads it. */
+   *  the page that made them. A check made tab by tab reads it. */
   textSource: {
     runs: TextSourceRun[][];
     deliberateRemovals: string[];
     deliberateRemovalsByPage: string[][];
-    /** The second reading of the letters control (in the application): the cycles of every page (read from our glyphs; pdf.js's before its removal), with the tree order
-     *  of the pages published in it and the pages that rest on the cycles alone. */
+    /** The second reading of a letters control: the text cycles of every page (read from our glyphs), with the
+     *  structure-tree order of the pages published in it and the pages that rest on the cycles alone. */
     reference: {
       pages: PdfReferenceCycle[][];
       structureOrderByPage?: Map<number, string[]>;
       singleReadingPages?: Set<number>;
-      /** 0-based page -> the bands (top/bottom, y up) of the tables the table stage rendered: the letters control judges the order of the prose outside them. */
+      /** 0-based page -> the bands (top/bottom, y up) of the tables the table stage rendered: a letters control judges
+       *  the order of the prose outside them. */
       tableBandsByPage?: Map<number, { top: number; bottom: number }[]>;
     };
   };
 }
 
-/** A text run reduced to its text and geometry. Internal handles (the
- *  font name pdf.js gave) are left behind: they differ from one opening of the
- *  same bytes to the next, and the extraction result must not. */
+/** A text run reduced to its text and geometry. Internal handles (a font resource name) are left behind: the
+ *  extraction result must be the same from one opening of the same bytes to the next. */
 export interface TextSourceRun {
   text: string;
   x: number;
