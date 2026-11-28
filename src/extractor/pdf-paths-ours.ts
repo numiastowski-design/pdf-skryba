@@ -160,6 +160,8 @@ export class PathBuilder {
   }
 
   private paint(op: string): PdfPathArg | undefined {
+    // `Object.hasOwn` here too, not only the caller's `PATH_OPS` check: the operator comes from the FILE.
+    if (!Object.hasOwn(PAINT_NAME, op)) return undefined;
     const paint = PAINT_NAME[op];
     if (paint === undefined) return undefined;
     // `s`, `b` and `b*` close the subpath first (§8.5.3.1, Table 60), so the close is packed too.

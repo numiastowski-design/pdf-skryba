@@ -192,6 +192,7 @@ describe("ourOpsOfPage: vertical writing is not read as horizontal", () => {
 // by the counter-review of the cleaning, 28/11/2026).
 describe("ourOpsOfPage: an operator named after Object.prototype is not mapped", () => {
   it("`toString`, `__proto__`, `constructor`, `valueOf` give no operator, and every op name stays a string", () => {
+    // `pdfWithVerticalFont` is only a convenient one-page document here: the content holds no text.
     const doc = openPdfObjects(pdfWithVerticalFont("q toString __proto__ constructor valueOf Q"));
     const ops = ourOpsOfPage(doc, doc.pages()[0]!);
     expect(ops.every((op) => typeof op.op === "string")).toBe(true);
