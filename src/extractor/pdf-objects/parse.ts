@@ -4,8 +4,7 @@
  *  reason. Containers are read with an explicit stack, so depth is a counter checked before each descent, never recursion.
  *  Every scan moves forward only and is bounded by `bounds.ts`.
  *  NOT here: stream decoding, cross-reference tables, object streams, encryption, the content-stream operators (curly
- *  braces and bare operators are refused as syntax), and any repair of a damaged file.
- *  Called by: the later slices of the object reader and `parse.test.ts`. */
+ *  braces and bare operators are refused as syntax), and any repair of a damaged file. */
 
 import { MAX_NAME_BYTES, MAX_NESTING_DEPTH, MAX_STRING_BYTES, MAX_TOKEN_BYTES, MAX_VALUE_NODES } from "./bounds";
 import type { PdfDict, PdfRef, PdfValue } from "./objects";
@@ -18,9 +17,8 @@ export interface ParsedValue {
   readonly value: PdfValue;
   /** Offset just past the value. */
   readonly end: number;
-  /** How many NODES this value holds (numbers, names, strings, elements, entries). The caller needs it
-   *  to bound its own heap: a nested array counts as ONE operand for it, and as its thousands of
-   *  nodes here (`medium` review of 31/10/2026). */
+  /** How many NODES this value holds (numbers, names, strings, elements, entries). The caller needs it to bound its
+   *  own heap: a nested array counts as ONE operand for it, and as its thousands of nodes here. */
   readonly nodes: number;
 }
 
@@ -34,43 +32,45 @@ export interface ParsedObject {
   readonly nodes: number;
 }
 
-/** Annex C Table C.1: largest object number and generation number. */
+/** Annex C: the largest object number and generation number. */
 const MAX_OBJECT_NUMBER = 8_388_607;
 const MAX_GENERATION = 65_535;
 
 const EOF = -1;
+// §7.2.2 Table 1: the white-space characters, by the standard's own abbreviations.
 const NUL = 0x00;
 const HT = 0x09;
 const LF = 0x0a;
 const FF = 0x0c;
 const CR = 0x0d;
 const SP = 0x20;
-const PERCENT = 0x25;
-const LPAREN = 0x28;
-const RPAREN = 0x29;
-const PLUS = 0x2b;
-const MINUS = 0x2d;
-const DOT = 0x2e;
+const PERCENT_SIGN = 0x25;
+const LEFT_PARENTHESIS = 0x28;
+const RIGHT_PARENTHESIS = 0x29;
+const PLUS_SIGN = 0x2b;
+const MINUS_SIGN = 0x2d;
+const PERIOD = 0x2e;
 const SOLIDUS = 0x2f;
-const LT = 0x3c;
-const GT = 0x3e;
-const LBRACKET = 0x5b;
-const BACKSLASH = 0x5c;
-const RBRACKET = 0x5d;
-const LBRACE = 0x7b;
-const RBRACE = 0x7d;
-const HASH = 0x23;
+const LESS_THAN_SIGN = 0x3c;
+const GREATER_THAN_SIGN = 0x3e;
+const LEFT_SQUARE_BRACKET = 0x5b;
+const REVERSE_SOLIDUS = 0x5c;
+const RIGHT_SQUARE_BRACKET = 0x5d;
+const LEFT_CURLY_BRACE = 0x7b;
+const RIGHT_CURLY_BRACE = 0x7d;
+const NUMBER_SIGN = 0x23;
 
 const UNSIGNED_INTEGER = /^\d+$/;
-const NUMERIC_CHARS = /^[+\-.\d]+$/;
+const NUMERIC_CHARACTERS = /^[+\-.\d]+$/;
 
 /** Result of reading one item: the value, or `undefined` for an opener that only pushes a frame; and where to go on. */
-interface Step {
+interface ReadStep {
   readonly value: PdfValue | undefined;
   readonly end: number;
 }
 
-type Frame =
+/** A container being read: its items so far and, for a dictionary, the key waiting for its value. */
+type ContainerFrame =
   | { readonly kind: "array"; readonly items: PdfValue[] }
   | { readonly kind: "dict"; readonly entries: Map<string, PdfValue>; key: string | undefined };
 
@@ -78,56 +78,63 @@ const refuse = (reason: ConstructorParameters<typeof PdfObjectsRefusal>[0]): nev
   throw new PdfObjectsRefusal(reason);
 };
 
-const at = (bytes: Uint8Array, pos: number): number => (pos < bytes.length ? (bytes[pos] ?? EOF) : EOF);
+/** The byte at `position`, or `EOF` past the end. */
+const byteAt = (bytes: Uint8Array, position: number): number =>
+  position < bytes.length ? (bytes[position] ?? EOF) : EOF;
 
-/** Table 1 of §7.2.2. */
-const isWhite = (c: number): boolean => c === NUL || c === HT || c === LF || c === FF || c === CR || c === SP;
+/** §7.2.2 Table 1. */
+const isWhiteSpace = (byte: number): boolean =>
+  byte === NUL || byte === HT || byte === LF || byte === FF || byte === CR || byte === SP;
 
-/** §7.2.2 delimiters. */
-const isDelimiter = (c: number): boolean =>
-  c === LPAREN ||
-  c === RPAREN ||
-  c === LT ||
-  c === GT ||
-  c === LBRACKET ||
-  c === RBRACKET ||
-  c === LBRACE ||
-  c === RBRACE ||
-  c === SOLIDUS ||
-  c === PERCENT;
+/** §7.2.2 Table 2. */
+const isDelimiter = (byte: number): boolean =>
+  byte === LEFT_PARENTHESIS ||
+  byte === RIGHT_PARENTHESIS ||
+  byte === LESS_THAN_SIGN ||
+  byte === GREATER_THAN_SIGN ||
+  byte === LEFT_SQUARE_BRACKET ||
+  byte === RIGHT_SQUARE_BRACKET ||
+  byte === LEFT_CURLY_BRACE ||
+  byte === RIGHT_CURLY_BRACE ||
+  byte === SOLIDUS ||
+  byte === PERCENT_SIGN;
 
-const isRegular = (c: number): boolean => c !== EOF && !isWhite(c) && !isDelimiter(c);
+/** §7.2.2: a regular character is any that is neither white space nor a delimiter. */
+const isRegularCharacter = (byte: number): boolean => byte !== EOF && !isWhiteSpace(byte) && !isDelimiter(byte);
 
-const hexValue = (c: number): number => {
-  if (c >= 0x30 && c <= 0x39) return c - 0x30;
-  if (c >= 0x41 && c <= 0x46) return c - 0x41 + 10;
-  if (c >= 0x61 && c <= 0x66) return c - 0x61 + 10;
+/** The value of one hexadecimal digit, or -1 when the byte is not one. */
+const hexDigitValue = (byte: number): number => {
+  if (byte >= 0x30 && byte <= 0x39) return byte - 0x30;
+  if (byte >= 0x41 && byte <= 0x46) return byte - 0x41 + 10;
+  if (byte >= 0x61 && byte <= 0x66) return byte - 0x61 + 10;
   return -1;
 };
 
-const latin1 = (bytes: Uint8Array, start: number, end: number): string => {
-  let out = "";
-  for (let i = start; i < end; i += 1) out += String.fromCharCode(at(bytes, i));
-  return out;
+/** The bytes of `[start, end)` as latin1 text, one character per byte. */
+const readLatin1 = (bytes: Uint8Array, start: number, end: number): string => {
+  let text = "";
+  for (let index = start; index < end; index += 1) text += String.fromCharCode(byteAt(bytes, index));
+  return text;
 };
 
 /** §7.2.2 white space and §7.2.3 comments (a comment runs to CR or LF). */
 function skipSeparators(bytes: Uint8Array, from: number): number {
-  let pos = from;
+  let position = from;
   for (;;) {
-    const c = at(bytes, pos);
-    if (isWhite(c)) pos += 1;
-    else if (c === PERCENT) {
-      pos += 1;
-      while (at(bytes, pos) !== EOF && at(bytes, pos) !== LF && at(bytes, pos) !== CR) pos += 1;
-    } else return pos;
+    const byte = byteAt(bytes, position);
+    if (isWhiteSpace(byte)) position += 1;
+    else if (byte === PERCENT_SIGN) {
+      position += 1;
+      while (byteAt(bytes, position) !== EOF && byteAt(bytes, position) !== LF && byteAt(bytes, position) !== CR)
+        position += 1;
+    } else return position;
   }
 }
 
 /** End of the run of regular characters starting at `from`; a run past `limit` bytes is refused without being scanned further. */
-function regularRunEnd(bytes: Uint8Array, from: number, limit: number): number {
+function findRegularRunEnd(bytes: Uint8Array, from: number, limit: number): number {
   let end = from;
-  while (isRegular(at(bytes, end))) {
+  while (isRegularCharacter(byteAt(bytes, end))) {
     end += 1;
     if (end - from > limit) return refuse("token-too-long");
   }
@@ -137,33 +144,34 @@ function regularRunEnd(bytes: Uint8Array, from: number, limit: number): number {
 /** The token at the next non-separator position, for a lookahead: `undefined` when there is none or it is longer than a token may be. */
 function peekToken(bytes: Uint8Array, from: number): { readonly text: string; readonly end: number } | undefined {
   const start = skipSeparators(bytes, from);
-  if (!isRegular(at(bytes, start))) return undefined;
+  if (!isRegularCharacter(byteAt(bytes, start))) return undefined;
   let end = start;
-  while (isRegular(at(bytes, end))) {
+  while (isRegularCharacter(byteAt(bytes, end))) {
     end += 1;
     if (end - start > MAX_TOKEN_BYTES) return undefined;
   }
-  return { text: latin1(bytes, start, end), end };
+  return { text: readLatin1(bytes, start, end), end };
 }
 
 /** The keyword or number at the next non-separator position; refused when absent, not regular, or too long. */
 function readWord(bytes: Uint8Array, from: number): { readonly text: string; readonly end: number } {
   const start = skipSeparators(bytes, from);
-  const c = at(bytes, start);
-  if (c === EOF) return refuse("truncated");
-  if (!isRegular(c)) return refuse("syntax");
-  const end = regularRunEnd(bytes, start, MAX_TOKEN_BYTES);
-  return { text: latin1(bytes, start, end), end };
+  const byte = byteAt(bytes, start);
+  if (byte === EOF) return refuse("truncated");
+  if (!isRegularCharacter(byte)) return refuse("syntax");
+  const end = findRegularRunEnd(bytes, start, MAX_TOKEN_BYTES);
+  return { text: readLatin1(bytes, start, end), end };
 }
 
+/** Appends one decoded string byte, refused past the string ceiling. */
 function pushByte(out: number[], byte: number): void {
   if (out.length >= MAX_STRING_BYTES) refuse("string-too-long");
   out.push(byte);
 }
 
 /** Table 3 of §7.3.4.2: the byte of `\n`, `\r`, `\t`, `\b`, `\f`; any other escaped character stands for itself. */
-function simpleEscape(c: number): number {
-  switch (c) {
+function decodeSimpleEscape(byte: number): number {
+  switch (byte) {
     case 0x6e:
       return LF;
     case 0x72:
@@ -175,141 +183,142 @@ function simpleEscape(c: number): number {
     case 0x66:
       return FF;
     default:
-      return c;
+      return byte;
   }
 }
 
-/** One escape of a literal string, `from` being the character after the backslash; returns where to go on. */
+/** One escape of a literal string, `from` being the character after the reverse solidus; returns where to go on. */
 function readEscape(bytes: Uint8Array, from: number, out: number[]): number {
-  const c = at(bytes, from);
-  if (c === EOF) return refuse("truncated");
-  if (c === CR) return at(bytes, from + 1) === LF ? from + 2 : from + 1;
-  if (c === LF) return from + 1;
-  if (c >= 0x30 && c <= 0x37) {
-    let pos = from;
+  const byte = byteAt(bytes, from);
+  if (byte === EOF) return refuse("truncated");
+  if (byte === CR) return byteAt(bytes, from + 1) === LF ? from + 2 : from + 1;
+  if (byte === LF) return from + 1;
+  if (byte >= 0x30 && byte <= 0x37) {
+    let position = from;
     let value = 0;
-    while (pos - from < 3 && at(bytes, pos) >= 0x30 && at(bytes, pos) <= 0x37) {
-      value = value * 8 + at(bytes, pos) - 0x30;
-      pos += 1;
+    while (position - from < 3 && byteAt(bytes, position) >= 0x30 && byteAt(bytes, position) <= 0x37) {
+      value = value * 8 + byteAt(bytes, position) - 0x30;
+      position += 1;
     }
     pushByte(out, value & 0xff);
-    return pos;
+    return position;
   }
-  pushByte(out, simpleEscape(c));
+  pushByte(out, decodeSimpleEscape(byte));
   return from + 1;
 }
 
-function parenthesisDelta(c: number): number {
-  if (c === LPAREN) return 1;
-  return c === RPAREN ? -1 : 0;
+/** How a byte changes the nesting of balanced parentheses in a literal string: +1, -1 or 0. */
+function measureParenthesisDelta(byte: number): number {
+  if (byte === LEFT_PARENTHESIS) return 1;
+  return byte === RIGHT_PARENTHESIS ? -1 : 0;
 }
 
 /** §7.3.4.2; `from` is at the opening parenthesis. Balanced parentheses nest; a bare CR or CRLF reads as LF. */
-function readLiteralString(bytes: Uint8Array, from: number): Step {
+function readLiteralString(bytes: Uint8Array, from: number): ReadStep {
   const out: number[] = [];
   let depth = 1;
-  let pos = from + 1;
+  let position = from + 1;
   while (depth > 0) {
-    const c = at(bytes, pos);
-    if (c === EOF) return refuse("truncated");
-    pos += 1;
-    if (c === BACKSLASH) pos = readEscape(bytes, pos, out);
-    else if (c === CR) {
-      if (at(bytes, pos) === LF) pos += 1;
+    const byte = byteAt(bytes, position);
+    if (byte === EOF) return refuse("truncated");
+    position += 1;
+    if (byte === REVERSE_SOLIDUS) position = readEscape(bytes, position, out);
+    else if (byte === CR) {
+      if (byteAt(bytes, position) === LF) position += 1;
       pushByte(out, LF);
     } else {
-      depth += parenthesisDelta(c);
-      if (depth > 0) pushByte(out, c);
+      depth += measureParenthesisDelta(byte);
+      if (depth > 0) pushByte(out, byte);
     }
   }
-  return { value: { kind: "string", bytes: Uint8Array.from(out) }, end: pos };
+  return { value: { kind: "string", bytes: Uint8Array.from(out) }, end: position };
 }
 
 /** §7.3.4.3; `from` is at the `<`. */
-function readHexString(bytes: Uint8Array, from: number): Step {
+function readHexString(bytes: Uint8Array, from: number): ReadStep {
   const out: number[] = [];
-  let pos = from + 1;
-  let high = -1;
+  let position = from + 1;
+  let highNibble = -1;
   for (;;) {
-    const c = at(bytes, pos);
-    if (c === EOF) return refuse("truncated");
-    pos += 1;
-    if (c === GT) break;
-    if (isWhite(c)) continue;
-    const digit = hexValue(c);
+    const byte = byteAt(bytes, position);
+    if (byte === EOF) return refuse("truncated");
+    position += 1;
+    if (byte === GREATER_THAN_SIGN) break;
+    if (isWhiteSpace(byte)) continue;
+    const digit = hexDigitValue(byte);
     if (digit < 0) return refuse("syntax");
-    if (high < 0) high = digit;
+    if (highNibble < 0) highNibble = digit;
     else {
-      pushByte(out, high * 16 + digit);
-      high = -1;
+      pushByte(out, highNibble * 16 + digit);
+      highNibble = -1;
     }
   }
-  if (high >= 0) pushByte(out, high * 16);
-  return { value: { kind: "string", bytes: Uint8Array.from(out) }, end: pos };
+  if (highNibble >= 0) pushByte(out, highNibble * 16);
+  return { value: { kind: "string", bytes: Uint8Array.from(out) }, end: position };
 }
 
-/** §7.3.5; `from` is at the solidus. The cap counts bytes after `#xx` expansion. */
+/** §7.3.5; `from` is at the solidus. The ceiling counts bytes after `#xx` expansion. */
 function readName(bytes: Uint8Array, from: number): { readonly name: string; readonly end: number } {
-  let pos = from + 1;
+  let position = from + 1;
   let count = 0;
   let name = "";
-  while (isRegular(at(bytes, pos))) {
-    let c = at(bytes, pos);
-    pos += 1;
-    if (c === HASH) {
-      const high = hexValue(at(bytes, pos));
-      const low = hexValue(at(bytes, pos + 1));
-      c = high * 16 + low;
-      if (high < 0 || low < 0 || c === 0) return refuse("syntax");
-      pos += 2;
+  while (isRegularCharacter(byteAt(bytes, position))) {
+    let byte = byteAt(bytes, position);
+    position += 1;
+    if (byte === NUMBER_SIGN) {
+      const high = hexDigitValue(byteAt(bytes, position));
+      const low = hexDigitValue(byteAt(bytes, position + 1));
+      byte = high * 16 + low;
+      if (high < 0 || low < 0 || byte === 0) return refuse("syntax");
+      position += 2;
     }
     count += 1;
     if (count > MAX_NAME_BYTES) return refuse("token-too-long");
-    name += String.fromCharCode(c);
+    name += String.fromCharCode(byte);
   }
-  return { name, end: pos };
+  return { name, end: position };
 }
 
 /** §7.3.10: `N G R` after an unsigned integer `N` already read. Once a third token starts with `R` the text is committed to being a
  *  reference, and anything that makes it an invalid one is refused. */
-function readReferenceAfter(bytes: Uint8Array, firstText: string, firstEnd: number): Step | undefined {
+function readReferenceAfter(bytes: Uint8Array, firstText: string, firstEnd: number): ReadStep | undefined {
   const second = peekToken(bytes, firstEnd);
-  if (second === undefined || !NUMERIC_CHARS.test(second.text)) return undefined;
+  if (second === undefined || !NUMERIC_CHARACTERS.test(second.text)) return undefined;
   const third = peekToken(bytes, second.end);
   if (third === undefined || !third.text.startsWith("R")) return undefined;
   if (third.text !== "R" || !UNSIGNED_INTEGER.test(second.text)) return refuse("syntax");
-  const num = Number(firstText);
-  const gen = Number(second.text);
-  if (num < 1 || num > MAX_OBJECT_NUMBER || gen > MAX_GENERATION) return refuse("syntax");
-  return { value: { kind: "ref", num, gen }, end: third.end };
+  const objectNumber = Number(firstText);
+  const generation = Number(second.text);
+  if (objectNumber < 1 || objectNumber > MAX_OBJECT_NUMBER || generation > MAX_GENERATION) return refuse("syntax");
+  return { value: { kind: "ref", num: objectNumber, gen: generation }, end: third.end };
 }
 
-/** §7.3.3: optional sign, then digits with at most one point, at least one digit. No exponent, no radix (NOTE 1). */
+/** §7.3.3: optional sign, then digits with at most one period, at least one digit. No exponent, no radix (NOTE 1). */
 function isNumberSyntax(text: string): boolean {
   let digits = 0;
-  let points = 0;
-  for (let i = 0; i < text.length; i += 1) {
-    const c = text.charCodeAt(i);
-    if (c >= 0x30 && c <= 0x39) digits += 1;
-    else if (c === DOT) points += 1;
-    else if (i !== 0 || (c !== PLUS && c !== MINUS)) return false;
+  let periods = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    const byte = text.charCodeAt(index);
+    if (byte >= 0x30 && byte <= 0x39) digits += 1;
+    else if (byte === PERIOD) periods += 1;
+    else if (index !== 0 || (byte !== PLUS_SIGN && byte !== MINUS_SIGN)) return false;
   }
-  return digits > 0 && points <= 1;
+  return digits > 0 && periods <= 1;
 }
 
 /** §7.3.3 number, or §7.3.10 reference when it is an unsigned integer followed by `G R`. */
-function readNumber(bytes: Uint8Array, from: number, references: boolean): Step {
-  const end = regularRunEnd(bytes, from, MAX_TOKEN_BYTES);
-  const text = latin1(bytes, from, end);
+function readNumber(bytes: Uint8Array, from: number, allowsReferences: boolean): ReadStep {
+  const end = findRegularRunEnd(bytes, from, MAX_TOKEN_BYTES);
+  const text = readLatin1(bytes, from, end);
   if (!isNumberSyntax(text)) return refuse("syntax");
-  const reference = references && UNSIGNED_INTEGER.test(text) ? readReferenceAfter(bytes, text, end) : undefined;
+  const reference = allowsReferences && UNSIGNED_INTEGER.test(text) ? readReferenceAfter(bytes, text, end) : undefined;
   return reference ?? { value: { kind: "number", value: Number(text) }, end };
 }
 
 /** §7.3.2 and §7.3.9: the only bare words a value may be. */
-function readKeywordValue(bytes: Uint8Array, from: number): Step {
-  const end = regularRunEnd(bytes, from, MAX_TOKEN_BYTES);
-  switch (latin1(bytes, from, end)) {
+function readKeywordValue(bytes: Uint8Array, from: number): ReadStep {
+  const end = findRegularRunEnd(bytes, from, MAX_TOKEN_BYTES);
+  switch (readLatin1(bytes, from, end)) {
     case "true":
       return { value: { kind: "bool", value: true }, end };
     case "false":
@@ -321,63 +330,72 @@ function readKeywordValue(bytes: Uint8Array, from: number): Step {
   }
 }
 
-const isNumberStart = (c: number): boolean => (c >= 0x30 && c <= 0x39) || c === PLUS || c === MINUS || c === DOT;
+/** §7.3.3: the bytes a number may start with. */
+const isNumberStart = (byte: number): boolean =>
+  (byte >= 0x30 && byte <= 0x39) || byte === PLUS_SIGN || byte === MINUS_SIGN || byte === PERIOD;
 
 /** A value that is not a container opener or closer. */
-function readScalar(bytes: Uint8Array, pos: number, c: number, references: boolean): Step {
-  if (c === LPAREN) return readLiteralString(bytes, pos);
-  if (c === LT) return readHexString(bytes, pos);
-  if (c === SOLIDUS) {
-    const { name, end } = readName(bytes, pos);
+function readScalar(bytes: Uint8Array, position: number, byte: number, allowsReferences: boolean): ReadStep {
+  if (byte === LEFT_PARENTHESIS) return readLiteralString(bytes, position);
+  if (byte === LESS_THAN_SIGN) return readHexString(bytes, position);
+  if (byte === SOLIDUS) {
+    const { name, end } = readName(bytes, position);
     return { value: { kind: "name", value: name }, end };
   }
-  if (isNumberStart(c)) return readNumber(bytes, pos, references);
-  if (isRegular(c)) return readKeywordValue(bytes, pos);
+  if (isNumberStart(byte)) return readNumber(bytes, position, allowsReferences);
+  if (isRegularCharacter(byte)) return readKeywordValue(bytes, position);
   return refuse("syntax");
 }
 
-function openFrame(stack: Frame[], frame: Frame, end: number): Step {
+/** Pushes a new container, refused past the nesting ceiling. */
+function openFrame(stack: ContainerFrame[], frame: ContainerFrame, end: number): ReadStep {
   if (stack.length >= MAX_NESTING_DEPTH) return refuse("nesting-too-deep");
   stack.push(frame);
   return { value: undefined, end };
 }
 
 /** The next item where a dictionary expects a KEY: a name, or the closing `>>`. */
-function stepKey(
+function readKeyStep(
   bytes: Uint8Array,
-  pos: number,
-  c: number,
-  top: Extract<Frame, { kind: "dict" }>,
-  stack: Frame[],
-): Step {
-  if (c === SOLIDUS) {
-    const { name, end } = readName(bytes, pos);
+  position: number,
+  byte: number,
+  top: Extract<ContainerFrame, { kind: "dict" }>,
+  stack: ContainerFrame[],
+): ReadStep {
+  if (byte === SOLIDUS) {
+    const { name, end } = readName(bytes, position);
     top.key = name;
     return { value: undefined, end };
   }
-  if (c === GT && at(bytes, pos + 1) === GT) {
+  if (byte === GREATER_THAN_SIGN && byteAt(bytes, position + 1) === GREATER_THAN_SIGN) {
     stack.pop();
-    return { value: { kind: "dict", entries: top.entries }, end: pos + 2 };
+    return { value: { kind: "dict", entries: top.entries }, end: position + 2 };
   }
   return refuse("syntax");
 }
 
 /** The next item where a VALUE is expected (in an array, a dictionary after its key, or at the top). */
-function stepValue(bytes: Uint8Array, pos: number, c: number, stack: Frame[], references: boolean): Step {
-  if (c === LBRACKET) return openFrame(stack, { kind: "array", items: [] }, pos + 1);
-  if (c === LT && at(bytes, pos + 1) === LT)
-    return openFrame(stack, { kind: "dict", entries: new Map(), key: undefined }, pos + 2);
-  if (c === RBRACKET) {
+function readValueStep(
+  bytes: Uint8Array,
+  position: number,
+  byte: number,
+  stack: ContainerFrame[],
+  allowsReferences: boolean,
+): ReadStep {
+  if (byte === LEFT_SQUARE_BRACKET) return openFrame(stack, { kind: "array", items: [] }, position + 1);
+  if (byte === LESS_THAN_SIGN && byteAt(bytes, position + 1) === LESS_THAN_SIGN)
+    return openFrame(stack, { kind: "dict", entries: new Map(), key: undefined }, position + 2);
+  if (byte === RIGHT_SQUARE_BRACKET) {
     const top = stack.at(-1);
     if (top?.kind !== "array") return refuse("syntax");
     stack.pop();
-    return { value: { kind: "array", items: top.items }, end: pos + 1 };
+    return { value: { kind: "array", items: top.items }, end: position + 1 };
   }
-  return readScalar(bytes, pos, c, references);
+  return readScalar(bytes, position, byte, allowsReferences);
 }
 
 /** Hands a finished value to the container being read; `false` when there is none (the value is the result). */
-function attach(stack: Frame[], value: PdfValue): boolean {
+function attachToContainer(stack: ContainerFrame[], value: PdfValue): boolean {
   const top = stack.at(-1);
   if (top === undefined) return false;
   if (top.kind === "array") top.items.push(value);
@@ -392,32 +410,32 @@ function attach(stack: Frame[], value: PdfValue): boolean {
   return true;
 }
 
+/** Refuses an offset that is not an integer inside the bytes. */
 function checkOffset(bytes: Uint8Array, offset: number): void {
   if (!Number.isInteger(offset) || offset < 0) refuse("syntax");
   if (offset > bytes.length) refuse("truncated");
 }
 
-function parseValueUnchecked(bytes: Uint8Array, start: number, references: boolean): ParsedValue {
-  const stack: Frame[] = [];
-  let pos = start;
-  // 🔴 The NUMBER of nodes is bounded, not only the depth (security review of 31/10/2026): one turn of
-  // this loop produces at most one value, so counting them bounds everything — array elements, dictionary
-  // entries, strings. Without this count, `[1 1 1 …]` cost ~48 bytes of heap per number, and 64 KB compressed
-  // made hundreds of megabytes of them.
+function parseValueUnchecked(bytes: Uint8Array, start: number, allowsReferences: boolean): ParsedValue {
+  const stack: ContainerFrame[] = [];
+  let position = start;
+  // The NUMBER of nodes is bounded, not only the depth: one turn of this loop produces at most one value, so counting
+  // the turns bounds everything — array elements, dictionary entries, strings (`MAX_VALUE_NODES`).
   let nodes = 0;
   for (;;) {
     nodes += 1;
     if (nodes > MAX_VALUE_NODES) return refuse("value-too-large");
-    pos = skipSeparators(bytes, pos);
-    const c = at(bytes, pos);
-    if (c === EOF) return refuse("truncated");
+    position = skipSeparators(bytes, position);
+    const byte = byteAt(bytes, position);
+    if (byte === EOF) return refuse("truncated");
     const top = stack.at(-1);
     const step =
       top?.kind === "dict" && top.key === undefined
-        ? stepKey(bytes, pos, c, top, stack)
-        : stepValue(bytes, pos, c, stack, references);
-    pos = step.end;
-    if (step.value !== undefined && !attach(stack, step.value)) return { value: step.value, end: pos, nodes };
+        ? readKeyStep(bytes, position, byte, top, stack)
+        : readValueStep(bytes, position, byte, stack, allowsReferences);
+    position = step.end;
+    if (step.value !== undefined && !attachToContainer(stack, step.value))
+      return { value: step.value, end: position, nodes };
   }
 }
 
@@ -427,41 +445,45 @@ export function parseValue(bytes: Uint8Array, offset: number): ParsedValue {
   return parseValueUnchecked(bytes, offset, true);
 }
 
-/** The same value, read where §7.8.2 FORBIDS an indirect reference: inside a content stream. The rule `N G R`
- *  must be off there, and this is not a nicety — `1 1 1 RG` (a colour operator) is three numbers followed by a
- *  word starting with `R`, which the reference rule commits to and then refuses. Measured on 31/10/2026: with the
- *  rule on, 16 of our 56 real PDFs refuse their first page for this reason alone. A rule is only as safe as what
- *  its CALLER guarantees (the probation rule paid on « Total -12,00 »): here the caller guarantees no reference. */
+/** The same value, read where §7.8.2 FORBIDS an indirect reference: inside a content stream. The rule `N G R` must be
+ *  off there, and this is not a nicety — `1 1 1 RG` (a colour operator) is three numbers followed by a word starting
+ *  with `R`, which the reference rule commits to and then refuses, so the first page of many real files would be
+ *  refused. A rule is only as safe as what its CALLER guarantees: here the caller guarantees no reference. */
 export function parseContentValue(bytes: Uint8Array, offset: number): ParsedValue {
   checkOffset(bytes, offset);
   return parseValueUnchecked(bytes, offset, false);
 }
 
+/** §7.3.10: the `N G obj` that opens an indirect object, and where it ends. */
 interface ObjectHeader {
-  readonly num: number;
-  readonly gen: number;
+  readonly objectNumber: number;
+  readonly generation: number;
   readonly end: number;
 }
 
-function readHeader(bytes: Uint8Array, offset: number): ObjectHeader {
-  const numWord = readWord(bytes, offset);
-  const genWord = readWord(bytes, numWord.end);
-  const objWord = readWord(bytes, genWord.end);
-  if (!UNSIGNED_INTEGER.test(numWord.text) || !UNSIGNED_INTEGER.test(genWord.text) || objWord.text !== "obj")
+function readObjectHeader(bytes: Uint8Array, offset: number): ObjectHeader {
+  const numberWord = readWord(bytes, offset);
+  const generationWord = readWord(bytes, numberWord.end);
+  const objKeyword = readWord(bytes, generationWord.end);
+  if (
+    !UNSIGNED_INTEGER.test(numberWord.text) ||
+    !UNSIGNED_INTEGER.test(generationWord.text) ||
+    objKeyword.text !== "obj"
+  )
     return refuse("syntax");
-  const num = Number(numWord.text);
-  const gen = Number(genWord.text);
-  if (num < 1 || num > MAX_OBJECT_NUMBER || gen > MAX_GENERATION) return refuse("syntax");
-  return { num, gen, end: objWord.end };
+  const objectNumber = Number(numberWord.text);
+  const generation = Number(generationWord.text);
+  if (objectNumber < 1 || objectNumber > MAX_OBJECT_NUMBER || generation > MAX_GENERATION) return refuse("syntax");
+  return { objectNumber, generation, end: objKeyword.end };
 }
 
 /** Table 5 and §7.3.8.2: the integer `/Length`, direct or through the callback; never larger than the bytes left. */
-function streamLength(dict: PdfDict, resolve: ResolveLength, available: number): number {
+function readStreamLength(dict: PdfDict, resolveLength: ResolveLength, available: number): number {
   const declared = dict.get("Length");
   let length: number | undefined;
   if (declared?.kind === "number") length = declared.value;
   else if (declared?.kind === "ref") {
-    length = resolve(declared);
+    length = resolveLength(declared);
     if (length === undefined) return refuse("length-unresolved");
   }
   if (length === undefined || !Number.isInteger(length) || length < 0 || length > available)
@@ -470,68 +492,76 @@ function streamLength(dict: PdfDict, resolve: ResolveLength, available: number):
 }
 
 /** §7.3.8.1: the keyword `stream` is followed by CR LF or LF, never CR alone. Returns the first data byte. */
-function streamStart(bytes: Uint8Array, afterKeyword: number): number {
-  const c = at(bytes, afterKeyword);
-  if (c === EOF) return refuse("truncated");
-  if (c === LF) return afterKeyword + 1;
-  if (c === CR && at(bytes, afterKeyword + 1) === LF) return afterKeyword + 2;
+function findStreamDataStart(bytes: Uint8Array, afterKeyword: number): number {
+  const byte = byteAt(bytes, afterKeyword);
+  if (byte === EOF) return refuse("truncated");
+  if (byte === LF) return afterKeyword + 1;
+  if (byte === CR && byteAt(bytes, afterKeyword + 1) === LF) return afterKeyword + 2;
   return refuse("syntax");
 }
 
 const ENDSTREAM = [0x65, 0x6e, 0x64, 0x73, 0x74, 0x72, 0x65, 0x61, 0x6d];
 
 /** Offset just past `endstream`, found right after the data and at most one end-of-line marker; otherwise `stream-end`. */
-function endstreamEnd(bytes: Uint8Array, dataEnd: number): number {
-  let pos = dataEnd;
-  if (at(bytes, pos) === CR) pos += 1;
-  if (at(bytes, pos) === LF) pos += 1;
-  for (let i = 0; i < ENDSTREAM.length; i += 1) {
-    if (at(bytes, pos + i) !== ENDSTREAM[i]) return refuse("stream-end");
+function findEndstreamEnd(bytes: Uint8Array, dataEnd: number): number {
+  let position = dataEnd;
+  if (byteAt(bytes, position) === CR) position += 1;
+  if (byteAt(bytes, position) === LF) position += 1;
+  for (let index = 0; index < ENDSTREAM.length; index += 1) {
+    if (byteAt(bytes, position + index) !== ENDSTREAM[index]) return refuse("stream-end");
   }
-  const end = pos + ENDSTREAM.length;
-  return isRegular(at(bytes, end)) ? refuse("stream-end") : end;
+  const end = position + ENDSTREAM.length;
+  return isRegularCharacter(byteAt(bytes, end)) ? refuse("stream-end") : end;
 }
 
+/** Offset just past the `endobj` keyword at `from`; anything else is refused. */
 function expectEndobj(bytes: Uint8Array, from: number): number {
   const word = readWord(bytes, from);
   return word.text === "endobj" ? word.end : refuse("syntax");
 }
 
-function readObjectBody(bytes: Uint8Array, header: ObjectHeader, resolve: ResolveLength): ParsedObject {
+function readObjectBody(bytes: Uint8Array, header: ObjectHeader, resolveLength: ResolveLength): ParsedObject {
   const parsed = parseValueUnchecked(bytes, header.end, true);
   const word = readWord(bytes, parsed.end);
-  const { num, gen } = header;
-  if (word.text === "endobj") return { num, gen, value: parsed.value, end: word.end, nodes: parsed.nodes };
+  const { objectNumber, generation } = header;
+  if (word.text === "endobj")
+    return { num: objectNumber, gen: generation, value: parsed.value, end: word.end, nodes: parsed.nodes };
   if (word.text !== "stream" || parsed.value.kind !== "dict") return refuse("syntax");
-  const start = streamStart(bytes, word.end);
-  const length = streamLength(parsed.value.entries, resolve, bytes.length - start);
-  const end = expectEndobj(bytes, endstreamEnd(bytes, start + length));
-  return { num, gen, value: { kind: "stream", dict: parsed.value.entries, start, length }, end, nodes: parsed.nodes };
+  const start = findStreamDataStart(bytes, word.end);
+  const length = readStreamLength(parsed.value.entries, resolveLength, bytes.length - start);
+  const end = expectEndobj(bytes, findEndstreamEnd(bytes, start + length));
+  return {
+    num: objectNumber,
+    gen: generation,
+    value: { kind: "stream", dict: parsed.value.entries, start, length },
+    end,
+    nodes: parsed.nodes,
+  };
 }
 
 /** Reads `N G obj <value> endobj` (or a stream) at `offset`. A refusal raised while reading the body carries the object number;
  *  a refusal raised by `resolveLength` passes through unchanged. */
 export function parseIndirectObject(bytes: Uint8Array, offset: number, resolveLength: ResolveLength): ParsedObject {
   checkOffset(bytes, offset);
-  let fromCallback: unknown;
-  const guarded: ResolveLength = (ref) => {
+  let callbackError: unknown;
+  const guardedResolveLength: ResolveLength = (ref) => {
     try {
       return resolveLength(ref);
     } catch (error) {
-      fromCallback = error;
+      callbackError = error;
       throw error;
     }
   };
   let objectNumber: number | undefined;
   try {
-    const header = readHeader(bytes, offset);
-    objectNumber = header.num;
-    return readObjectBody(bytes, header, guarded);
+    const header = readObjectHeader(bytes, offset);
+    objectNumber = header.objectNumber;
+    return readObjectBody(bytes, header, guardedResolveLength);
   } catch (error) {
     if (
       error instanceof PdfObjectsRefusal &&
       error.objectNumber === undefined &&
-      error !== fromCallback &&
+      error !== callbackError &&
       objectNumber !== undefined
     ) {
       throw new PdfObjectsRefusal(error.reason, objectNumber);

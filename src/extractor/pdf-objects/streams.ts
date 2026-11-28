@@ -1,14 +1,12 @@
-/** The bytes a PDF stream really carries, and the objects a stream can hold (ISO 32000-1:2008 §7.4.4 FlateDecode
- *  and the PNG predictors, §7.5.7 object streams).
+/** The bytes a PDF stream really carries, and the objects a stream can hold (ISO 32000-1 §7.4 filters, §7.4.4.4
+ *  the PNG predictors, §7.5.7 object streams).
  *  Decides: which filters we implement — `FlateDecode`, `LZWDecode`, `ASCIIHexDecode`, `ASCII85Decode` and
  *  `RunLengthDecode` — and that every other one is REFUSED rather than passed through silently; that a
- *  `DecodeParms` is read as a dictionary OR as an array parallel to `/Filter` (Table 5), the limit of 24/10/2026
- *  being lifted by the measure of 31/10; how a PNG predictor is undone (by `extractor/png-unfilter.ts#unfilterPngRows`, the one
- *  implementation, so the two readers cannot drift); and what an object stream holds, member by member, read
- *  lazily at the offset its pair gives.
+ *  `DecodeParms` is read as a dictionary OR as an array parallel to `/Filter` (Table 5); how a PNG predictor is undone
+ *  (by `unfilterPngRows`, the one implementation, so two readers cannot drift); and what an object stream holds,
+ *  member by member, read lazily at the offset its pair gives.
  *  NOT here: where a stream IS (`xref.ts`, `parse.ts`), decryption (`extractor/pdf-decrypt.ts`), image data
- *  (`extractor/pdf-embedded-images.ts` keeps image bytes raw on purpose), the page tree.
- *  Called by: `xref.ts` (cross-reference streams), the document layer of the POC, and `streams.test.ts`. */
+ *  (`extractor/pdf-embedded-images.ts` keeps image bytes raw on purpose), the page tree. */
 
 import { inflateSync } from "node:zlib";
 
@@ -18,36 +16,34 @@ import type { PdfDict, PdfStream, PdfValue } from "./objects";
 import { parseValue } from "./parse";
 import { PdfObjectsRefusal } from "./refusal";
 
-/** The one decoder the readers pass around, so a caller can hand its own (the shadow tool compares two). */
+/** The one decoder the readers pass around, so a caller can hand its own. */
 export type DecodeStream = (bytes: Uint8Array, stream: PdfStream) => Uint8Array;
 
-const FLATE = "FlateDecode";
-const LZW = "LZWDecode";
+const FLATE_DECODE = "FlateDecode";
+const LZW_DECODE = "LZWDecode";
 
 /** §7.4.4.4: the filters that take a predictor — Flate and LZW, under their names and the abbreviations of §8.9.7
- *  Table 94 (`Fl`, `LZW`). Until 24/11/2026 the chain looked for the full names only, and a single `/DecodeParms`
- *  dictionary on `[/A85 /Fl]` lost its predictor. */
-const takesPredictor = (filter: string): boolean =>
-  filter === FLATE || filter === "Fl" || filter === LZW || filter === "LZW";
+ *  Table 94 (`Fl`, `LZW`), so that a single `/DecodeParms` dictionary on `[/A85 /Fl]` keeps its predictor. */
+const isPredictorFilter = (filter: string): boolean =>
+  filter === FLATE_DECODE || filter === "Fl" || filter === LZW_DECODE || filter === "LZW";
 
 /** The buffer, grown (by doubling) to hold `needed` more bytes — or the output ceiling refused before a single
  *  byte is allocated. */
-function grownTo(buffer: Uint8Array, length: number, needed: number): Uint8Array {
+function growBuffer(buffer: Uint8Array, length: number, needed: number): Uint8Array {
   if (length + needed > MAX_DECODED_STREAM_BYTES) throw new PdfObjectsRefusal("stream-too-large");
   if (length + needed <= buffer.length) return buffer;
-  let next = buffer.length;
-  while (next < length + needed) next *= 2;
-  const bigger = new Uint8Array(Math.min(next, MAX_DECODED_STREAM_BYTES));
+  let nextLength = buffer.length;
+  while (nextLength < length + needed) nextLength *= 2;
+  const bigger = new Uint8Array(Math.min(nextLength, MAX_DECODED_STREAM_BYTES));
   bigger.set(buffer.subarray(0, length));
   return bigger;
 }
 
 /** A growing byte buffer, and the one place the output ceiling bites.
- *  🔴 WHY NOT A `number[]` (review of 31/10/2026, measured): an array of numbers costs EIGHT heap bytes
- *  per decoded byte, so the 64 MB ceiling was paid with 610 MB of heap before refusing — on a Forge runtime
- *  at 512 MB, that is a memory crash and not the named refusal that the header promises. Here, one byte costs one
- *  byte, and the ceiling is checked BEFORE each growth. */
-function byteSink(): {
+ *  WHY NOT A `number[]`: an array of numbers costs EIGHT heap bytes per decoded byte, so the 64 MB ceiling would be
+ *  paid with hundreds of megabytes of heap before refusing — a memory crash on a small runtime, not the named
+ *  refusal. Here, one byte costs one byte, and the ceiling is checked BEFORE each growth. */
+function createByteSink(): {
   push(byte: number): void;
   pushAll(source: Uint8Array, from: number, count: number): void;
   size(): number;
@@ -55,17 +51,17 @@ function byteSink(): {
 } {
   let buffer: Uint8Array = new Uint8Array(1024);
   let length = 0;
-  const room = (needed: number): void => {
-    buffer = grownTo(buffer, length, needed);
+  const ensureRoom = (needed: number): void => {
+    buffer = growBuffer(buffer, length, needed);
   };
   return {
     push: (byte) => {
-      room(1);
+      ensureRoom(1);
       buffer[length] = byte;
       length += 1;
     },
     pushAll: (source, from, count) => {
-      room(count);
+      ensureRoom(count);
       buffer.set(source.subarray(from, from + count), length);
       length += count;
     },
@@ -75,86 +71,86 @@ function byteSink(): {
 }
 
 /** §7.4.2: pairs of hexadecimal digits, white space ignored, `>` ends the data; an odd last digit is padded. */
-function asciiHexDecode(raw: Uint8Array): Uint8Array {
-  const out = byteSink();
-  let half = -1;
+function decodeAsciiHex(raw: Uint8Array): Uint8Array {
+  const out = createByteSink();
+  let highNibble = -1;
   for (const byte of raw) {
     if (byte === 0x3e) break;
-    if (isSpaceByte(byte)) continue;
-    const digit = hexDigit(byte);
+    if (isWhiteSpace(byte)) continue;
+    const digit = hexDigitValue(byte);
     if (digit < 0) throw new PdfObjectsRefusal("stream-decode");
-    if (half < 0) half = digit;
+    if (highNibble < 0) highNibble = digit;
     else {
-      out.push(half * 16 + digit);
-      half = -1;
+      out.push(highNibble * 16 + digit);
+      highNibble = -1;
     }
   }
-  if (half >= 0) out.push(half * 16);
+  if (highNibble >= 0) out.push(highNibble * 16);
   return out.bytes();
 }
 
-/** §7.4.3: groups of five characters of base 85, `z` for four zero bytes, `~>` ends the data. */
 /** §7.4.3: one group of five base-85 digits turned into four bytes — a short last group is padded with the
  *  highest digit and gives `count - 1` bytes. */
-function ascii85Group(group: number[], count: number, out: ReturnType<typeof byteSink>): void {
+function flushAscii85Group(group: number[], count: number, out: ReturnType<typeof createByteSink>): void {
   while (group.length < 5) group.push(84);
   let value = 0;
   for (const digit of group) value = value * 85 + digit;
   if (value > 0xffffffff) throw new PdfObjectsRefusal("stream-decode");
-  const four = [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
-  for (let i = 0; i < count - 1; i += 1) out.push(four[i] as number);
+  const groupBytes = [(value >>> 24) & 0xff, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
+  for (let index = 0; index < count - 1; index += 1) out.push(groupBytes[index] as number);
   group.length = 0;
 }
 
 /** §7.4.3: one byte of the data — `z` stands for four zero bytes, and a fifth digit closes the group. */
-function ascii85Byte(byte: number, group: number[], out: ReturnType<typeof byteSink>): void {
+function readAscii85Byte(byte: number, group: number[], out: ReturnType<typeof createByteSink>): void {
   if (byte === 0x7a && group.length === 0) {
-    for (let i = 0; i < 4; i += 1) out.push(0);
+    for (let index = 0; index < 4; index += 1) out.push(0);
     return;
   }
   if (byte < 0x21 || byte > 0x75) throw new PdfObjectsRefusal("stream-decode");
   group.push(byte - 0x21);
-  if (group.length === 5) ascii85Group(group, 5, out);
+  if (group.length === 5) flushAscii85Group(group, 5, out);
 }
 
-function ascii85Decode(raw: Uint8Array): Uint8Array {
-  const out = byteSink();
+/** §7.4.3: groups of five characters of base 85, `z` for four zero bytes, `~>` ends the data. */
+function decodeAscii85(raw: Uint8Array): Uint8Array {
+  const out = createByteSink();
   const group: number[] = [];
 
   for (const byte of raw) {
-    if (isSpaceByte(byte)) continue;
+    if (isWhiteSpace(byte)) continue;
     if (byte === 0x7e) break; // `~>`
-    ascii85Byte(byte, group, out);
+    readAscii85Byte(byte, group, out);
   }
-  // A lone character cannot encode anything: a group is at least two (§7.4.3).
+  // A lone character cannot encode anything: a final group is at least two (§7.4.3).
   if (group.length === 1) throw new PdfObjectsRefusal("stream-decode");
-  if (group.length > 1) ascii85Group(group, group.length, out);
+  if (group.length > 1) flushAscii85Group(group, group.length, out);
   return out.bytes();
 }
 
 /** §7.4.5: the literal bytes a length under 128 announces, copied as they are. */
-function copyLiteral(raw: Uint8Array, from: number, count: number, out: ReturnType<typeof byteSink>): void {
+function copyLiteralRun(raw: Uint8Array, from: number, count: number, out: ReturnType<typeof createByteSink>): void {
   if (from + count > raw.length) throw new PdfObjectsRefusal("stream-decode");
   out.pushAll(raw, from, count);
 }
 
 /** §7.4.5: a length byte under 128 means that many literal bytes plus one, over 128 a repeat, 128 the end. */
-function runLengthDecode(raw: Uint8Array): Uint8Array {
-  const out = byteSink();
-  let at = 0;
-  while (at < raw.length) {
-    const length = raw[at] as number;
-    at += 1;
+function decodeRunLength(raw: Uint8Array): Uint8Array {
+  const out = createByteSink();
+  let position = 0;
+  while (position < raw.length) {
+    const length = raw[position] as number;
+    position += 1;
     if (length === 128) break;
     if (length < 128) {
-      copyLiteral(raw, at, length + 1, out);
-      at += length + 1;
+      copyLiteralRun(raw, position, length + 1, out);
+      position += length + 1;
       continue;
     }
-    if (at >= raw.length) throw new PdfObjectsRefusal("stream-decode");
-    const byte = raw[at] as number;
-    at += 1;
-    for (let i = 0; i < 257 - length; i += 1) out.push(byte);
+    if (position >= raw.length) throw new PdfObjectsRefusal("stream-decode");
+    const byte = raw[position] as number;
+    position += 1;
+    for (let index = 0; index < 257 - length; index += 1) out.push(byte);
   }
   return out.bytes();
 }
@@ -162,100 +158,98 @@ function runLengthDecode(raw: Uint8Array): Uint8Array {
 /** §7.4.4.2: the entry one code stands for, the table grown by one when the code was already known. The code
  *  just past the table is the one the encoder emitted before we could learn it (`previous` plus its own first
  *  byte), the classic LZW special case; anything beyond that is not this stream. */
-function lzwEntry(table: Uint8Array[], code: number, previous: Uint8Array | undefined): Uint8Array {
-  // §7.4.4.2: the table holds 4 096 codes at most — and once it is full it STOPS GROWING instead of growing
-  // for ever. Measured by the third review of 31/10/2026: a stream that never emits code 256 added one
-  // entry per decoded code, that is tens of millions of objects before the output ceiling — a memory
-  // crash where the refusal is promised. pdf.js stopped the same way.
-  const full = table.length >= 4096;
+function readLzwEntry(table: Uint8Array[], code: number, previous: Uint8Array | undefined): Uint8Array {
+  // §7.4.4.2: the table holds 4 096 codes at most — and once it is full it STOPS GROWING instead of growing for ever.
+  // A stream that never emits code 256 would otherwise add one entry per decoded code, tens of millions of objects
+  // before the output ceiling: a memory crash where the refusal is promised.
+  const isTableFull = table.length >= 4096;
   if (code < table.length) {
     const known = table[code] as Uint8Array;
-    if (previous !== undefined && !full) table.push(Uint8Array.from([...previous, known[0] as number]));
+    if (previous !== undefined && !isTableFull) table.push(Uint8Array.from([...previous, known[0] as number]));
     return known;
   }
   if (previous === undefined || code !== table.length) throw new PdfObjectsRefusal("stream-decode");
   const entry = Uint8Array.from([...previous, previous[0] as number]);
-  if (!full) table.push(entry);
+  if (!isTableFull) table.push(entry);
   return entry;
 }
 
 /** §7.4.4.3 `EarlyChange`: the code length grows one code BEFORE the table is full, unless the parameter is 0.
- *  Beyond twelve bits the width does NOT move any more, it does not refuse (review of 31/10/2026, measured with an
- *  encoder written separately): a conforming stream that uses the last twelve-bit code, 4095, is legitimate — a
- *  refusal there refused every LZW stream of about 8 KB and more. pdf.js capped it the same way. A code beyond
- *  the table is refused by `lzwEntry`, which is the place where it really shows. */
-function lzwCodeBits(grown: number, codeBits: number): number {
-  if (grown >= 4096) return 12;
-  if (grown >= 2048 && codeBits === 11) return 12;
-  if (grown >= 1024 && codeBits === 10) return 11;
-  if (grown >= 512 && codeBits === 9) return 10;
-  return codeBits;
+ *  Beyond twelve bits the length does NOT move any more, and it does not refuse: a conforming stream that uses the
+ *  last twelve-bit code, 4095, is legitimate, and a refusal there would refuse every LZW stream of about 8 KB and
+ *  more. A code beyond the table is refused by `readLzwEntry`, which is where it really shows. */
+function nextLzwCodeLength(tableSize: number, codeLength: number): number {
+  if (tableSize >= 4096) return 12;
+  if (tableSize >= 2048 && codeLength === 11) return 12;
+  if (tableSize >= 1024 && codeLength === 10) return 11;
+  if (tableSize >= 512 && codeLength === 9) return 10;
+  return codeLength;
 }
 
-/** §7.4.4.3: `EarlyChange` is 0 or 1, and NOTHING ELSE. It is added to the table size to decide the code width,
- *  so `-1000` would hold the width at nine bits for the whole stream and `1000` would jump it to twelve at once:
- *  in both cases the output text is silently WRONG, that is invented words (third review of
- *  31/10/2026). A refusal is better. */
-function earlyChangeOf(parms: PdfDict | undefined): number {
-  const value = integerEntry(parms ?? new Map(), "EarlyChange", 1, "predictor");
+/** §7.4.4.3 Table 8: `EarlyChange` is 0 or 1, and NOTHING ELSE. It is added to the table size to decide the code
+ *  length, so `-1000` would hold the length at nine bits for the whole stream and `1000` would jump it to twelve at
+ *  once: in both cases the output text is silently WRONG, that is invented words. A refusal is better. */
+function readEarlyChange(parms: PdfDict | undefined): number {
+  const value = readIntegerEntry(parms ?? new Map(), "EarlyChange", 1, "predictor");
   if (value !== 0 && value !== 1) throw new PdfObjectsRefusal("stream-decode");
   return value;
 }
 
-/** §7.4.4.2: LZW with variable-length codes, 256 as clear-table and 257 as end-of-data. */
-/** The first 258 entries of an LZW table: the 256 bytes, then the two reserved codes. They NEVER
- *  change, so they are built once and for all — a stream that only emits code 256 otherwise demanded
- *  258 allocations every nine bits, writing nothing to the output, so that the output ceiling could not
- *  bite (security review of 31/10/2026: a megabyte of 256 codes was worth 2.4 × 10⁸ allocations). */
-const LZW_BASE: readonly Uint8Array[] = [
-  ...Array.from({ length: 256 }, (_, i) => Uint8Array.of(i)),
+/** The first 258 entries of an LZW table: the 256 bytes, then the two reserved codes. They NEVER change, so they are
+ *  built once and for all — a stream that only emits code 256 would otherwise demand 258 allocations every nine bits,
+ *  writing nothing to the output, so that the output ceiling could not bite. */
+const LZW_INITIAL_TABLE: readonly Uint8Array[] = [
+  ...Array.from({ length: 256 }, (_, byte) => Uint8Array.of(byte)),
   new Uint8Array(0),
   new Uint8Array(0),
 ];
 
-function lzwDecode(raw: Uint8Array, earlyChange: number): Uint8Array {
-  const out = byteSink();
+/** §7.4.4.2: LZW with variable-length codes, 256 as clear-table and 257 as end-of-data. */
+function decodeLzw(raw: Uint8Array, earlyChange: number): Uint8Array {
+  const out = createByteSink();
   let table: Uint8Array[] = [];
-  const reset = (): void => {
+  const resetTable = (): void => {
     // A `slice` of an array of 258 references, not 258 new typed arrays.
-    table = LZW_BASE.slice();
+    table = LZW_INITIAL_TABLE.slice();
   };
-  reset();
+  resetTable();
 
-  let codeBits = 9;
+  let codeLength = 9;
   let previous: Uint8Array | undefined;
-  let bits = 0;
-  let value = 0;
+  let bitCount = 0;
+  let bitBuffer = 0;
 
-  for (let at = 0; at <= raw.length; at += 1) {
-    if (at < raw.length) {
-      value = ((value << 8) | (raw[at] as number)) >>> 0;
-      bits += 8;
-    } else if (bits < codeBits) break;
+  for (let position = 0; position <= raw.length; position += 1) {
+    if (position < raw.length) {
+      bitBuffer = ((bitBuffer << 8) | (raw[position] as number)) >>> 0;
+      bitCount += 8;
+    } else if (bitCount < codeLength) break;
 
-    while (bits >= codeBits) {
-      const code = (value >>> (bits - codeBits)) & ((1 << codeBits) - 1);
-      bits -= codeBits;
+    while (bitCount >= codeLength) {
+      const code = (bitBuffer >>> (bitCount - codeLength)) & ((1 << codeLength) - 1);
+      bitCount -= codeLength;
       if (code === 257) return out.bytes();
       if (code === 256) {
-        reset();
-        codeBits = 9;
+        resetTable();
+        codeLength = 9;
         previous = undefined;
         continue;
       }
-      const entry = lzwEntry(table, code, previous);
+      const entry = readLzwEntry(table, code, previous);
       out.pushAll(entry, 0, entry.length);
       previous = entry;
-      codeBits = lzwCodeBits(table.length + earlyChange, codeBits);
+      codeLength = nextLzwCodeLength(table.length + earlyChange, codeLength);
     }
   }
   return out.bytes();
 }
 
-const isSpaceByte = (byte: number): boolean =>
+/** §7.2.2 Table 1. */
+const isWhiteSpace = (byte: number): boolean =>
   byte === 0x20 || byte === 0x0a || byte === 0x0d || byte === 0x09 || byte === 0x0c || byte === 0x00;
 
-const hexDigit = (byte: number): number => {
+/** The value of one hexadecimal digit, or -1 when the byte is not one. */
+const hexDigitValue = (byte: number): number => {
   if (byte >= 0x30 && byte <= 0x39) return byte - 0x30;
   if (byte >= 0x41 && byte <= 0x46) return byte - 0x41 + 10;
   if (byte >= 0x61 && byte <= 0x66) return byte - 0x61 + 10;
@@ -263,7 +257,7 @@ const hexDigit = (byte: number): number => {
 };
 
 /** §7.3.8.2 Table 5: `Filter` is a name or an array of names. A reference is not resolved here. */
-function filtersOf(dict: PdfDict): readonly string[] {
+function readFilterNames(dict: PdfDict): readonly string[] {
   const filter: PdfValue | undefined = dict.get("Filter");
   if (filter === undefined) return [];
   if (filter.kind === "name") return [filter.value];
@@ -277,22 +271,27 @@ function filtersOf(dict: PdfDict): readonly string[] {
 }
 
 /** An integer entry of a dictionary, or its default; a non-integer (a reference included) is refused. */
-function integerEntry(dict: PdfDict, key: string, fallback: number, reason: "predictor" | "object-stream"): number {
+function readIntegerEntry(dict: PdfDict, key: string, fallback: number, reason: "predictor" | "object-stream"): number {
   const value: PdfValue | undefined = dict.get(key);
   if (value === undefined) return fallback;
   if (value.kind !== "number" || !Number.isInteger(value.value)) throw new PdfObjectsRefusal(reason);
   return value.value;
 }
 
-/** §7.4 Table 5: the parameters of ONE filter of the chain. A dictionary is for a single filter; an array is
+/** §7.3.8.2 Table 5: the parameters of ONE filter of the chain. A dictionary is for a single filter; an array is
  *  parallel to `/Filter`, and a `null` in it means « no parameter ». A dictionary given with SEVERAL filters is
  *  what real writers emit for the one filter that can use a predictor, and that is where it is applied. */
-function parmsAt(dict: PdfDict, index: number, filters: readonly string[], predicted: number): PdfDict | undefined {
+function findDecodeParms(
+  dict: PdfDict,
+  index: number,
+  filters: readonly string[],
+  predictorFilterIndex: number,
+): PdfDict | undefined {
   const parms: PdfValue | undefined = dict.get("DecodeParms") ?? dict.get("DP");
   if (parms === undefined || parms.kind === "null") return undefined;
   if (parms.kind === "dict") {
     if (filters.length === 1) return parms.entries;
-    return index === predicted ? parms.entries : undefined;
+    return index === predictorFilterIndex ? parms.entries : undefined;
   }
   if (parms.kind !== "array") throw new PdfObjectsRefusal("predictor");
   const item = parms.items[index];
@@ -302,32 +301,30 @@ function parmsAt(dict: PdfDict, index: number, filters: readonly string[], predi
 }
 
 /** §7.4.4.4: the predictor and its shape, or `undefined` when there is none to undo. */
-function predictorOf(parms: PdfDict | undefined): { predictor: number; columns: number; colors: number } | undefined {
+function readPredictor(parms: PdfDict | undefined): { predictor: number; columns: number; colors: number } | undefined {
   if (parms === undefined) return undefined;
-  const predictor = integerEntry(parms, "Predictor", 1, "predictor");
+  const predictor = readIntegerEntry(parms, "Predictor", 1, "predictor");
   if (predictor === 1) return undefined;
   // 2 is the TIFF predictor: not implemented, and a silent pass-through would corrupt every row.
   if (predictor < 10 || predictor > 15) throw new PdfObjectsRefusal("predictor");
-  if (integerEntry(parms, "BitsPerComponent", 8, "predictor") !== 8) throw new PdfObjectsRefusal("predictor");
-  const columns = integerEntry(parms, "Columns", 1, "predictor");
-  const colors = integerEntry(parms, "Colors", 1, "predictor");
+  if (readIntegerEntry(parms, "BitsPerComponent", 8, "predictor") !== 8) throw new PdfObjectsRefusal("predictor");
+  const columns = readIntegerEntry(parms, "Columns", 1, "predictor");
+  const colors = readIntegerEntry(parms, "Colors", 1, "predictor");
   if (columns < 1 || colors < 1) throw new PdfObjectsRefusal("predictor");
   return { predictor, columns, colors };
 }
 
-/** 🔴 THE CHUNK MUST BE LARGER THAN DEFLATE'S WINDOW (03/11/2026), and this is not a tuning knob.
- *  `inflateSync(raw)` and `inflateSync(raw, {…})` do not take the same path in Node: as soon as an options object is
- *  passed — and `maxOutputLength` forces us to pass one — the decoding runs by chunks of `chunkSize`, 16 KB by
- *  default. A back reference of the stream that points further than the current chunk then comes back « invalid
- *  distance too far back ». DEFLATE's window is 32 KB (RFC 1951): a chunk smaller than the window cannot carry it.
- *  Two populations measured on the two form streams of `fixtures/pdf/53-Arrete-Travaux-Eau-iTextSharp.pdf`
- *  (5 594 and 5 021 compressed bytes, 65 576 and 57 413 decoded): 16 KB and 32 KB FAIL, 64 KB, 128 KB, 256 KB and
- *  1 MB PASS. Hence the first power of two above the window.
- *  `maxOutputLength` STAYS, and for memory rather than for the refusal: our own buffer (`grownTo`) refuses an
- *  oversized Flate on its own — measured, the guard of `streams.inflate.test.ts` is green without the option — but
- *  without it zlib allocates the whole output BEFORE our buffer sees a byte, on a runtime that has 512 MB. */
+/** THE CHUNK MUST BE LARGER THAN DEFLATE'S WINDOW, and this is not a tuning knob.
+ *  As soon as `inflateSync` is given an options object — and `maxOutputLength` forces us to pass one — the decoding
+ *  runs by chunks of `chunkSize`. A back reference that points further back than the current chunk then fails as
+ *  « invalid distance too far back ». DEFLATE's window is 32 KB (RFC 1951): a chunk smaller than the window cannot
+ *  carry it. Measured on two real form streams decoding to 57 and 65 KB: 16 KB and 32 KB fail, 64 KB and above pass.
+ *  Hence the first power of two above the window.
+ *  `maxOutputLength` STAYS, for memory rather than for the refusal: our own buffer (`growBuffer`) refuses an oversized
+ *  Flate on its own, but without the option zlib allocates the whole output BEFORE our buffer sees a byte. */
 const INFLATE_CHUNK_BYTES = 64 * 1024;
 
+/** §7.4.4: the Flate data inflated, every zlib failure turned into a refusal. */
 function inflate(raw: Uint8Array): Uint8Array {
   try {
     return inflateSync(raw, { maxOutputLength: MAX_DECODED_STREAM_BYTES, chunkSize: INFLATE_CHUNK_BYTES });
@@ -339,9 +336,9 @@ function inflate(raw: Uint8Array): Uint8Array {
   }
 }
 
-/** §7.4.4.4: the row filters undone, by the ONE implementation (`extractor/png-unfilter.ts`). */
-function unpredict(data: Uint8Array, parms: PdfDict | undefined): Uint8Array {
-  const shape = predictorOf(parms);
+/** §7.4.4.4: the PNG row filters undone, by the one implementation (`unfilterPngRows`). */
+function undoPredictor(data: Uint8Array, parms: PdfDict | undefined): Uint8Array {
+  const shape = readPredictor(parms);
   if (shape === undefined) return data;
   const stride = shape.columns * shape.colors;
   const rows = data.length / (stride + 1);
@@ -364,41 +361,39 @@ export const IMAGE_FILTERS: ReadonlySet<string> = new Set([
 ]);
 
 /** One filter of §7.4, with its own parameters. The abbreviations of §8.9.7 Table 94 (`Fl`, `LZW`, `AHx`, `A85`,
- *  `RL`) belong to inline images; serving them here costs nothing. `LZW` was missing until 24/11/2026: the fuzz found
- *  it refused, and the decision of that day serves it like its full name. An IMAGE filter (`DCTDecode`, `JPXDecode`,
+ *  `RL`) belong to inline images; serving them here costs nothing. An IMAGE filter (`DCTDecode`, `JPXDecode`,
  *  `JBIG2Decode`, `CCITTFaxDecode`) is deliberately ABSENT from this table: those bytes are pixels, and the image
  *  path keeps them raw on purpose (`extractor/pdf-embedded-images.ts`). */
-const FILTERS: Readonly<Record<string, (data: Uint8Array, parms: PdfDict | undefined) => Uint8Array>> = {
-  [FLATE]: (data, parms) => unpredict(inflate(data), parms),
-  Fl: (data, parms) => unpredict(inflate(data), parms),
-  [LZW]: (data, parms) => unpredict(lzwDecode(data, earlyChangeOf(parms)), parms),
-  LZW: (data, parms) => unpredict(lzwDecode(data, earlyChangeOf(parms)), parms),
-  ASCIIHexDecode: (data) => asciiHexDecode(data),
-  AHx: (data) => asciiHexDecode(data),
-  ASCII85Decode: (data) => ascii85Decode(data),
-  A85: (data) => ascii85Decode(data),
-  RunLengthDecode: (data) => runLengthDecode(data),
-  RL: (data) => runLengthDecode(data),
+const STREAM_FILTERS: Readonly<Record<string, (data: Uint8Array, parms: PdfDict | undefined) => Uint8Array>> = {
+  [FLATE_DECODE]: (data, parms) => undoPredictor(inflate(data), parms),
+  Fl: (data, parms) => undoPredictor(inflate(data), parms),
+  [LZW_DECODE]: (data, parms) => undoPredictor(decodeLzw(data, readEarlyChange(parms)), parms),
+  LZW: (data, parms) => undoPredictor(decodeLzw(data, readEarlyChange(parms)), parms),
+  ASCIIHexDecode: (data) => decodeAsciiHex(data),
+  AHx: (data) => decodeAsciiHex(data),
+  ASCII85Decode: (data) => decodeAscii85(data),
+  A85: (data) => decodeAscii85(data),
+  RunLengthDecode: (data) => decodeRunLength(data),
+  RL: (data) => decodeRunLength(data),
 };
 
 /** The decoded bytes of one stream, the whole chain applied in order (§7.4: the first filter named is the first
  *  applied). */
 export const decodeStream: DecodeStream = (bytes, stream) => {
-  const filters = filtersOf(stream.dict);
-  // 🔴 THE CHAIN IS BOUNDED (security review of 31/10/2026). A `/Filter` of a hundred thousand names fits in half a
-  // megabyte, and `parmsAt` redid a `findIndex` there AT EACH filter: the cost was quadratic, and each
-  // filter allocated its buffer. No honest file chains more than two filters (`[/A85 /Fl]`).
+  const filters = readFilterNames(stream.dict);
+  // THE CHAIN IS BOUNDED: a `/Filter` of a hundred thousand names fits in half a megabyte, and each filter allocates
+  // its buffer. No honest file chains more than two filters (`[/A85 /Fl]`).
   if (filters.length > MAX_FILTER_CHAIN) throw new PdfObjectsRefusal("filter-unsupported");
-  // Taken out of the loop for the same reason: it does not depend on the current filter.
-  const predicted = filters.findIndex(takesPredictor);
+  // Taken out of the loop: it does not depend on the current filter, and a search per filter would be quadratic.
+  const predictorFilterIndex = filters.findIndex(isPredictorFilter);
   let data = bytes.subarray(stream.start, stream.start + stream.length);
 
   for (const [index, filter] of filters.entries()) {
     // `Object.hasOwn`, never a bare lookup: the name comes from the FILE, and `/Filter /toString` would otherwise
-    // find a function on `Object.prototype` and return a string where bytes are promised (review of 31/10/2026).
-    const decode = Object.hasOwn(FILTERS, filter) ? FILTERS[filter] : undefined;
+    // find a function on `Object.prototype` and return a string where bytes are promised.
+    const decode = Object.hasOwn(STREAM_FILTERS, filter) ? STREAM_FILTERS[filter] : undefined;
     if (decode === undefined) throw new PdfObjectsRefusal("filter-unsupported");
-    data = decode(data, parmsAt(stream.dict, index, filters, predicted));
+    data = decode(data, findDecodeParms(stream.dict, index, filters, predictorFilterIndex));
     if (data.length > MAX_DECODED_STREAM_BYTES) throw new PdfObjectsRefusal("stream-decode");
   }
   return data;
@@ -406,13 +401,13 @@ export const decodeStream: DecodeStream = (bytes, stream) => {
 
 /** §7.4, NAMES ONLY: why `decodeToImageFilter` would refuse this picture's chain, or `undefined` when it would not.
  *  Read without touching a byte, so a CAUSE can be named for a picture nobody decoded (`extractor/pdf-image-refusal.ts`).
- *  🔴 IT MUST AGREE WITH `decodeToImageFilter`, and a test holds the two against each other, dictionary by dictionary
- *  (`streams.chain.test.ts`): same bound, same table, same « an image filter is the last or there is none ». What it
- *  cannot see is a refusal only the BYTES give — a truncated stream, the decoded ceiling — and those are not its job. */
+ *  IT MUST AGREE WITH `decodeToImageFilter`, and a test holds the two against each other, dictionary by dictionary:
+ *  same bound, same table, same « an image filter is the last or there is none ». What it cannot see is a refusal only
+ *  the BYTES give — a truncated stream, the decoded ceiling — and those are not its job. */
 export const chainRefusal = (dict: PdfDict): "filters" | undefined => {
   let filters: readonly string[];
   try {
-    filters = filtersOf(dict);
+    filters = readFilterNames(dict);
   } catch {
     // `/Filter` holds something that is not a name: `decodeToImageFilter` refuses it the same way.
     return "filters";
@@ -423,44 +418,39 @@ export const chainRefusal = (dict: PdfDict): "filters" | undefined => {
       if (index !== filters.length - 1) return "filters";
       continue;
     }
-    if (!Object.hasOwn(FILTERS, filter)) return "filters";
+    if (!Object.hasOwn(STREAM_FILTERS, filter)) return "filters";
   }
   return undefined;
 };
 
 /** A PICTURE's bytes with the non-image filters of its chain undone, and the image filter that is LEFT for the image
  *  decoders — `undefined` when the chain holds none, and the bytes are then the samples themselves.
- *  🔴 WHY IT EXISTS (03/11/2026). A producer may compress a JPEG a second time: `/Filter [/FlateDecode /DCTDecode]`,
- *  measured on `fixtures/pdf/46-GrandSoissons-CRACL-2021-page-sans-texte.pdf`, page 12, picture `X0`. **A POPULATION OF
- *  ONE, written as such**: that one picture out of the 57 fixtures, and ZERO over 93 documents of the corpus. What pays
- *  for the rule is not its frequency — it is that the page gained a picture it did not have, in its original JPEG
- *  (172 692 bytes instead of a 1 022 868-byte PNG re-encode), and that §7.4 says plainly whose job those filters are.
- *  NOBODY read such
- *  a picture: `decodeStream` refuses the chain, since an image filter is deliberately not one of its stream filters,
- *  and each image decoder asks `singleFilterOf`, which answers `undefined` for a chain of two — so the JPEG decoder
- *  did not recognise it either, and the page published one picture less, counted "unreadable".
- *  REFUSED, and written: an image filter that is NOT the last of the chain (nothing is applied to pixels), and a second
- *  image filter. The chain's bound and the decoded ceiling are `decodeStream`'s own.
- *  `data` is given decrypted (`rawStreamBytes`), because decryption comes before any filter (§7.6.2). */
+ *  WHY IT EXISTS: a producer may compress a JPEG a second time, `/Filter [/FlateDecode /DCTDecode]`, and §7.4 says
+ *  plainly that the filters before the image filter are the stream reader's to undo. `decodeStream` refuses such a
+ *  chain, since an image filter is deliberately not one of its stream filters, and an image decoder that asks for a
+ *  single filter does not recognise it either: without this, the picture would not be read at all.
+ *  REFUSED: an image filter that is NOT the last of the chain (nothing is applied to pixels), and a second image
+ *  filter. The chain's bound and the decoded ceiling are `decodeStream`'s own.
+ *  `data` is given decrypted, because decryption comes before any filter (§7.6.2). */
 export const decodeToImageFilter = (
   data: Uint8Array,
   dict: PdfDict,
 ): { readonly imageFilter: string | undefined; readonly data: Uint8Array } => {
-  const filters = filtersOf(dict);
+  const filters = readFilterNames(dict);
   if (filters.length > MAX_FILTER_CHAIN) throw new PdfObjectsRefusal("filter-unsupported");
-  const predicted = filters.findIndex(takesPredictor);
-  let out = data;
+  const predictorFilterIndex = filters.findIndex(isPredictorFilter);
+  let decoded = data;
   for (const [index, filter] of filters.entries()) {
     if (IMAGE_FILTERS.has(filter)) {
       if (index !== filters.length - 1) throw new PdfObjectsRefusal("filter-unsupported");
-      return { imageFilter: filter, data: out };
+      return { imageFilter: filter, data: decoded };
     }
-    const decode = Object.hasOwn(FILTERS, filter) ? FILTERS[filter] : undefined;
+    const decode = Object.hasOwn(STREAM_FILTERS, filter) ? STREAM_FILTERS[filter] : undefined;
     if (decode === undefined) throw new PdfObjectsRefusal("filter-unsupported");
-    out = decode(out, parmsAt(dict, index, filters, predicted));
-    if (out.length > MAX_DECODED_STREAM_BYTES) throw new PdfObjectsRefusal("stream-decode");
+    decoded = decode(decoded, findDecodeParms(dict, index, filters, predictorFilterIndex));
+    if (decoded.length > MAX_DECODED_STREAM_BYTES) throw new PdfObjectsRefusal("stream-decode");
   }
-  return { imageFilter: undefined, data: out };
+  return { imageFilter: undefined, data: decoded };
 };
 
 /** The members of one object stream (§7.5.7), read on demand. */
@@ -468,24 +458,23 @@ export interface ObjectStreamMembers {
   /** The object numbers it holds, in the order its pairs give them. */
   readonly numbers: readonly number[];
   /** The member's value AND the number of nodes reading it makes us retain, or `undefined` when this stream does
-   *  not hold that object.
-   *  🔴 THE NODE COUNT COMES THROUGH (security review of 31/10/2026): it was thrown away here, so the compressed path
-   *  — the cheapest to build for a hostile input — only paid its source bytes to the document budget.
-   *  A member of a few compressed kilobytes can retain a million nodes. */
+   *  not hold that object. The node count comes through so that the compressed path — the cheapest to build for a
+   *  hostile input — pays for what it retains, not only for its source bytes: a member of a few compressed kilobytes
+   *  can retain a million nodes. */
   valueOf(num: number): { readonly value: PdfValue; readonly nodes: number } | undefined;
-  /** How many bytes of the decompressed stream this member occupies, so that the caller can COUNT them: each
-   *  read of a member is work, and a stream may name the same member thousands of times (`high`
-   *  review of 31/10/2026). 0 when this stream does not carry that object. */
+  /** How many bytes of the decompressed stream this member occupies, so that the caller can COUNT them: each read of
+   *  a member is work, and a stream may name the same member thousands of times. 0 when this stream does not carry
+   *  that object. */
   extentOf(num: number): number;
 }
 
 /** An unsigned integer at `from` in the decoded data, for the pairs of §7.5.7. */
-function integerAt(data: Uint8Array, from: number): { value: number; end: number } {
+function readIntegerAt(data: Uint8Array, from: number): { value: number; end: number } {
   let parsed;
   try {
     parsed = parseValue(data, from);
   } catch (error) {
-    // Only OUR refusal is renamed (decided on 24/11/2026): a defect of ours propagates, never disguised as a damaged file.
+    // Only OUR refusal is renamed: a defect of ours propagates, never disguised as a damaged file.
     if (!(error instanceof PdfObjectsRefusal)) throw error;
     throw new PdfObjectsRefusal("object-stream");
   }
@@ -497,8 +486,8 @@ function integerAt(data: Uint8Array, from: number): { value: number; end: number
 
 /** §7.5.7: `N` pairs of `objectNumber offset`, then the members themselves from `First`. */
 export function readObjectStream(bytes: Uint8Array, stream: PdfStream, decode: DecodeStream): ObjectStreamMembers {
-  const count = integerEntry(stream.dict, "N", -1, "object-stream");
-  const first = integerEntry(stream.dict, "First", -1, "object-stream");
+  const count = readIntegerEntry(stream.dict, "N", -1, "object-stream");
+  const first = readIntegerEntry(stream.dict, "First", -1, "object-stream");
   if (count < 0 || first < 0 || count > MAX_OBJECT_STREAM_MEMBERS) throw new PdfObjectsRefusal("object-stream");
 
   const data = decode(bytes, stream);
@@ -507,38 +496,37 @@ export function readObjectStream(bytes: Uint8Array, stream: PdfStream, decode: D
 
   const numbers: number[] = [];
   const offsets = new Map<number, number>();
-  let at = 0;
-  for (let i = 0; i < count; i += 1) {
-    if (at >= first) throw new PdfObjectsRefusal("object-stream");
-    const num = integerAt(data, at);
-    const offset = integerAt(data, num.end);
+  let position = 0;
+  for (let index = 0; index < count; index += 1) {
+    if (position >= first) throw new PdfObjectsRefusal("object-stream");
+    const objectNumber = readIntegerAt(data, position);
+    const offset = readIntegerAt(data, objectNumber.end);
     const start = first + offset.value;
     if (start >= data.length) throw new PdfObjectsRefusal("object-stream");
-    if (!offsets.has(num.value)) {
-      offsets.set(num.value, start);
-      numbers.push(num.value);
+    if (!offsets.has(objectNumber.value)) {
+      offsets.set(objectNumber.value, start);
+      numbers.push(objectNumber.value);
     }
-    at = offset.end;
+    position = offset.end;
   }
 
-  const sorted = [...offsets.values()].sort((a, b) => a - b);
+  const sortedStarts = [...offsets.values()].sort((left, right) => left - right);
 
   return {
     numbers,
     extentOf: (num) => {
       const start = offsets.get(num);
       if (start === undefined) return 0;
-      // Up to the next member, or to the end of the decompressed data. The offsets are SORTED ONCE:
-      // sorting them again at each call cost N log N per object read, that is fifty thousand sorts of 65 536 elements
-      // for a 200 KB file (`medium` review of 31/10/2026).
+      // Up to the next member, or to the end of the decompressed data. The offsets are SORTED ONCE: sorting them at
+      // each call would cost N log N per object read.
       let low = 0;
-      let high = sorted.length;
+      let high = sortedStarts.length;
       while (low < high) {
         const middle = (low + high) >> 1;
-        if ((sorted[middle] as number) > start) high = middle;
+        if ((sortedStarts[middle] as number) > start) high = middle;
         else low = middle + 1;
       }
-      return (sorted[low] ?? data.length) - start;
+      return (sortedStarts[low] ?? data.length) - start;
     },
     valueOf: (num) => {
       const start = offsets.get(num);
@@ -547,7 +535,7 @@ export function readObjectStream(bytes: Uint8Array, stream: PdfStream, decode: D
         const parsed = parseValue(data, start);
         return { value: parsed.value, nodes: parsed.nodes };
       } catch (error) {
-        // Same rule as `integerAt` (24/11/2026): our refusal is renamed, anything else propagates.
+        // Same rule as `readIntegerAt`: our refusal is renamed, anything else propagates.
         if (!(error instanceof PdfObjectsRefusal)) throw error;
         throw new PdfObjectsRefusal("object-stream", num);
       }

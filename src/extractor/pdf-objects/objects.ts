@@ -2,8 +2,7 @@
  *  Decides: a null dictionary entry is simply absent from `entries`; a name is the latin1 view of its bytes; a stream
  *  holds the position and length of its data, never a copy.
  *  NOT here: decoding of stream data, resolution of references, any typed view of a dictionary.
- *  Also here: `refKey`, the one text form of an object reference, shared by every caller that names an object.
- *  Called by: `parse.ts` and the later slices of the object reader. */
+ *  Also here: `refKey`, the one text form of an object reference, shared by every caller that names an object. */
 
 export type PdfDict = ReadonlyMap<string, PdfValue>;
 
@@ -13,7 +12,7 @@ export interface PdfRef {
   readonly gen: number;
 }
 
-/** The text name of an object: `<num>R`, then the generation only when it is not 0. */
+/** The text name of an object: its object number, `R`, then the generation number only when it is not 0. */
 export function refKey(ref: { readonly num: number; readonly gen: number }): string {
   return `${ref.num}R${ref.gen > 0 ? ref.gen : ""}`;
 }

@@ -1,8 +1,8 @@
 /** The entries of the font tables a document has made us keep: how they are counted, and the refusal past the ceiling.
  *  Decides: that every `/ToUnicode` table and every CID `/W` table, ALL fonts taken together, is charged to ONE budget
  *  and that the document is refused once it is spent.
- *  NOT here: the tables themselves (`./to-unicode.ts`, `./widths.ts`), the value of the ceiling (`./bounds.ts`).
- *  Called by: `./font-text.ts`, `./widths.ts`, and `../pdf-glyph-source.ts`, which owns the budget of a document. */
+ *  NOT here: the tables themselves (`./to-unicode.ts`, `./widths.ts`), the value of the ceiling (`./bounds.ts`), the
+ *  owner of a document's budget (`../pdf-glyph-source.ts`). */
 
 import { PdfObjectsRefusal } from "../pdf-objects/refusal";
 import { MAX_FONT_TABLE_ENTRIES_PER_DOCUMENT } from "./bounds";
