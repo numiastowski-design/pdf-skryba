@@ -16,7 +16,14 @@ import { pageContentOf, parsedFormOf } from "./pdf-page-content";
 export function fontObjectsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry): ReadonlyMap<string, OurFontObject> {
   // The resources that apply to each scope: the page's, and each form's (its own, or the calling scope's when it has none).
   const resourcesOf = new Map<string, PdfDict | undefined>([["", page.resources]]);
-  const resolveForm: FormResolver = (name, scope) => {
+  // Walking the content visits every form that paints text, so that its resources are in `resourcesOf`.
+  ourFontNamesIn(pageContentOf(doc, page), createFormResolver(doc, resourcesOf));
+  return collectFontObjects(doc, resourcesOf);
+}
+
+/** Resolves a form called from a scope, and records the resources of the form's own scope in `resourcesOf`. */
+function createFormResolver(doc: PdfObjectsDocument, resourcesOf: Map<string, PdfDict | undefined>): FormResolver {
+  return (name, scope) => {
     const parent = resourcesOf.get(scope);
     const xobjects = doc.dictOf(parent?.get("XObject"));
     // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
@@ -35,10 +42,15 @@ export function fontObjectsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry): 
     resourcesOf.set(childScope, doc.dictOf(target.dict.get("Resources")) ?? parent);
     return { ops, scope: childScope };
   };
-  // Walking the content visits every form that paints text, so that its resources are in `resourcesOf`.
-  ourFontNamesIn(pageContentOf(doc, page), resolveForm);
+}
 
+/** The font objects declared in the resources of every scope, by our font key. */
+function collectFontObjects(
+  doc: PdfObjectsDocument,
+  resourcesOf: ReadonlyMap<string, PdfDict | undefined>,
+): ReadonlyMap<string, OurFontObject> {
   const objects = new Map<string, OurFontObject>();
+
   // One object per font DICTIONARY: several resource names naming the same font share it, which is how the runs tell
   // « the same font under another name » from a change of font (`pdf-source.ts`, `glyph-runs.ts#GlyphRunOptions.sameFont`).
   const byDict = new Map<PdfDict, OurFontObject>();

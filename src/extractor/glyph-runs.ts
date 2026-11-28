@@ -81,8 +81,8 @@ function writingAxisOf(glyph: GlyphFragment): { x: number; y: number } {
 
 /** A span of blank glyphs, first to last. */
 interface BlankSpan {
-  first: GlyphFragment;
-  last: GlyphFragment;
+  readonly first: GlyphFragment;
+  readonly last: GlyphFragment;
 }
 
 /** The run being built. */
@@ -140,13 +140,8 @@ function findCutBefore(
   sameFont: NonNullable<GlyphRunOptions["sameFont"]>,
 ): { cut: Cut; gap: number } {
   const { previous } = run;
-  const axis = writingAxisOf(glyph);
-  if (Math.abs(axis.x - run.axis.x) > SAME_RELATIVE || Math.abs(axis.y - run.axis.y) > SAME_RELATIVE)
-    return { cut: "cut", gap: 0 };
-  const dx = base.x - run.lastInkBase.x;
-  const dy = base.y - run.lastInkBase.y;
-  const along = dx * run.axis.x + dy * run.axis.y;
-  const across = -dx * run.axis.y + dy * run.axis.x;
+  if (isOffRunAxis(run, glyph)) return { cut: "cut", gap: 0 };
+  const { along, across } = measureFromLastInk(run, base);
   const gap = along - run.lastInk.width;
   // Font and size are read BEFORE the line change, so a smaller superscript raised 0.33 em is a cut, not a new line:
   // `hasEOL` is read downstream to join runs, and a superscript must not end its line. The blank run
@@ -168,51 +163,77 @@ function findCutBefore(
  *  is no space: a producer may draw a blank over the « fi » ligature before « cheur », and a viewer shows « afficheur ». */
 function overlapsLastInk(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: number }): boolean {
   if (!run.hasInk) return false;
+  if (isOffRunAxis(run, glyph)) return false;
+  const { along, across } = measureFromLastInk(run, base);
+  if (Math.abs(across) > BASELINE_SHIFT_EM * run.size) return false;
+  return along < run.lastInk.width - OVERLAP_EM * run.size;
+}
+
+/** Does `glyph` write in another direction than the run, beyond float noise? */
+function isOffRunAxis(run: OpenRun, glyph: GlyphFragment): boolean {
   const axis = writingAxisOf(glyph);
-  if (Math.abs(axis.x - run.axis.x) > SAME_RELATIVE || Math.abs(axis.y - run.axis.y) > SAME_RELATIVE) return false;
+  return Math.abs(axis.x - run.axis.x) > SAME_RELATIVE || Math.abs(axis.y - run.axis.y) > SAME_RELATIVE;
+}
+
+/** Where a baseline point lies from the run's last letter, along the run's axis and across it. */
+function measureFromLastInk(run: OpenRun, base: { x: number; y: number }): { along: number; across: number } {
   const dx = base.x - run.lastInkBase.x;
   const dy = base.y - run.lastInkBase.y;
-  const across = -dx * run.axis.y + dy * run.axis.x;
-  if (Math.abs(across) > BASELINE_SHIFT_EM * run.size) return false;
-  return dx * run.axis.x + dy * run.axis.y < run.lastInk.width - OVERLAP_EM * run.size;
+  return { along: dx * run.axis.x + dy * run.axis.y, across: -dx * run.axis.y + dy * run.axis.x };
 }
 
 /** Two letter runs on one baseline: the next run's first letter lies within the baseline-shift tolerance of the previous
  *  run's last letter, across the previous run's axis. */
 function sharesBaseline(before: OpenRun, after: OpenRun): boolean {
-  const base = baselineOriginOf(after.first);
-  const dx = base.x - before.lastInkBase.x;
-  const dy = base.y - before.lastInkBase.y;
-  return Math.abs(-dx * before.axis.y + dy * before.axis.x) <= BASELINE_SHIFT_EM * Math.max(before.size, after.size);
+  const { across } = measureFromLastInk(before, baselineOriginOf(after.first));
+  return Math.abs(across) <= BASELINE_SHIFT_EM * Math.max(before.size, after.size);
 }
 
 /** Adds a glyph that stays in the run. */
 function extendRun(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: number }, gap: number): void {
-  if (isBlank(glyph)) {
-    if (run.hasInk) run.trailingBlanks = { first: run.trailingBlanks?.first ?? glyph, last: glyph };
-    else run.leadingBlanks = { first: run.leadingBlanks?.first ?? glyph, last: glyph };
-  } else if (!run.hasInk) {
-    // Blanks only so far: the run starts here.
-    run.first = glyph;
-    run.axis = writingAxisOf(glyph);
-    run.size = glyph.height;
-    run.text = glyph.text;
-    run.hasInk = true;
-    run.lastInk = glyph;
-    run.lastInkBase = base;
-  } else {
-    if (run.trailingBlanks !== undefined || gap > WORD_GAP_EM * run.size) run.text += " ";
-    run.text += glyph.text;
-    run.trailingBlanks = undefined;
-    run.lastInk = glyph;
-    run.lastInkBase = base;
-  }
+  if (isBlank(glyph)) extendBlanks(run, glyph);
+  else if (!run.hasInk) startLetters(run, glyph, base);
+  else appendLetter(run, glyph, base, gap);
   run.previous = glyph;
 }
 
+/** A blank joins the blanks before the first letter, or those after the last. */
+function extendBlanks(run: OpenRun, glyph: GlyphFragment): void {
+  if (run.hasInk) run.trailingBlanks = { first: run.trailingBlanks?.first ?? glyph, last: glyph };
+  else run.leadingBlanks = { first: run.leadingBlanks?.first ?? glyph, last: glyph };
+}
+
+/** The first letter of a run that held blanks only so far: the run starts here. */
+function startLetters(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: number }): void {
+  run.first = glyph;
+  run.axis = writingAxisOf(glyph);
+  run.size = glyph.height;
+  run.text = glyph.text;
+  run.hasInk = true;
+  run.lastInk = glyph;
+  run.lastInkBase = base;
+}
+
+/** One more letter: ONE space before it when blanks or a word gap separate it from the last letter. */
+function appendLetter(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: number }, gap: number): void {
+  if (run.trailingBlanks !== undefined || gap > WORD_GAP_EM * run.size) run.text += " ";
+  run.text += glyph.text;
+  run.trailingBlanks = undefined;
+  run.lastInk = glyph;
+  run.lastInkBase = base;
+}
+
 /** The span from the first blank of `a` to the last of `b`, either side possibly absent. */
-const joinBlankSpans = (a: BlankSpan | undefined, b: BlankSpan | undefined): BlankSpan | undefined =>
-  a === undefined ? b : b === undefined ? a : { first: a.first, last: b.last };
+function joinBlankSpans(a: BlankSpan | undefined, b: BlankSpan | undefined): BlankSpan | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return { first: a.first, last: b.last };
+}
+
+/** Does the glyph lie outside the page's view box (its end before the left edge, or its origin past another edge)? */
+const isOutsideView = (glyph: GlyphFragment, view: GlyphRunOptions["view"]): boolean =>
+  view !== undefined &&
+  (glyph.x + glyph.width < view[0] || glyph.x > view[2] || glyph.y < view[1] || glyph.y > view[3]);
 
 /** The glyphs in paint order → text runs. `glyphs` must be what a viewer shows (hidden ones already left out) and
  *  already merged for overpaint (`buildGlyphFragments`): an header painted four times is one run. */
@@ -226,36 +247,39 @@ export function runsOfGlyphs(glyphs: readonly GlyphFragment[], options: GlyphRun
   // The last letter run written: a blank run needs the next letter run on its baseline.
   let lastLetter: OpenRun | undefined;
 
+  /** A letter run closes: the blank run before it when one is due, then the run itself. */
+  const closeLetterRun = (run: OpenRun, hasEOL: boolean): void => {
+    // No blank across a line change that a font or size change hid from `findCutBefore` (« ab »
+    // then a bold « cd » on the next line gave « ab  cd »): the two letter runs must share a baseline.
+    const isOnSameLine = lastLetter !== undefined && sharesBaseline(lastLetter, run);
+    const between = isAtLineStart || !isOnSameLine ? undefined : joinBlankSpans(pendingBlank, run.leadingBlanks);
+    if (between !== undefined) runs.push(buildBlankRun(between, options));
+    runs.push(buildTextRun(run, hasEOL, options));
+    lastLetter = run;
+    isAtLineStart = hasEOL;
+    pendingBlank = hasEOL ? undefined : run.trailingBlanks;
+  };
+
+  /** A run of blanks closes: its blanks wait for the next letter run, unless the line ends. */
+  const closeBlankRun = (run: OpenRun, hasEOL: boolean): void => {
+    if (!isAtLineStart) pendingBlank = joinBlankSpans(pendingBlank, run.leadingBlanks);
+    if (!hasEOL) return;
+    isAtLineStart = true;
+    pendingBlank = undefined;
+  };
+
   const closeOpenRun = (hasEOL: boolean): void => {
     if (open === undefined) return;
-    if (open.hasInk) {
-      // No blank across a line change that a font or size change hid from `findCutBefore` (« ab »
-      // then a bold « cd » on the next line gave « ab  cd »): the two letter runs must share a baseline.
-      const isOnSameLine = lastLetter !== undefined && sharesBaseline(lastLetter, open);
-      const between = isAtLineStart || !isOnSameLine ? undefined : joinBlankSpans(pendingBlank, open.leadingBlanks);
-      if (between !== undefined) runs.push(buildBlankRun(between, options));
-      runs.push(buildTextRun(open, hasEOL, options));
-      lastLetter = open;
-      isAtLineStart = hasEOL;
-      pendingBlank = hasEOL ? undefined : open.trailingBlanks;
-    } else {
-      if (!isAtLineStart) pendingBlank = joinBlankSpans(pendingBlank, open.leadingBlanks);
-      if (hasEOL) {
-        isAtLineStart = true;
-        pendingBlank = undefined;
-      }
-    }
+    if (open.hasInk) closeLetterRun(open, hasEOL);
+    else closeBlankRun(open, hasEOL);
     open = undefined;
   };
 
   const { view } = options;
   const sameFont = options.sameFont ?? ((a, b) => a === b);
   for (const glyph of glyphs) {
-    if (
-      view !== undefined &&
-      (glyph.x + glyph.width < view[0] || glyph.x > view[2] || glyph.y < view[1] || glyph.y > view[3])
-    )
-      continue;
+    if (isOutsideView(glyph, view)) continue;
+
     const base = baselineOriginOf(glyph);
     if (open === undefined) {
       open = startRun(glyph, base);

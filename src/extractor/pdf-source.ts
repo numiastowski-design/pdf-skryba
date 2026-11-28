@@ -349,7 +349,7 @@ const buildLineClusters = (order: readonly string[], geometry: ReadonlyMap<strin
       else last.ids.push(id);
       continue;
     }
-    if (last?.box === undefined && last !== undefined) {
+    if (last !== undefined && last.box === undefined) {
       last.ids.push(id);
       last.box = own;
     } else if (last?.box !== undefined && previous !== undefined && sharesLine(previous, own)) {
@@ -538,12 +538,34 @@ function countCachedPictureBytes(image: DecodedImageObject): number {
  *  implicitly): otherwise a form that sets a colour without its own `q`/`Q` leaks it onto the page, and a stencil
  *  painted afterwards comes out in that colour. */
 function trackFillColour(state: GraphicsStateStack<{ colour: string | undefined }>, op: PdfOp): void {
-  if (op.op === "save") state.save();
-  else if (op.op === "restore" || op.op === "paintFormXObjectEnd") state.restore();
-  else if (op.op === "paintFormXObjectBegin") state.form((top) => ({ ...top }));
-  else if (op.op === "setFillRGBColor" && Array.isArray(op.args))
-    state.current.colour = typeof op.args[0] === "string" ? op.args[0] : state.current.colour;
-  else if (op.op === "setFillColourUnknown") state.current.colour = undefined;
+  switch (op.op) {
+    case "save":
+      state.save();
+      return;
+    case "restore":
+    case "paintFormXObjectEnd":
+      state.restore();
+      return;
+    case "paintFormXObjectBegin":
+      state.form((top) => ({ ...top }));
+      return;
+    case "setFillRGBColor":
+      if (Array.isArray(op.args))
+        state.current.colour = typeof op.args[0] === "string" ? op.args[0] : state.current.colour;
+      return;
+    case "setFillColourUnknown":
+      state.current.colour = undefined;
+      return;
+    default:
+      return;
+  }
+}
+
+/** Adds `value` to the set of `key`, creating the set. */
+function addToSetOf<K, V>(map: Map<K, Set<V>>, key: K, value: V): void {
+  const values = map.get(key);
+  if (values === undefined) map.set(key, new Set([value]));
+  else values.add(value);
 }
 
 /** Separates a resource name from the colour a stencil of that name is painted in (`splitStencilsByColour`). */
@@ -564,7 +586,7 @@ function splitStencilsByColour(ops: PdfOp[]): PdfOp[] {
     trackFillColour(state, op);
     if (op.op !== "paintImageMaskXObject" || !Array.isArray(op.args) || typeof op.args[0] !== "string") return;
     colourAt.set(i, state.current.colour);
-    (coloursOf.get(op.args[0]) ?? coloursOf.set(op.args[0], new Set()).get(op.args[0])!).add(state.current.colour);
+    addToSetOf(coloursOf, op.args[0], state.current.colour);
   });
   if (![...coloursOf.values()].some((colours) => colours.size > 1)) return ops;
   return ops.map((op, i) => {
@@ -584,13 +606,10 @@ function splitStencilsByColour(ops: PdfOp[]): PdfOp[] {
  *  (`splitStencilsByColour`). */
 function readPaintedPictures(ops: readonly PdfOp[]): {
   scopesByName: ReadonlyMap<string, ReadonlySet<PdfDict | undefined>>;
-  paintedByName: ReadonlyMap<string, { resources: PdfDict | undefined; stencil: boolean; colour: string | undefined }>;
+  paintedByName: ReadonlyMap<string, PaintedPicture>;
 } {
   const scopesByName = new Map<string, Set<PdfDict | undefined>>();
-  const paintedByName = new Map<
-    string,
-    { resources: PdfDict | undefined; stencil: boolean; colour: string | undefined }
-  >();
+  const paintedByName = new Map<string, PaintedPicture>();
   // §8.6.8: the fill colour of a fresh page is BLACK, not « unknown » — a stencil painted without any colour
   // operator is black, and refusing it would lose a legitimate picture. `setFillColourUnknown` is what makes it
   // unknown: a colour set in a space we do not convert (`pdf-ops-ours.ts`).
@@ -601,7 +620,7 @@ function readPaintedPictures(ops: readonly PdfOp[]): {
     if ((op.op !== "paintImageXObject" && !stencil) || !Array.isArray(op.args)) continue;
     const [name, resources] = op.args as [unknown, PdfDict | undefined];
     if (typeof name !== "string") continue;
-    (scopesByName.get(name) ?? scopesByName.set(name, new Set()).get(name)!).add(resources);
+    addToSetOf(scopesByName, name, resources);
     paintedByName.set(name, { resources, stencil, colour: state.current.colour });
   }
   return { scopesByName, paintedByName };
@@ -635,36 +654,54 @@ function decodePagePictures(
   return { decoded, refusals };
 }
 
+/** Where a picture was painted: its resource scope, whether it is a stencil, and the fill colour of the moment. */
+interface PaintedPicture {
+  readonly resources: PdfDict | undefined;
+  readonly stencil: boolean;
+  readonly colour: string | undefined;
+}
+
 /** One painted picture: its pixels once decoded here, or why not (`pdf-image-refusal.ts`). */
 function decodePicture(
   ctx: ReadContext,
   name: string,
-  painted: { resources: PdfDict | undefined; stencil: boolean; colour: string | undefined },
+  painted: PaintedPicture,
 ): { image: DecodedImageObject } | { refusal: PictureRefusal } {
   const scope = { resources: painted.resources };
   const rawName = painted.stencil ? resourceNameOf(name) : name;
+  const stream = ctx.ourDoc.resolve(ctx.ourDoc.dictOf(painted.resources?.get("XObject"))?.get(rawName));
+  if (stream?.kind !== "stream") return { refusal: "absent" };
+  // 🔴 A STENCIL IS NOT CACHED: its pixels depend on the FILL COLOUR, which is not in the stream. Cached by its stream,
+  // the same stamp painted red then blue would come back red.
+  const image = painted.stencil
+    ? stencilImageObjectOf(ctx.ourDoc, scope, rawName, { rgba: IMAGE_KIND.RGBA_32BPP }, painted.colour)
+    : decodeCachedPicture(ctx, scope, name, stream);
+  return image === undefined ? { refusal: pictureRefusalOf(ctx.ourDoc, stream.dict) } : { image };
+}
+
+/** A picture that is not a stencil, decoded by the first decoder that reads it.
+ *  A picture painted on three hundred pages is decoded and charged ONCE, in the document's cache. Keyed by the stream:
+ *  the decoders read the stream alone (the resources of the scope only NAME it; none resolves a colour space through
+ *  them), so every scope gets the same result. */
+function decodeCachedPicture(
+  ctx: ReadContext,
+  scope: { resources: PdfDict | undefined },
+  name: string,
+  stream: object,
+): DecodedImageObject | undefined {
   const decode = (): DecodedImageObject | undefined =>
     ccittImageObjectOf(ctx.ourDoc, scope, name, IMAGE_KIND.GRAYSCALE_1BPP) ??
     jpegImageObjectOf(ctx.ourDoc, scope, name, { rgb: IMAGE_KIND.RGB_24BPP, rgba: IMAGE_KIND.RGBA_32BPP }) ??
     flateImageObjectOf(ctx.ourDoc, scope, name, { rgb: IMAGE_KIND.RGB_24BPP, rgba: IMAGE_KIND.RGBA_32BPP });
-  const stream = ctx.ourDoc.resolve(ctx.ourDoc.dictOf(painted.resources?.get("XObject"))?.get(rawName));
-  // A picture painted on three hundred pages is decoded and charged ONCE, in the document's cache. Keyed by the stream: the decoders read the
-  // stream alone (the resources of the scope only NAME it; none resolves a colour space through them), so every scope gets the same result.
-  if (stream?.kind !== "stream") return { refusal: "absent" };
-  // 🔴 A STENCIL IS NOT CACHED, and the reason is the invariant just above: its pixels depend on the FILL COLOUR,
-  // which is not in the stream. Cached by its stream, the same stamp painted red then blue would come back red.
-  const image = painted.stencil
-    ? stencilImageObjectOf(ctx.ourDoc, scope, rawName, { rgba: IMAGE_KIND.RGBA_32BPP }, painted.colour)
-    : documentCacheOf(ctx.ourDoc).getOrCompute<DecodedImageObject | undefined>(
-        PICTURE,
-        stream,
-        // Never read `.data` here: on a JPEG it is a lazy accessor that decodes on first read, and the cache asks the
-        // size on every insertion. The size follows the kind, not an average: four bytes per pixel would charge a
-        // 1-bit CCITT page thirty-two times its size, past the cache ceiling, so it would never be kept.
-        (decodedImage) => (decodedImage === undefined ? 0 : countCachedPictureBytes(decodedImage)),
-        decode,
-      );
-  return image === undefined ? { refusal: pictureRefusalOf(ctx.ourDoc, stream.dict) } : { image };
+  return documentCacheOf(ctx.ourDoc).getOrCompute<DecodedImageObject | undefined>(
+    PICTURE,
+    stream,
+    // Never read `.data` here: on a JPEG it is a lazy accessor that decodes on first read, and the cache asks the
+    // size on every insertion. The size follows the kind, not an average: four bytes per pixel would charge a
+    // 1-bit CCITT page thirty-two times its size, past the cache ceiling, so it would never be kept.
+    (decodedImage) => (decodedImage === undefined ? 0 : countCachedPictureBytes(decodedImage)),
+    decode,
+  );
 }
 
 /** Scans the operators for what makes a page a hidden-text candidate: an invisible text mode (`candidate`), a WHITE fill
@@ -674,29 +711,48 @@ function scanHiddenCandidates(ops: readonly PdfOp[]): { candidate: boolean; name
   let candidate = false;
   let namesLayer = false;
   for (const op of ops) {
-    if (op.op === "setTextRenderingMode") {
-      const mode = Array.isArray(op.args) ? ((op.args[0] as number | undefined) ?? 0) : 0;
-      if (INVISIBLE_TEXT_MODES.has(mode)) candidate = true;
-    } else if (
-      op.op === "setFillRGBColor" &&
-      Array.isArray(op.args) &&
-      typeof op.args[0] === "string" &&
-      op.args[0].toLowerCase() === "#ffffff"
-    ) {
+    if (setsInvisibleTextMode(op) || setsWhiteFill(op)) candidate = true;
+    if (namesOptionalContent(op)) {
+      namesLayer = true;
       candidate = true;
-    } else if (
-      op.op === "beginMarkedContentProps" &&
-      Array.isArray(op.args) &&
-      op.args[0] === "OC" &&
-      op.args[1] != null
-    ) {
-      namesLayer = candidate = true;
     }
   }
   return { candidate, namesLayer };
 }
 
-/** The glyph-space scale of a Type 3 font (`FontMatrix[0]`, read from our font object), `undefined` for any other font. */
+/** `Tr` with an invisible text rendering mode (`INVISIBLE_TEXT_MODES`). */
+function setsInvisibleTextMode(op: PdfOp): boolean {
+  if (op.op !== "setTextRenderingMode") return false;
+  const mode = Array.isArray(op.args) ? ((op.args[0] as number | undefined) ?? 0) : 0;
+  return INVISIBLE_TEXT_MODES.has(mode);
+}
+
+/** A non-stroking colour set to white. */
+const setsWhiteFill = (op: PdfOp): boolean =>
+  op.op === "setFillRGBColor" &&
+  Array.isArray(op.args) &&
+  typeof op.args[0] === "string" &&
+  op.args[0].toLowerCase() === "#ffffff";
+
+/** A `BDC /OC` that names an optional-content group (§8.11.3.2). */
+const namesOptionalContent = (op: PdfOp): boolean =>
+  op.op === "beginMarkedContentProps" && Array.isArray(op.args) && op.args[0] === "OC" && op.args[1] != null;
+
+/** The document's optional-content configuration, read the first time a page asks for it, then kept. */
+function createLayerConfigReader(document: PdfObjectsDocument): () => LayerConfig | undefined {
+  let layerConfig: LayerConfig | undefined;
+  let layersRead = false;
+  return () => {
+    if (!layersRead) {
+      layerConfig = layerConfigOf(document);
+      layersRead = true;
+    }
+    return layerConfig;
+  };
+}
+
+/** The glyph-space scale of a Type 3 font
+ (`FontMatrix[0]`, read from our font object), `undefined` for any other font. */
 const createFontScaleReader =
   (fontObjectOf: (name: string) => OurFontObject | undefined): FontScaleOf =>
   (name) => {
@@ -757,31 +813,13 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
     const font = fonts.get(name);
     return font !== undefined && symbolVerdictOf(font);
   };
-  // Two resource names of one font object are one font (`fontObjectsOfPage` shares the object between them).
-  const sameFont = (a: string | undefined, b: string | undefined): boolean => {
-    if (a === b) return true;
-    const fontObjectA = a === undefined ? undefined : fonts.get(a);
-    return fontObjectA !== undefined && fontObjectA === (b === undefined ? undefined : fonts.get(b));
-  };
   const fontScaleOf = createFontScaleReader(fontObjectOf);
   const symbolFontOf = createSymbolFontReader(symbolVerdict);
   const pageObjId = pageObjectIdOf(entry);
   const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = entry.view;
 
-  let hide: HidePolicy | undefined;
-  let glyphs: GlyphFragment[] = [];
-  let glyphsUnavailable: PdfTextUnreadReason | undefined;
-  // A glyph of a font we could not read, which the filter of the published text would have KEPT (`unreadFontKept`).
-  // Only computed when the glyphs were built: a page whose whole text is unread keeps that reason.
-  let fontUnread = false;
-  try {
-    ({ glyphs, hide, fontUnread } = buildPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf));
-  } catch (error) {
-    // NOT narrowed: the page is published without its text rather than failing the document, and the loss
-    // is SAID — the error is classified into a closed word, then dropped (a native error can carry what the file chose).
-    glyphs = [];
-    glyphsUnavailable = textUnreadReasonOf(error);
-  }
+  const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf);
+  const sameFont = createSameFontTest(fonts);
   const runs =
     glyphsUnavailable === undefined
       ? runsOfGlyphs(glyphs, { pageObjId, view: [x0, y0, x1, y1], normalize: normalizeUnicode, sameFont })
@@ -801,6 +839,41 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
     ...(unreadObjects > 0 ? { unreadObjects } : {}),
     runs,
     reference,
+  };
+}
+
+/** The glyphs of a page, or why they could not be built. A glyph of a font we could not read, which the filter of the
+ *  published text would have KEPT (`fontUnread`), is only computed when the glyphs were built: a page whose whole text
+ *  is unread keeps that reason. */
+function readPageGlyphs(
+  ops: PdfOp[],
+  ctx: ReadContext,
+  fontScaleOf: FontScaleOf,
+  symbolFontOf: SymbolFontOf,
+): {
+  glyphs: GlyphFragment[];
+  hide: HidePolicy | undefined;
+  fontUnread: boolean;
+  glyphsUnavailable: PdfTextUnreadReason | undefined;
+} {
+  try {
+    return { ...buildPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf), glyphsUnavailable: undefined };
+  } catch (error) {
+    // NOT narrowed: the page is published without its text rather than failing the document, and the loss
+    // is SAID — the error is classified into a closed word, then dropped (a native error can carry what the file chose).
+    return { glyphs: [], hide: undefined, fontUnread: false, glyphsUnavailable: textUnreadReasonOf(error) };
+  }
+}
+
+/** Do two resource names name one font? Two names of one font object are one font (`fontObjectsOfPage` shares the
+ *  object between them). */
+function createSameFontTest(
+  fonts: ReadonlyMap<string, OurFontObject>,
+): (a: string | undefined, b: string | undefined) => boolean {
+  return (a, b) => {
+    if (a === b) return true;
+    const fontObjectA = a === undefined ? undefined : fonts.get(a);
+    return fontObjectA !== undefined && fontObjectA === (b === undefined ? undefined : fonts.get(b));
   };
 }
 
@@ -962,23 +1035,14 @@ export async function readPdfSource(bytes: Uint8Array, options: ReadPdfSourceOpt
 
   // §14.3.3: the document information carries no text. A refusal of ours while reading it leaves `info` absent, and the
   // read goes on. The outline absorbs its own nodes (`pdf-outline.ts`).
-
   const info = partOrAbsent(() => documentInfoOf(opened.document, bytes));
   const outline = outlineOfDocument(opened.document);
-  let layerConfig: LayerConfig | undefined;
-  let layersRead = false;
   const ctx: ReadContext = {
     file: bytes,
     cost,
     ourDoc: opened.document,
     memo: opened.memo,
-    readLayerConfig: () => {
-      if (!layersRead) {
-        layerConfig = layerConfigOf(opened.document);
-        layersRead = true;
-      }
-      return layerConfig;
-    },
+    readLayerConfig: createLayerConfigReader(opened.document),
     keepOps: wantOps !== undefined || wantGlyphs !== undefined,
     keepGlyphs: wantGlyphs !== undefined,
   };

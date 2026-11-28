@@ -80,20 +80,38 @@ const isSecondDrawingOf = (glyph: GlyphFragment, filedGlyph: GlyphFragment): boo
 function hasFirstDrawingIn(filed: ReadonlyMap<string, readonly GlyphFragment[]>, glyph: GlyphFragment): boolean {
   const own = sizeBucket(glyph.height);
   for (let bucket = Math.max(1, own - 1); bucket <= own + 1; bucket++) {
-    // A neighbour bucket is at most half a point off: its cells can be smaller than the glyph's window, so the span is
-    // counted in its own cells.
-    const cellSpan = Math.ceil(glyph.height / bucketSize(bucket));
-    const { column, row } = gridCellOf(glyph, bucket);
-    for (let dx = -cellSpan; dx <= cellSpan; dx++)
-      for (let dy = -cellSpan; dy <= cellSpan; dy++)
-        if (
-          filed
-            .get(gridCellKey(glyph.text, bucket, column + dx, row + dy))
-            ?.some((filedGlyph) => isSecondDrawingOf(glyph, filedGlyph)) === true
-        )
-          return true;
+    if (hasFirstDrawingInBucket(filed, glyph, bucket)) return true;
   }
   return false;
+}
+
+/** The same question in the cells of one size bucket. */
+function hasFirstDrawingInBucket(
+  filed: ReadonlyMap<string, readonly GlyphFragment[]>,
+  glyph: GlyphFragment,
+  bucket: number,
+): boolean {
+  // A neighbour bucket is at most half a point off: its cells can be smaller than the glyph's window, so the span is
+  // counted in its own cells.
+  const cellSpan = Math.ceil(glyph.height / bucketSize(bucket));
+  const { column, row } = gridCellOf(glyph, bucket);
+  for (let dx = -cellSpan; dx <= cellSpan; dx++) {
+    for (let dy = -cellSpan; dy <= cellSpan; dy++) {
+      const cellGlyphs = filed.get(gridCellKey(glyph.text, bucket, column + dx, row + dy));
+      if (cellGlyphs?.some((filedGlyph) => isSecondDrawingOf(glyph, filedGlyph)) === true) return true;
+    }
+  }
+  return false;
+}
+
+/** Files a glyph in its own cell, unless the cell already holds `DOUBLE_DRAW_MAX_PER_CELL` glyphs. */
+function fileGlyph(filed: Map<string, GlyphFragment[]>, glyph: GlyphFragment): void {
+  const bucket = sizeBucket(glyph.height);
+  const { column, row } = gridCellOf(glyph, bucket);
+  const key = gridCellKey(glyph.text, bucket, column, row);
+  const cellGlyphs = filed.get(key);
+  if (cellGlyphs === undefined) filed.set(key, [glyph]);
+  else if (cellGlyphs.length < DOUBLE_DRAW_MAX_PER_CELL) cellGlyphs.push(glyph);
 }
 
 /** `glyphs` without the second drawing of a glyph; the first one stays, so the reading order is the document's. The same array when nothing is doubled. */
@@ -103,13 +121,9 @@ export function dropDoubleDraws(glyphs: GlyphFragment[]): GlyphFragment[] {
   for (const glyph of glyphs) {
     if (isComparable(glyph)) {
       if (hasFirstDrawingIn(filed, glyph)) continue;
-      const bucket = sizeBucket(glyph.height);
-      const { column, row } = gridCellOf(glyph, bucket);
-      const key = gridCellKey(glyph.text, bucket, column, row);
-      const cellGlyphs = filed.get(key);
-      if (cellGlyphs === undefined) filed.set(key, [glyph]);
-      else if (cellGlyphs.length < DOUBLE_DRAW_MAX_PER_CELL) cellGlyphs.push(glyph);
+      fileGlyph(filed, glyph);
     }
+
     kept.push(glyph);
   }
   return kept.length === glyphs.length ? glyphs : kept;

@@ -262,16 +262,15 @@ export function readPathArg(args: unknown, OPS?: Record<string, number>): PdfPat
   // `args[0]` lives in the SAME code space as `OPS` — its numeric value is `OPS.stroke`, `OPS.fill`, etc. Naming it
   // here is what lets a consumer classify a paint without knowing the codes.
   const paint = OPS === undefined ? undefined : Object.keys(OPS).find((name) => OPS[name] === paintOp);
+  const subpaths = packed === null || packed === undefined ? [] : decodePathSubpaths(packed as ArrayLike<number>);
+  // ⚠️ `minMax` may be a **Float32Array**, on which `Array.isArray` returns `false`: it is read by index. A disc is a
+  // path of CURVES that `decodePathSubpaths` refuses, so `minMax` is then the only trace of its extent — and the
+  // colour dots are detected from it.
+  const box = readNumbersAt(minMax, 4);
   return {
     paintOp,
     ...(paint !== undefined ? { paint } : {}),
-    subpaths: packed === null || packed === undefined ? [] : decodePathSubpaths(packed as ArrayLike<number>),
-    // ⚠️ `minMax` may be a **Float32Array**, on which `Array.isArray` returns `false`: it is read by index. A disc is a
-    // path of CURVES that `decodePathSubpaths` refuses, so `minMax` is then the only trace of its extent — and the
-    // colour dots are detected from it.
-    ...(() => {
-      const box = readNumbersAt(minMax, 4);
-      return box === undefined ? {} : { minMax: box };
-    })(),
+    subpaths,
+    ...(box === undefined ? {} : { minMax: box }),
   };
 }

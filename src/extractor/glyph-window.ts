@@ -50,23 +50,31 @@ export const glyphsOfRun = (
 ): GlyphFragment[] => {
   const em = Math.max(run.fontSize, 1);
   const baselineReach = 0.25 * em;
-  let low = 0;
-  let high = byY.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (byY[middle]!.y <= run.y - baselineReach) low = middle + 1;
-    else high = middle;
-  }
   const found: GlyphFragment[] = [];
   const right = run.x + run.width;
   const startFrom = run.x - options.leftSlackEm * em;
   const startBefore = right - options.rightTrimEm * em;
-  for (let index = low; index < byY.length && byY[index]!.y < run.y + baselineReach; index++) {
+  const isInWindow = (glyph: GlyphFragment): boolean => {
+    if (options.anchor !== "centre") return glyph.x >= startFrom && glyph.x < startBefore;
+    const centreX = glyph.x + glyph.width / 2;
+    return centreX >= run.x && centreX <= right;
+  };
+  const first = findFirstAbove(byY, run.y - baselineReach);
+  for (let index = first; index < byY.length && byY[index]!.y < run.y + baselineReach; index++) {
     const glyph = byY[index]!;
-    if (options.anchor === "centre") {
-      const centreX = glyph.x + glyph.width / 2;
-      if (centreX >= run.x && centreX <= right) found.push(glyph);
-    } else if (glyph.x >= startFrom && glyph.x < startBefore) found.push(glyph);
+    if (isInWindow(glyph)) found.push(glyph);
   }
   return found.sort((a, b) => a.x - b.x);
 };
+
+/** The index of the first glyph of `byY` (sorted by `y`) whose `y` is above `floor`, by bisection. */
+function findFirstAbove(byY: readonly GlyphFragment[], floor: number): number {
+  let low = 0;
+  let high = byY.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (byY[middle]!.y <= floor) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}

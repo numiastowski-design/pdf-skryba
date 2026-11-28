@@ -21,8 +21,18 @@ export interface DeclaredStructure {
 const readName = (value: PdfValue | undefined): string | undefined =>
   value?.kind === "name" ? value.value : undefined;
 
-/** The page's identifier prefix: `p` then the `refKey` of its object. */
-const pageIdPrefixOf = (page: PdfPageEntry): string => `p${refKey(page.ref)}`;
+/** The identifier prefix of a page object: `p` then its `refKey`. */
+const idPrefixOfReference = (reference: { readonly num: number; readonly gen: number }): string =>
+  `p${refKey(reference)}`;
+
+/** The page's identifier prefix. */
+const pageIdPrefixOf = (page: PdfPageEntry): string => idPrefixOfReference(page.ref);
+
+/** Steps of `/RoleMap` followed at most: a cyclic role map does not loop. */
+const ROLE_MAP_MAX_STEPS = 10;
+
+/** Levels of the structure tree walked at most: deeper content is not declared. */
+const STRUCTURE_MAX_DEPTH = 64;
 
 /** What the structure declares for this page, or `undefined` when there is nothing to walk: a page without
  *  `/StructParents`, a document with neither `/StructTreeRoot` nor `/ParentTree`. */
@@ -54,7 +64,7 @@ function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, Declare
   const roleMap = doc.dictOf(root.get("RoleMap"));
   const resolveRole = (name: string | undefined): string | undefined => {
     let current = name;
-    for (let step = 0; step < 10 && current !== undefined; step += 1) {
+    for (let step = 0; step < ROLE_MAP_MAX_STEPS && current !== undefined; step += 1) {
       const next = readName(doc.resolve(roleMap?.get(current)));
       if (next === undefined || next === current) break;
       current = next;
@@ -74,7 +84,7 @@ function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, Declare
     inNote: boolean,
     depth: number,
   ): void => {
-    if (depth > 64) return;
+    if (depth > STRUCTURE_MAX_DEPTH) return;
     if (node?.kind === "ref") {
       const key = refKey(node);
       if (seenRefs.has(key)) return;
@@ -100,7 +110,7 @@ function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, Declare
     const type = readName(doc.resolve(dict.get("Type")));
     // A marked-content reference (MCR, §14.7.4.2) carries its identifier and, maybe, its page.
     if (type === "MCR") {
-      const pagePrefix = readPageIdPrefix(doc, dict) ?? inheritedPage;
+      const pagePrefix = readPageIdPrefix(dict) ?? inheritedPage;
       const mcid = doc.resolve(dict.get("MCID"));
       if (pagePrefix !== undefined && mcid?.kind === "number") recordContent(pagePrefix, mcid.value, inNote);
       return;
@@ -109,7 +119,7 @@ function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, Declare
     if (type === "OBJR") return;
     const role = resolveRole(readName(doc.resolve(dict.get("S"))));
     const isInNote = inNote || role === "Note";
-    const pagePrefix = readPageIdPrefix(doc, dict) ?? inheritedPage;
+    const pagePrefix = readPageIdPrefix(dict) ?? inheritedPage;
     visit(dict.get("K"), pagePrefix, isInNote, depth + 1);
   };
 
@@ -133,8 +143,8 @@ function structureDictOf(value: PdfValue): PdfDict | undefined {
 }
 
 /** The page of an element or a marked-content reference, by its `/Pg`, in the form `pageIdPrefixOf` uses. */
-function readPageIdPrefix(doc: PdfObjectsDocument, dict: PdfDict): string | undefined {
+function readPageIdPrefix(dict: PdfDict): string | undefined {
   const pageReference = dict.get("Pg");
   if (pageReference?.kind !== "ref") return undefined;
-  return `p${refKey(pageReference)}`;
+  return idPrefixOfReference(pageReference);
 }

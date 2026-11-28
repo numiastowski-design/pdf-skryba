@@ -45,9 +45,13 @@ const readRespacedText = (run: PdfTextRun, byY: () => readonly GlyphFragment[]):
       .join(""),
   );
   if (glyphText.length === 0 || removeSpaces(glyphText) !== removeSpaces(run.text)) return undefined;
-  const text = `${run.text.slice(0, run.text.length - run.text.trimStart().length)}${glyphText}${run.text.slice(run.text.trimEnd().length)}`;
+  const text = keepOuterBlanks(run.text, glyphText);
   return text === run.text ? undefined : text;
 };
+
+/** `inner` between the blanks that lead and trail `original`. */
+const keepOuterBlanks = (original: string, inner: string): string =>
+  `${original.slice(0, original.length - original.trimStart().length)}${inner}${original.slice(original.trimEnd().length)}`;
 
 /** The glyphs' text for `run`, or `undefined` when the run is not letter-spaced
  *  or the two readings disagree. */

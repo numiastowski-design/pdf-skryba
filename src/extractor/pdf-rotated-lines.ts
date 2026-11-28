@@ -72,14 +72,15 @@ const appendTo = <V>(map: Map<string, V[]>, key: string, value: V): void => {
 const frameRunsByDirection = (runs: readonly PdfTextRun[]): Map<string, FramedRun[]> => {
   const byDirection = new Map<string, FramedRun[]>();
   for (const run of runs) {
-    const key =
-      writingDirectionTurned(run.matrix) && (run as PositionedItem).links === undefined && run.text.trim() !== ""
-        ? directionKeyOf(run)
-        : undefined;
+    const key = isGatherable(run) ? directionKeyOf(run) : undefined;
     if (key !== undefined) appendTo(byDirection, key, frameRun(run));
   }
   return byDirection;
 };
+
+/** Can the run join a rotated line: turned, carrying no link (the spans index its text) and some text? */
+const isGatherable = (run: PdfTextRun): boolean =>
+  writingDirectionTurned(run.matrix) && (run as PositionedItem).links === undefined && run.text.trim() !== "";
 
 /**
  * `runs` with every line of several rotated runs replaced by one run. `onCopy(copy, source)` is told each copy and the run it stands for

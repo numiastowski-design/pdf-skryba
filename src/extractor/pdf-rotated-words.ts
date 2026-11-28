@@ -37,17 +37,16 @@ const coordinateKeyOf = (x: number, y: number): string => `${x}|${y}`;
 
 /** Does `glyph` lie on `run` (same direction, inside its extent along the axis, on its baseline)? */
 const liesOnRun = (glyph: GlyphFragment, run: PdfTextRun): boolean => {
-  const runAxisLength = Math.hypot(run.matrix.a, run.matrix.b);
-  const glyphAxisLength = Math.hypot(glyph.matrix.a, glyph.matrix.b);
+  const runAxis = unitAxisOf(run.matrix);
+  const glyphAxis = unitAxisOf(glyph.matrix);
   if (
-    runAxisLength === 0 ||
-    glyphAxisLength === 0 ||
-    Math.abs(glyph.matrix.a / glyphAxisLength - run.matrix.a / runAxisLength) > 1e-3 ||
-    Math.abs(glyph.matrix.b / glyphAxisLength - run.matrix.b / runAxisLength) > 1e-3
+    runAxis === undefined ||
+    glyphAxis === undefined ||
+    Math.abs(glyphAxis.x - runAxis.x) > 1e-3 ||
+    Math.abs(glyphAxis.y - runAxis.y) > 1e-3
   )
     return false;
-  const ax = run.matrix.a / runAxisLength;
-  const ay = run.matrix.b / runAxisLength;
+  const { x: ax, y: ay } = runAxis;
   const dx = glyph.x - run.x;
   const dy = glyph.y - run.y;
   const along = dx * ax + dy * ay;
@@ -57,6 +56,12 @@ const liesOnRun = (glyph: GlyphFragment, run: PdfTextRun): boolean => {
     Math.abs(-dx * ay + dy * ax) <= ACROSS_EM * run.fontSize
   );
 };
+
+/** The unit vector of a matrix's writing axis `(a, b)`; `undefined` for a degenerate matrix. */
+function unitAxisOf(matrix: { readonly a: number; readonly b: number }): { x: number; y: number } | undefined {
+  const length = Math.hypot(matrix.a, matrix.b);
+  return length === 0 ? undefined : { x: matrix.a / length, y: matrix.b / length };
+}
 
 /** The rotated glyphs bucketed by the grid cell of their origin: a run only tests the glyphs of the cells its own box touches, so the work
  *  grows with the glyphs near each run, not with runs × glyphs (the cost test of `pdf-rotated-words.test.ts`). */
@@ -73,10 +78,10 @@ const bucketByGridCell = (glyphs: readonly GlyphFragment[]): Map<string, GlyphFr
 
 /** The glyphs in the cells that touch the box `liesOnRun` accepts around `run` (its extent along its axis, widened by the across tolerance). */
 const findGlyphsNearRun = (grid: ReadonlyMap<string, GlyphFragment[]>, run: PdfTextRun): GlyphFragment[] => {
-  const axisLength = Math.hypot(run.matrix.a, run.matrix.b);
-  if (axisLength === 0) return [];
-  const endX = run.x + (run.matrix.a / axisLength) * run.width;
-  const endY = run.y + (run.matrix.b / axisLength) * run.width;
+  const axis = unitAxisOf(run.matrix);
+  if (axis === undefined) return [];
+  const endX = run.x + axis.x * run.width;
+  const endY = run.y + axis.y * run.width;
   const pad = ACROSS_EM * run.fontSize + ALONG_SLACK;
   const near: GlyphFragment[] = [];
   for (
@@ -90,14 +95,22 @@ const findGlyphsNearRun = (grid: ReadonlyMap<string, GlyphFragment[]>, run: PdfT
   return near;
 };
 
+/** The first glyph that is not blank at each origin, by its key: where a run of rotated glyphs starts. */
+function indexByOrigin(rotated: readonly GlyphFragment[]): Map<string, GlyphFragment> {
+  const byStart = new Map<string, GlyphFragment>();
+  for (const glyph of rotated) {
+    const key = coordinateKeyOf(glyph.x, glyph.y);
+    if (glyph.text.trim() !== "" && !byStart.has(key)) byStart.set(key, glyph);
+  }
+  return byStart;
+}
+
 /** `glyphs` with every run of rotated glyphs replaced by one fragment of the word it spells; the same array when nothing is rotated. */
+
 export function gatherRotatedWords(glyphs: readonly GlyphFragment[]): readonly GlyphFragment[] {
   const rotated = glyphs.filter((glyph) => writingDirectionTurned(glyph.matrix));
   if (rotated.length < 2 || rotated.some((glyph) => glyph.href !== undefined)) return glyphs;
-  const byStart = new Map<string, GlyphFragment>();
-  for (const glyph of rotated)
-    if (glyph.text.trim() !== "" && !byStart.has(coordinateKeyOf(glyph.x, glyph.y)))
-      byStart.set(coordinateKeyOf(glyph.x, glyph.y), glyph);
+  const byStart = indexByOrigin(rotated);
   const grid = bucketByGridCell(rotated);
   const words = new Map<GlyphFragment, GlyphFragment>();
   const swallowed = new Set<GlyphFragment>();

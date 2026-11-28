@@ -150,23 +150,35 @@ export function stateOf(doc: PdfObjectsDocument, declared: PdfDict | undefined, 
   // `Identity-H/V`: the code IS the CID. A `UniXXX-{UCS2,UTF16}-[HV]`: the code IS the Unicode code point,
   // so its TEXT is read (`pdf-fonts/predefined-cmaps.ts`) even if its advance needs the CID and abstains.
   const codeForm = encoding === undefined ? undefined : unicodeCodeForm(encoding);
-  if (isComposite && encoding?.startsWith("Identity") !== true && codeForm === undefined) {
-    const state = createUnreadableFontState(2);
-    memo.fonts.set(font, state);
-    return state;
-  }
+  const isUnreadableComposite = isComposite && encoding?.startsWith("Identity") !== true && codeForm === undefined;
+  const state = isUnreadableComposite
+    ? createUnreadableFontState(2)
+    : readFontState(doc, font, memo, { codeForm, isComposite, isDefaultFont: declared === undefined });
+  memo.fonts.set(font, state);
+  return state;
+}
 
-  let state: TextState;
+/** The functions of a font we can read, or `UNKNOWN` when its tables throw; a refusal of the document propagates. */
+function readFontState(
+  doc: PdfObjectsDocument,
+  font: PdfDict,
+  memo: GlyphMemo,
+  shape: {
+    readonly codeForm: ReturnType<typeof unicodeCodeForm>;
+    readonly isComposite: boolean;
+    readonly isDefaultFont: boolean;
+  },
+): TextState {
+  const { codeForm, isComposite, isDefaultFont } = shape;
   try {
-    state = {
+    return {
       text: fontText(doc, font, memo.cmaps, memo.tables),
       declared: fontDeclaredText(doc, font, memo.cmaps, memo.tables),
       width: fontWidths(doc, font, memo.tables),
       // A `UTF16` cuts its codes itself: two bytes, four for a surrogate pair.
       codesOf: (bytes) => readStringCodes(bytes, codeForm, isComposite),
-
       singleByte: !isComposite,
-      read: declared === undefined ? "default-font" : "ours",
+      read: isDefaultFont ? "default-font" : "ours",
     };
   } catch (error) {
     // A refusal of the document (budget exhausted, unreadable stream) stays a refusal: we do not turn it into an abstention.
@@ -174,10 +186,8 @@ export function stateOf(doc: PdfObjectsDocument, declared: PdfDict | undefined, 
     // A font we cannot read does not fail the page, and gets NO stand-in table: its glyphs carry
     // `read: "not-ours"`, neither text nor advance, and the page says its words are missing when the filter of the published text would have kept them
     // (`glyph-positions.ts#unreadFontKept`).
-    state = UNKNOWN;
+    return UNKNOWN;
   }
-  memo.fonts.set(font, state);
-  return state;
 }
 
 /** The codes of a painted string: a `UTF16` CMap cuts its own codes, any other font has a fixed width. */

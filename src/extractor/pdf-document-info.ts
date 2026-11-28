@@ -87,24 +87,35 @@ function hasOnlyInvisibleSignatures(
   return list.items.every((item) => {
     // A field reached twice was judged the first time: a `false` would already have ended the `every`. Without this, nine
     // levels that each list the next one five times make 5^9 visits.
-    if (item.kind === "ref") {
-      const key = refKey(item);
-      if (seen.has(key)) return true;
-      seen.add(key);
-    }
+    if (isSeenBefore(item, seen)) return true;
     const field = doc.dictOf(item);
     if (field === undefined) return false;
     if (field.has("Kids"))
       return depth < MAX_FORM_TREE_DEPTH && hasOnlyInvisibleSignatures(doc, field.get("Kids"), depth + 1, seen);
-    const rect = doc.resolve(field.get("Rect"));
-    const isInvisible =
-      rect?.kind === "array" &&
-      rect.items.every(
-        (coordinate) =>
-          doc.resolve(coordinate)?.kind === "number" && (doc.resolve(coordinate) as { value: number }).value === 0,
-      );
+    const isInvisible = hasZeroRectangle(doc, field);
     return readFieldType(doc, field) === "Sig" && isInvisible;
   });
+}
+
+/** Was this field reached before by the same reference? A reference met for the first time is remembered. */
+function isSeenBefore(item: PdfValue, seen: Set<string>): boolean {
+  if (item.kind !== "ref") return false;
+  const key = refKey(item);
+  if (seen.has(key)) return true;
+  seen.add(key);
+  return false;
+}
+
+/** Is the field's `/Rect` all zero: an invisible widget? */
+function hasZeroRectangle(doc: PdfObjectsDocument, field: PdfDict): boolean {
+  const rect = doc.resolve(field.get("Rect"));
+  return (
+    rect?.kind === "array" &&
+    rect.items.every(
+      (coordinate) =>
+        doc.resolve(coordinate)?.kind === "number" && (doc.resolve(coordinate) as { value: number }).value === 0,
+    )
+  );
 }
 
 /** Is there a form: fields, and not only invisible signatures (`/SigFlags` bit 1, §12.7.2 Table 219)? */

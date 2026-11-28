@@ -218,12 +218,11 @@ const LIGATURE_PRESENTATION_FORMS = /^[\uFB00-\uFB06]$/;
  *  which a search typed with the precomposed « é » does not match. It is done HERE, on the glyph, so that a run built
  *  from glyphs, a link walking the glyphs of a word (`pdf-links.ts`) and a table cell all count the same characters. A
  *  mark painted as a glyph of its own after its base is not composed here (`glyph-accents.ts` does it). */
-const glyphText = (unicode: string): string =>
-  LIGATURE_PRESENTATION_FORMS.test(unicode)
-    ? unicode.normalize("NFKC")
-    : unicode.length > 1
-      ? unicode.normalize("NFC")
-      : unicode;
+function glyphText(unicode: string): string {
+  if (LIGATURE_PRESENTATION_FORMS.test(unicode)) return unicode.normalize("NFKC");
+  if (unicode.length > 1) return unicode.normalize("NFC");
+  return unicode;
+}
 
 /** Operators that MOVE the text and that this module does not cover. Throwing
  *  rather than ignoring: ignoring them would give wrong positions in silence.
@@ -430,25 +429,30 @@ export class MarkedContentStack {
 /** What the walk over one page's operators carries from one operator to the next. */
 interface GlyphWalk {
   /** `BDC /OC` sections have their own stack, independent of `q`/`Q`. */
-  layers: HiddenLayerStack;
-  stack: GraphicsStateStack<TextState>;
+  readonly layers: HiddenLayerStack;
+  readonly stack: GraphicsStateStack<TextState>;
   textMatrix: Matrix2D;
   lineMatrix: Matrix2D;
-  glyphs: GlyphFragment[];
+  readonly glyphs: GlyphFragment[];
   /** Boundary counter (`GlyphFragment.section`). */
   section: number;
   /** The open marked-content levels. */
-  markedContent: MarkedContentStack;
+  readonly markedContent: MarkedContentStack;
   /** The boxes of every NON-white fill and every image painted so far, in page space: what shelters a white glyph drawn over them. */
-  shelterBoxes: { xMin: number; xMax: number; yMin: number; yMax: number }[];
+  readonly shelterBoxes: {
+    readonly xMin: number;
+    readonly xMax: number;
+    readonly yMin: number;
+    readonly yMax: number;
+  }[];
   /** Set once `shelterBoxes` holds `MAX_SHELTER_BOXES_PER_PAGE`: from then on no white glyph is dropped. */
   isShelterListFull: boolean;
-  fontScaleOf: FontScaleOf | undefined;
+  readonly fontScaleOf: FontScaleOf | undefined;
   /** `fontScaleOf` answers, by font name. */
-  fontScales: Map<string, number | undefined>;
-  symbolFontOf: SymbolFontOf | undefined;
+  readonly fontScales: Map<string, number | undefined>;
+  readonly symbolFontOf: SymbolFontOf | undefined;
   /** `symbolFontOf` answers, by font name. */
-  symbolFonts: Map<string, boolean>;
+  readonly symbolFonts: Map<string, boolean>;
   /** Mode 7: a clip text is visible only through what is painted through it. Three values say it: the
    *  current `q`/`Q` depth, the number of paints since the page began, and the clip glyphs not yet judged. */
   depth: number;
@@ -482,22 +486,27 @@ const moveLine = (walk: GlyphWalk, tx: number, ty: number): void => {
 /** `q`, `Q`, `cm`, `Tr`: the graphics-state operators. Returns false for any other operator. */
 function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
   const { stack } = walk;
-  if (op === "save") {
-    stack.save();
-    walk.depth += 1;
-  } else if (op === "restore") {
-    stack.restore();
-    walk.depth = Math.max(0, walk.depth - 1);
-    settleClipGlyphs(walk, walk.depth);
-  } else if (op === "transform") {
-    const state = stack.current;
-    state.ctm = composeMatrix(readMatrixOperand(args, "transform"), state.ctm);
-  } else if (op === "setTextRenderingMode") {
-    stack.current.textRenderMode = typeof args === "number" ? args : readNumberOperand(args, 0);
-  } else {
-    return false;
+  switch (op) {
+    case "save":
+      stack.save();
+      walk.depth += 1;
+      return true;
+    case "restore":
+      stack.restore();
+      walk.depth = Math.max(0, walk.depth - 1);
+      settleClipGlyphs(walk, walk.depth);
+      return true;
+    case "transform": {
+      const state = stack.current;
+      state.ctm = composeMatrix(readMatrixOperand(args, "transform"), state.ctm);
+      return true;
+    }
+    case "setTextRenderingMode":
+      stack.current.textRenderMode = typeof args === "number" ? args : readNumberOperand(args, 0);
+      return true;
+    default:
+      return false;
   }
-  return true;
 }
 
 const WHITE = "#ffffff";
@@ -635,25 +644,33 @@ function applyMarkedContentOperator(
   walk: GlyphWalk,
   isLayerVisible: ((group: unknown) => boolean) | undefined,
 ): boolean {
-  if (op === "beginMarkedContent" || op === "beginMarkedContentProps") {
-    walk.layers.enter(op, args, isLayerVisible);
-    // `BDC`: [tag, MCID or null], the tag already a string; `BMC`: [tag] with the tag still a name object `{ name }`
-    // (a producer may tag its footer with `BMC`).
-    const list = Array.isArray(args) ? (args as unknown[]) : [];
-    const tag = typeof list[0] === "string" ? list[0] : (list[0] as { name?: unknown } | null | undefined)?.name;
-    walk.markedContent.push(
-      typeof list[1] === "number" && Number.isInteger(list[1]) ? list[1] : undefined,
-      tag === "Artifact",
-    );
-    walk.section += 1;
-  } else if (op === "endMarkedContent") {
-    walk.layers.leave();
-    walk.markedContent.pop();
-    walk.section += 1;
-  } else {
-    return false;
+  switch (op) {
+    case "beginMarkedContent":
+    case "beginMarkedContentProps":
+      walk.layers.enter(op, args, isLayerVisible);
+      enterMarkedContent(args, walk);
+      return true;
+    case "endMarkedContent":
+      walk.layers.leave();
+      walk.markedContent.pop();
+      walk.section += 1;
+      return true;
+    default:
+      return false;
   }
-  return true;
+}
+
+/** Opens one marked-content level: its `/MCID`, and whether its tag is `/Artifact`. */
+function enterMarkedContent(args: unknown, walk: GlyphWalk): void {
+  // `BDC`: [tag, MCID or null], the tag already a string; `BMC`: [tag] with the tag still a name object `{ name }`
+  // (a producer may tag its footer with `BMC`).
+  const list = Array.isArray(args) ? (args as unknown[]) : [];
+  const tag = typeof list[0] === "string" ? list[0] : (list[0] as { name?: unknown } | null | undefined)?.name;
+  walk.markedContent.push(
+    typeof list[1] === "number" && Number.isInteger(list[1]) ? list[1] : undefined,
+    tag === "Artifact",
+  );
+  walk.section += 1;
 }
 
 /** The operators of the graphics state, of form XObjects and of marked content. Returns false for any other operator. */
@@ -674,48 +691,73 @@ function applyNonTextOperator(
 
 /** The operators that place the text and line matrices: `BT`, `Tm`, `Td`, `TD`, `T*`. Returns false for any other operator. */
 function applyTextPositioningOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
-  if (op === "beginText") {
-    walk.textMatrix = IDENTITY_MATRIX;
-    walk.lineMatrix = IDENTITY_MATRIX;
-  } else if (op === "setTextMatrix") {
-    walk.textMatrix = readMatrixOperand(args, "setTextMatrix");
-    walk.lineMatrix = walk.textMatrix;
-  } else if (op === "moveText") {
-    moveLine(walk, readNumberOperand(args, 0), readNumberOperand(args, 1));
-  } else if (op === "setLeadingMoveText") {
-    // `TD tx ty` ≡ `−ty TL` then `tx ty Td` (§9.4.2).
-    walk.stack.current.leading = -readNumberOperand(args, 1);
-    moveLine(walk, readNumberOperand(args, 0), readNumberOperand(args, 1));
-  } else if (op === "nextLine") {
-    // `T*` ≡ `Td 0 −TL`, to the letter (§9.4.2).
-    moveLine(walk, 0, -walk.stack.current.leading);
-  } else {
-    return false;
+  switch (op) {
+    case "beginText":
+      walk.textMatrix = IDENTITY_MATRIX;
+      walk.lineMatrix = IDENTITY_MATRIX;
+      return true;
+    case "setTextMatrix":
+      walk.textMatrix = readMatrixOperand(args, "setTextMatrix");
+      walk.lineMatrix = walk.textMatrix;
+      return true;
+    case "moveText":
+      moveLine(walk, readNumberOperand(args, 0), readNumberOperand(args, 1));
+      return true;
+    case "setLeadingMoveText":
+      // `TD tx ty` ≡ `−ty TL` then `tx ty Td` (§9.4.2).
+      walk.stack.current.leading = -readNumberOperand(args, 1);
+      moveLine(walk, readNumberOperand(args, 0), readNumberOperand(args, 1));
+      return true;
+    case "nextLine":
+      // `T*` ≡ `Td 0 −TL`, to the letter (§9.4.2).
+      moveLine(walk, 0, -walk.stack.current.leading);
+      return true;
+    default:
+      return false;
   }
-  return true;
 }
 
 /** The operators that set a field of the text state: `TL`, `Tf`, `Ts`, `Tc`, `Tw`, `Tz`. Returns false for any other operator. */
 function applyTextStateOperator(op: string, args: unknown, state: TextState): boolean {
-  if (op === "setLeading") {
-    // `TL` alone moves nothing: it feeds `T*`. Following it is what makes
-    // `T*` exact instead of guessed.
-    state.leading = readNumberOperand(args, 0);
-  } else if (op === "setFont") {
-    state.fontSize = Math.abs(readNumberOperand(args, 1));
-    state.fontName = Array.isArray(args) && typeof args[0] === "string" ? args[0] : "";
-  } else if (op === "setTextRise") {
-    state.rise = readNumberOperand(args, 0);
-  } else if (op === "setCharSpacing") {
-    state.characterSpacing = readNumberOperand(args, 0);
-  } else if (op === "setWordSpacing") {
-    state.wordSpacing = readNumberOperand(args, 0);
-  } else if (op === "setHScale") {
-    state.horizontalScaling = readNumberOperand(args, 0) / 100;
-  } else {
-    return false;
+  switch (op) {
+    case "setLeading":
+      // `TL` alone moves nothing: it feeds `T*`. Following it is what makes `T*` exact instead of guessed.
+      state.leading = readNumberOperand(args, 0);
+      return true;
+    case "setFont":
+      state.fontSize = Math.abs(readNumberOperand(args, 1));
+      state.fontName = Array.isArray(args) && typeof args[0] === "string" ? args[0] : "";
+      return true;
+    case "setTextRise":
+      state.rise = readNumberOperand(args, 0);
+      return true;
+    case "setCharSpacing":
+      state.characterSpacing = readNumberOperand(args, 0);
+      return true;
+    case "setWordSpacing":
+      state.wordSpacing = readNumberOperand(args, 0);
+      return true;
+    case "setHScale":
+      state.horizontalScaling = readNumberOperand(args, 0) / 100;
+      return true;
+    default:
+      return false;
   }
-  return true;
+}
+
+/** Any operator but a text-showing one: graphics state, colour, paints, forms, marked content, text positioning and
+ *  text state. Returns false for an operator none of them covers. */
+function applyOperator(
+  op: string,
+  args: unknown,
+  walk: GlyphWalk,
+  isLayerVisible: ((group: unknown) => boolean) | undefined,
+): boolean {
+  return (
+    applyNonTextOperator(op, args, walk, isLayerVisible) ||
+    applyTextPositioningOperator(op, args, walk) ||
+    applyTextStateOperator(op, args, walk.stack.current)
+  );
 }
 
 /** Is this an operator that moves or sets text and that no branch above covers? Guessing a position would be worse than failing. */
@@ -815,6 +857,14 @@ function measureRiseShift(
   return { x: origin.x - flat.x, y: origin.y - flat.y };
 }
 
+/** The horizontal displacement after a glyph, in unscaled text space (§9.4.4): `(w0 × Tfs + Tc + Tw) × Th`, `Tw` for
+ *  a glyph marked `isSpace` only. `w0` is in thousandths of an em, or in glyph space scaled by `fontScale` (Type 3). */
+function computeAdvance(shown: GlyphLike, fontScale: number | undefined, state: TextState): number {
+  const { fontSize, characterSpacing, wordSpacing, horizontalScaling } = state;
+  const glyphAdvance = fontScale === undefined ? (shown.width ?? 0) / 1000 : (shown.width ?? 0) * fontScale;
+  return (glyphAdvance * fontSize + characterSpacing + (shown.isSpace === true ? wordSpacing : 0)) * horizontalScaling;
+}
+
 /** `Tj`/`TJ`: one fragment per glyph of the shown items, the text matrix moving on after each. `runId` is the index of the operator. */
 function showGlyphs(
   args: unknown,
@@ -824,8 +874,7 @@ function showGlyphs(
 ): void {
   const items = (Array.isArray(args) ? args[0] : undefined) as unknown[] | undefined;
   if (!Array.isArray(items)) return;
-  const { ctm, fontSize, fontName, rise, textRenderMode, horizontalScaling, characterSpacing, wordSpacing } =
-    walk.stack.current;
+  const { ctm, fontSize, fontName, rise, textRenderMode, horizontalScaling } = walk.stack.current;
   const fontScale = readFontScale(walk, fontName);
   const inSymbolFont = isSymbolFontInWalk(walk, fontName);
   const mcid = walk.markedContent.innermostMcid;
@@ -847,9 +896,7 @@ function showGlyphs(
     const textRenderingMatrix = composeMatrix(textSpaceParameters, composeMatrix(walk.textMatrix, ctm));
     const origin = applyMatrix(textRenderingMatrix, 0, 0);
 
-    const glyphAdvance = fontScale === undefined ? (shown.width ?? 0) / 1000 : (shown.width ?? 0) * fontScale;
-    const advance =
-      (glyphAdvance * fontSize + characterSpacing + (shown.isSpace === true ? wordSpacing : 0)) * horizontalScaling;
+    const advance = computeAdvance(shown, fontScale, walk.stack.current);
     const nextTextMatrix = composeMatrix(translateMatrix(advance, 0), walk.textMatrix);
     // The width is the distance between the two origins, not a product:
     // that is what keeps it right under rotation, with no special case.
@@ -859,12 +906,13 @@ function showGlyphs(
     const placed = readPlacedText(shown, inSymbolFont);
     if (placed !== undefined) {
       const riseShift = measureRiseShift(rise, textSpaceParameters, composeMatrix(walk.textMatrix, ctm), origin);
+      const height = Math.hypot(textRenderingMatrix.c, textRenderingMatrix.d);
       walk.glyphs.push({
         ...placed,
         x: origin.x,
         y: origin.y,
         width,
-        height: Math.hypot(textRenderingMatrix.c, textRenderingMatrix.d),
+        height,
         matrix: textRenderingMatrix,
         runId,
         stroked: STROKED_TEXT_MODES.has(textRenderMode),
@@ -875,13 +923,7 @@ function showGlyphs(
         section: walk.section,
         ...(mcid === undefined ? {} : { mcid }),
         artifact,
-        ...readGlyphMark(
-          walk,
-          isLayerVisible,
-          textRenderMode,
-          Math.hypot(textRenderingMatrix.c, textRenderingMatrix.d),
-          origin,
-        ),
+        ...readGlyphMark(walk, isLayerVisible, textRenderMode, height, origin),
       });
       // Its verdict waits for what gets painted: `settleClipGlyphs` gives it at the `Q` that closes its clip.
       if (textRenderMode === CLIP_ONLY_MODE)
@@ -903,7 +945,24 @@ export function readGlyphs(
   fontScaleOf?: FontScaleOf,
   symbolFontOf?: SymbolFontOf,
 ): GlyphFragment[] {
-  const walk: GlyphWalk = {
+  const walk = createGlyphWalk(fontScaleOf, symbolFontOf);
+  for (let i = 0; i < ops.length; i++) {
+    const { op, args } = ops[i]!;
+    if (op === "showText" || op === "showSpacedText") {
+      showGlyphs(args, i, walk, isLayerVisible);
+      continue;
+    }
+    if (applyOperator(op, args, walk, isLayerVisible)) continue;
+    if (isUnsupportedTextOperator(op)) throw new GlyphBuilderAbstention("text-operator", op);
+  }
+
+  settleClipGlyphs(walk, -1);
+  return walk.glyphs;
+}
+
+/** The walk at the start of a page: the initial graphics state (§8.4.1, black fill §8.6.8), no text object open. */
+function createGlyphWalk(fontScaleOf: FontScaleOf | undefined, symbolFontOf: SymbolFontOf | undefined): GlyphWalk {
+  return {
     layers: new HiddenLayerStack(),
     stack: new GraphicsStateStack<TextState>({
       ctm: IDENTITY_MATRIX,
@@ -932,24 +991,6 @@ export function readGlyphs(
     symbolFontOf,
     symbolFonts: new Map(),
   };
-
-  for (let i = 0; i < ops.length; i++) {
-    const { op, args } = ops[i]!;
-    if (op === "showText" || op === "showSpacedText") {
-      showGlyphs(args, i, walk, isLayerVisible);
-    } else if (!(
-      applyNonTextOperator(op, args, walk, isLayerVisible) ||
-      applyTextPositioningOperator(op, args, walk) ||
-      applyTextStateOperator(op, args, walk.stack.current)
-    )) {
-      if (isUnsupportedTextOperator(op)) {
-        throw new GlyphBuilderAbstention("text-operator", op);
-      }
-    }
-  }
-
-  settleClipGlyphs(walk, -1);
-  return walk.glyphs;
 }
 
 /**

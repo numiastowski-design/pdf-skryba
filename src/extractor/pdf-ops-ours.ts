@@ -287,15 +287,26 @@ function emitTextOperator(
   operands: readonly PdfValue[],
   out: PdfOp[],
 ): boolean {
-  if (op === "Tf") emitSetFont(context, frame, operands, out);
-  else if (op === "Tj") emitShowText(context, frame, operands, out);
-  else if (op === "'") {
-    out.push({ op: "nextLine", args: [] });
-    emitShowText(context, frame, operands, out);
-  } else if (op === '"') emitDoubleQuoteShowText(context, frame, operands, out);
-  else if (op === "TJ") emitShowSpacedText(context, frame, operands, out);
-  else return false;
-  return true;
+  switch (op) {
+    case "Tf":
+      emitSetFont(context, frame, operands, out);
+      return true;
+    case "Tj":
+      emitShowText(context, frame, operands, out);
+      return true;
+    case "'":
+      out.push({ op: "nextLine", args: [] });
+      emitShowText(context, frame, operands, out);
+      return true;
+    case '"':
+      emitDoubleQuoteShowText(context, frame, operands, out);
+      return true;
+    case "TJ":
+      emitShowSpacedText(context, frame, operands, out);
+      return true;
+    default:
+      return false;
+  }
 }
 
 /** The marked-content and `Do` operators. Returns whether the operator was handled. */
@@ -306,11 +317,20 @@ function emitMarkedContentOrXObjectOperator(
   operands: readonly PdfValue[],
   out: PdfOp[],
 ): boolean {
-  if (op === "EMC") out.push({ op: "endMarkedContent", args: [] });
-  else if (op === "BDC" || op === "BMC") emitMarkedContent(context, frame, op, operands, out);
-  else if (op === "Do") emitXObject(context, frame, readName(operands[0]), out);
-  else return false;
-  return true;
+  switch (op) {
+    case "EMC":
+      out.push({ op: "endMarkedContent", args: [] });
+      return true;
+    case "BDC":
+    case "BMC":
+      emitMarkedContent(context, frame, op, operands, out);
+      return true;
+    case "Do":
+      emitXObject(context, frame, readName(operands[0]), out);
+      return true;
+    default:
+      return false;
+  }
 }
 
 /** `Tf /name size`: the font of this resource becomes the text state's, and the operator names it by our key. */
@@ -545,9 +565,22 @@ function readDeviceFillColour(
 
 /** A plain JavaScript value of a content operand (what the walkers read): numbers, names as text, arrays as arrays. */
 function toPlainValue(value: PdfValue): unknown {
-  if (value.kind === "number") return value.value;
-  if (value.kind === "name") return value.value;
-  if (value.kind === "bool") return value.value;
-  if (value.kind === "array") return value.items.map(toPlainValue);
-  return undefined;
+  switch (value.kind) {
+    case "number":
+    case "name":
+    case "bool":
+      return value.value;
+    case "array":
+      return value.items.map(toPlainValue);
+    case "null":
+    case "string":
+    case "dict":
+    case "ref":
+    case "stream":
+      return undefined;
+    default: {
+      const unreachable: never = value;
+      return unreachable;
+    }
+  }
 }

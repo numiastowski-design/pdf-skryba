@@ -136,37 +136,36 @@ function isUserPasswordEmpty(security: StandardSecurity, key: Uint8Array): boole
   return digest.subarray(0, 16).every((byte, index) => byte === security.u[index]);
 }
 
+/** Is the algorithm one this handler implements: `/V` 1 or 2 (RC4) and `/R` 2 to 4? `/V` 4 and 5 go through crypt
+ *  filters (AES): not handled, see the header. `/V` 0 is not a valid value. */
+const isHandledAlgorithm = (security: StandardSecurity): boolean =>
+  (security.v === 1 || security.v === 2) && (security.r === 2 || security.r === 3 || security.r === 4);
+
 /** The decryptor of a handled algorithm, `undefined` for any other. */
 function createStandardDecryptor(security: StandardSecurity): PdfDecryptor | undefined {
-  // `/V` 4 and 5 go through crypt filters (AES): not handled, see the header. `/V` 0 is not a valid value.
-  if (security.v !== 1 && security.v !== 2) return undefined;
-  if (security.r !== 2 && security.r !== 3 && security.r !== 4) return undefined;
+  if (!isHandledAlgorithm(security)) return undefined;
   const key = computeEncryptionKey(security);
+  return { decryptStream: (num, gen, data) => rc4(computeObjectKey(key, num, gen), data) };
+}
 
-  return {
-    decryptStream(num, gen, data) {
-      // Algorithm 1 (§7.6.2): the object key. The three low-order bytes of the object number, then the two low-order
-      // bytes of the generation number, low-order byte first.
-      const extended = new Uint8Array(key.length + 5);
-      extended.set(key, 0);
-      extended[key.length] = num & 0xff;
-      extended[key.length + 1] = (num >> 8) & 0xff;
-      extended[key.length + 2] = (num >> 16) & 0xff;
-      extended[key.length + 3] = gen & 0xff;
-      extended[key.length + 4] = (gen >> 8) & 0xff;
-      // At most 16 bytes (step d), never beyond.
-      const objectKey = md5(extended).subarray(0, Math.min(key.length + 5, 16));
-      return rc4(objectKey, data);
-    },
-  };
+/** Algorithm 1 (§7.6.2): the key of one object. The encryption key, then the three low-order bytes of the object number
+ *  and the two low-order bytes of the generation number, low-order byte first, hashed; at most 16 bytes (step d). */
+function computeObjectKey(key: Uint8Array, num: number, gen: number): Uint8Array {
+  const extended = new Uint8Array(key.length + 5);
+  extended.set(key, 0);
+  extended[key.length] = num & 0xff;
+  extended[key.length + 1] = (num >> 8) & 0xff;
+  extended[key.length + 2] = (num >> 16) & 0xff;
+  extended[key.length + 3] = gen & 0xff;
+  extended[key.length + 4] = (gen >> 8) & 0xff;
+  return md5(extended).subarray(0, Math.min(key.length + 5, 16));
 }
 
 /** What the standard handler can do with this security. Separate from the pdf-lib reading (`./pdf-decrypt-pdflib.ts`)
  *  so it can be exercised on a FABRICATED security: tampering with `/U` produces exactly what the code sees for a
  *  document protected by a real password. */
 export function standardOutcome(security: StandardSecurity): DecryptOutcome {
-  if (security.v !== 1 && security.v !== 2) return { kind: "unsupported" };
-  if (security.r !== 2 && security.r !== 3 && security.r !== 4) return { kind: "unsupported" };
+  if (!isHandledAlgorithm(security)) return { kind: "unsupported" };
   const key = computeEncryptionKey(security);
   // ORDER MATTERS: an unhandled algorithm says NOTHING about the password, so
   // it must never be reported as "protected". Only a case we know how to

@@ -47,7 +47,9 @@ const WHITESPACE = new Set([0x00, 0x09, 0x0a, 0x0c, 0x0d, 0x20]);
 /** The next `>> stream` at or after `from` — whitespace and comments allowed between — as `dictEnd` (just after the `>>`) and `keywordAt`.
  *  Written by hand, not as a regex: `(?:…|%[^\r\n]*[\r\n])*` backtracked quadratically on a file made of `>>%`. The end of a
  *  comment is cached, so a run of comments with no line ending is read once. */
-function createStreamKeywordFinder(text: string): (from: number) => { dictEnd: number; keywordAt: number } | undefined {
+function createStreamKeywordFinder(
+  text: string,
+): (from: number) => { readonly dictEnd: number; readonly keywordAt: number } | undefined {
   let commentEnd = -1;
   const findCommentEnd = (start: number): number => {
     if (commentEnd >= start) return commentEnd;
@@ -56,19 +58,23 @@ function createStreamKeywordFinder(text: string): (from: number) => { dictEnd: n
     commentEnd = offset;
     return offset;
   };
+  /** The first offset at or after `start` that is neither white space nor inside a comment. */
+  const skipWhitespaceAndComments = (start: number): number => {
+    let offset = start;
+    for (;;) {
+      const charCode = text.charCodeAt(offset);
+      if (WHITESPACE.has(charCode)) offset += 1;
+      else if (charCode === 0x25) offset = findCommentEnd(offset);
+      else return offset;
+    }
+  };
   return (from) => {
     for (
       let dictionaryEnd = text.indexOf(">>", from);
       dictionaryEnd >= 0;
       dictionaryEnd = text.indexOf(">>", dictionaryEnd + 1)
     ) {
-      let offset = dictionaryEnd + 2;
-      for (;;) {
-        const charCode = text.charCodeAt(offset);
-        if (WHITESPACE.has(charCode)) offset += 1;
-        else if (charCode === 0x25) offset = findCommentEnd(offset);
-        else break;
-      }
+      const offset = skipWhitespaceAndComments(dictionaryEnd + 2);
       if (text.startsWith("stream", offset)) return { dictEnd: dictionaryEnd + 2, keywordAt: offset };
     }
     return undefined;
