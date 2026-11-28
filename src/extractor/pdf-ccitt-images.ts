@@ -22,7 +22,7 @@ export interface DecodedImageObject {
   readonly data: Uint8Array;
   /** 🔴 THE BYTES THIS OBJECT RETAINS, when its `data` is LAZY and the kind alone would lie (`pdf-jpeg-images.ts`:
    *  compressed bytes before any decode, plus the pixels once decoded). The document cache charges this when it is
-   *  given (`pdf-source.ts#cachedPictureBytes`); a reader whose `data` is already materialised leaves it out and is
+   *  given (`pdf-source.ts#countCachedPictureBytes`); a reader whose `data` is already materialised leaves it out and is
    *  charged by its kind. */
   readonly heldBytes?: number;
 }

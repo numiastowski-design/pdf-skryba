@@ -141,8 +141,8 @@ function findCutBefore(
 ): { cut: Cut; gap: number } {
   const { previous } = run;
   if (isOffRunAxis(run, glyph)) return { cut: "cut", gap: 0 };
-  const { along, across } = measureFromLastInk(run, base);
-  const gap = along - run.lastInk.width;
+  const gap = alongFromLastInk(run, base) - run.lastInk.width;
+  const across = acrossFromLastInk(run, base);
   // Font and size are read BEFORE the line change, so a smaller superscript raised 0.33 em is a cut, not a new line:
   // `hasEOL` is read downstream to join runs, and a superscript must not end its line. The blank run
   // is kept off a line change in `runsOfGlyphs` instead, by the baselines.
@@ -164,9 +164,8 @@ function findCutBefore(
 function overlapsLastInk(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: number }): boolean {
   if (!run.hasInk) return false;
   if (isOffRunAxis(run, glyph)) return false;
-  const { along, across } = measureFromLastInk(run, base);
-  if (Math.abs(across) > BASELINE_SHIFT_EM * run.size) return false;
-  return along < run.lastInk.width - OVERLAP_EM * run.size;
+  if (Math.abs(acrossFromLastInk(run, base)) > BASELINE_SHIFT_EM * run.size) return false;
+  return alongFromLastInk(run, base) < run.lastInk.width - OVERLAP_EM * run.size;
 }
 
 /** Does `glyph` write in another direction than the run, beyond float noise? */
@@ -175,17 +174,24 @@ function isOffRunAxis(run: OpenRun, glyph: GlyphFragment): boolean {
   return Math.abs(axis.x - run.axis.x) > SAME_RELATIVE || Math.abs(axis.y - run.axis.y) > SAME_RELATIVE;
 }
 
-/** Where a baseline point lies from the run's last letter, along the run's axis and across it. */
-function measureFromLastInk(run: OpenRun, base: { x: number; y: number }): { along: number; across: number } {
+/** How far a baseline point lies from the run's last letter along the run's axis. */
+function alongFromLastInk(run: OpenRun, base: { x: number; y: number }): number {
   const dx = base.x - run.lastInkBase.x;
   const dy = base.y - run.lastInkBase.y;
-  return { along: dx * run.axis.x + dy * run.axis.y, across: -dx * run.axis.y + dy * run.axis.x };
+  return dx * run.axis.x + dy * run.axis.y;
+}
+
+/** How far a baseline point lies from the run's last letter across the run's axis. */
+function acrossFromLastInk(run: OpenRun, base: { x: number; y: number }): number {
+  const dx = base.x - run.lastInkBase.x;
+  const dy = base.y - run.lastInkBase.y;
+  return -dx * run.axis.y + dy * run.axis.x;
 }
 
 /** Two letter runs on one baseline: the next run's first letter lies within the baseline-shift tolerance of the previous
  *  run's last letter, across the previous run's axis. */
 function sharesBaseline(before: OpenRun, after: OpenRun): boolean {
-  const { across } = measureFromLastInk(before, baselineOriginOf(after.first));
+  const across = acrossFromLastInk(before, baselineOriginOf(after.first));
   return Math.abs(across) <= BASELINE_SHIFT_EM * Math.max(before.size, after.size);
 }
 

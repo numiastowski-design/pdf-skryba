@@ -751,8 +751,8 @@ function createLayerConfigReader(document: PdfObjectsDocument): () => LayerConfi
   };
 }
 
-/** The glyph-space scale of a Type 3 font
- (`FontMatrix[0]`, read from our font object), `undefined` for any other font. */
+/** The glyph-space scale of a Type 3 font (`FontMatrix[0]`, read from our font object), `undefined` for any other
+ *  font. */
 const createFontScaleReader =
   (fontObjectOf: (name: string) => OurFontObject | undefined): FontScaleOf =>
   (name) => {

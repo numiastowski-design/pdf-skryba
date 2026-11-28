@@ -123,7 +123,6 @@ export function dropDoubleDraws(glyphs: GlyphFragment[]): GlyphFragment[] {
       if (hasFirstDrawingIn(filed, glyph)) continue;
       fileGlyph(filed, glyph);
     }
-
     kept.push(glyph);
   }
   return kept.length === glyphs.length ? glyphs : kept;

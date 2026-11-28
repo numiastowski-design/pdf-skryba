@@ -580,7 +580,8 @@ function toPlainValue(value: PdfValue): unknown {
       return undefined;
     default: {
       const unreachable: never = value;
-      return unreachable;
+      void unreachable;
+      return undefined;
     }
   }
 }
