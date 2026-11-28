@@ -87,17 +87,21 @@ export function classifyPdfTool(
   for (const rule of TOOL_TABLE) {
     const hit = strings.find((text) => rule.matches.test(text));
     if (hit === undefined) continue;
-    // The version may sit in the other string (Creator « Microsoft Word », Producer « Microsoft Word 2016 »).
-    const version =
-      rule.version === undefined
-        ? undefined
-        : strings.map((text) => rule.version!.exec(text)?.[1]).find((captured) => captured !== undefined);
+    const version = capturedVersion(rule, strings);
     return {
       tool: rule.label,
       ...(version !== undefined && version.length <= PDF_TOOL_VERSION_MAX_CHARS ? { toolVersion: version } : {}),
     };
   }
   return { tool: "other" };
+}
+
+/** The version the rule captures in either string, the first that carries one. The version may sit in the other string
+ *  (Creator « Microsoft Word », Producer « Microsoft Word 2016 »). */
+function capturedVersion(rule: ToolRule, strings: readonly string[]): string | undefined {
+  const { version } = rule;
+  if (version === undefined) return undefined;
+  return strings.map((text) => version.exec(text)?.[1]).find((captured) => captured !== undefined);
 }
 
 /** 🔴 SECURITY BOUND: the longest tool version the card keeps (« 5.5.13.2 », « CS6 », « m120 »), so the facts stay small.

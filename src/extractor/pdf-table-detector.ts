@@ -284,32 +284,44 @@ function fillAlphaOf(args: unknown, current: number): number {
 function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
   const { stack } = walker;
   const state = stack.current;
-  if (op === "save") {
-    stack.save();
-  } else if (op === "restore") {
-    stack.restore();
-  } else if (op === "paintFormXObjectBegin") {
-    // A form XObject runs in its own graphics state, and its /Matrix is concatenated to the CTM before its content
-    // (ISO 32000-1 §8.10.1). 🔴 Past the depth cap the form is not isolated; its End is paired the same way.
-    const formMatrix = readFormMatrix(args);
-    stack.form((current) => ({
-      ...current,
-      matrix: formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix),
-    }));
-  } else if (op === "paintFormXObjectEnd") {
-    stack.restore();
-  } else if (op === "transform") {
-    // `cm` (§8.4.4): the operand matrix is concatenated to the CTM, already decoded into one shape.
-    state.matrix = composeMatrix(args as Matrix2D, state.matrix);
-  } else if (op === "setLineWidth") {
-    state.lineWidth = (args as number[])[0] ?? state.lineWidth;
-  } else if (op === "setFillRGBColor") {
-    // The colour arrives as a hexadecimal STRING (`"#f80a0a"`), never as three numbers.
-    state.fillColor = String((args as string[])[0] ?? state.fillColor);
-  } else if (op === "setGState") {
-    state.fillAlpha = fillAlphaOf(args, state.fillAlpha);
-  } else if (op === "setTextRenderingMode") {
-    state.textMode = (args as number[])[0] ?? 0;
+  switch (op) {
+    case "save":
+      stack.save();
+      return;
+    case "restore":
+    case "paintFormXObjectEnd":
+      stack.restore();
+      return;
+    case "paintFormXObjectBegin": {
+      // A form XObject runs in its own graphics state, and its /Matrix is concatenated to the CTM before its content
+      // (ISO 32000-1 §8.10.1). 🔴 Past the depth cap the form is not isolated; its End is paired the same way.
+      const formMatrix = readFormMatrix(args);
+      stack.form((current) => ({
+        ...current,
+        matrix: formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix),
+      }));
+      return;
+    }
+    case "transform":
+      // `cm` (§8.4.4): the operand matrix is concatenated to the CTM, already decoded into one shape.
+      state.matrix = composeMatrix(args as Matrix2D, state.matrix);
+      return;
+    case "setLineWidth":
+      state.lineWidth = (args as number[])[0] ?? state.lineWidth;
+      return;
+    case "setFillRGBColor":
+      // The colour arrives as a hexadecimal STRING (`"#f80a0a"`), never as three numbers.
+      state.fillColor = String((args as string[])[0] ?? state.fillColor);
+      return;
+    case "setGState":
+      state.fillAlpha = fillAlphaOf(args, state.fillAlpha);
+      return;
+    case "setTextRenderingMode":
+      state.textMode = (args as number[])[0] ?? 0;
+      return;
+    default:
+      // Any other operator leaves the part of the graphics state the walk reads unchanged.
+      return;
   }
 }
 
@@ -469,16 +481,30 @@ export function walkPage(
   };
 
   for (const { op, args } of ops) {
-    if (op === "constructPath") recordPath(walker, args);
-    else if (op === "showText" || op === "showSpacedText") countShownText(walker);
-    // A STENCIL MASK IS AN IMAGE TOO, for the box and for the count. `/ImageMask true` (ISO 32000-1 §8.9.6.2) is a 1-bit
-    // picture painted with the fill colour — a monochrome logo, a stamp, a rule. Ignored, it would leave the page with
-    // nothing counted; recorded here, it goes through the ordinary road and comes out counted and named.
-    else if (op === "paintImageXObject" || op === "paintInlineImageXObject" || op === "paintImageMaskXObject")
-      recordImage(walker, args);
-    else if (op === "beginMarkedContent" || op === "beginMarkedContentProps" || op === "endMarkedContent")
-      applyMarkedContentOp(op, args, walker, isLayerVisible);
-    else applyStateOp(op, args, walker);
+    switch (op) {
+      case "constructPath":
+        recordPath(walker, args);
+        break;
+      case "showText":
+      case "showSpacedText":
+        countShownText(walker);
+        break;
+      // A STENCIL MASK IS AN IMAGE TOO, for the box and for the count. `/ImageMask true` (ISO 32000-1 §8.9.6.2) is a
+      // 1-bit picture painted with the fill colour — a monochrome logo, a stamp, a rule. Ignored, it would leave the page
+      // with nothing counted; recorded here, it goes through the ordinary road and comes out counted and named.
+      case "paintImageXObject":
+      case "paintInlineImageXObject":
+      case "paintImageMaskXObject":
+        recordImage(walker, args);
+        break;
+      case "beginMarkedContent":
+      case "beginMarkedContentProps":
+      case "endMarkedContent":
+        applyMarkedContentOp(op, args, walker, isLayerVisible);
+        break;
+      default:
+        applyStateOp(op, args, walker);
+    }
   }
 
   return {
@@ -653,6 +679,97 @@ function fragmentsInRowExtent(grid: TableGrid, fragments: readonly Fragment[]): 
   return fragments.filter((fragment) => fragment.y >= bottom && fragment.y <= top && fragment.text.trim().length > 0);
 }
 
+/** The image signals of the document, filled page by page. */
+type ImageSignals = Pick<PdfPageSignals, "inlineImagesByPage" | "blockImagesByPage" | "droppedImagesByPage">;
+
+/** A large image of the page, without its object: counted as dropped, by cause, and named by its ORDER among the page's
+ *  pictures — this is the very case where our reader gave no object (`imageRef`), so there is no object number to give,
+ *  and the resource name is written by the file (document content, never in a notice). The cause comes from the
+ *  boundary, which read the dictionary. */
+function recordDroppedImage(
+  images: ImageSignals,
+  pageIndex: number,
+  page: PdfSourcePage,
+  box: ImageBox,
+  order: number,
+): void {
+  const dropped = images.droppedImagesByPage.get(pageIndex) ?? { slow: 0, unreadable: 0, places: [] };
+  dropped[page.imageFailure(box.name) ?? "unreadable"] += 1;
+  dropped.places.push({ id: `#${String(order + 1)}`, why: page.imageRefusal(box.name) ?? "bytes" });
+  images.droppedImagesByPage.set(pageIndex, dropped);
+}
+
+/** A large image with its PDF object: its footprint, its object and its resource name. */
+function blockImageOf(box: ImageBox, ref: string): BlockImage {
+  return {
+    xMin: box.xMin,
+    xMax: box.xMax,
+    yMin: box.yMin,
+    yMax: box.yMax,
+    ref,
+    name: box.name,
+    drawnWidth: box.drawnWidth,
+    artifact: box.artifact,
+  };
+}
+
+/** The page's pictures, sorted by their drawn height: a marker in a line below `inlineMaxHeight` (encoded here), a block
+ *  above it (read later by its PDF object, `pdf-embedded-images`; one with no object is counted as dropped, by cause). */
+function classifyImages(
+  images: ImageSignals,
+  pageIndex: number,
+  page: PdfSourcePage,
+  imageBoxes: readonly ImageBox[],
+  inlineMaxHeight: number,
+): void {
+  const inlineImages: InlineImage[] = [];
+  const blockImages: BlockImage[] = [];
+  for (const [order, box] of imageBoxes.entries()) {
+    if (box.yMax - box.yMin > inlineMaxHeight) {
+      // A BLOCK, NOT A MARKER: read from the PDF structure by its object (`pdf-embedded-images`), never re-encoded here.
+      const ref = page.imageRef(box.name);
+      if (ref === undefined) recordDroppedImage(images, pageIndex, page, box, order);
+      else blockImages.push(blockImageOf(box, ref));
+      continue;
+    }
+    const png = encodeImageObject(page, box.name);
+    if (png !== undefined) inlineImages.push({ xMin: box.xMin, xMax: box.xMax, yMin: box.yMin, yMax: box.yMax, png });
+  }
+  if (inlineImages.length > 0) images.inlineImagesByPage.set(pageIndex, inlineImages);
+  if (blockImages.length > 0) images.blockImagesByPage.set(pageIndex, blockImages);
+}
+
+/** The vector grids with the doubled edge of each thick rail merged into ONE column boundary
+ *  (`straddled-boundaries.ts`); rows are not touched. The guard reads what the geometry reads: rotated runs stay out of
+ *  `fragmentsByLine` (their boxes are false), and only the fragments inside a grid's row extent can veto a merge — prose
+ *  elsewhere on the page says nothing about the grid's rails (same scoping as `gridHoldsItsContent`). Centres are built
+ *  per grid, only when one exists. */
+function withMergedDoubledRails(grids: readonly TableGrid[], fragmentsByLine: readonly Fragment[][]): TableGrid[] {
+  let flatFragments: readonly Fragment[] | undefined;
+  return grids.map((grid) => {
+    const columns = grid.colBoundaries;
+    // Short-circuit: no pair of consecutive boundaries within `MAX_NARROW_COLUMN_LOOK_PT` means nothing to merge and no
+    // centres to build. The bound is that of the LOOK, not of the merge: a CROSSED pair collapses beyond
+    // `DOUBLED_RAIL_MAX_GAP_PT`, so it still has to be looked at.
+    if (
+      !columns.some(
+        (boundary, index) => index > 0 && Math.abs(boundary - columns[index - 1]!) <= MAX_NARROW_COLUMN_LOOK_PT,
+      )
+    )
+      return grid;
+    flatFragments ??= fragmentsByLine.flat();
+    const inExtent = fragmentsInRowExtent(grid, flatFragments);
+    const fragmentCenters = inExtent.map((fragment) => fragment.x + fragment.width / 2);
+    // The text PASSES OVER the pair: a fragment starts before its lower boundary and ends after the upper one.
+    const crosses = (low: number, high: number): boolean =>
+      inExtent.some((fragment) => fragment.x < low && fragment.x + fragment.width > high);
+    return {
+      ...grid,
+      colBoundaries: mergeDoubledBoundaries(columns, fragmentCenters, DOUBLED_RAIL_MAX_GAP_PT, crosses),
+    };
+  });
+}
+
 /** The two-stage detector, orchestrated per page: the vector-line prefilter first (reads the grid FROM the document when
  *  real borders are drawn, highest confidence), x/y clustering on text alignment as the fallback when no usable grid of
  *  lines exists. `detectPdfTableOrigins` below is a thin projection of this, so the two never drift apart. */
@@ -679,50 +796,7 @@ export async function detectPdfPageSignals(
   const droppedImagesByPage = new Map<number, { slow: number; unreadable: number; places: LostPlace[] }>();
   const boxesByPage = new Map<number, CellRect[]>();
 
-  /** The page's pictures, sorted by their drawn height: a marker in a line below `inlineMaxHeight` (encoded here), a
-   *  block above it (read later by its PDF object, `pdf-embedded-images`; one with no object is counted as dropped, by
-   *  cause). */
-  const classifyImages = (
-    pageIndex: number,
-    page: PdfSourcePage,
-    imageBoxes: readonly ImageBox[],
-    inlineMaxHeight: number,
-  ): void => {
-    const inlineImages: InlineImage[] = [];
-    const blockImages: BlockImage[] = [];
-    for (const [order, box] of imageBoxes.entries()) {
-      if (box.yMax - box.yMin > inlineMaxHeight) {
-        // A BLOCK, NOT A MARKER: read from the PDF structure by its object (`pdf-embedded-images`), never re-encoded here.
-        const ref = page.imageRef(box.name);
-        if (ref === undefined) {
-          const dropped = droppedImagesByPage.get(pageIndex) ?? { slow: 0, unreadable: 0, places: [] };
-          dropped[page.imageFailure(box.name) ?? "unreadable"] += 1;
-          // Named by its ORDER among the page's pictures: this is the very case where our reader gave no object
-          // (`imageRef`), so there is no object number to give, and the resource name is written by the file (document
-          // content, never in a notice). The cause comes from the boundary, which read the dictionary.
-          dropped.places.push({ id: `#${String(order + 1)}`, why: page.imageRefusal(box.name) ?? "bytes" });
-          droppedImagesByPage.set(pageIndex, dropped);
-          continue;
-        }
-        blockImages.push({
-          xMin: box.xMin,
-          xMax: box.xMax,
-          yMin: box.yMin,
-          yMax: box.yMax,
-          ref,
-          name: box.name,
-          drawnWidth: box.drawnWidth,
-          artifact: box.artifact,
-        });
-        continue;
-      }
-      const png = encodeImageObject(page, box.name);
-      if (png !== undefined) inlineImages.push({ xMin: box.xMin, xMax: box.xMax, yMin: box.yMin, yMax: box.yMax, png });
-    }
-    if (inlineImages.length > 0) inlineImagesByPage.set(pageIndex, inlineImages);
-    if (blockImages.length > 0) blockImagesByPage.set(pageIndex, blockImages);
-  };
-
+  const images: ImageSignals = { inlineImagesByPage, blockImagesByPage, droppedImagesByPage };
   for (const [pageIndex, page] of source.pages.entries()) {
     const allFragments = page.runs.map(toFragment);
     if (!page.hasText) {
@@ -734,7 +808,13 @@ export async function detectPdfPageSignals(
       // DOCUMENT's body size. Ugly and visible (a thin rule published as a picture) rather than wrong and invisible. A
       // scan's page has no decoded operator (`pdf-open.ts`): it walks nothing and pays nothing.
       if (page.ops.length > 0)
-        classifyImages(pageIndex, page, walkPage(page.ops, page.width, page.height, page.isLayerVisible).imageBoxes, 0);
+        classifyImages(
+          images,
+          pageIndex,
+          page,
+          walkPage(page.ops, page.width, page.height, page.isLayerVisible).imageBoxes,
+          0,
+        );
       continue;
     }
 
@@ -769,7 +849,7 @@ export async function detectPdfPageSignals(
     // structure.
     const body = dominantTextSize(allFragments);
     if (body !== undefined && body > 0)
-      classifyImages(pageIndex, page, imageBoxes, INLINE_IMAGE_MAX_HEIGHT_RATIO * body);
+      classifyImages(images, pageIndex, page, imageBoxes, INLINE_IMAGE_MAX_HEIGHT_RATIO * body);
     if (ocrLayer) ocrLayerPages.push(pageIndex);
     const classified = rawSegments
       .map(classifyLineSegment)
@@ -787,34 +867,7 @@ export async function detectPdfPageSignals(
     // fall to the alignment path. Tried and set aside: a page-wide « non-axis edge of a few points » rule, whose populations
     // overlap real tables. Known leftover: a lone box (1x1) stays a one-cell table. A curve gives no edge at all.
     const gridLines = withoutImageFrames(classified, imageBoxes);
-    // DOUBLED RAILS: the doubled edge of one thick rail is ONE column boundary (`straddled-boundaries.ts`). Rows are not
-    // touched. The guard reads what the geometry reads: rotated runs stay out (their boxes are false, see the filter
-    // above), and only the fragments inside THIS grid's row extent can veto a merge — prose elsewhere on the page says
-    // nothing about the grid's rails (same scoping as `gridHoldsItsContent`). Centres are built per grid, only when one
-    // exists.
-    let flatFragments: readonly Fragment[] | undefined;
-    const allVectorGrids = buildGridsFromVectorLines(gridLines).map((grid) => {
-      const columns = grid.colBoundaries;
-      // Short-circuit: no pair of consecutive boundaries within `MAX_NARROW_COLUMN_LOOK_PT` means nothing to merge and no
-      // centres to build. The bound is that of the LOOK, not of the merge: a CROSSED pair collapses beyond
-      // `DOUBLED_RAIL_MAX_GAP_PT`, so it still has to be looked at.
-      if (
-        !columns.some(
-          (boundary, index) => index > 0 && Math.abs(boundary - columns[index - 1]!) <= MAX_NARROW_COLUMN_LOOK_PT,
-        )
-      )
-        return grid;
-      flatFragments ??= fragmentsByLine.flat();
-      const inExtent = fragmentsInRowExtent(grid, flatFragments);
-      const fragmentCenters = inExtent.map((fragment) => fragment.x + fragment.width / 2);
-      // The text PASSES OVER the pair: a fragment starts before its lower boundary and ends after the upper one.
-      const crosses = (low: number, high: number): boolean =>
-        inExtent.some((fragment) => fragment.x < low && fragment.x + fragment.width > high);
-      return {
-        ...grid,
-        colBoundaries: mergeDoubledBoundaries(columns, fragmentCenters, DOUBLED_RAIL_MAX_GAP_PT, crosses),
-      };
-    });
+    const allVectorGrids = withMergedDoubledRails(buildGridsFromVectorLines(gridLines), fragmentsByLine);
     const vectorGrids = allVectorGrids.filter((grid) => !isBoxesInVoidsRegion(grid, boxes));
     if (allVectorGrids.length > 0 && vectorGrids.length === 0) {
       grids.push({ pageIndex, origin: "no-grid" });

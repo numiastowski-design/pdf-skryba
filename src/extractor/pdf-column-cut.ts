@@ -14,6 +14,16 @@ export interface ColumnCut {
   all?: readonly number[];
 }
 
+/** Whether an inked run crosses the abscissa `x`, above the bound `above` when there is one. Above, not below: the band
+ *  reading only looks at the lines above the bound, and y grows upwards in PDF user space. */
+const crossesText = (pageItems: readonly PdfTextRun[], x: number, above: number | undefined): boolean =>
+  pageItems.some(
+    (run) =>
+      run.text.trim().length > 0 && (above === undefined || run.y >= above) && run.x < x && run.x + run.width > x,
+  );
+
+/** The cut the page is read on: the painted one when it separates the text, else the document's gutter, else the
+ *  painted one all the same. */
 export const pageColumnCut = (
   pageItems: readonly PdfTextRun[],
   painted: ColumnCut | undefined,
@@ -22,18 +32,7 @@ export const pageColumnCut = (
   // The two cuts are not arbitrated on their origin but on whether the cut separates the text: a cut a fragment
   // crosses separates nothing. Tried then dropped: the painted cut always winning; a small chart on a two-column page
   // paints a stroke unrelated to the columns, and that stroke won.
-  const crossesText = (x: number, above: number | undefined): boolean =>
-    pageItems.some(
-      // Above the bound, not below: the band reading only looks at the lines above it, and y grows upwards in PDF.
-      (run) =>
-        run.text.trim().length > 0 && (above === undefined || run.y >= above) && run.x < x && run.x + run.width > x,
-    );
-  const paintedSeparates = painted !== undefined && !crossesText(painted.cut, painted.above);
-  const pageCut: ColumnCut | undefined = paintedSeparates
-    ? painted
-    : gutter !== undefined
-      ? { cut: gutter.cut, ...(gutter.all.length > 1 ? { all: gutter.all } : {}) }
-      : painted;
-
-  return pageCut;
+  if (painted !== undefined && !crossesText(pageItems, painted.cut, painted.above)) return painted;
+  if (gutter === undefined) return painted;
+  return { cut: gutter.cut, ...(gutter.all.length > 1 ? { all: gutter.all } : {}) };
 };

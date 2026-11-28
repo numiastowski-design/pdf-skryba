@@ -88,6 +88,11 @@ function decodedPageContent(doc: PdfObjectsDocument, page: PdfPageEntry): Uint8A
   // The usual page has ONE stream: nothing to join, no second copy (a page near the ceiling would peak at twice its size).
   // The tokenizer already reads a form's stream, which has no line feed after it, to its end.
   if (parts.length === 1) return parts[0]!;
+  return joinWithLineFeeds(parts, total);
+}
+
+/** The parts copied into one array of `total` bytes, each followed by a line feed. */
+function joinWithLineFeeds(parts: readonly Uint8Array[], total: number): Uint8Array {
   const joined = new Uint8Array(total);
   let at = 0;
   for (const part of parts) {

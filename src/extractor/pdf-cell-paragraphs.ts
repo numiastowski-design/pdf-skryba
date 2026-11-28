@@ -140,6 +140,21 @@ const setFragments = (
   else target.fragments = fragments;
 };
 
+/** Two logical lines joined into one: the first one's place, the last one's end, one space between their texts. */
+const joinedLine = (previous: CellLine, line: CellLine): CellLine => {
+  const joined: CellLine = {
+    ...previous,
+    text: `${previous.text.trimEnd()} ${line.text.trimStart()}`,
+    right: line.right,
+    widest: Math.max(previous.widest, line.widest),
+    fontSize: line.fontSize,
+    endMiddle: line.endMiddle,
+  };
+  setFragments(joined, joinedFragments(previous, line));
+  setRaised(joined, joinedRaised(previous, line));
+  return joined;
+};
+
 /**
  * The cell's logical lines, with the ones that continue each other joined. The joined line keeps the FIRST piece's place
  * in the cell — its middle orders it against the images — and ends where the last piece ends.
@@ -156,17 +171,7 @@ export const joinCellLines = (lines: readonly CellLine[], marginRight: number): 
   for (const line of lines) {
     const previous = out[out.length - 1];
     if (previous !== undefined && continuesCellParagraph(previous, line, marginRight)) {
-      const joined: CellLine = {
-        ...previous,
-        text: `${previous.text.trimEnd()} ${line.text.trimStart()}`,
-        right: line.right,
-        widest: Math.max(previous.widest, line.widest),
-        fontSize: line.fontSize,
-        endMiddle: line.endMiddle,
-      };
-      setFragments(joined, joinedFragments(previous, line));
-      setRaised(joined, joinedRaised(previous, line));
-      out[out.length - 1] = joined;
+      out[out.length - 1] = joinedLine(previous, line);
       continue;
     }
     out.push(line);

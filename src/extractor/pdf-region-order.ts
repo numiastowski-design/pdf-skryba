@@ -20,6 +20,24 @@ function nearestTextItem(blank: PdfTextRun, text: readonly PdfTextRun[]): PdfTex
   );
 }
 
+/** A SPACE ITEM IS ORDERED WITH ITS WORD. A space item may have a zero height, so its own centre sits on the baseline,
+ *  half a line below its word's: an image median in between would send the words to one chunk and their spaces to
+ *  another, and the line would come out glued. A blank takes the centre of the nearest text item of its visual line, the
+ *  same neighbour `splitAtGutters` gives it. */
+function blankCentresOf(items: readonly PdfTextRun[]): Map<PdfTextRun, number> {
+  const blankCentre = new Map<PdfTextRun, number>();
+  for (const line of visualLines(items)) {
+    const text = line.filter((run) => run.text.trim() !== "");
+    if (text.length === 0) continue;
+    for (const run of line) {
+      if (run.text.trim() !== "") continue;
+      const word = nearestTextItem(run, text);
+      blankCentre.set(run, word.y + word.height / 2);
+    }
+  }
+  return blankCentre;
+}
+
 /**
  * The one interleaving of a page, tables and images: both paths call it, so a line at the edge of an image is
  * treated the same everywhere.
@@ -52,20 +70,7 @@ export function interleaveRegions(
   regions: readonly PageRegion[],
   prose: (items: PdfTextRun[]) => IRBlock[],
 ): IRBlock[] {
-  // A SPACE ITEM IS ORDERED WITH ITS WORD. A space item may have a zero height, so its own centre sits on the baseline,
-  // half a line below its word's: an image median in between would send the words to one chunk and their spaces to
-  // another, and the line would come out glued. A blank takes the centre of the nearest text item of its visual line,
-  // the same neighbour `splitAtGutters` gives it.
-  const blankCentre = new Map<PdfTextRun, number>();
-  for (const line of visualLines(items)) {
-    const text = line.filter((run) => run.text.trim() !== "");
-    if (text.length === 0) continue;
-    for (const run of line) {
-      if (run.text.trim() !== "") continue;
-      const word = nearestTextItem(run, text);
-      blankCentre.set(run, word.y + word.height / 2);
-    }
-  }
+  const blankCentre = blankCentresOf(items);
   const centerOf = (run: PdfTextRun): number => blankCentre.get(run) ?? run.y + run.height / 2;
   const bands = regions.filter((region) => region.consumesBand);
   const kept = items.filter((run) => !isInBand(centerOf(run), bands));

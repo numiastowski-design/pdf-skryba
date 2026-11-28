@@ -131,6 +131,39 @@ const standsAloneAsZone = <T extends PositionedItem>(
   });
 };
 
+/** Whether an item carries ink: blank filler items take no part in any geometric decision. */
+const isInked = (item: PositionedItem): boolean => item.text.trim().length > 0;
+
+/** The inked items of a line. */
+const inked = <T extends PositionedItem>(group: readonly T[]): T[] => group.filter(isInked);
+
+/** The items of a line on one side, without the blanks at its two ends (the gutter filler); the document's spaces
+ *  between its words stay. Empty when the side holds no ink. */
+const sideWithoutBlankEnds = <T extends PositionedItem>(group: readonly T[], isOnSide: (item: T) => boolean): T[] => {
+  const items = group.filter(isOnSide);
+  const first = items.findIndex(isInked);
+  if (first < 0) return [];
+  const last = items.length - 1 - [...items].reverse().findIndex(isInked);
+  return items.slice(first, last + 1);
+};
+
+/** A column's text edge: the most frequent line start, seen at least twice; `undefined` when no start repeats. */
+const columnEdge = <T extends PositionedItem>(segments: readonly T[][]): number | undefined => {
+  const starts = segments.map((segment) => minOf(segment, (item) => item.x));
+  const counts = new Map<number, number>();
+  for (const x of starts) {
+    const key = [...counts.keys()].find((known) => Math.abs(known - x) <= SAME_LINE_PT) ?? x;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const edge = modeOf(counts, "smallest");
+  return edge !== undefined && counts.get(edge)! >= 2 ? edge : undefined;
+};
+
+/** Whether one inked fragment of the line spans the column edge (see the edge rule in `bandedSplit`). */
+const crossesEdge = <T extends PositionedItem>(group: readonly T[], edge: number | undefined): boolean =>
+  edge !== undefined &&
+  inked(group).some((item) => item.x < edge - SAME_LINE_PT && item.x + item.width > edge + SAME_LINE_PT);
+
 /** The page split at one cut into the four parts of `BandedSplit`, or `undefined` when no zone holds (see `longestRun`). */
 export const bandedSplit = <T extends PositionedItem>(
   pageItems: readonly T[],
@@ -151,7 +184,6 @@ export const bandedSplit = <T extends PositionedItem>(
 
   // Blank filler items take no part in any geometric decision: the filler of a two-column line runs from the end of
   // the left column to the start of the right one, so it crosses the cut and every line would read as full-width.
-  const inked = (group: readonly T[]): T[] => group.filter((item) => item.text.trim().length > 0);
   const isLeftOf = (item: T): boolean => item.x + item.width / 2 < cut;
   const spansCut = (group: readonly T[]): boolean =>
     inked(group).some((item) => item.x < cut && item.x + item.width > cut);
@@ -193,41 +225,20 @@ export const bandedSplit = <T extends PositionedItem>(
   // A HALF KEEPS THE SPACE ITEMS BETWEEN ITS WORDS: keeping only inked items would drop the document's own spaces, and
   // the line would glue its words. Only the blanks at a half's two ends go — the gutter filler, which separates nothing
   // inside the column.
-  const halfOf = (group: readonly T[], side: (item: T) => boolean): T[] => {
-    const items = group.filter(side);
-    const isText = (item: T): boolean => item.text.trim().length > 0;
-    const first = items.findIndex(isText);
-    if (first < 0) return [];
-    const last = items.length - 1 - [...items].reverse().findIndex(isText);
-    return items.slice(first, last + 1);
-  };
-  const left = inside.map((g) => ({ g, half: halfOf(g, isLeftOf) })).filter((entry) => entry.half.length > 0);
+  const left = inside
+    .map((g) => ({ g, half: sideWithoutBlankEnds(g, isLeftOf) }))
+    .filter((entry) => entry.half.length > 0);
   const right = inside
-    .map((g) => ({ g, half: halfOf(g, (item) => !isLeftOf(item)) }))
+    .map((g) => ({ g, half: sideWithoutBlankEnds(g, (item) => !isLeftOf(item)) }))
     .filter((entry) => entry.half.length > 0);
 
   // A line that crosses the left edge of a column does not belong to that column: a notice centred on the page, its
   // centre right of the cut, sits under both blocks and not in the right one. The discriminant is the column's edge
   // (the most frequent line start, seen at least twice), not the centre of the page: nothing to calibrate.
-  const columnEdge = (segments: readonly T[][]): number | undefined => {
-    const starts = segments.map((segment) => minOf(segment, (item) => item.x));
-    const counts = new Map<number, number>();
-    for (const x of starts) {
-      const key = [...counts.keys()].find((known) => Math.abs(known - x) <= SAME_LINE_PT) ?? x;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    const edge = modeOf(counts, "smallest");
-    return edge !== undefined && counts.get(edge)! >= 2 ? edge : undefined;
-  };
-
   // A FRAGMENT CROSSES THE EDGE, not the line's extent. An entry may open with its number BEFORE the column's text edge,
   // a blank between them: measured on the line's extent, the line would cross the edge and its title would be published
   // under the columns. A number that ends before the edge is part of its line; the centred notice above is ONE fragment
   // across the edge, and still leaves. Blank fragments (the gap filler) never decide.
-  const crossesEdge = (group: readonly T[], edge: number | undefined): boolean =>
-    edge !== undefined &&
-    inked(group).some((item) => item.x < edge - SAME_LINE_PT && item.x + item.width > edge + SAME_LINE_PT);
-
   // The half-line is judged, not the whole line: measured whole, a straddling line always crosses a column edge.
   // The edge does not judge a side that a remaining cut will split again: that side holds several columns, the edge
   // kept was the start of the fullest one, and every line of the others read as crossing it.
@@ -270,7 +281,6 @@ export const bandedSplitN = <T extends PositionedItem>(
 ): { above: T[][]; bands: T[][][]; below: T[][] } | undefined => {
   const groups = groupItemsIntoLines(pageItems);
   if (cuts.length === 0 || groups.length === 0) return undefined;
-  const inked = (group: readonly T[]): T[] => group.filter((item) => item.text.trim().length > 0);
   /** A fragment's band: how many cuts pass left of its middle. */
   const bandOf = (item: T): number => cuts.filter((cut) => item.x + item.width / 2 >= cut).length;
   const crosses = (group: readonly T[]): boolean =>
@@ -293,14 +303,8 @@ export const bandedSplitN = <T extends PositionedItem>(
 
   const inside = groups.filter(inZone);
   // A part keeps the document's spaces between its words; only the blanks at its two ends go (the gutter filler).
-  const partOf = (group: readonly T[], band: number): T[] => {
-    const items = group.filter((item) => bandOf(item) === band);
-    const isInk = (item: T): boolean => item.text.trim().length > 0;
-    const first = items.findIndex(isInk);
-    if (first < 0) return [];
-    const last = items.length - 1 - [...items].reverse().findIndex(isInk);
-    return items.slice(first, last + 1);
-  };
+  const partOf = (group: readonly T[], band: number): T[] =>
+    sideWithoutBlankEnds(group, (item) => bandOf(item) === band);
   const bands = Array.from({ length: cuts.length + 1 }, (_, band) =>
     inside.map((group) => partOf(group, band)).filter((part) => part.length > 0),
   );

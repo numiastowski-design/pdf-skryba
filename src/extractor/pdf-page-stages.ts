@@ -151,6 +151,10 @@ const scannedPage: PageStage = {
 // `ocrLayerPageIndices`, `pdf-scanned.ts`), and a scanner's own OCR layer is often wrong. A page with no text at all is a
 // scan too (`scannedPage`).
 
+/** A BOUNDED cut only: a page with a grid is read on the cut that holds ABOVE that grid, never on an unbounded one. */
+const boundedCutOf = (cut: ColumnCut | undefined): { cut: number; above: number } | undefined =>
+  cut?.above === undefined ? undefined : { cut: cut.cut, above: cut.above };
+
 /**
  * A page carrying one or more grids, laid out in full — its tables, the prose
  * between them, and the images that fall outside them.
@@ -166,9 +170,7 @@ const tablePage: PageStage = {
     const { regions } = page;
     if (regions === undefined || regions.length === 0) return undefined;
     const laid = page.layout();
-    // A BOUNDED cut only: a page with a grid is read on the cut that holds
-    // ABOVE that grid, never on an unbounded one.
-    const boundedCut = laid.cut?.above === undefined ? undefined : { cut: laid.cut.cut, above: laid.cut.above };
+    const boundedCut = boundedCutOf(laid.cut);
     const deliberateRemovals: string[] = [];
     let tableBands: { top: number; bottom: number }[] = [];
     let flattenedGrid = false;

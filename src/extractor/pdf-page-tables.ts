@@ -27,6 +27,21 @@ const tableBandsOf = (
     .filter((region) => region.blocks.some((block) => block.kind === "table"))
     .map((region) => ({ top: region.top, bottom: region.bottom }));
 
+/** For each image, the index of the first region whose box holds its centre, or -1. */
+const claimingRegions = (
+  imageCandidates: readonly ImageCandidate[],
+  boxes: readonly { xMin: number; xMax: number; bottom: number; top: number }[],
+): number[] => {
+  const boxRects = boxes.map((box) =>
+    rawFromEdges({ left: box.xMin, right: box.xMax, bottom: box.bottom, top: box.top }),
+  );
+  return imageCandidates.map((candidate) => {
+    const x = (candidate.xMin + candidate.xMax) / 2;
+    const y = (candidate.top + candidate.bottom) / 2;
+    return boxRects.findIndex((rect) => holdsPoint(RECT_RULES["grid-claim"], rect, x, y));
+  });
+};
+
 /**
  * A page may carry several tables: the prose is rebuilt between the regions, going down the page.
  * Each region is judged on its own: one that does not explain itself falls back to flat text without taking the
@@ -74,14 +89,7 @@ export function renderPageTables(
     xMin: grid.colBoundaries[0]!,
     xMax: grid.colBoundaries[grid.colBoundaries.length - 1]!,
   }));
-  const boxRects = boxes.map((box) =>
-    rawFromEdges({ left: box.xMin, right: box.xMax, bottom: box.bottom, top: box.top }),
-  );
-  const claimedBy = imageCandidates.map((candidate) => {
-    const x = (candidate.xMin + candidate.xMax) / 2;
-    const y = (candidate.top + candidate.bottom) / 2;
-    return boxRects.findIndex((rect) => holdsPoint(RECT_RULES["grid-claim"], rect, x, y));
-  });
+  const claimedBy = claimingRegions(imageCandidates, boxes);
   const rendered = regions
     .map((region, regionIndex) => ({
       ...boxes[regionIndex]!,

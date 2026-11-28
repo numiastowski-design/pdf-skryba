@@ -74,19 +74,19 @@ const inlinesFromRuns = (runs: readonly TextRun[]): Inline[] =>
 
 /** What a segment of lines is measured against: its margins, its usual line gap and its body indent. */
 interface SegmentMeasures {
-  marginLeft: number;
-  marginRight: number;
-  blockWidth: number;
+  readonly marginLeft: number;
+  readonly marginRight: number;
+  readonly blockWidth: number;
   /** The median gap between two consecutive baselines. */
-  medianGap: number;
-  bodyIndent: number;
+  readonly medianGap: number;
+  readonly bodyIndent: number;
 }
 
 /** What the caller decides about headings (see the parameters of `paragraphsFromLines`). */
 interface HeadingPolicy {
-  headingLevelOf: ((size: number) => HeadingLevel | undefined) | undefined;
+  readonly headingLevelOf: ((size: number) => HeadingLevel | undefined) | undefined;
   /** Smaller than the body of the page (`pdf-document-scale.ts#scaleOfPage`): the paragraph comes out as « Small text ». */
-  isSmallSize: ((size: number) => boolean) | undefined;
+  readonly isSmallSize: ((size: number) => boolean) | undefined;
 }
 
 /** The paragraph being gathered. */
@@ -346,10 +346,11 @@ const opensASiblingItem = (previous: Line, line: Line): boolean =>
 /** What the segment lends to the paragraph decision: its other lines, its right margin, and the two readers that
  *  answer a question about a PAIR of lines — the same for every line of the segment. */
 interface SegmentContext {
-  lines: readonly Line[];
-  marginRight: number;
-  centredContainerWidth: ((line: Line, next: Line, segment: readonly Line[]) => number | undefined) | undefined;
-  asideLimitOf: (line: Line) => number | undefined;
+  readonly lines: readonly Line[];
+  readonly marginRight: number;
+  readonly centredContainerWidth:
+    ((line: Line, next: Line, segment: readonly Line[]) => number | undefined) | undefined;
+  readonly asideLimitOf: (line: Line) => number | undefined;
 }
 
 /**

@@ -14,11 +14,24 @@ import type { InlineImage } from "./pdf-table-detector";
 /** The MIME type of the pictures taken as they are from the document. */
 const PNG_MIME = "image/png";
 
+/** Whether an inked item of the page stands between the marker `image` and `item`, on the marker's height: then `item`
+ *  is not the first item to the marker's right. */
+const hasTextBetween = (pageItems: readonly PdfTextRun[], image: InlineImage, item: PositionedItem): boolean =>
+  pageItems.some(
+    (other) =>
+      other.text.trim().length > 0 &&
+      other.x < item.x &&
+      other.x >= image.xMax &&
+      lineMiddle(other) >= image.yMin &&
+      lineMiddle(other) <= image.yMax,
+  );
+
 /** What a page hands to the layout stages: the marker predicate. */
 export interface PageMarkers {
   markerBefore: (item: PositionedItem) => ImageRef | undefined;
 }
 
+/** The marker predicate of one page: the bitmap marker placed before an item, collected into the store. */
 export const pageMarkers = (
   store: ImageStore,
   page: {
@@ -36,14 +49,7 @@ export const pageMarkers = (
     const middle = lineMiddle(item);
     const marker = inlineImages.find((image) => {
       if (middle < image.yMin || middle > image.yMax || item.x < image.xMax) return false;
-      return !pageItems.some(
-        (other) =>
-          other.text.trim().length > 0 &&
-          other.x < item.x &&
-          other.x >= image.xMax &&
-          lineMiddle(other) >= image.yMin &&
-          lineMiddle(other) <= image.yMax,
-      );
+      return !hasTextBetween(pageItems, image, item);
     });
     return marker === undefined ? undefined : store.collect(marker.png, PNG_MIME);
   };

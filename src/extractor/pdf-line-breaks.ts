@@ -115,6 +115,28 @@ export interface ContainerBox {
   top: number;
 }
 
+/** The smallest closed rectangle holding both lines, the first one on a tie; `undefined` when none holds them. */
+const innermostBox = (boxes: readonly ContainerBox[], line: Line, next: Line): ContainerBox | undefined => {
+  const pair = [line, next];
+  let innermost: ContainerBox | undefined;
+  for (const box of boxes) {
+    if (
+      !pair.every(
+        (member) =>
+          member.left >= box.left && member.right <= box.right && member.y >= box.bottom && member.y <= box.top,
+      )
+    )
+      continue;
+    if (
+      innermost === undefined ||
+      (box.right - box.left) * (box.top - box.bottom) <
+        (innermost.right - innermost.left) * (innermost.top - innermost.bottom)
+    )
+      innermost = box;
+  }
+  return innermost;
+};
+
 /**
  * The width of the container two lines share, innermost first:
  *  1. the smallest closed rectangle holding both lines;
@@ -136,23 +158,7 @@ export const centredContainerReader =
     valueColumns: readonly number[] = [],
   ) =>
   (line: Line, next: Line, segment: readonly Line[]): number | undefined => {
-    const pair = [line, next];
-    let innermost: ContainerBox | undefined;
-    for (const box of boxes) {
-      if (
-        !pair.every(
-          (member) =>
-            member.left >= box.left && member.right <= box.right && member.y >= box.bottom && member.y <= box.top,
-        )
-      )
-        continue;
-      if (
-        innermost === undefined ||
-        (box.right - box.left) * (box.top - box.bottom) <
-          (innermost.right - innermost.left) * (innermost.top - innermost.bottom)
-      )
-        innermost = box;
-    }
+    const innermost = innermostBox(boxes, line, next);
     if (innermost !== undefined) return innermost.right - innermost.left;
     if (area === undefined) return undefined;
     let left = area.left;

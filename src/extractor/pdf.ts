@@ -30,14 +30,14 @@ import type { IRBlock } from "doc-ir";
 import { type ReaderLimits } from "doc-ir";
 import { MAX_NOTICE_IMAGE_PLACES, MAX_NOTICE_PAGE_RANGES, unpublishedPartNotices } from "doc-ir/internal";
 import type { PdfTextUnreadReason, PictureRefusal } from "doc-ir";
-import type { LostPlace } from "./pdf-model";
+import type { LostPlace, PdfLinkSpan } from "./pdf-model";
 import { withholdOversizedTables } from "doc-ir/internal";
 import { gridBandOf } from "../layout/grid-band";
 import { emptyExtractionCost, count, type ExtractionCost } from "./extraction-cost";
 import { openEmbeddedImages, type EmbeddedImageReader } from "./pdf-embedded-images";
 import { positionKey } from "../layout/geometry";
 
-import type { PdfExtractResult, PositionedItem } from "./pdf-model";
+import type { PdfExtractResult, PositionedItem, TextSourceRun } from "./pdf-model";
 import { openPdfSource, glyphReader, readPageSignals } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { scaleOfPage, decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
@@ -50,7 +50,7 @@ import { linkTieOfPage } from "./pdf-links";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
 import type { BlockImage, PageTableGrid, PdfPageSignals } from "./pdf-table-detector";
-import { centredContainerReader, firstWordWidthReader, valueColumnStarts } from "./pdf-line-breaks";
+import { centredContainerReader, firstWordWidthReader, valueColumnStarts, type ContainerBox } from "./pdf-line-breaks";
 import { pageMarkers } from "./pdf-page-markers";
 import { pageFigures } from "./pdf-page-figures";
 import { pagePlanReader, type PagePlan } from "./pdf-page-plan";
@@ -152,11 +152,40 @@ export function pdfPartUnreadNotices(
 
 /** The runs of every page after the two enrichments that need glyphs, and the way back to the reader's own runs. */
 interface EnrichedRuns {
-  items: PdfTextRun[][];
+  readonly items: PdfTextRun[][];
   /** Leads from a copy (a letter-spaced run, a run carrying link spans) to the original run: the bold keys and the
    *  conservation check both read that one. */
-  originalOf: Map<PositionedItem, PdfTextRun>;
+  readonly originalOf: Map<PositionedItem, PdfTextRun>;
 }
+
+/** The page's glyphs, each glyph of a linked word copied with its `href`; the same array when no glyph is linked. */
+const withLinkedGlyphs = (
+  glyphs: GlyphFragment[],
+  hrefByGlyph: ReadonlyMap<GlyphFragment, string>,
+): GlyphFragment[] => {
+  if (hrefByGlyph.size === 0) return glyphs;
+  return glyphs.map((glyph) => {
+    const href = hrefByGlyph.get(glyph);
+    return href === undefined ? glyph : { ...glyph, href };
+  });
+};
+
+/** The runs, each run a link covers copied with its link spans and led back to the reader's run; the same array when no
+ *  run is linked. */
+const withLinkSpans = (
+  runs: PdfTextRun[],
+  spans: ReadonlyMap<PdfTextRun, PdfLinkSpan[]>,
+  originalOf: Map<PositionedItem, PdfTextRun>,
+): PdfTextRun[] => {
+  if (spans.size === 0) return runs;
+  return runs.map((run) => {
+    const links = spans.get(run);
+    if (links === undefined) return run;
+    const copy = { ...run, links };
+    originalOf.set(copy, originalOf.get(run) ?? run);
+    return copy;
+  });
+};
 
 /**
  * Letter-spaced runs take the glyphs' text before anything reads the runs (`pdf-letter-spacing.ts`). The glyphs are read
@@ -176,21 +205,8 @@ const enrichRuns = (
     const glyphs = glyphsByPage[pageIndex]!;
     const respaced = respaceLetterSpacedRuns(runs, glyphs, (copy, source) => originalOf.set(copy, source));
     const { spansByRun: spans, hrefByGlyph } = linkTieOfPage(respaced, glyphs, source.pages[pageIndex]?.links ?? []);
-    if (hrefByGlyph.size > 0)
-      glyphsByPage[pageIndex] = glyphs.map((glyph) => {
-        const href = hrefByGlyph.get(glyph);
-        return href === undefined ? glyph : { ...glyph, href };
-      });
-    const linked =
-      spans.size === 0
-        ? respaced
-        : respaced.map((run) => {
-            const links = spans.get(run);
-            if (links === undefined) return run;
-            const copy = { ...run, links };
-            originalOf.set(copy, originalOf.get(run) ?? run);
-            return copy;
-          });
+    if (hrefByGlyph.size > 0) glyphsByPage[pageIndex] = withLinkedGlyphs(glyphs, hrefByGlyph);
+    const linked = withLinkSpans(respaced, spans, originalOf);
     // A rotated line of several runs is one run, read along its own axis (`pdf-rotated-lines.ts`), led back to its first
     // run.
     return gatherRotatedLines(linked, (copy, source) =>
@@ -202,12 +218,13 @@ const enrichRuns = (
 
 /** What the second reading of the document signals (grids, cuts, bold, boxes...), indexed by page. */
 interface DocumentSignals {
-  signals: PdfPageSignals;
-  gridByPage: Map<number, PageTableGrid>;
-  cutByPage: Map<number, PdfPageSignals["columnCuts"][number]>;
-  tableDetections: PdfTableDetection[];
+  readonly signals: PdfPageSignals;
+  readonly gridByPage: Map<number, PageTableGrid>;
+  readonly cutByPage: Map<number, PdfPageSignals["columnCuts"][number]>;
+  readonly tableDetections: PdfTableDetection[];
 }
 
+/** The document's second reading, indexed by page. */
 const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: ExtractionCost): Promise<DocumentSignals> => {
   const signals = await readPageSignals(bytes, source, cost);
   const gridByPage = new Map(signals.grids.map((grid) => [grid.pageIndex, grid]));
@@ -219,16 +236,32 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
 /** The pictures of the document: the large ones of each page, the furniture among them, the store the kept ones go
  *  into, and which pages placed each kept one. */
 interface DocumentImages {
-  blockImagesAll: BlockImage[][];
-  readEmbedded: EmbeddedImageReader | undefined;
-  store: ReturnType<typeof createImageStore>;
+  readonly blockImagesAll: BlockImage[][];
+  readonly readEmbedded: EmbeddedImageReader | undefined;
+  readonly store: ReturnType<typeof createImageStore>;
   /** The store of one page: what it keeps is also noted in `pagesOfImage`. */
-  storeForPage: (pageIndex: number) => ImageStore;
+  readonly storeForPage: (pageIndex: number) => ImageStore;
   /** Which pages placed each kept image (by sha256): `extractPdfWithVision` leaves out the images placed only on pages
    *  a vision reading replaced. The markers we make (`collect`) are not here: a page with no text makes none. */
-  pagesOfImage: Map<string, Set<number>>;
+  readonly pagesOfImage: Map<string, Set<number>>;
 }
 
+/** The embedded-image reader, opened once; `undefined` when it refuses the document — the document then comes out
+ *  without its large images rather than not at all. */
+const openImageReader = async (
+  document: PdfObjectsDocument,
+  cost: ExtractionCost,
+): Promise<EmbeddedImageReader | undefined> => {
+  try {
+    const reader = await openEmbeddedImages(document);
+    count(cost, "pdfLibOpens");
+    return reader;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The pictures of the document and the store they go into. */
 const prepareImages = async (
   document: PdfObjectsDocument,
   readItems: readonly (readonly PdfTextRun[])[],
@@ -237,16 +270,9 @@ const prepareImages = async (
 ): Promise<DocumentImages> => {
   // THE LARGE IMAGES. Their reader is opened only if there is one.
   const blockImagesAll = readItems.map((_, pageIndex) => signals.blockImagesByPage.get(pageIndex) ?? []);
-  // A reader that refuses the document does not make it fatal: it comes out without its large images.
-  let readEmbedded: EmbeddedImageReader | undefined;
-  if (blockImagesAll.some((images) => images.length > 0)) {
-    try {
-      readEmbedded = await openEmbeddedImages(document);
-      count(cost, "pdfLibOpens");
-    } catch {
-      readEmbedded = undefined;
-    }
-  }
+  const readEmbedded = blockImagesAll.some((images) => images.length > 0)
+    ? await openImageReader(document, cost)
+    : undefined;
   const store = createImageStore();
   const pagesOfImage = new Map<string, Set<number>>();
   const storeForPage = (pageIndex: number): ImageStore => ({
@@ -281,22 +307,22 @@ const declaredRankFor = (source: PdfSource, originalOf: ReadonlyMap<PositionedIt
 
 /** Everything the page loop reads of the document, decided before the first page is laid out. */
 interface DocumentRead {
-  source: PdfSource;
-  cost: ExtractionCost;
-  items: PdfTextRun[][];
-  glyphsByPage: GlyphFragment[][];
-  sourceRun: <R extends PositionedItem>(run: R) => R | PdfTextRun;
-  detected: DocumentSignals;
+  readonly source: PdfSource;
+  readonly cost: ExtractionCost;
+  readonly items: PdfTextRun[][];
+  readonly glyphsByPage: GlyphFragment[][];
+  readonly sourceRun: <R extends PositionedItem>(run: R) => R | PdfTextRun;
+  readonly detected: DocumentSignals;
   /** The vertical reach of the detected grids, per page. */
-  bandsByPage: ReturnType<typeof gridBandOf>[][];
-  scale: DocumentScale;
-  images: DocumentImages;
-  declaredRankByPage: ReturnType<typeof declaredRankFor>;
+  readonly bandsByPage: ReturnType<typeof gridBandOf>[][];
+  readonly scale: DocumentScale;
+  readonly images: DocumentImages;
+  readonly declaredRankByPage: ReturnType<typeof declaredRankFor>;
   /** The boxed blocks of a column: flat (the default) or one of the two variants in option (`pdf-framed-blocks.ts`). */
-  framed: FramedBlocks;
+  readonly framed: FramedBlocks;
   /** What a band of N ≥ 2 columns becomes: one table of one row × N cells, or one row per rank of numbered
    *  item under the default `item-cells` (`pdf-image-anchors.ts#DEFAULT_BAND_LAYOUT`). */
-  bandLayout: BandLayout;
+  readonly bandLayout: BandLayout;
 }
 
 /**
@@ -321,6 +347,15 @@ const boldTestOf = (
     (boldKeys !== undefined && boldKeys.has(positionKey(item.x, item.y, sourceRun(item).text))) ||
     strokedAt.has(positionKey(item.x, item.y, ""));
 };
+
+/** The closed rectangles drawn on a page, as the centred-pair rule and the framed blocks read them. */
+const boxesOfPage = (signals: PdfPageSignals, pageIndex: number): ContainerBox[] =>
+  (signals.boxesByPage.get(pageIndex) ?? []).map((cell) => ({
+    left: cell.xLeft,
+    right: cell.xRight,
+    bottom: cell.yBottom,
+    top: cell.yTop,
+  }));
 
 /**
  * What the stages ask for, built on the FIRST read and once. A page with no text builds it too, for its pictures alone: a
@@ -357,12 +392,7 @@ const pageLayoutReader = (
     // is missing is whether the cuts together describe one column grid. Until then, abstention is the chosen bias.
     const gutter = scale.gutterCut === undefined ? undefined : { cut: scale.gutterCut, all: scale.gutterCuts };
     const cut = pageColumnCut(pageItems, cutByPage.get(pageIndex), gutter);
-    const boxes = (signals.boxesByPage.get(pageIndex) ?? []).map((cell) => ({
-      left: cell.xLeft,
-      right: cell.xRight,
-      bottom: cell.yBottom,
-      top: cell.yTop,
-    }));
+    const boxes = boxesOfPage(signals, pageIndex);
     const planner = pagePlanReader(cut);
     pagePlans?.set(pageIndex, planner.plan);
     laid = {
@@ -385,18 +415,18 @@ const pageLayoutReader = (
 };
 
 interface LaidOutPages {
-  pages: IRBlock[][];
-  scannedPageIndices: number[];
-  deliberateRemovals: string[];
+  readonly pages: IRBlock[][];
+  readonly scannedPageIndices: number[];
+  readonly deliberateRemovals: string[];
   /** The same removals, kept by the page whose rendering made them. */
-  deliberateRemovalsByPage: string[][];
-  lostImageCounts: Map<number, () => ImageLoss>;
+  readonly deliberateRemovalsByPage: string[][];
+  readonly lostImageCounts: Map<number, () => ImageLoss>;
   /** 0-based page -> the bands of the tables the table stage rendered on it. */
-  tableBandsByPage: Map<number, { top: number; bottom: number }[]>;
+  readonly tableBandsByPage: Map<number, { top: number; bottom: number }[]>;
   /** The pages carrying at least one one-column region published FLAT, in page order. */
-  flattenedGridPages: number[];
+  readonly flattenedGridPages: number[];
   /** 0-based page -> its page plan, for the pages a stage laid out; absent when no caller asked for the plans. */
-  pagePlans: Map<number, PagePlan> | undefined;
+  readonly pagePlans: Map<number, PagePlan> | undefined;
 }
 
 /**
@@ -516,6 +546,66 @@ const letterReference = (
   };
 };
 
+/** A text run reduced to its text and geometry, for the text source. */
+const toTextSourceRun = (run: PdfTextRun): TextSourceRun => ({
+  text: run.text,
+  x: run.x,
+  y: run.y,
+  width: run.width,
+  fontSize: run.fontSize,
+  hasEOL: run.hasEOL,
+});
+
+/** Per page, why its text is unread. A page whose whole text is unread keeps its reason; one that only lost a font's
+ *  words says `font` — but not an OCR layer of a scan, whose text is never published (`pdf-page-stages.ts`), so none of
+ *  its words is missing. */
+const textUnreadReasons = (
+  source: PdfSource,
+  ocrLayerPageIndices: readonly number[],
+): Map<number, PdfTextUnreadReason> => {
+  const textUnreadByPage = new Map<number, PdfTextUnreadReason>();
+  source.pages.forEach((page, pageIndex) => {
+    const reason =
+      page.glyphsUnavailable ??
+      (page.fontUnread === true && !ocrLayerPageIndices.includes(pageIndex) ? "font" : undefined);
+    if (reason !== undefined) textUnreadByPage.set(pageIndex, reason);
+  });
+  return textUnreadByPage;
+};
+
+/** Per page, how many of its XObjects could not be read. */
+const unreadObjectCounts = (source: PdfSource): Map<number, number> => {
+  const unreadObjectsByPage = new Map<number, number>();
+  source.pages.forEach((page, pageIndex) => {
+    if (page.unreadObjects !== undefined) unreadObjectsByPage.set(pageIndex, page.unreadObjects);
+  });
+  return unreadObjectsByPage;
+};
+
+/** The pages without the tables wider or longer than the caller's limits, each withheld table's text recorded as a
+ *  deliberate removal, and how many were withheld (one notice for the document). */
+const withholdTables = (
+  pages: readonly IRBlock[][],
+  limits: ReaderLimits | undefined,
+  deliberateRemovals: string[],
+  deliberateRemovalsByPage: readonly string[][],
+): { published: IRBlock[][]; tablesWithheld: number } => {
+  let tablesWithheld = 0;
+  const published = pages.map((page, pageIndex) => {
+    const { blocks, withheld } = withholdOversizedTables(
+      page,
+      (text) => {
+        deliberateRemovals.push(text);
+        deliberateRemovalsByPage[pageIndex]?.push(text);
+      },
+      limits,
+    );
+    tablesWithheld += withheld;
+    return blocks;
+  });
+  return { published, tablesWithheld };
+};
+
 /** The result of the extraction: the pages merged and published, the notices, and the text source a conservation check
  *  reads. */
 const assembleResult = (
@@ -534,12 +624,7 @@ const assembleResult = (
   const ocrLayerPageIndices = signals.ocrLayerPages.filter((pageIndex) => !scannedSet.has(pageIndex));
 
   const publishedImages = images.store.images();
-  const textRuns = readItems.map((pageRuns) =>
-    pageRuns.map((run) => {
-      const kept = { text: run.text, x: run.x, y: run.y, width: run.width, fontSize: run.fontSize, hasEOL: run.hasEOL };
-      return kept;
-    }),
-  );
+  const textRuns = readItems.map((pageRuns) => pageRuns.map(toTextSourceRun));
   // Tabs cut a table at the page, as printed: nothing is joined, nothing is dropped between pages.
   // The hyphens of words the paper cut are resolved against the whole document's vocabulary and the hyphenation table of
   // the DOCUMENT's language (`layout/cut-word.ts`). A word cut between two published paragraphs joins them first
@@ -551,34 +636,10 @@ const assembleResult = (
   const deliberateRemovalsByPage = laid.deliberateRemovalsByPage.map((removed) => [...removed]);
   const imageLossByPage = imageLossOf(signals, laid.lostImageCounts);
   const imageNotices = pdfImageUnreadNotices(imageLossByPage, new Set());
-  const textUnreadByPage = new Map<number, PdfTextUnreadReason>();
-  source.pages.forEach((page, pageIndex) => {
-    // A page whose whole text is unread keeps its reason; one that only lost a font's words says `font` — but not an OCR
-    // layer of a scan, whose text is never published (`pdf-page-stages.ts`), so none of its words is missing.
-    const reason =
-      page.glyphsUnavailable ??
-      (page.fontUnread === true && !ocrLayerPageIndices.includes(pageIndex) ? "font" : undefined);
-    if (reason !== undefined) textUnreadByPage.set(pageIndex, reason);
-  });
+  const textUnreadByPage = textUnreadReasons(source, ocrLayerPageIndices);
   const textUnreadNotices = pdfTextUnreadNotices(textUnreadByPage, new Set());
-  const unreadObjectsByPage = new Map<number, number>();
-  source.pages.forEach((page, pageIndex) => {
-    if (page.unreadObjects !== undefined) unreadObjectsByPage.set(pageIndex, page.unreadObjects);
-  });
-  // A table wider or longer than the caller's limits is not published, and said (one notice for the document).
-  let tablesWithheld = 0;
-  const published = merged.map((page, pageIndex) => {
-    const { blocks, withheld } = withholdOversizedTables(
-      page,
-      (text) => {
-        deliberateRemovals.push(text);
-        deliberateRemovalsByPage[pageIndex]?.push(text);
-      },
-      limits,
-    );
-    tablesWithheld += withheld;
-    return blocks;
-  });
+  const unreadObjectsByPage = unreadObjectCounts(source);
+  const { published, tablesWithheld } = withholdTables(merged, limits, deliberateRemovals, deliberateRemovalsByPage);
   const notices = [
     ...(imageNotices ?? []),
     ...(textUnreadNotices ?? []),

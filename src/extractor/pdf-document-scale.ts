@@ -57,8 +57,8 @@ export type ColumnEvidence = "gutter" | "width" | "chars";
 
 /** The document's dominant column cut, and all its cuts ascending. */
 interface DocumentCuts {
-  cut: number | undefined;
-  all: readonly number[];
+  readonly cut: number | undefined;
+  readonly all: readonly number[];
 }
 
 /** The grid, for the two kinds of evidence that are not the gutter: only the evidence changes, the decision stays
@@ -110,13 +110,19 @@ export interface PageScale {
   isSmallSize: (size: number) => boolean;
 }
 
+/** How many letters and digits a text holds. */
+const letterCount = (text: string): number => {
+  let letters = 0;
+  for (const character of text) if (LETTER_OR_DIGIT.test(character)) letters++;
+  return letters;
+};
+
 /** Letters and digits per quarter-point size on a page, rotated runs left out. */
 const lettersBySizeOf = (items: readonly PdfTextRun[]): Map<number, number> => {
   const charsBySize = new Map<number, number>();
   for (const run of items) {
     if (run.rotated || run.text.trim().length === 0) continue;
-    let letters = 0;
-    for (const character of run.text) if (LETTER_OR_DIGIT.test(character)) letters++;
+    const letters = letterCount(run.text);
     const size = quarterPoint(run.fontSize);
     charsBySize.set(size, (charsBySize.get(size) ?? 0) + letters);
   }
@@ -241,6 +247,20 @@ const bodyTextAreaOf = (
   return areaRight > areaLeft ? { left: areaLeft, right: areaRight } : undefined;
 };
 
+/** The runs of every line `isFurniture` names. */
+const furnitureRuns = (
+  linesByPage: readonly PdfTextRun[][][],
+  isFurniture: (pageIndex: number, lineIndex: number) => boolean,
+): Set<PdfTextRun> => {
+  const furniture = new Set<PdfTextRun>();
+  linesByPage.forEach((lines, pageIndex) => {
+    lines.forEach((line, lineIndex) => {
+      if (isFurniture(pageIndex, lineIndex)) for (const run of line) furniture.add(run);
+    });
+  });
+  return furniture;
+};
+
 /** The decisions that hold for the whole document: furniture, heading classes, column cuts, body text area. */
 export const decideDocumentScale = (
   items: readonly PdfTextRun[][],
@@ -272,14 +292,8 @@ export const decideDocumentScale = (
   const furnitureByPage = detectPageFurniture(pageLines, bandsByPage, pageHeights, pageBottoms);
   const repeatedByPage = detectRepeatedHeadBlocks(pageLines, bandsByPage, pageHeights, pageBottoms);
 
-  const isRemoved = (pageIndex: number, lineIndex: number): boolean =>
-    furnitureByPage[pageIndex]?.[lineIndex] === true || repeatedByPage[pageIndex]?.[lineIndex] === true;
-
-  const furniture = new Set<PdfTextRun>();
-  linesByPage.forEach((lines, pageIndex) => {
-    lines.forEach((line, lineIndex) => {
-      if (isRemoved(pageIndex, lineIndex)) for (const run of line) furniture.add(run);
-    });
+  const furniture = furnitureRuns(linesByPage, (pageIndex, lineIndex) => {
+    return furnitureByPage[pageIndex]?.[lineIndex] === true || repeatedByPage[pageIndex]?.[lineIndex] === true;
   });
 
   // Heading sizes are decided for the whole document, never per page: the body of one page is not the body of the
@@ -307,9 +321,7 @@ export const decideDocumentScale = (
       const middle = run.y + run.fontSize / 2;
       if (isInBand(middle, bands)) continue;
       charsBySize.set(size, (charsBySize.get(size) ?? 0) + characters);
-      let letters = 0;
-      for (const character of run.text) if (LETTER_OR_DIGIT.test(character)) letters++;
-      lettersBySize.set(size, (lettersBySize.get(size) ?? 0) + letters);
+      lettersBySize.set(size, (lettersBySize.get(size) ?? 0) + letterCount(run.text));
       const pages = pagesBySize.get(size) ?? new Set<number>();
       pages.add(pageIndex);
       pagesBySize.set(size, pages);

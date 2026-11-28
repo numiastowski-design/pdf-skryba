@@ -50,11 +50,7 @@ const cellInlines = (
     (!hasRaised && (hrefOf.size === 0 || !fragments.some((fragment) => hrefOf.has(fragment))))
   )
     return [{ text }];
-  const painted: { char: string; href: string | undefined; sup: boolean }[] = [];
-  for (const fragment of fragments) {
-    for (const char of fragment.text)
-      if (!SPACE.test(char)) painted.push({ char, href: hrefOf.get(fragment), sup: raised?.has(fragment) === true });
-  }
+  const painted = paintedCharacters(fragments, hrefOf, raised);
   const targets: string[] = [];
   const linkAt: (number | undefined)[] = new Array<number | undefined>(text.length).fill(undefined);
   const supAt: boolean[] = new Array<boolean>(text.length).fill(false);
@@ -78,6 +74,31 @@ const cellInlines = (
   // A line break never carries a link: no link wraps a line break, and a link split by one is two links with the same
   // target, as in the page flow when the lines differ.
   for (let at = 0; at < text.length; at++) if (text[at] === "\n") linkAt[at] = undefined;
+  return inlinesOfCharacters(text, linkAt, targets, supAt);
+};
+
+/** The non-space characters the fragments paint, in reading order, each with the link and the raised call of its
+ *  glyph. */
+const paintedCharacters = (
+  fragments: readonly Fragment[],
+  hrefOf: ReadonlyMap<Fragment, string>,
+  raised: ReadonlySet<Fragment> | undefined,
+): { char: string; href: string | undefined; sup: boolean }[] => {
+  const painted: { char: string; href: string | undefined; sup: boolean }[] = [];
+  for (const fragment of fragments) {
+    for (const char of fragment.text)
+      if (!SPACE.test(char)) painted.push({ char, href: hrefOf.get(fragment), sup: raised?.has(fragment) === true });
+  }
+  return painted;
+};
+
+/** The text cut into inlines where its link target or its raised call changes. */
+const inlinesOfCharacters = (
+  text: string,
+  linkAt: readonly (number | undefined)[],
+  targets: readonly string[],
+  supAt: readonly boolean[],
+): Inline[] => {
   const inlines: Inline[] = [];
   let lastSup = false;
   for (let at = 0; at < text.length; at++) {
@@ -376,6 +397,10 @@ function isTightComb({ filled, height }: Strip, widths: readonly number[]): bool
  *  comb is. */
 const COMB_MIN_COLUMNS = 21;
 
+/** The width of each grid column: the gaps between its column boundaries. */
+const columnWidthsOf = (grid: TableGrid): number[] =>
+  grid.colBoundaries.slice(1).map((boundary, index) => boundary - grid.colBoundaries[index]!);
+
 /** The text of a one-row strip published as one cell (see `COMB_BOX_THRESHOLD`), or `undefined` when the row stays a
  *  table. */
 function combText(
@@ -389,7 +414,7 @@ function combText(
   const strip = readStrip(cells);
   if (strip === undefined) return undefined;
   const { filled } = strip;
-  const widths = grid.colBoundaries.slice(1).map((boundary, index) => boundary - grid.colBoundaries[index]!);
+  const widths = columnWidthsOf(grid);
   if (isTightComb(strip, widths))
     return filled.reduce(
       (text, { col, char }, index) => text + (index > 0 && col - filled[index - 1]!.col > 1 ? " " : "") + char,
@@ -454,35 +479,17 @@ export function renderTableRegion(
   // text. A table built on two signals that contradict each other would be "plausible and wrong".
   // The check ONLY FIRES if over-painting exists (`paintCount > 1`): many producers draw a merged cell only once, and the
   // absence of the second signal is not a contradiction.
-  if (merge !== undefined) {
-    for (const cell of merge.cells) {
-      if (cell.colspan <= 1) continue;
-      const painted = (cells[cell.row] ?? [])
-        .slice(cell.col, cell.col + cell.colspan)
-        .flat()
-        .filter((glyph) => glyph.text.trim().length > 0 && glyph.paintCount > 1);
-      if (painted.length > 0 && painted.some((glyph) => glyph.paintCount !== cell.colspan)) return undefined;
-    }
-  }
+  if (merge !== undefined && !paintingsAgreeWithMerges(cells, merge)) return undefined;
 
   // Placed before `recordCollapsedPaintings`: a comb abstains on a repainted glyph, so it has no collapsed painting to
   // record.
   const comb = combText(cells[0] ?? [], grid, merge, images.length > 0);
-  if (comb !== undefined) {
-    const width = grid.colBoundaries[grid.colBoundaries.length - 1]! - grid.colBoundaries[0]!;
-    return [
-      {
-        kind: "table",
-        columnWidths: [width],
-        rows: [{ cells: [{ blocks: [{ kind: "paragraph", inlines: [{ text: comb }] }] }] }],
-      },
-    ];
-  }
+  if (comb !== undefined) return [combTable(comb, grid)];
 
   // THE DOCUMENT'S PROPORTIONS, PASSED ON AS THEY ARE: the gaps between the grid's column boundaries. Without them the
   // columns would be distributed equally, a wide column of text getting the room of a narrow empty one. Nothing is
   // guessed: it is a copied measurement.
-  const columnWidths = grid.colBoundaries.slice(1).map((boundary, index) => boundary - grid.colBoundaries[index]!);
+  const columnWidths = columnWidthsOf(grid);
 
   // THE HEADER HEIGHT IS READ FROM THE MERGE, it is not guessed. A first-row cell that SPANS the next row describes a
   // two-level header; the header block has the height of the largest of these merges. Without a vertical merge the value
@@ -490,24 +497,9 @@ export function renderTableRegion(
   const headerRows = headerRowCount(merge);
 
   const imagesByCell = imagesPerCell(images, grid, merge);
-  // The glyphs a link is tied to (`pdf-links.ts#linkTieOfPage`), by identity: the cell's lines keep the same objects.
-  const hrefOf = new Map<Fragment, string>();
-  for (const glyph of inRange) if (glyph.href !== undefined) hrefOf.set(glyph, glyph.href);
+  const hrefOf = linkTargetsOf(inRange);
 
-  // WHERE THE CONTENT LIES, column by column of the grid — what `dropEmptyColumns` reads. A glyph marks the box it was
-  // assigned to; an image marks the column of its centre, the same centre that placed it in its cell.
-  const columnOf = (x: number): number => {
-    let col = 0;
-    while (col < grid.colBoundaries.length - 2 && x > grid.colBoundaries[col + 1]!) col++;
-    return col;
-  };
-  const contentColumns = new Set<number>();
-  for (const row of cells) {
-    row.forEach((boxGlyphs, col) => {
-      if (boxGlyphs.some((glyph) => glyph.text.trim().length > 0)) contentColumns.add(col);
-    });
-  }
-  for (const image of images) contentColumns.add(columnOf((image.xMin + image.xMax) / 2));
+  const contentColumns = contentColumnsOf(cells, images, grid);
 
   // A REGION OF ONE COLUMN: THE CONDITION UNDER WHICH A CELL JOINS ITS LINES (the reasoning is at
   // `pdf-cell-paragraphs.ts`) AND UNDER WHICH THE REGION IS PUBLISHED FLAT (`flatOneColumnRegion`). Read on the columns
@@ -565,6 +557,59 @@ export function renderTableRegion(
 }
 
 type TableBlock = Extract<IRBlock, { kind: "table" }>;
+
+/** THE CROSS-CHECK of a merge: every glyph painted more than once in a merged cell is painted once per column it spans.
+ *  True when no merged cell carries repainted glyphs: the absence of the second signal is not a contradiction. */
+function paintingsAgreeWithMerges(cells: readonly (readonly GlyphFragment[][])[], merge: MergeMap): boolean {
+  for (const cell of merge.cells) {
+    if (cell.colspan <= 1) continue;
+    const painted = (cells[cell.row] ?? [])
+      .slice(cell.col, cell.col + cell.colspan)
+      .flat()
+      .filter((glyph) => glyph.text.trim().length > 0 && glyph.paintCount > 1);
+    if (painted.length > 0 && painted.some((glyph) => glyph.paintCount !== cell.colspan)) return false;
+  }
+  return true;
+}
+
+/** The comb's one-cell table, as wide as the grid. */
+function combTable(comb: string, grid: TableGrid): TableBlock {
+  const width = grid.colBoundaries[grid.colBoundaries.length - 1]! - grid.colBoundaries[0]!;
+  return {
+    kind: "table",
+    columnWidths: [width],
+    rows: [{ cells: [{ blocks: [{ kind: "paragraph", inlines: [{ text: comb }] }] }] }],
+  };
+}
+
+/** The glyphs a link is tied to (`pdf-links.ts#linkTieOfPage`), by identity: the cell's lines keep the same objects. */
+function linkTargetsOf(glyphs: readonly GlyphFragment[]): Map<Fragment, string> {
+  const hrefOf = new Map<Fragment, string>();
+  for (const glyph of glyphs) if (glyph.href !== undefined) hrefOf.set(glyph, glyph.href);
+  return hrefOf;
+}
+
+/** WHERE THE CONTENT LIES, column by column of the grid — what `dropEmptyColumns` reads. A glyph marks the box it was
+ *  assigned to; an image marks the column of its centre, the same centre that placed it in its cell. */
+function contentColumnsOf(
+  cells: readonly (readonly (readonly GlyphFragment[])[])[],
+  images: readonly CellImage[],
+  grid: TableGrid,
+): Set<number> {
+  const columnOf = (x: number): number => {
+    let col = 0;
+    while (col < grid.colBoundaries.length - 2 && x > grid.colBoundaries[col + 1]!) col++;
+    return col;
+  };
+  const contentColumns = new Set<number>();
+  for (const row of cells) {
+    row.forEach((boxGlyphs, col) => {
+      if (boxGlyphs.some((glyph) => glyph.text.trim().length > 0)) contentColumns.add(col);
+    });
+  }
+  for (const image of images) contentColumns.add(columnOf((image.xMin + image.xMax) / 2));
+  return contentColumns;
+}
 
 /** The one-column exit: the region's cells flat (`flatOneColumnRegion`), the flattening reported first. */
 function flatReported(

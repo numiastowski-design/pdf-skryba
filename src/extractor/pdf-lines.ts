@@ -272,6 +272,30 @@ const dropCapOf = <T extends PositionedItem>(group: readonly T[], body: number):
   return cap !== undefined && cap.fontSize > body && ONE_LETTER_SHAPE.test(cap.text.trim()) ? cap : undefined;
 };
 
+/** Whether a new piece goes on in the run `last`: no marker between them, and the same emphasis, link and raised call. */
+const continuesRun = (
+  last: TextRun | undefined,
+  bold: boolean,
+  italic: boolean,
+  href: string | undefined,
+  sup: boolean,
+): last is TextRun =>
+  last !== undefined &&
+  last.marker === undefined &&
+  last.bold === bold &&
+  (last.italic === true) === italic &&
+  last.href === href &&
+  (last.sup === true) === sup;
+
+/** The text a new run opens with: a space after a bitmap marker; nothing for a raised call, or for a link the previous
+ *  run does not continue (a word-break space never goes inside a link it does not continue); else the line's
+ *  separator. */
+const leadingSeparator = (hasMarker: boolean, sup: boolean, continuesLink: boolean, separator: string): string => {
+  if (hasMarker) return " ";
+  if (sup || !continuesLink) return "";
+  return separator;
+};
+
 /** The lines of grouped items, with their runs and measures. `isBold` is INJECTED rather than read here: emphasis comes
  *  from the font or from a stroked glyph, both read elsewhere. Without a predicate, everything is light. */
 export const linesFromGroups = (
@@ -305,19 +329,10 @@ export const linesFromGroups = (
       const pieces = linkPieces(item);
       const href = pieces[0]!.href;
       const last = runs[runs.length - 1];
-      if (
-        last !== undefined &&
-        before === undefined &&
-        last.marker === undefined &&
-        last.bold === bold &&
-        (last.italic === true) === italic &&
-        last.href === href &&
-        (last.sup === true) === sup
-      )
-        last.text += separator + pieces[0]!.text;
+      if (before === undefined && continuesRun(last, bold, italic, href, sup)) last.text += separator + pieces[0]!.text;
       else {
-        // A word-break space never goes inside a link it does not continue.
-        const lead = before !== undefined ? " " : sup || !(href === undefined || last?.href === href) ? "" : separator;
+        const continuesLink = href === undefined || last?.href === href;
+        const lead = leadingSeparator(before !== undefined, sup, continuesLink, separator);
         if (separator !== "" && lead === "" && before === undefined) {
           if (last !== undefined && last.marker === undefined && last.href === undefined) last.text += separator;
           else runs.push({ text: separator, bold: false });

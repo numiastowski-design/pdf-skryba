@@ -114,9 +114,9 @@ export interface PagePlanReader {
 
 /** A drop cap of one segment, and the index of the line it must open — before any line is removed. */
 interface CapInColumn {
-  cap: PdfTextRun;
-  from: number;
-  to: number | undefined;
+  readonly cap: PdfTextRun;
+  readonly from: number;
+  readonly to: number | undefined;
 }
 
 /** Shape is not enough, size decides too: `isDropCap` only tests the shape (one or two letters), because
@@ -237,6 +237,19 @@ const segmentExtent = (lines: readonly (readonly PdfTextRun[])[]): SegmentExtent
   };
 };
 
+/** A picture's place while the page is read: its readability is learnt when its pixels are read. */
+type WatchedPlace = { -readonly [K in keyof PicturePlace]: PicturePlace[K] };
+
+/** The same candidate, whose `read()` also records on `place` whether its pixels came out. */
+const watchedCandidate = (candidate: ImageCandidate, place: WatchedPlace): ImageCandidate => ({
+  ...candidate,
+  read: () => {
+    const blocks = candidate.read();
+    place.readable = blocks !== undefined;
+    return blocks;
+  },
+});
+
 /**
  * 🔴 WHY A RECORDER AND NOT A PRECOMPUTATION.
  *
@@ -299,7 +312,7 @@ export const pagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
     // candidate nobody reads stays `readable: undefined`, which is the truth about it.
     watchPictures: (candidates) =>
       candidates.map((candidate) => {
-        const place: { -readonly [K in keyof PicturePlace]: PicturePlace[K] } = {
+        const place: WatchedPlace = {
           top: candidate.top,
           bottom: candidate.bottom,
           xMin: candidate.xMin,
@@ -308,14 +321,7 @@ export const pagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
           readable: undefined,
         };
         pictures.push(place);
-        return {
-          ...candidate,
-          read: () => {
-            const blocks = candidate.read();
-            place.readable = blocks !== undefined;
-            return blocks;
-          },
-        };
+        return watchedCandidate(candidate, place);
       }),
     bands: (items) => {
       const banded = readingBands(items, cuts, bound);

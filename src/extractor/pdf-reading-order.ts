@@ -175,12 +175,12 @@ const lowerBound = (sorted: readonly number[], value: number): number => {
 /** One line group of the page, with the place it came from. `ranked` is false when it inherited the rank of the group
  *  before it. */
 interface RankedGroup<T extends PositionedItem> {
-  group: T[];
+  readonly group: T[];
   /** Index of the INPUT segment (the geometric one), not of the output. */
-  segment: number;
-  index: number;
-  rank: number;
-  ranked: boolean;
+  readonly segment: number;
+  readonly index: number;
+  readonly rank: number;
+  readonly ranked: boolean;
 }
 
 /** The horizontal extent and the baseline of a line's NON-blank items (a blank may be spread across a gutter), or
@@ -239,9 +239,9 @@ const breakRankTies = <T extends PositionedItem>(ordered: RankedGroup<T>[]): Ran
 
 /** One INKED, ranked leader and the entries that follow it in its own segment (unranked, or ranked without ink). */
 interface TieBlock<T extends PositionedItem> {
-  ink?: { left: number; right: number; y: number };
-  segment: number;
-  entries: RankedGroup<T>[];
+  readonly ink?: { left: number; right: number; y: number };
+  readonly segment: number;
+  readonly entries: RankedGroup<T>[];
 }
 
 /** The run cut into blocks: a follower reads with its leader only INSIDE one segment — a group that merely inherited the
@@ -322,7 +322,17 @@ export const segmentsInDeclaredOrder = <T extends PositionedItem>(
   allSegments: readonly T[][][],
   rankOf: (item: T) => number | undefined,
 ): T[][][] => {
-  const segments = splitCrossingLines(allSegments, rankOf);
+  const flat = rankedGroupsOf(splitCrossingLines(allSegments, rankOf), rankOf);
+  const ordered = breakRankTies([...flat].sort((a, b) => a.rank - b.rank || a.index - b.index));
+  return segmentsOfOrder(ordered);
+};
+
+/** Every line group of the page in geometric order, with its rank: the smallest rank of its items, or the rank of the
+ *  group before it when it has none. */
+const rankedGroupsOf = <T extends PositionedItem>(
+  segments: readonly T[][][],
+  rankOf: (item: T) => number | undefined,
+): RankedGroup<T>[] => {
   const flat: RankedGroup<T>[] = [];
   let previousRank = -1;
   segments.forEach((segment, segmentIndex) =>
@@ -336,11 +346,14 @@ export const segmentsInDeclaredOrder = <T extends PositionedItem>(
       flat.push({ group, segment: segmentIndex, index: flat.length, rank, ranked: isRanked });
     }),
   );
+  return flat;
+};
 
-  const ordered = breakRankTies([...flat].sort((a, b) => a.rank - b.rank || a.index - b.index));
+/** The ordered groups cut into segments: a segment goes on while the order walks one geometric segment forward. */
+const segmentsOfOrder = <T extends PositionedItem>(ordered: readonly RankedGroup<T>[]): T[][][] => {
   const out: T[][][] = [];
   let current: T[][] = [];
-  let previous: (typeof flat)[number] | undefined;
+  let previous: RankedGroup<T> | undefined;
   for (const entry of ordered) {
     // A segment continues only while the declared order walks the geometric one FORWARD, one group at a time, inside one
     // geometric segment.
