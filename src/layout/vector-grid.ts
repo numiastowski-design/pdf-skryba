@@ -4,7 +4,13 @@
  *  intersections (`./intersection-cells.ts`), nor what a grid becomes (`extractor/pdf-table-render.ts`). */
 
 import type { ClassifiedLine, TableGrid } from "doc-ir/internal";
-import { CLUSTER_TOLERANCE, clusterGroups, clusterPositions, MIN_BOUNDARIES } from "./position-clusters";
+import {
+  CLUSTER_TOLERANCE,
+  clusterGroups,
+  clusterPositions,
+  MIN_BOUNDARIES,
+  type PositionGroup,
+} from "./position-clusters";
 import { lowerBound } from "./intervals";
 import { splitByOrientation } from "doc-ir/internal";
 import { MIN_COVERAGE, SAME_POSITION_PT } from "./tolerances";
@@ -149,17 +155,21 @@ export function buildGridsFromVectorLines(lines: readonly ClassifiedLine[]): Tab
     // vote's group is consumed anyway, or the same region would be elected again.
     //
     // Written limit: two tables side by side at the same height overlap vertically, so the second is dropped.
-    const top = verdict.rowBoundaries[0]!;
-    const bottom = verdict.rowBoundaries[verdict.rowBoundaries.length - 1]!;
-    const overlapsAccepted = grids.some((grid) => {
-      const gridTop = grid.rowBoundaries[0]!;
-      const gridBottom = grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
-      return top > gridBottom && bottom < gridTop;
-    });
-    if (!overlapsAccepted) grids.push(verdict);
+    if (!overlapsAnyGrid(verdict, grids)) grids.push(verdict);
   }
   return grids;
 }
+
+/** Does the band of `grid` (from its first to its last row boundary) overlap the band of one of `grids`? */
+const overlapsAnyGrid = (grid: TableGrid, grids: readonly TableGrid[]): boolean => {
+  const top = grid.rowBoundaries[0]!;
+  const bottom = grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
+  return grids.some((other) => {
+    const otherTop = other.rowBoundaries[0]!;
+    const otherBottom = other.rowBoundaries[other.rowBoundaries.length - 1]!;
+    return top > otherBottom && bottom < otherTop;
+  });
+};
 
 /** What to do with the region a vote produced: the grid to take, `"skip"` or `"stop"`.
  *  `"skip"` (the vote failed, its lines are consumed, the next vote is tried) is allowed ONLY once the page holds a real
@@ -379,47 +389,59 @@ export function mergeCollinear(segments: readonly MergedLine[], cutUncrossedGaps
   // The members of each abscissa are the chained group's own (never a window around its centre); one sort, no rescans
   // (each abscissa scanning the whole page cost seconds on 20 000 pieces).
   const groups = clusterGroups(segments, (segment) => segment.at);
-  if (!cutUncrossedGaps) {
-    return groups.map(({ center: at, members }) => {
-      const union: MergedLine = { at, lo: Infinity, hi: -Infinity, thickness: Infinity };
-      for (const member of members) {
-        union.lo = Math.min(union.lo, member.lo);
-        union.hi = Math.max(union.hi, member.hi);
-        union.thickness = Math.min(union.thickness, member.thickness);
-      }
-      return union;
-    });
-  }
+  if (!cutUncrossedGaps) return groups.map(uniteGroup);
+  const runsByPosition = groups.map(chainTouchingSegments);
+  const isGapCrossed = buildGapCrossingTest(runsByPosition);
+  return runsByPosition.flatMap((runs, group) => joinCrossedRuns(runs, group, isGapCrossed));
+}
 
-  // Chain each abscissa into runs of segments that touch (within `CLUSTER_TOLERANCE`).
-  const runsByPosition = groups.map(({ center: at, members }) => {
-    const runs: MergedLine[] = [];
-    for (const member of [...members].sort((a, b) => a.lo - b.lo || a.hi - b.hi)) {
-      const lastRun = runs[runs.length - 1];
-      if (lastRun !== undefined && member.lo <= lastRun.hi + CLUSTER_TOLERANCE) {
-        lastRun.hi = Math.max(lastRun.hi, member.hi);
-        lastRun.thickness = Math.min(lastRun.thickness, member.thickness);
-      } else runs.push({ at, lo: member.lo, hi: member.hi, thickness: member.thickness });
-    }
-    return runs;
-  });
-  // A GAP between two runs of one abscissa is a CUT only when no run at ANOTHER abscissa crosses it. A border painted
-  // in pieces is bridged by the table's other borders (the left one runs on across the gap); two stacked tables, or
-  // an underline's end beside a border, have nothing across it (measured above). STARTING RULE, not a calibrated
-  // threshold: it only reuses `CLUSTER_TOLERANCE`.
-  //
-  // The question is « does a run of another abscissa start at or before `a.hi + tol` and end at or after `b.lo - tol` »:
-  // the runs sorted by start, with a running best end per prefix (the two best ends of two DIFFERENT abscissae, so that
-  // the asker's own abscissa can be set aside), answer it by binary search. The runs are never modified (the output
-  // holds copies), so the index is built once. Two distinct abscissae are more than `CLUSTER_TOLERANCE` apart (cluster
-  // centres of separated clusters), so « another abscissa » is « another index ».
+/** One line at the group's centre: the union of its members' extents, and the thinnest member's thickness. */
+const uniteGroup = ({ center: at, members }: PositionGroup<MergedLine>): MergedLine => {
+  const union: MergedLine = { at, lo: Infinity, hi: -Infinity, thickness: Infinity };
+  for (const member of members) {
+    union.lo = Math.min(union.lo, member.lo);
+    union.hi = Math.max(union.hi, member.hi);
+    union.thickness = Math.min(union.thickness, member.thickness);
+  }
+  return union;
+};
+
+/** The runs of one abscissa: its segments chained while they touch (within `CLUSTER_TOLERANCE`), sorted by start. */
+const chainTouchingSegments = ({ center: at, members }: PositionGroup<MergedLine>): MergedLine[] => {
+  const runs: MergedLine[] = [];
+  for (const member of [...members].sort((a, b) => a.lo - b.lo || a.hi - b.hi)) {
+    const lastRun = runs[runs.length - 1];
+    if (lastRun !== undefined && member.lo <= lastRun.hi + CLUSTER_TOLERANCE) {
+      lastRun.hi = Math.max(lastRun.hi, member.hi);
+      lastRun.thickness = Math.min(lastRun.thickness, member.thickness);
+    } else runs.push({ at, lo: member.lo, hi: member.hi, thickness: member.thickness });
+  }
+  return runs;
+};
+
+/** Does a run of another abscissa than the one at index `group` cross the gap between the runs `a` and `b`? */
+type GapCrossingTest = (a: MergedLine, group: number, b: MergedLine) => boolean;
+
+/**
+ * The crossing test over every run of the page. A GAP between two runs of one abscissa is a CUT only when no run at
+ * ANOTHER abscissa crosses it. A border painted in pieces is bridged by the table's other borders (the left one runs on
+ * across the gap); two stacked tables, or an underline's end beside a border, have nothing across it (measured on
+ * `mergeCollinear`). STARTING RULE, not a calibrated threshold: it only reuses `CLUSTER_TOLERANCE`.
+ *
+ * The question is « does a run of another abscissa start at or before `a.hi + tol` and end at or after `b.lo - tol` »:
+ * the runs sorted by start, with a running best end per prefix (the two best ends of two DIFFERENT abscissae, so that
+ * the asker's own abscissa can be set aside), answer it by binary search. The runs are never modified (the output holds
+ * copies), so the index is built once. Two distinct abscissae are more than `CLUSTER_TOLERANCE` apart (cluster centres
+ * of separated clusters), so « another abscissa » is « another index ».
+ */
+const buildGapCrossingTest = (runsByPosition: readonly (readonly MergedLine[])[]): GapCrossingTest => {
   const byStart = runsByPosition
     .flatMap((runs, group) => runs.map((run) => ({ run, group })))
     .sort((a, b) => a.run.lo - b.run.lo);
   interface PrefixBest {
-    hi: number;
-    group: number;
-    otherHi: number;
+    readonly hi: number;
+    readonly group: number;
+    readonly otherHi: number;
   }
   const prefix: PrefixBest[] = [];
   for (const { run, group } of byStart) {
@@ -430,25 +452,26 @@ export function mergeCollinear(segments: readonly MergedLine[], cutUncrossedGaps
       prefix.push({ hi: previous.hi, group: previous.group, otherHi: run.hi });
     } else prefix.push(previous);
   }
-  /** Does a run of another abscissa than `group` cross the gap between `a` and `b`? */
-  const isGapCrossed = (a: MergedLine, group: number, b: MergedLine): boolean => {
+  return (a, group, b) => {
     const startedCount = lowerBound(byStart.length, (i) => byStart[i]!.run.lo > a.hi + CLUSTER_TOLERANCE);
     if (startedCount === 0) return false;
     const best = prefix[startedCount - 1]!;
     return (best.group === group ? best.otherHi : best.hi) >= b.lo - CLUSTER_TOLERANCE;
   };
-  return runsByPosition.flatMap((runs, group) => {
-    const joinedRuns: MergedLine[] = [];
-    for (const run of runs) {
-      const lastRun = joinedRuns[joinedRuns.length - 1];
-      if (lastRun !== undefined && isGapCrossed(lastRun, group, run)) {
-        lastRun.hi = Math.max(lastRun.hi, run.hi);
-        lastRun.thickness = Math.min(lastRun.thickness, run.thickness);
-      } else joinedRuns.push({ ...run });
-    }
-    return joinedRuns;
-  });
-}
+};
+
+/** The runs of the abscissa at index `group`, copies joined across every gap another abscissa crosses. */
+const joinCrossedRuns = (runs: readonly MergedLine[], group: number, isGapCrossed: GapCrossingTest): MergedLine[] => {
+  const joinedRuns: MergedLine[] = [];
+  for (const run of runs) {
+    const lastRun = joinedRuns[joinedRuns.length - 1];
+    if (lastRun !== undefined && isGapCrossed(lastRun, group, run)) {
+      lastRun.hi = Math.max(lastRun.hi, run.hi);
+      lastRun.thickness = Math.min(lastRun.thickness, run.thickness);
+    } else joinedRuns.push({ ...run });
+  }
+  return joinedRuns;
+};
 
 /** The short side of a lying fill: thicker than a rule, and no longer than its own thickness (see step 2 of
  *  `buildOneRegion`). */

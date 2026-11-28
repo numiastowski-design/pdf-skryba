@@ -75,6 +75,12 @@ export function detectColumnGutter(
   const minGutterWidth =
     bodySize !== undefined && bodySize > 0 ? GUTTER_MIN_WIDTH_RATIO * bodySize : GUTTER_MIN_WIDTH_FALLBACK;
 
+  const coverage = measureLineCoverage(lines, left, width);
+  return findWidestGutterRun(coverage, lines.length, width, minGutterWidth, left);
+}
+
+/** For each one-point bin of the text box (`width + 1` bins from `left`), the number of lines that cover it. */
+function measureLineCoverage(lines: readonly (readonly Fragment[])[], left: number, width: number): number[] {
   const coverage = new Array<number>(width + 1).fill(0);
   for (const line of lines) {
     const bins = new Set<number>();
@@ -85,11 +91,22 @@ export function detectColumnGutter(
     }
     for (const i of bins) coverage[i] = (coverage[i] ?? 0) + 1;
   }
+  return coverage;
+}
 
+/** The widest run of empty bins (covered by at most `GUTTER_MAX_LINE_COVERAGE` of the lines) that is at least
+ *  `minGutterWidth` wide and touches neither edge of the text box, in page abscissas; the first one on a tie. */
+function findWidestGutterRun(
+  coverage: readonly number[],
+  lineCount: number,
+  width: number,
+  minGutterWidth: number,
+  left: number,
+): { cut: number; start: number; end: number } | undefined {
   let best: { cut: number; start: number; end: number; width: number } | undefined;
   let runStart = -1;
   for (let i = 0; i <= width + 1; i++) {
-    const isEmptyBin = i <= width && coverage[i]! / lines.length <= GUTTER_MAX_LINE_COVERAGE;
+    const isEmptyBin = i <= width && coverage[i]! / lineCount <= GUTTER_MAX_LINE_COVERAGE;
     if (isEmptyBin) {
       if (runStart < 0) runStart = i;
       continue;

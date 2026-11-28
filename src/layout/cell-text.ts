@@ -240,11 +240,17 @@ export const joinGlyphs = (drawn: readonly Fragment[]): string => {
     pairCount >= TRACKED_MIN_PAIRS &&
     gaps.filter((gap, i) => gap > TRACKED_GAP_EM && !isWideGap[i]).length > TRACKED_LINE_SHARE * pairCount;
   const isCut = gaps.map((gap, i) => (isTracked ? isWideGap[i]! : gap > WORD_GAP_EM));
-  // Tokens: the glyphs between two gaps. A run of one-glyph tokens is letter-spaced text; the gaps INSIDE the run are cancelled.
+  cancelLetterSpacedCuts(isCut, isWideGap);
+  return line.map((glyph, i) => (isCut[i] === true ? `${glyph.text} ` : glyph.text)).join("");
+};
+
+/** Cancels the cuts INSIDE every run of `LETTER_SPACED_TOKENS` or more one-glyph tokens (letter-spaced text), a wide
+ *  gap excepted. A token is the glyphs between two cuts; the last glyph always closes one. */
+function cancelLetterSpacedCuts(isCut: boolean[], isWideGap: readonly boolean[]): void {
   let tokenStart = 0;
   const tokens: [number, number][] = [];
-  line.forEach((_, i) => {
-    if (isCut[i] === true || i === line.length - 1) {
+  isCut.forEach((cut, i) => {
+    if (cut || i === isCut.length - 1) {
       tokens.push([tokenStart, i]);
       tokenStart = i + 1;
     }
@@ -256,25 +262,24 @@ export const joinGlyphs = (drawn: readonly Fragment[]): string => {
       for (let k = tokenIndex; k < end - 1; k++) if (!isWideGap[tokens[k]![1]]) isCut[tokens[k]![1]] = false;
     tokenIndex = Math.max(end, tokenIndex + 1);
   }
-  return line.map((glyph, i) => (isCut[i] === true ? `${glyph.text} ` : glyph.text)).join("");
-};
+}
 
 interface VisualLine {
-  text: string;
+  readonly text: string;
   /** Abscissa of the first glyph: used for the depth. */
-  start: number;
+  readonly start: number;
   /** End abscissa of the last glyph. */
-  end: number;
+  readonly end: number;
   /** Share of the useful width actually occupied, 0 if the cell is degenerate. */
-  fill: number;
+  readonly fill: number;
   /** Vertical middle of the first fragment. */
-  middle: number;
+  readonly middle: number;
   /** Body size of this visual line, in points. */
-  size: number;
+  readonly size: number;
   /** Exact advance of its first word. */
-  firstWordWidth: number;
-  fragments: readonly Fragment[];
-  raised: ReadonlySet<Fragment>;
+  readonly firstWordWidth: number;
+  readonly fragments: readonly Fragment[];
+  readonly raised: ReadonlySet<Fragment>;
 }
 
 const isInk = (glyph: Fragment): boolean => glyph.text.trim().length > 0 && glyph.height > 0;
@@ -484,34 +489,35 @@ export function recomposeCellText(
     });
   }
 
-  // `pendingWrap` is a building state, not an output field.
-  return logicalLines.map(
-    ({
-      text,
-      depth,
-      middle,
-      endMiddle,
-      left,
-      right,
-      widest,
-      fontSize,
-      startFontSize,
-      firstWordWidth,
-      fragments,
-      raised,
-    }) => ({
-      text,
-      depth,
-      middle,
-      endMiddle,
-      left,
-      right,
-      widest,
-      fontSize,
-      startFontSize,
-      firstWordWidth,
-      ...(fragments !== undefined ? { fragments } : {}),
-      ...(raised !== undefined ? { raised } : {}),
-    }),
-  );
+  return logicalLines.map(toCellLine);
 }
+
+/** The output line of a logical line under construction: its building state (`pendingWrap`, `lastVisualText`) is not
+ *  an output field. */
+const toCellLine = ({
+  text,
+  depth,
+  middle,
+  endMiddle,
+  left,
+  right,
+  widest,
+  fontSize,
+  startFontSize,
+  firstWordWidth,
+  fragments,
+  raised,
+}: BuildingLine): CellLine => ({
+  text,
+  depth,
+  middle,
+  endMiddle,
+  left,
+  right,
+  widest,
+  fontSize,
+  startFontSize,
+  firstWordWidth,
+  ...(fragments !== undefined ? { fragments } : {}),
+  ...(raised !== undefined ? { raised } : {}),
+});

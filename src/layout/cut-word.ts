@@ -88,19 +88,19 @@ const findLetterRunEnd = (text: string, from: number): number => {
   return end;
 };
 
+/** Is the code unit at `index` the low half of a surrogate pair whose high half precedes it? */
+const isLowSurrogateAfterHigh = (text: string, index: number): boolean =>
+  text.charCodeAt(index) >= 0xdc00 &&
+  text.charCodeAt(index) <= 0xdfff &&
+  text.charCodeAt(index - 1) >= 0xd800 &&
+  text.charCodeAt(index - 1) <= 0xdbff;
+
 /** Where a run of letters (marks included) STARTS, scanning left from `from`, never before `floor`. */
 const findLetterRunStart = (text: string, from: number, floor: number): number => {
   let start = from;
   while (start > floor) {
     let step = start - 1;
-    if (
-      step > floor &&
-      text.charCodeAt(step) >= 0xdc00 &&
-      text.charCodeAt(step) <= 0xdfff &&
-      text.charCodeAt(step - 1) >= 0xd800 &&
-      text.charCodeAt(step - 1) <= 0xdbff
-    )
-      step--;
+    if (step > floor && isLowSurrogateAfterHigh(text, step)) step--;
     if (!LETTER_OR_MARK.test(text.slice(step, start))) break;
     start = step;
   }
@@ -260,21 +260,19 @@ export const hyphenationLanguageOf = (
   return detected === "fr" || detected === "en" ? detected : undefined;
 };
 
-/** EVERY CUT MARK OF A DOCUMENT, RESOLVED: the hyphen goes when the document writes the joined word elsewhere (any
- *  case), or when the cut is a legal hyphenation point of the page's language and nothing refuses it (see the header);
- *  else it comes back. The vocabularies are read from every inline of every page, marked words left out. */
-export const resolveCutHyphens = (pages: readonly IRBlock[][], lang?: PageLanguage): IRBlock[][] => {
+/** The document's two vocabularies, lower-cased: the words it writes (a word whose edge touches a cut mark left out,
+ *  since it is half of a marked word), and the hyphenated pairs it writes mid-line (a junction that reads as one of
+ *  them keeps its hyphen: the hyphen is the word's own). */
+const collectVocabularies = (pages: readonly IRBlock[][]): { words: Set<string>; hyphenated: Set<string> } => {
   const words = new Set<string>();
   const hyphenated = new Set<string>();
   for (const page of pages)
     walkInlines(page, (inline) => {
-      // The two halves of a marked word stay out of the vocabulary: a word whose edge touches a mark is skipped.
       const { text } = inline;
       // One walk of the word runs serves both vocabularies; a dedicated `A+-A+` regex would be super-linear again.
       let previousEnd = -2;
       let previousWord = "";
       for (const match of text.matchAll(WORD)) {
-        // The document's own mid-line hyphens: a junction that reads as one of them keeps its hyphen (the word's own).
         if (match.index === previousEnd + 1 && text[previousEnd] === "-")
           hyphenated.add(`${previousWord}-${match[0]}`.toLowerCase());
         previousEnd = match.index + match[0].length;
@@ -283,6 +281,14 @@ export const resolveCutHyphens = (pages: readonly IRBlock[][], lang?: PageLangua
         words.add(match[0].toLowerCase());
       }
     });
+  return { words, hyphenated };
+};
+
+/** EVERY CUT MARK OF A DOCUMENT, RESOLVED: the hyphen goes when the document writes the joined word elsewhere (any
+ *  case), or when the cut is a legal hyphenation point of the page's language and nothing refuses it (see the header);
+ *  else it comes back. The vocabularies are read from every inline of every page, marked words left out. */
+export const resolveCutHyphens = (pages: readonly IRBlock[][], lang?: PageLanguage): IRBlock[][] => {
+  const { words, hyphenated } = collectVocabularies(pages);
   const isLegalCut = lang === undefined ? undefined : legalCutOf(lang);
   const shouldJoin = (left: string, right: string): boolean => {
     if (words.has(`${left}${right}`.toLowerCase())) return true;

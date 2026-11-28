@@ -12,8 +12,8 @@ import { holdsRect, RECT_RULES, rawFromCell } from "doc-ir/internal";
 
 /** A continuous stretch of ink at a given position. */
 interface InkRun {
-  lo: number;
-  hi: number;
+  readonly lo: number;
+  readonly hi: number;
 }
 
 /** A gap smaller than this does not cut an edge in two: a real column separator painted in two pieces leaves 2.4 pt
@@ -64,6 +64,7 @@ export function findCellsByIntersection(lines: readonly ClassifiedLine[]): CellR
     ]),
   );
 
+  const lattice: InkLattice = { xPositions, yPositions, verticalInk, horizontalInk };
   const cells: CellRect[] = [];
   for (let i = 0; i < xPositions.length; i++) {
     for (let j = 0; j < yPositions.length; j++) {
@@ -72,28 +73,42 @@ export function findCellsByIntersection(lines: readonly ClassifiedLine[]): CellR
       // The top-left corner must be a real intersection.
       if (!isCoveredByInk(verticalInk.get(xLeft), yTop, yTop) || !isCoveredByInk(horizontalInk.get(yTop), xLeft, xLeft))
         continue;
-
-      // The smallest closed cell: the sweep goes right then down, and the first that closes is kept.
-      let hasFoundCell = false;
-      for (let rightIndex = i + 1; rightIndex < xPositions.length && !hasFoundCell; rightIndex++) {
-        const xRight = xPositions[rightIndex]!;
-        if (!isCoveredByInk(horizontalInk.get(yTop), xLeft, xRight)) continue;
-        for (let bottomIndex = j + 1; bottomIndex < yPositions.length && !hasFoundCell; bottomIndex++) {
-          const yBottom = yPositions[bottomIndex]!;
-          const isClosed =
-            isCoveredByInk(verticalInk.get(xLeft), yBottom, yTop) &&
-            isCoveredByInk(verticalInk.get(xRight), yBottom, yTop) &&
-            isCoveredByInk(horizontalInk.get(yBottom), xLeft, xRight);
-          if (isClosed) {
-            cells.push({ xLeft, xRight, yBottom, yTop });
-            hasFoundCell = true;
-          }
-        }
-      }
+      const cell = findSmallestClosedCell(lattice, i, j);
+      if (cell !== undefined) cells.push(cell);
     }
   }
   return cells;
 }
+
+/** The positions of the painted lines (x left to right, y top to bottom) and the ink runs at each: the lattice the
+ *  cells are read on. */
+interface InkLattice {
+  readonly xPositions: readonly number[];
+  readonly yPositions: readonly number[];
+  readonly verticalInk: ReadonlyMap<number, readonly InkRun[]>;
+  readonly horizontalInk: ReadonlyMap<number, readonly InkRun[]>;
+}
+
+/** The smallest closed cell whose top-left corner is the lattice point (`i`, `j`): the sweep goes right then down, and
+ *  the first cell whose four sides carry ink is kept. */
+const findSmallestClosedCell = (lattice: InkLattice, i: number, j: number): CellRect | undefined => {
+  const { xPositions, yPositions, verticalInk, horizontalInk } = lattice;
+  const xLeft = xPositions[i]!;
+  const yTop = yPositions[j]!;
+  for (let rightIndex = i + 1; rightIndex < xPositions.length; rightIndex++) {
+    const xRight = xPositions[rightIndex]!;
+    if (!isCoveredByInk(horizontalInk.get(yTop), xLeft, xRight)) continue;
+    for (let bottomIndex = j + 1; bottomIndex < yPositions.length; bottomIndex++) {
+      const yBottom = yPositions[bottomIndex]!;
+      const isClosed =
+        isCoveredByInk(verticalInk.get(xLeft), yBottom, yTop) &&
+        isCoveredByInk(verticalInk.get(xRight), yBottom, yTop) &&
+        isCoveredByInk(horizontalInk.get(yBottom), xLeft, xRight);
+      if (isClosed) return { xLeft, xRight, yBottom, yTop };
+    }
+  }
+  return undefined;
+};
 
 /** Fewer painted cells than this and the rule abstains: a lone box is a legitimate 1x1 table.
  *  **Starting value to calibrate.** Two populations, measured on rendered tables: 10 false regions (diagram PDFs and
@@ -117,6 +132,59 @@ const touches = (a: CellRect, b: CellRect): boolean => {
   );
 };
 
+/** Whether `predicate` holds for a cell other than `cell` whose left edge is in [cell.xLeft, xTo] and whose bottom edge
+ *  is in [yFrom, yTo]; `useHeight` widens the lower end by the tallest cell of the group (a tall cell starting far below
+ *  can still reach up to `yFrom`). */
+type CellNeighbourQuery = (
+  cell: CellRect,
+  xTo: number,
+  yFrom: number,
+  yTo: number,
+  useHeight: boolean,
+  predicate: (other: CellRect) => boolean,
+) => boolean;
+
+/** An index of `list` that answers `CellNeighbourQuery`. Cells are grouped by left edge (groups sorted by xLeft), each
+ *  group sorted by bottom edge, so that what can enclose or touch a cell is a window of x groups and, inside each group,
+ *  a window of y: an all-pairs scan does not survive thousands of isolated cells, nor does a window on x only survive
+ *  one tall column or full-width bands that all share a left edge. The result is the same as comparing every pair. */
+const buildCellIndex = (list: readonly CellRect[]): CellNeighbourQuery => {
+  const cellsByLeftEdge = new Map<number, CellRect[]>();
+  for (const cell of list) {
+    const group = cellsByLeftEdge.get(cell.xLeft);
+    if (group === undefined) cellsByLeftEdge.set(cell.xLeft, [cell]);
+    else group.push(cell);
+  }
+  const groups = [...cellsByLeftEdge.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([xLeft, groupCells]) => {
+      groupCells.sort((a, b) => a.yBottom - b.yBottom);
+      return {
+        xLeft,
+        cells: groupCells,
+        maxHeight: groupCells.reduce((tallest, cell) => Math.max(tallest, cell.yTop - cell.yBottom), 0),
+      };
+    });
+  return (cell, xTo, yFrom, yTo, useHeight, predicate) => {
+    for (
+      let groupIndex = lowerBound(groups.length, (i) => groups[i]!.xLeft >= cell.xLeft);
+      groupIndex < groups.length && groups[groupIndex]!.xLeft <= xTo;
+      groupIndex++
+    ) {
+      const group = groups[groupIndex]!;
+      const start = lowerBound(
+        group.cells.length,
+        (i) => group.cells[i]!.yBottom >= (useHeight ? yFrom - group.maxHeight : yFrom),
+      );
+      for (let k = start; k < group.cells.length && group.cells[k]!.yBottom <= yTo; k++) {
+        const other = group.cells[k]!;
+        if (other !== cell && predicate(other)) return true;
+      }
+    }
+    return false;
+  };
+};
+
 /**
  * BOXES SEPARATED BY VOIDS ARE NOT A TABLE.
  * True when the vector region `grid` holds at least `MIN_ISOLATED_BOXES` painted cells (of `cells`, the page's closed
@@ -138,56 +206,6 @@ export function isBoxesInVoidsRegion(grid: TableGrid, cells: readonly CellRect[]
   const regionCells = cells.filter(
     (cell) => cell.xLeft >= xMin && cell.xRight <= xMax && cell.yBottom >= yMin && cell.yTop <= yMax,
   );
-  // Cells are grouped by left edge (groups sorted by xLeft), each group sorted by bottom edge, so that what can enclose
-  // or touch a cell is a window of x groups and, inside each group, a window of y: an all-pairs scan does not survive
-  // thousands of isolated cells, nor does a window on x only survive one tall column or full-width bands that all
-  // share a left edge. The result is the same as comparing every pair.
-  const buildCellIndex = (list: readonly CellRect[]) => {
-    const cellsByLeftEdge = new Map<number, CellRect[]>();
-    for (const cell of list) {
-      const group = cellsByLeftEdge.get(cell.xLeft);
-      if (group === undefined) cellsByLeftEdge.set(cell.xLeft, [cell]);
-      else group.push(cell);
-    }
-    const groups = [...cellsByLeftEdge.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([xLeft, groupCells]) => {
-        groupCells.sort((a, b) => a.yBottom - b.yBottom);
-        return {
-          xLeft,
-          cells: groupCells,
-          maxHeight: groupCells.reduce((tallest, cell) => Math.max(tallest, cell.yTop - cell.yBottom), 0),
-        };
-      });
-    /** True when `predicate` holds for a cell other than `cell` whose left edge is in [cell.xLeft, xTo] and whose
-     *  bottom edge is in [yFrom, yTo]; `useHeight` widens the lower end by the tallest cell of the group (a tall cell
-     *  starting far below can still reach up to `yFrom`). */
-    return (
-      cell: CellRect,
-      xTo: number,
-      yFrom: number,
-      yTo: number,
-      useHeight: boolean,
-      predicate: (other: CellRect) => boolean,
-    ): boolean => {
-      for (
-        let groupIndex = lowerBound(groups.length, (i) => groups[i]!.xLeft >= cell.xLeft);
-        groupIndex < groups.length && groups[groupIndex]!.xLeft <= xTo;
-        groupIndex++
-      ) {
-        const group = groups[groupIndex]!;
-        const start = lowerBound(
-          group.cells.length,
-          (i) => group.cells[i]!.yBottom >= (useHeight ? yFrom - group.maxHeight : yFrom),
-        );
-        for (let k = start; k < group.cells.length && group.cells[k]!.yBottom <= yTo; k++) {
-          const other = group.cells[k]!;
-          if (other !== cell && predicate(other)) return true;
-        }
-      }
-      return false;
-    };
-  };
   // An enclosed cell starts at or after its outer cell, inside it: x in [xLeft, xRight], bottom edge in [yBottom, yTop].
   const hasCellInside = buildCellIndex(regionCells);
   const boxes = regionCells.filter(

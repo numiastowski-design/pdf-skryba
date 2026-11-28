@@ -23,6 +23,33 @@ export function groupFragmentsIntoVisualLines(fragments: readonly Fragment[]): F
  *  ordinary fragment's edge by construction, which is no real straddle. */
 const STRADDLE_TOLERANCE = SAME_LINE_PT;
 
+/** The band this ordinate falls in, or `undefined` when it falls in none: an abstention the compiler makes every
+ *  reader test, where a `-1` sentinel would type-check as an index. */
+const findBandIndex = (value: number, boundaries: readonly number[], isAscending: boolean): number | undefined => {
+  const count = boundaries.length - 1;
+  for (let i = 0; i < count; i++) {
+    const low = isAscending ? boundaries[i]! : boundaries[i + 1]!;
+    const high = isAscending ? boundaries[i + 1]! : boundaries[i]!;
+    if (value >= low && value <= high) return i;
+  }
+  return undefined;
+};
+
+/** The band a value fell in or, when it fell in none (a floating-point edge of contiguous bands), the end band it is
+ *  nearer to: the first when it sits on the first band's side of that band's middle, else the last. */
+const clampBandIndex = (
+  bandIndex: number | undefined,
+  value: number,
+  boundaries: readonly number[],
+  lastBandIndex: number,
+  isAscending: boolean,
+): number => {
+  if (bandIndex !== undefined) return bandIndex;
+  const firstBandMiddle = (boundaries[0]! + boundaries[1]!) / 2;
+  const isNearFirstBand = isAscending ? value <= firstBandMiddle : value >= firstBandMiddle;
+  return isNearFirstBand ? 0 : lastBandIndex;
+};
+
 /** The fragments of each row band (between two consecutive row boundaries), by the band their vertical centre falls
  *  into: a wrapped cell's second visual line lands in the SAME band as its first, because both sit between the same
  *  two boundaries. A fragment outside every band is not returned. This is a row-only step, not a replacement for
@@ -85,18 +112,6 @@ export function assignFragmentsToCells<T extends Fragment>(
   const identifyCellAt = (row: number, column: number): number =>
     merge?.ownerAt[row]?.[column] ?? row * columnCount + column;
 
-  /** The band this ordinate falls in, or `undefined` when it falls in none: an abstention the compiler makes every
-   *  reader test, where a `-1` sentinel would type-check as an index. */
-  const findBandIndex = (value: number, boundaries: readonly number[], isAscending: boolean): number | undefined => {
-    const count = boundaries.length - 1;
-    for (let i = 0; i < count; i++) {
-      const low = isAscending ? boundaries[i]! : boundaries[i + 1]!;
-      const high = isAscending ? boundaries[i + 1]! : boundaries[i]!;
-      if (value >= low && value <= high) return i;
-    }
-    return undefined;
-  };
-
   for (const fragment of fragments) {
     const centerX = fragment.x + fragment.width / 2;
     const centerY = fragment.y + fragment.height / 2;
@@ -110,10 +125,8 @@ export function assignFragmentsToCells<T extends Fragment>(
     const column = findBandIndex(centerX, colBoundaries, true);
     // Contiguous bands spanning [xMin, xMax] × [yMin, yMax] make an abstention here a floating-point edge, not a real
     // gap: the fragment is clamped to the nearest band rather than dropped, so that no text is lost even there.
-    const clampedRow =
-      row === undefined ? (centerY >= (rowBoundaries[0]! + rowBoundaries[1]!) / 2 ? 0 : rowCount - 1) : row;
-    const clampedColumn =
-      column === undefined ? (centerX <= (colBoundaries[0]! + colBoundaries[1]!) / 2 ? 0 : columnCount - 1) : column;
+    const clampedRow = clampBandIndex(row, centerY, rowBoundaries, rowCount - 1, false);
+    const clampedColumn = clampBandIndex(column, centerX, colBoundaries, columnCount - 1, true);
     cells[clampedRow]![clampedColumn]!.push(fragment);
 
     // The ambiguity check: does the fragment's box, not just its centre, cross into a DIFFERENT row or column band

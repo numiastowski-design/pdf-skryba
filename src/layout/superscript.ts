@@ -110,32 +110,58 @@ const MARKER_MAX_GAP_EM = 4;
 const isLoneMarker = (text: string | undefined): boolean =>
   text !== undefined && text.trim() !== "" && text.replace(BULLET, "") === "";
 
-/** Moves each lone list marker onto the adjacent line whose first item starts to its right at nearly its baseline. */
-export const reseatListMarkers = <T extends SuperscriptReading>(groups: T[][], sizeOf: (item: T) => number): T[][] => {
-  const moves: { from: number; to: number; item: T }[] = [];
-  for (const [groupIndex, group] of groups.entries()) {
-    for (const item of group) {
-      if (!isLoneMarker(item.text)) continue;
-      const size = sizeOf(item);
-      for (const hostIndex of [groupIndex - 1, groupIndex + 1]) {
-        const host = groups[hostIndex];
-        if (host === undefined || hostIndex === groupIndex) continue;
-        const hostFirstItem = host.reduce((a, b) => (b.x < a.x ? b : a));
-        if (isLoneMarker(hostFirstItem.text) || (hostFirstItem.text !== undefined && hostFirstItem.text.trim() === ""))
-          continue;
-        const gap = hostFirstItem.x - (item.x + item.width);
-        if (!(hostFirstItem.x > item.x && gap <= MARKER_MAX_GAP_EM * size)) continue;
-        if (!(Math.abs(hostFirstItem.y - item.y) <= MARKER_MAX_BASELINE_EM * size)) continue;
-        moves.push({ from: groupIndex, to: hostIndex, item });
-        break;
-      }
-    }
-  }
+/** Is this known text blank? An unknown text is not. */
+const isBlankText = (text: string | undefined): boolean => text !== undefined && text.trim() === "";
+
+/** One item reseated from the line at index `from` to the line at index `to`. */
+interface Move<T> {
+  readonly from: number;
+  readonly to: number;
+  readonly item: T;
+}
+
+/** The lines once every moved item has left its line for the end of its new one, emptied lines dropped; the lines
+ *  themselves when nothing moves. */
+const applyMoves = <T>(groups: T[][], moves: readonly Move<T>[]): T[][] => {
   if (moves.length === 0) return groups;
   const moved = new Set(moves.map((move) => move.item));
   const reseated = groups.map((group) => group.filter((item) => !moved.has(item)));
   for (const move of moves) reseated[move.to]!.push(move.item);
   return reseated.filter((group) => group.length > 0);
+};
+
+/** The adjacent line (above first, then below) whose first item starts to the right of the marker, within reach, at
+ *  nearly its baseline, and is neither a marker nor blank; `undefined` when there is none. */
+const findMarkerHost = <T extends SuperscriptReading>(
+  groups: readonly T[][],
+  groupIndex: number,
+  marker: T,
+  size: number,
+): number | undefined => {
+  for (const hostIndex of [groupIndex - 1, groupIndex + 1]) {
+    const host = groups[hostIndex];
+    if (host === undefined || hostIndex === groupIndex) continue;
+    const hostFirstItem = host.reduce((a, b) => (b.x < a.x ? b : a));
+    if (isLoneMarker(hostFirstItem.text) || isBlankText(hostFirstItem.text)) continue;
+    const gap = hostFirstItem.x - (marker.x + marker.width);
+    if (!(hostFirstItem.x > marker.x && gap <= MARKER_MAX_GAP_EM * size)) continue;
+    if (!(Math.abs(hostFirstItem.y - marker.y) <= MARKER_MAX_BASELINE_EM * size)) continue;
+    return hostIndex;
+  }
+  return undefined;
+};
+
+/** Moves each lone list marker onto the adjacent line whose first item starts to its right at nearly its baseline. */
+export const reseatListMarkers = <T extends SuperscriptReading>(groups: T[][], sizeOf: (item: T) => number): T[][] => {
+  const moves: Move<T>[] = [];
+  for (const [groupIndex, group] of groups.entries()) {
+    for (const item of group) {
+      if (!isLoneMarker(item.text)) continue;
+      const hostIndex = findMarkerHost(groups, groupIndex, item, sizeOf(item));
+      if (hostIndex !== undefined) moves.push({ from: groupIndex, to: hostIndex, item });
+    }
+  }
+  return applyMoves(groups, moves);
 };
 
 /** The DOMINANT size of a line's items: the size carrying the most characters, a tie going to the LARGER size (between two halves,
@@ -251,7 +277,7 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
     return undefined;
   };
 
-  const moves: { from: number; to: number; item: T }[] = [];
+  const moves: Move<T>[] = [];
   const claimed = new Set<T>();
   for (const [groupIndex, group] of groups.entries()) {
     for (const item of group) {
@@ -263,15 +289,11 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
   }
   for (const [groupIndex, group] of groups.entries()) {
     for (const item of group) {
-      if (claimed.has(item) || (item.text !== undefined && item.text.trim() === "")) continue;
+      if (claimed.has(item) || isBlankText(item.text)) continue;
       const to = findHostAbove(groupIndex, item);
       if (to === undefined) continue;
       moves.push({ from: groupIndex, to, item });
     }
   }
-  if (moves.length === 0) return groups;
-  const moved = new Set(moves.map((move) => move.item));
-  const reseated = groups.map((group) => group.filter((item) => !moved.has(item)));
-  for (const move of moves) reseated[move.to]!.push(move.item);
-  return reseated.filter((group) => group.length > 0);
+  return applyMoves(groups, moves);
 };

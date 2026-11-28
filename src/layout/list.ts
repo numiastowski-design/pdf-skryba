@@ -326,21 +326,28 @@ export function bulletRuns(candidates: readonly ListCandidate[]): BulletRun[] {
   return runs;
 }
 
+/** The largest value of a list, or `undefined` for an empty one. */
+const largestOf = (values: readonly number[]): number | undefined =>
+  values.length > 0 ? maxOf(values, (value) => value) : undefined;
+
+/** Are the items' markers at one x, their texts at one x right of the marker, every wrapped line at the text's x, and
+ *  no second bullet inside an item? */
+const isSimpleBulletRun = (items: readonly BulletLead[], markerLeft: number, textLeft: number): boolean =>
+  textLeft - markerLeft > BULLET_RUN_MAX_DRIFT_PT &&
+  items.every(
+    (item) =>
+      isNear(item.markerLeft, markerLeft) &&
+      isNear(item.textLeft, textLeft) &&
+      !item.secondBullet &&
+      item.continuationLefts.every((left) => isNear(left, textLeft)),
+  );
+
 /** The bulleted run from `start` to `end` with its tail, or `undefined` when the run is not simple. */
 const checkBulletRun = (candidates: readonly ListCandidate[], start: number, end: number): BulletRun | undefined => {
   if (end - start + 1 < MIN_ITEMS) return undefined;
   const items = candidates.slice(start, end + 1).map((candidate) => candidate.bullet!);
   const { markerLeft, textLeft } = items[0]!;
-  const isSimple =
-    textLeft - markerLeft > BULLET_RUN_MAX_DRIFT_PT &&
-    items.every(
-      (item) =>
-        isNear(item.markerLeft, markerLeft) &&
-        isNear(item.textLeft, textLeft) &&
-        !item.secondBullet &&
-        item.continuationLefts.every((left) => isNear(left, textLeft)),
-    );
-  if (!isSimple) return undefined;
+  if (!isSimpleBulletRun(items, markerLeft, textLeft)) return undefined;
 
   const nextCandidate = candidates[end + 1];
   if (
@@ -360,12 +367,7 @@ const checkBulletRun = (candidates: readonly ListCandidate[], start: number, end
       ? []
       : [itemGeometry.lastY - below.firstY].filter((distance) => distance > 0);
   });
-  const spacing =
-    pitches.length > 0
-      ? maxOf(pitches, (pitch) => pitch)
-      : itemPitches.length > 0
-        ? maxOf(itemPitches, (pitch) => pitch)
-        : undefined;
+  const spacing = largestOf(pitches) ?? largestOf(itemPitches);
   if (spacing === undefined) return undefined;
   const gap = candidates[end]!.geometry!.lastY - nextCandidate.geometry.firstY;
   // The tail lies BELOW the last item: a block read after a jump up the page (another column) is never one.

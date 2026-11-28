@@ -123,6 +123,13 @@ export function findGutters(items: readonly GutterItem[]): Gutter[] {
   return gutters.filter((gutter, i) => i === 0 || gutter.x - gutters[i - 1]!.x > GUTTER_APART_PT);
 }
 
+/** The fragments whose horizontal centre lies strictly between `from` and `to`. */
+const findItemsCentredBetween = (items: readonly GutterItem[], from: number, to: number): GutterItem[] =>
+  items.filter((item) => {
+    const middle = item.x + item.width / 2;
+    return middle > from && middle < to;
+  });
+
 /**
  * Two gutters that frame a sliver describe the same blank. Margin furniture set inside the gutter (a page number, a
  * vertical date, a bullet) splits it into two blanks further apart than `GUTTER_APART_PT`; each then has a
@@ -139,10 +146,7 @@ const withoutSlivers = (gutters: readonly Gutter[], textItems: readonly GutterIt
       kept.push(gutter);
       continue;
     }
-    const between = textItems.filter((item) => {
-      const middle = item.x + item.width / 2;
-      return middle > previous.x && middle < gutter.x;
-    });
+    const between = findItemsCentredBetween(textItems, previous.x, gutter.x);
     if (measureSpan(between) >= MIN_COLUMN_PT) kept.push(gutter);
     else if (gutter.widthPt > previous.widthPt) kept[kept.length - 1] = gutter;
   }
@@ -186,10 +190,7 @@ export function columnCuts(items: readonly GutterItem[]): number[] {
   return cutPositions.filter((x, index) => {
     const from = index === 0 ? Number.NEGATIVE_INFINITY : cutPositions[index - 1]!;
     const to = index === cutPositions.length - 1 ? Number.POSITIVE_INFINITY : cutPositions[index + 1]!;
-    const between = textItems.filter((item) => {
-      const middle = item.x + item.width / 2;
-      return middle > from && middle < to;
-    });
+    const between = findItemsCentredBetween(textItems, from, to);
     const leftItems = between.filter((item) => item.x + item.width / 2 < x);
     const rightItems = between.filter((item) => item.x + item.width / 2 >= x);
     if (measureSpan(leftItems) < MIN_COLUMN_PT || measureSpan(rightItems) < MIN_COLUMN_PT) return false;
@@ -240,6 +241,12 @@ const groupNearbyCuts = (cuts: readonly number[]): number[][] => {
 /** The middle member of a group of nearby cuts, the abscissa that stands for the group. */
 const pickRepresentative = (group: readonly number[]): number => group[Math.floor(group.length / 2)]!;
 
+/** The group of cuts most pages found, the first one on a tie. Every caller has returned on an empty list first. */
+const findLargestGroup = (groups: readonly number[][]): number[] => {
+  // eslint-disable-next-line sonarjs/reduce-initial-value -- groups is non-empty (see above)
+  return groups.reduce((a, b) => (b.length > a.length ? b : a));
+};
+
 /**
  * The column cut of a document, decided once for all its pages. This is an invariant, not an optimisation: decided
  * page by page, two pages of identical geometry read differently as soon as a threshold falls on one side for one
@@ -252,8 +259,7 @@ const pickRepresentative = (group: readonly number[]): number => group[Math.floo
 export function documentColumnCut(pages: readonly (readonly GutterItem[])[]): number | undefined {
   const groups = groupNearbyCuts(pages.map(columnCut).filter((x): x is number => x !== undefined));
   if (groups.length === 0) return undefined;
-  // eslint-disable-next-line sonarjs/reduce-initial-value -- groups is non-empty here (the line above returned otherwise)
-  return pickRepresentative(groups.reduce((a, b) => (b.length > a.length ? b : a)));
+  return pickRepresentative(findLargestGroup(groups));
 }
 
 /**
@@ -284,8 +290,7 @@ export function documentCutsRanked(
 ): { all: number[]; dominant: number | undefined } {
   const groups = groupNearbyCuts(pages.flatMap((page) => [...cutsOfPage(page)]));
   if (groups.length === 0) return { all: [], dominant: undefined };
-  // eslint-disable-next-line sonarjs/reduce-initial-value -- groups is non-empty here (the line above returned otherwise)
-  const dominant = pickRepresentative(groups.reduce((a, b) => (b.length > a.length ? b : a)));
+  const dominant = pickRepresentative(findLargestGroup(groups));
   return { all: keepCutsApart(groups), dominant };
 }
 

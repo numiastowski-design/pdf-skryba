@@ -58,6 +58,30 @@ const findFirstAbove = (sorted: readonly number[], value: number): number => {
   return low;
 };
 
+/** Is `inner` a repaint of `outer`'s shape: inside it within `tolerancePt` on every edge, at most `2 * maxInsetPt`
+ *  narrower, and at least `minWidthRatio` as wide? */
+const isRepaintOf = (
+  inner: PaintedBox,
+  outer: PaintedBox,
+  tolerancePt: number,
+  maxInsetPt: number,
+  minWidthRatio: number,
+): boolean =>
+  outer.xMax - outer.xMin - (inner.xMax - inner.xMin) <= 2 * maxInsetPt &&
+  (inner.xMax - inner.xMin) / (outer.xMax - outer.xMin) >= minWidthRatio &&
+  inner.xMin >= outer.xMin - tolerancePt &&
+  inner.xMax <= outer.xMax + tolerancePt &&
+  inner.yMin >= outer.yMin - tolerancePt &&
+  inner.yMax <= outer.yMax + tolerancePt;
+
+/** Is one of the ascending paint indices `sortedIndices` strictly between the two paint positions `a` and `b`? */
+const isPaintedBetween = (sortedIndices: readonly number[], a: number, b: number): boolean => {
+  const low = Math.min(a, b);
+  const high = Math.max(a, b);
+  const firstAfterLow = findFirstAbove(sortedIndices, low);
+  return firstAfterLow < sortedIndices.length && sortedIndices[firstAfterLow]! < high;
+};
+
 /** The fills of `fills` that hide under another: contained in a strictly larger fill of the same colour within `tolerancePt`
  *  on every edge, at most `2 * maxInsetPt` narrower and at least `minWidthRatio` as wide, with no fill of another colour painted
  *  between the two that overlaps it. The container itself is never in the result. Pure.
@@ -103,19 +127,9 @@ export function hiddenRepaintFills(
         const outerIndex = sorted[j]!;
         const outer = fills[outerIndex]!;
         if (computeArea(outer) <= innerArea) break;
-        const isContained =
-          outer.xMax - outer.xMin - (inner.xMax - inner.xMin) <= 2 * maxInsetPt &&
-          (inner.xMax - inner.xMin) / (outer.xMax - outer.xMin) >= minWidthRatio &&
-          inner.xMin >= outer.xMin - tolerancePt &&
-          inner.xMax <= outer.xMax + tolerancePt &&
-          inner.yMin >= outer.yMin - tolerancePt &&
-          inner.yMax <= outer.yMax + tolerancePt;
-        if (!isContained) continue;
+        if (!isRepaintOf(inner, outer, tolerancePt, maxInsetPt, minWidthRatio)) continue;
         otherColorOverlaps ??= findOtherColorOverlaps(innerIndex);
-        const low = Math.min(innerIndex, outerIndex);
-        const high = Math.max(innerIndex, outerIndex);
-        const firstAfterLow = findFirstAbove(otherColorOverlaps, low);
-        if (firstAfterLow < otherColorOverlaps.length && otherColorOverlaps[firstAfterLow]! < high) continue;
+        if (isPaintedBetween(otherColorOverlaps, innerIndex, outerIndex)) continue;
         hidden.add(inner);
         break;
       }

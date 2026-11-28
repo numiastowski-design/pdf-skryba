@@ -188,17 +188,17 @@ const swallowsPage = (length: number, pageLines: number): boolean =>
 
 /** What the edge walk and its acceptance tests read about one page. */
 interface RunContext {
-  lines: readonly PageLine[];
-  loose: readonly boolean[];
-  exact: readonly boolean[];
-  mostlyRepeated: boolean;
+  readonly lines: readonly PageLine[];
+  readonly loose: readonly boolean[];
+  readonly exact: readonly boolean[];
+  readonly mostlyRepeated: boolean;
   /** On how many pages each line repeats (its exact form, else its digits-free form). */
-  support: readonly number[];
+  readonly support: readonly number[];
   /** On how many pages OF THIS PARITY each line repeats (its position without the abscissa). */
-  paritySupport: readonly number[];
+  readonly paritySupport: readonly number[];
   /** How many pages of the document carry text, and how many of them have this page's parity. */
-  textPages: number;
-  sameParityTextPages: number;
+  readonly textPages: number;
+  readonly sameParityTextPages: number;
 }
 
 /**
@@ -318,9 +318,9 @@ const isAtPageEdge = (line: PageLine, pageHeight: number | undefined, pageBottom
 
 /** What a line is compared on (see `detectPageFurniture`): the exact key, the digits-free key, the normalized text. */
 interface LineKeys {
-  exact: string;
-  loose: string;
-  text: string;
+  readonly exact: string;
+  readonly loose: string;
+  readonly text: string;
 }
 
 /**
@@ -365,17 +365,18 @@ const findCounterLines = (
   }
   // Relaxed: a second, constant figure in the line, the same position inside the edge band, on enough pages.
   for (const group of relaxedGroups.values()) {
-    if (
-      group.length >= EDGE_COUNTER_PAGES_THRESHOLD &&
-      group.every((entry) => entry.edge && !entry.oversize) &&
-      group[0]!.relaxed.digits.length >= 2 &&
-      risesWithPage(group, (entry) => entry.relaxed)
-    ) {
-      for (const entry of group) counterLines.add(entry.line);
-    }
+    if (isRelaxedCounterGroup(group)) for (const entry of group) counterLines.add(entry.line);
   }
   return counterLines;
 };
+
+/** Is this group of lines a page counter under the relaxed rule: on enough pages, every line inside the edge band and
+ *  not larger than a running line, a second figure in the line, and one figure rising by one per page? */
+const isRelaxedCounterGroup = (group: readonly CounterEntry[]): boolean =>
+  group.length >= EDGE_COUNTER_PAGES_THRESHOLD &&
+  group.every((entry) => entry.edge && !entry.oversize) &&
+  group[0]!.relaxed.digits.length >= 2 &&
+  risesWithPage(group, (entry) => entry.relaxed);
 
 /** The document's body size: the font size that carries the most characters. */
 const measureFurnitureBodySize = (pagesLines: readonly (readonly PageLine[])[]): number => {
@@ -400,19 +401,19 @@ const appendToGroup = <T>(map: Map<string, T[]>, key: string, value: T): void =>
 
 /** One line read for the page-counter rules (`findCounterLines`). */
 interface CounterEntry {
-  line: PageLine;
-  page: number;
-  digits: number[];
+  readonly line: PageLine;
+  readonly page: number;
+  readonly digits: number[];
   /** Per digit run: no letter or digit touches it. */
-  standalone: boolean[];
+  readonly standalone: boolean[];
   /** Per digit run: standalone AND at a place a counter may stand. */
-  strict: boolean[];
-  enoughText: boolean;
-  edge: boolean;
+  readonly strict: boolean[];
+  readonly enoughText: boolean;
+  readonly edge: boolean;
   /** Larger than the document's body text: a title, never page furniture (relaxed rule only). */
-  oversize: boolean;
+  readonly oversize: boolean;
   /** The Roman-aware reading of the line, for the relaxed rule. */
-  relaxed: { key: string; digits: number[]; standalone: boolean[] };
+  readonly relaxed: { key: string; digits: number[]; standalone: boolean[] };
 }
 
 const readCounterEntry = (
