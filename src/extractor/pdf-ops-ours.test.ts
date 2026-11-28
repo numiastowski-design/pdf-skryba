@@ -186,3 +186,15 @@ describe("ourOpsOfPage: vertical writing is not read as horizontal", () => {
     expect(horizontal.some((g) => (g as { vmetric?: unknown }).vmetric === true)).toBe(false);
   });
 });
+
+// 🔴 An operator name comes from the FILE (hostile by default). A name that only exists on `Object.prototype` is not
+// an operator we map: a bare lookup pushed `{ op: <a function or an object> }`, typed as a string but not one (found
+// by the counter-review of the cleaning, 28/11/2026).
+describe("ourOpsOfPage: an operator named after Object.prototype is not mapped", () => {
+  it("`toString`, `__proto__`, `constructor`, `valueOf` give no operator, and every op name stays a string", () => {
+    const doc = openPdfObjects(pdfWithVerticalFont("q toString __proto__ constructor valueOf Q"));
+    const ops = ourOpsOfPage(doc, doc.pages()[0]!);
+    expect(ops.every((op) => typeof op.op === "string")).toBe(true);
+    expect(ops.map((op) => op.op)).toEqual(["save", "restore"]);
+  });
+});

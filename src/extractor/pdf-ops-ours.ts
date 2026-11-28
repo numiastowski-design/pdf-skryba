@@ -216,6 +216,9 @@ function emitOperator(context: PageContext, frame: StreamFrame, operator: Conten
   // understood, and a stencil (`/ImageMask`, painted with the fill colour) would be published in a colour the document
   // never asked for. This marker lets `pdf-source.ts` answer « I do not know » and count the picture instead.
   if (emitFillSpaceOperator(context, frame, op, operands, out)) return;
+  // `Object.hasOwn`, never a bare lookup: the operator comes from the FILE, and `toString` or `__proto__` would
+  // otherwise find something on `Object.prototype` (the same guard as `./pdf-objects/content.ts#readBareWordValue`).
+  if (!Object.hasOwn(DIRECTLY_MAPPED_OPERATORS, op)) return;
   const mapped = DIRECTLY_MAPPED_OPERATORS[op];
   if (mapped !== undefined) out.push({ op: mapped, args: allNumbers ? numbers : operands.map(toPlainValue) });
 }
