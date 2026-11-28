@@ -1,12 +1,7 @@
-/** The cells whose four sides are REALLY painted: the reading that elects no
- *  extent, so no frame ever absorbs the box it surrounds.
- *  NOT here: the grid built by vote from merged collinear lines
- *  (`layout/vector-grid.ts`), nor what a cell becomes
- *  (`extractor/pdf-table-render.ts`).
- *  Also: the verdict « boxes separated by voids » on a vector region
- *  (`isBoxesInVoidsRegion`).
- *  Called by: `extractor/pdf-table-detector.ts` through the
- *  `layout/geometry.ts` façade. */
+/** The cells whose four sides are REALLY painted: the reading that elects no extent, so no frame ever absorbs the box it
+ *  surrounds. Also the verdict « boxes separated by voids » on a vector region (`isBoxesInVoidsRegion`).
+ *  Not here: the grid built by vote from merged collinear lines (`./vector-grid.ts`), nor what a cell becomes
+ *  (`extractor/pdf-table-render.ts`). */
 
 import { maxOf, minOf } from "../lib/extent";
 import type { CellRect, ClassifiedLine, TableGrid } from "doc-ir/internal";
@@ -26,8 +21,9 @@ interface InkRun {
  *  and that is not asked here: this only observes whether ink runs between two ends already fixed by intersections. */
 const INK_CONTINUITY_TOLERANCE = 3;
 
-const covers = (runs: readonly InkRun[] | undefined, lo: number, hi: number): boolean =>
-  runs !== undefined && runs.some((r) => r.lo <= lo + CLUSTER_TOLERANCE && r.hi >= hi - CLUSTER_TOLERANCE);
+/** Does one ink run cover the stretch from `from` to `to`, within the clustering tolerance at each end? */
+const isCoveredByInk = (runs: readonly InkRun[] | undefined, from: number, to: number): boolean =>
+  runs !== undefined && runs.some((run) => run.lo <= from + CLUSTER_TOLERANCE && run.hi >= to - CLUSTER_TOLERANCE);
 
 /**
  * The cells by intersections: the path that elects no extent.
@@ -45,51 +41,52 @@ export function findCellsByIntersection(lines: readonly ClassifiedLine[]): CellR
   const { verticals, horizontals } = splitByOrientation(lines);
   if (verticals.length < MIN_BOUNDARIES || horizontals.length < MIN_BOUNDARIES) return [];
 
-  const vGroups = clusterGroups(verticals, (v) => v.x);
-  const hGroups = clusterGroups(horizontals, (h) => h.y).reverse(); // top to bottom
-  const xs = vGroups.map((g) => g.center);
-  const ys = hGroups.map((g) => g.center);
-  const vRuns = new Map<number, InkRun[]>(
-    vGroups.map((g) => [
-      g.center,
+  const verticalGroups = clusterGroups(verticals, (vertical) => vertical.x);
+  const horizontalGroups = clusterGroups(horizontals, (horizontal) => horizontal.y).reverse(); // top to bottom
+  const xPositions = verticalGroups.map((group) => group.center);
+  const yPositions = horizontalGroups.map((group) => group.center);
+  const verticalInk = new Map<number, InkRun[]>(
+    verticalGroups.map((group) => [
+      group.center,
       mergeIntervals(
-        g.members.map((v) => ({ lo: v.yMin, hi: v.yMax })),
+        group.members.map((vertical) => ({ lo: vertical.yMin, hi: vertical.yMax })),
         INK_CONTINUITY_TOLERANCE,
       ),
     ]),
   );
-  const hRuns = new Map<number, InkRun[]>(
-    hGroups.map((g) => [
-      g.center,
+  const horizontalInk = new Map<number, InkRun[]>(
+    horizontalGroups.map((group) => [
+      group.center,
       mergeIntervals(
-        g.members.map((h) => ({ lo: h.xMin, hi: h.xMax })),
+        group.members.map((horizontal) => ({ lo: horizontal.xMin, hi: horizontal.xMax })),
         INK_CONTINUITY_TOLERANCE,
       ),
     ]),
   );
 
   const cells: CellRect[] = [];
-  for (let i = 0; i < xs.length; i++) {
-    for (let j = 0; j < ys.length; j++) {
-      const xLeft = xs[i]!;
-      const yTop = ys[j]!;
+  for (let i = 0; i < xPositions.length; i++) {
+    for (let j = 0; j < yPositions.length; j++) {
+      const xLeft = xPositions[i]!;
+      const yTop = yPositions[j]!;
       // The top-left corner must be a real intersection.
-      if (!covers(vRuns.get(xLeft), yTop, yTop) || !covers(hRuns.get(yTop), xLeft, xLeft)) continue;
+      if (!isCoveredByInk(verticalInk.get(xLeft), yTop, yTop) || !isCoveredByInk(horizontalInk.get(yTop), xLeft, xLeft))
+        continue;
 
       // The smallest closed cell: the sweep goes right then down, and the first that closes is kept.
-      let found = false;
-      for (let k = i + 1; k < xs.length && !found; k++) {
-        const xRight = xs[k]!;
-        if (!covers(hRuns.get(yTop), xLeft, xRight)) continue;
-        for (let l = j + 1; l < ys.length && !found; l++) {
-          const yBottom = ys[l]!;
-          const closed =
-            covers(vRuns.get(xLeft), yBottom, yTop) &&
-            covers(vRuns.get(xRight), yBottom, yTop) &&
-            covers(hRuns.get(yBottom), xLeft, xRight);
-          if (closed) {
+      let hasFoundCell = false;
+      for (let rightIndex = i + 1; rightIndex < xPositions.length && !hasFoundCell; rightIndex++) {
+        const xRight = xPositions[rightIndex]!;
+        if (!isCoveredByInk(horizontalInk.get(yTop), xLeft, xRight)) continue;
+        for (let bottomIndex = j + 1; bottomIndex < yPositions.length && !hasFoundCell; bottomIndex++) {
+          const yBottom = yPositions[bottomIndex]!;
+          const isClosed =
+            isCoveredByInk(verticalInk.get(xLeft), yBottom, yTop) &&
+            isCoveredByInk(verticalInk.get(xRight), yBottom, yTop) &&
+            isCoveredByInk(horizontalInk.get(yBottom), xLeft, xRight);
+          if (isClosed) {
             cells.push({ xLeft, xRight, yBottom, yTop });
-            found = true;
+            hasFoundCell = true;
           }
         }
       }
@@ -99,9 +96,9 @@ export function findCellsByIntersection(lines: readonly ClassifiedLine[]): CellR
 }
 
 /** Fewer painted cells than this and the rule abstains: a lone box is a legitimate 1x1 table.
- *  **Valeur de départ à calibrer.** Two populations, measured 01/10/2026 on RENDERED tables: 10 false regions (diagram PDFs:
- *  05-Groupes, 02, 03, 04, 07, 08, 05-libya p2-3 Word drawings) hold >= 2 closed painted cells none of which touches another;
- *  0 of the 121 real tables (7 bench PDFs + 05-libya docx p10-12) do — their lowest share of cells with a neighbour is 0.67. */
+ *  **Starting value to calibrate.** Two populations, measured on rendered tables: 10 false regions (diagram PDFs and
+ *  Word drawings) hold 2 or more closed painted cells none of which touches another; none of the 121 real tables does,
+ *  their lowest share of cells with a neighbour being 0.67. */
 const MIN_ISOLATED_BOXES = 2;
 
 /** Minimum overlap, on the axis ALONG the shared edge, for two cells to touch: a corner contact is not a contact. */
@@ -121,81 +118,94 @@ const touches = (a: CellRect, b: CellRect): boolean => {
 };
 
 /**
- * BOXES SEPARATED BY VOIDS IS NOT A TABLE (rule R1, 01/10/2026).
+ * BOXES SEPARATED BY VOIDS ARE NOT A TABLE.
  * True when the vector region `grid` holds at least `MIN_ISOLATED_BOXES` painted cells (of `cells`, the page's closed
- * rectangles) and NONE of them touches another: that is a diagram of boxes (PowerPoint, Word drawing) or a layout of cards,
- * not rows and columns. The page then flows as paragraphs and images in reading order, all words kept (bias: a missed table
- * over an invented one; the text stays searchable).
- * The region's cells are those inside the grid extent (2 pt margin). A cell that encloses another one is ignored: a full-page
- * background fill (960x540 on 05-Groupes p0) lies inside the extent of the grid it helped to vote.
- * Caveats: both constants are starting values to calibrate (see `MIN_ISOLATED_BOXES`); the connector of 05-Groupes is a fill
- * 1.98 pt wide, just under the clustering tolerance, so it is not a cell and a drawing whose connectors were wider could
- * read as touching; a real table made of cards separated by gutters is dropped to prose (accepted, nothing lost).
+ * rectangles) and NONE of them touches another: that is a diagram of boxes (a slide, a Word drawing) or a layout of
+ * cards, not rows and columns. The page then flows as paragraphs and images in reading order, all words kept (bias: a
+ * missed table over an invented one; the text stays searchable).
+ * The region's cells are those inside the grid extent (2 pt margin). A cell that encloses another one is ignored: a
+ * full-page background fill lies inside the extent of the grid it helped to vote.
+ * Caveats: both constants are starting values to calibrate (see `MIN_ISOLATED_BOXES`); a measured connector is a fill
+ * 1.98 pt wide, just under the clustering tolerance, so it is not a cell, and a drawing whose connectors were wider
+ * could read as touching; a real table made of cards separated by gutters is dropped to prose (accepted, nothing lost).
  */
 export function isBoxesInVoidsRegion(grid: TableGrid, cells: readonly CellRect[]): boolean {
   if (grid.colBoundaries.length === 0 || grid.rowBoundaries.length === 0) return false;
-  const xMin = minOf(grid.colBoundaries, (b) => b) - CLUSTER_TOLERANCE;
-  const xMax = maxOf(grid.colBoundaries, (b) => b) + CLUSTER_TOLERANCE;
-  const yMin = minOf(grid.rowBoundaries, (b) => b) - CLUSTER_TOLERANCE;
-  const yMax = maxOf(grid.rowBoundaries, (b) => b) + CLUSTER_TOLERANCE;
-  const inside = cells.filter((c) => c.xLeft >= xMin && c.xRight <= xMax && c.yBottom >= yMin && c.yTop <= yMax);
-  // Cells are grouped by left edge (groups sorted by xLeft), each group sorted by bottom edge, so that what can enclose or touch a
-  // cell is a window of x-groups and, inside each group, a window of y: neither all-pairs scan survives 8 000 isolated cells
-  // (7 s), nor one tall column or full-width bands that all share a left edge (1.8 s for 20 000 with a window on x only).
-  // The result is the same as comparing every pair.
-  const index = (list: readonly CellRect[]) => {
-    const byX = new Map<number, CellRect[]>();
-    for (const c of list) {
-      const group = byX.get(c.xLeft);
-      if (group === undefined) byX.set(c.xLeft, [c]);
-      else group.push(c);
+  const xMin = minOf(grid.colBoundaries, (boundary) => boundary) - CLUSTER_TOLERANCE;
+  const xMax = maxOf(grid.colBoundaries, (boundary) => boundary) + CLUSTER_TOLERANCE;
+  const yMin = minOf(grid.rowBoundaries, (boundary) => boundary) - CLUSTER_TOLERANCE;
+  const yMax = maxOf(grid.rowBoundaries, (boundary) => boundary) + CLUSTER_TOLERANCE;
+  const regionCells = cells.filter(
+    (cell) => cell.xLeft >= xMin && cell.xRight <= xMax && cell.yBottom >= yMin && cell.yTop <= yMax,
+  );
+  // Cells are grouped by left edge (groups sorted by xLeft), each group sorted by bottom edge, so that what can enclose
+  // or touch a cell is a window of x groups and, inside each group, a window of y: an all-pairs scan does not survive
+  // thousands of isolated cells, nor does a window on x only survive one tall column or full-width bands that all
+  // share a left edge. The result is the same as comparing every pair.
+  const buildCellIndex = (list: readonly CellRect[]) => {
+    const cellsByLeftEdge = new Map<number, CellRect[]>();
+    for (const cell of list) {
+      const group = cellsByLeftEdge.get(cell.xLeft);
+      if (group === undefined) cellsByLeftEdge.set(cell.xLeft, [cell]);
+      else group.push(cell);
     }
-    const groups = [...byX.entries()]
-      .sort((p, q) => p[0] - q[0])
-      .map(([xLeft, cells]) => {
-        cells.sort((p, q) => p.yBottom - q.yBottom);
-        return { xLeft, cells, maxHeight: cells.reduce((m, c) => Math.max(m, c.yTop - c.yBottom), 0) };
+    const groups = [...cellsByLeftEdge.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([xLeft, groupCells]) => {
+        groupCells.sort((a, b) => a.yBottom - b.yBottom);
+        return {
+          xLeft,
+          cells: groupCells,
+          maxHeight: groupCells.reduce((tallest, cell) => Math.max(tallest, cell.yTop - cell.yBottom), 0),
+        };
       });
-    /** True when `test` holds for a cell other than `c` whose left edge is in [c.xLeft, xTo] and whose bottom edge is in
-     *  [yFrom, yTo]; `useHeight` widens the lower end by the tallest cell of the group (a tall cell starting far below can
-     *  still reach up to `yFrom`). */
+    /** True when `predicate` holds for a cell other than `cell` whose left edge is in [cell.xLeft, xTo] and whose
+     *  bottom edge is in [yFrom, yTo]; `useHeight` widens the lower end by the tallest cell of the group (a tall cell
+     *  starting far below can still reach up to `yFrom`). */
     return (
-      c: CellRect,
+      cell: CellRect,
       xTo: number,
       yFrom: number,
       yTo: number,
       useHeight: boolean,
-      test: (o: CellRect) => boolean,
+      predicate: (other: CellRect) => boolean,
     ): boolean => {
       for (
-        let g = lowerBound(groups.length, (i) => groups[i]!.xLeft >= c.xLeft);
-        g < groups.length && groups[g]!.xLeft <= xTo;
-        g++
+        let groupIndex = lowerBound(groups.length, (i) => groups[i]!.xLeft >= cell.xLeft);
+        groupIndex < groups.length && groups[groupIndex]!.xLeft <= xTo;
+        groupIndex++
       ) {
-        const group = groups[g]!;
+        const group = groups[groupIndex]!;
         const start = lowerBound(
           group.cells.length,
           (i) => group.cells[i]!.yBottom >= (useHeight ? yFrom - group.maxHeight : yFrom),
         );
         for (let k = start; k < group.cells.length && group.cells[k]!.yBottom <= yTo; k++) {
-          const o = group.cells[k]!;
-          if (o !== c && test(o)) return true;
+          const other = group.cells[k]!;
+          if (other !== cell && predicate(other)) return true;
         }
       }
       return false;
     };
   };
   // An enclosed cell starts at or after its outer cell, inside it: x in [xLeft, xRight], bottom edge in [yBottom, yTop].
-  const anyInside = index(inside);
-  const boxes = inside.filter((c) => !anyInside(c, c.xRight, c.yBottom, c.yTop, false, (o) => encloses(c, o)));
+  const hasCellInside = buildCellIndex(regionCells);
+  const boxes = regionCells.filter(
+    (cell) => !hasCellInside(cell, cell.xRight, cell.yBottom, cell.yTop, false, (other) => encloses(cell, other)),
+  );
   if (boxes.length < MIN_ISOLATED_BOXES) return false;
-  // Two cells touch only if the later one starts within the tolerance of the earlier one's right edge, and their y extents
-  // come within the tolerance of each other (a gap larger than that, on either axis, is no contact).
-  const anyBox = index(boxes);
-  for (const c of boxes) {
+  // Two cells touch only if the later one starts within the tolerance of the earlier one's right edge, and their y
+  // extents come within the tolerance of each other (a gap larger than that, on either axis, is no contact).
+  const hasBoxNear = buildCellIndex(boxes);
+  for (const cell of boxes) {
     if (
-      anyBox(c, c.xRight + CLUSTER_TOLERANCE, c.yBottom - CLUSTER_TOLERANCE, c.yTop + CLUSTER_TOLERANCE, true, (o) =>
-        touches(c, o),
+      hasBoxNear(
+        cell,
+        cell.xRight + CLUSTER_TOLERANCE,
+        cell.yBottom - CLUSTER_TOLERANCE,
+        cell.yTop + CLUSTER_TOLERANCE,
+        true,
+        (other) => touches(cell, other),
       )
     )
       return false;

@@ -1,10 +1,7 @@
-/** The document's dominant body size, the normaliser that turns a threshold in
- *  points into a threshold in multiples of the text itself.
- *  NOT here: the thresholds that use it — the gutter
- *  (`layout/column-discriminant.ts`), the heading rule
- *  (`layout/heading-sizes.ts`), the wrapped-cell text (`layout/cell-text.ts`).
- *  Called by: `extractor/pdf-table-render.ts` and
- *  `layout/column-discriminant.ts`, through the `layout/geometry.ts` façade. */
+/** The document's dominant body size, the normaliser that turns a threshold in points into a threshold in multiples
+ *  of the text itself.
+ *  Not here: the thresholds that use it, such as the gutter (`./column-discriminant.ts`), the heading rule
+ *  (`./heading-sizes.ts`) and the wrapped-cell text (`./cell-text.ts`). */
 
 import type { Fragment } from "doc-ir/internal";
 import { modeOf, quarterPoint } from "./mode";
@@ -22,14 +19,14 @@ import { modeOf, quarterPoint } from "./mode";
  * Returns `undefined` when nothing is measurable: the caller keeps its absolute fallback.
  */
 export function dominantTextSize(fragments: readonly Fragment[]): number | undefined {
-  const charsBySize = new Map<number, number>();
-  for (const f of fragments) {
-    const chars = f.text.replace(/\s/g, "").length;
-    if (chars === 0 || !(f.height > 0)) continue;
-    const size = quarterPoint(f.height);
-    charsBySize.set(size, (charsBySize.get(size) ?? 0) + chars);
+  const characterCountBySize = new Map<number, number>();
+  for (const fragment of fragments) {
+    const characterCount = fragment.text.replace(/\s/g, "").length;
+    if (characterCount === 0 || !(fragment.height > 0)) continue;
+    const size = quarterPoint(fragment.height);
+    characterCountBySize.set(size, (characterCountBySize.get(size) ?? 0) + characterCount);
   }
-  // On an exact tie the SMALLEST size wins: the body is smaller than the headings, and the golden master needs a
-  // deterministic tie-break (same input, same bytes).
-  return modeOf(charsBySize, "smallest");
+  // On an exact tie the smallest size wins: the body is smaller than the headings, and the output must not depend
+  // on the order of the table (same input, same bytes).
+  return modeOf(characterCountBySize, "smallest");
 }

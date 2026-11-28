@@ -1,15 +1,13 @@
 /** The one rule for « same visual line »: items whose baselines are strictly under `SAME_LINE_TOLERANCE` points of the
  *  line's FIRST item (anchored, so a chain of near-equal baselines cannot drift into one line).
- *  NOT here: what a line means (`extractor/pdf-lines.ts`), nor slide shapes (`layout/slide-layout.ts`, EMU, y down).
- *  Called by: `extractor/pdf-lines.ts`, `extractor/pdf-region-order.ts`, `layout/fragment-cells.ts`, `layout/cell-text.ts`. */
+ *  Not here: what a line means (`extractor/pdf-lines.ts`). */
 import { reseatListMarkers, reseatSuperscripts, type SuperscriptReading } from "./superscript";
 import { SAME_LINE_PT } from "./tolerances";
 
 /** Two items are on the same visual line when their baselines are less than this many points apart.
  *
- *  WRITTEN LIMIT (R4, 22/09/2026), one line because the document decides
- *  nothing: on safedocs 0000661 (Ukrainian, out of scope) a price sits 1.2 pt
- *  under its price-list line, so it becomes a line of its own; no text is lost. */
+ *  Written limit: a price set 1.2 pt under its line in a price list becomes a line of its own. No text is lost, and
+ *  one document is not enough to move the tolerance. */
 export const SAME_LINE_TOLERANCE = SAME_LINE_PT;
 
 /** Groups items into visual lines: sorted by y descending then x, each group anchored on its first item. The groups come
@@ -21,11 +19,11 @@ export const groupByBaseline = <T extends { x: number; y: number }>(
   const sorted = [...items].sort((a, b) => (a.y === b.y ? a.x - b.x : b.y - a.y));
   const groups: T[][] = [];
   for (const item of sorted) {
-    const last = groups[groups.length - 1];
-    if (last && Math.abs(last[0]!.y - item.y) < tolerance) last.push(item);
+    const lastGroup = groups[groups.length - 1];
+    if (lastGroup && Math.abs(lastGroup[0]!.y - item.y) < tolerance) lastGroup.push(item);
     else groups.push([item]);
   }
-  return groups.map((g) => [...g].sort((a, b) => a.x - b.x));
+  return groups.map((group) => [...group].sort((a, b) => a.x - b.x));
 };
 
 /** The lines of a page or a cell: items of empty text dropped, grouped by baseline, each raised smaller item reseated onto
@@ -37,6 +35,6 @@ export const groupIntoReseatedLines = <T extends SuperscriptReading & { text: st
   trailingGapEm = 0,
 ): T[][] =>
   reseatListMarkers(
-    reseatSuperscripts(groupByBaseline(items.filter((it) => it.text.length > 0)), sizeOf, trailingGapEm),
+    reseatSuperscripts(groupByBaseline(items.filter((item) => item.text.length > 0)), sizeOf, trailingGapEm),
     sizeOf,
   ).map((group) => [...group].sort((a, b) => a.x - b.x));

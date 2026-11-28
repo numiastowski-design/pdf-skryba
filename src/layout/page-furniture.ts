@@ -1,19 +1,15 @@
-/** The running headers and footers of a document: text recognised by strict
- *  repetition across pages — content, size and position, page numbers
- *  neutralised. Images are not looked at here.
- *  A line that differs from its siblings only by its digits is furniture too
- *  when it touches an exactly repeated line at the same edge; a table band
- *  protects only its upper half (a repeated table header).
- *  An edge line on 3 pages or more whose one figure rises by 1 per page is furniture whatever its words (a
- *  page counter), unless its type is a title's; a long edge block (4 lines or 25 words) needs 3 text pages, or
- *  every text page of its parity.
+/** The running headers and footers of a document: text recognised by strict repetition across pages (content, size
+ *  and position, page numbers neutralised). Images are not looked at here.
+ *  A line that differs from its siblings only by its digits is furniture too when it touches an exactly repeated line
+ *  at the same edge; a table band protects only its upper half (a repeated table header).
+ *  An edge line on 3 pages or more whose one figure rises by 1 per page is furniture whatever its words (a page
+ *  counter), unless its type is a title's; a long edge block (4 lines or 25 words) needs 3 text pages, or every text
+ *  page of its parity.
  *  Also holds a second, riskier rule: blocks repeated at the head of several pages, compared on their exact text
  *  (`detectRepeatedHeadBlocks`).
- *  DETECTION only: nothing is removed from a page (furniture is published). `extractor/pdf-document-scale.ts` uses it to keep
- *  the furniture out of its document-wide measures (heading sizes, column cut, body text area).
- *  NOT here: those measures, nor the heading
- *  rules they are distinguished from (`layout/heading-*.ts`).
- *  Called by: `extractor/pdf-document-scale.ts`. */
+ *  DETECTION only: nothing is removed from a page (furniture is published). The caller keeps the furniture out of its
+ *  document-wide measures (heading sizes, column cut, body text area).
+ *  Not here: those measures (`extractor/pdf-document-scale.ts`). */
 
 import { isInBand, type GridBand } from "./grid-band";
 import { SAME_LINE_PT } from "./tolerances";
@@ -35,7 +31,7 @@ import { SAME_LINE_PT } from "./tolerances";
  * the same height on two pages). A white between two text lines may hold images, and a page title is geometrically
  * indistinguishable from a running header: no discriminant exists.
  *
- * Tried then dropped: geometry plus a declared `/Artifact` in place of the repetition, for furniture that appears
+ * Tried then dropped: geometry plus a declared `/Artifact` (ISO 32000-1 §14.8.2.2) in place of the repetition, for furniture that appears
  * once. Producers declare real content as artifacts (a page title, a letterhead, a list printed at the foot of a
  * letter paper), and "at the edge" is no second witness when the first element of the page is its title. The
  * bottom-only variant was refused too. `extractor/pdf-artifact-furniture.fixtures.test.ts` holds the two specimens.
@@ -74,34 +70,34 @@ const MAX_RUN_GAP_RATIO = 3;
 
 /** A run may cross ONE larger gap to reach a block that repeats EXACTLY below it (a banner above a lone page number).
  *
- *  VALEUR DE DÉPART À CALIBRER. Measured on the 76 PDFs of the local corpus (<= 15 pages), 14/10/2026: the one real case
- *  (094, Polish form: banner, 34.8 pt gap, page number in 11 pt) is at 3.2 sizes; the bound is twice the ordinary
- *  one. The crossing needs an exact repeat on the far side and an anchored run on this side. */
+ *  Starting value to calibrate. Measured on 76 PDFs of at most 15 pages: the one real case (a form: banner, 34.8 pt
+ *  gap, page number in 11 pt) is at 3.2 sizes; the bound is twice the ordinary one. The crossing needs an exact repeat
+ *  on the far side and an anchored run on this side. */
 const MAX_BANNER_GAP_RATIO = 6;
 
 /** A run longer than this that also covers more than half of its page is refused: it swallowed the page, not a block.
  *
- *  VALEUR DE DÉPART À CALIBRER. Measured on the same 76 PDFs, every page that loses lines to the edge walk: legitimate
- *  runs hold 1 to 7 lines (074: 4 above + 3 below), and the one swallowed page pair (024 hydralabplus p6-p7) holds 23 of
- *  23 lines. Short pages that are only furniture (a number alone, 2 of 2 lines) stay below the floor. */
+ *  Starting value to calibrate. Measured on the same 76 PDFs, every page that loses lines to the edge walk: legitimate
+ *  runs hold 1 to 7 lines (4 above + 3 below), and the one swallowed page pair holds 23 of 23 lines. Short pages that
+ *  are only furniture (a number alone, 2 of 2 lines) stay below the floor. */
 const MAX_FURNITURE_RUN_LINES = 8;
 
 /** A run of this many lines, or of this many words, is a BLOCK, not a line or two of furniture: it must repeat on
  *  `LONG_BLOCK_PAGES_THRESHOLD` pages (or on every page of a shorter document), and it never covers every line of its page.
  *
- *  VALEUR DE DÉPART À CALIBRER. Measured on the 78 « bien construit » Word-made PDFs of the local corpus (<= 15 pages), 15/10/2026:
- *  two section openings that two pages shared were published as furniture and lost 189 words (080 pages 6, 8: « Titre de niveau 1 »
- *  + a 4-line paragraph; 024 pages 6-7: 42 words); the true runs measured then (tool since retired) were 1 to 3 lines and 2 to
- *  20 words (the longest declared header holds 7 lines, 074 Geneva form, repeated on every page). Three pages is the floor
- *  `EDGE_COUNTER_PAGES_THRESHOLD` already uses for the same reason. */
+ *  Starting value to calibrate. Measured on 78 well-built Word PDFs of at most 15 pages: two section openings that two
+ *  pages shared were published as furniture and lost 189 words (a level-1 heading and a 4-line paragraph; 42 words on
+ *  another pair); the true runs measured then were 1 to 3 lines and 2 to 20 words (the longest declared header holds
+ *  7 lines, repeated on every page). Three pages is the floor `EDGE_COUNTER_PAGES_THRESHOLD` already uses for the same
+ *  reason. */
 const LONG_BLOCK_LINES_THRESHOLD = 4;
 const LONG_BLOCK_WORDS_THRESHOLD = 25;
 const LONG_BLOCK_PAGES_THRESHOLD = 3;
 
 /** A page counter written as a rising figure inside a long line (« …AWS Schweiz 2 ») needs this many words of text
- *  around the figure, so that a one-per-page title (« Annexe 1 », fixture 19) is never taken for one.
+ *  around the figure, so that a one-per-page title (« Annexe 1 ») is never taken for one.
  *
- *  VALEUR DE DÉPART À CALIBRER. Counters measured on the corpus: 9 to 20 words of text (« 1 | G l o s s a i r e »
+ *  Starting value to calibrate. Counters measured on the corpus: 9 to 20 words of text (« 1 | G l o s s a i r e »
  *  counts 9 letters as words); the titles to keep apart: 1 word (« Annexe N »). The gap is wide but rests on few
  *  documents. */
 const COUNTER_TEXT_WORDS_THRESHOLD = 3;
@@ -112,28 +108,28 @@ const COUNTER_TEXT_WORDS_THRESHOLD = 3;
  *  rule asks for are what keeps a one-per-page title (« Annexe N ») apart; a constant figure beside the rising one, at the edge,
  *  on three pages, is what a running line has and a title has not.
  *
- *  VALEUR DE DÉPART À CALIBRER. Measured on the 78 « bien construit » Word-made PDFs of the local corpus (<= 15 pages), 15/10/2026:
- *  eight documents carry such a counter (3 to 15 pages each, ~544 invented words before); the titles to keep apart (« Annexe N »,
- *  fixture 19; « Article N : … ») hold no second figure or are not in the edge band. Three pages is the floor under which a
+ *  Starting value to calibrate. Measured on 78 well-built Word PDFs of at most 15 pages: eight documents carry such a
+ *  counter (3 to 15 pages each, about 544 invented words without the rule); the titles to keep apart (« Annexe N »,
+ *  « Article N : … ») hold no second figure or are not in the edge band. Three pages is the floor under which a
  *  coincidence of two lines proves nothing. */
 const EDGE_COUNTER_PAGES_THRESHOLD = 3;
 
 /** The relaxed counter rule never takes a line larger than this multiple of the document's body size: a title is clearly
  *  bigger than the text, a running footer is body-sized or a point over it.
  *
- *  VALEUR DE DÉPART À CALIBRER. Footer measured over the body: 1.1 (fixture 39: 11 pt over 10 pt), 0.75 (footers of 122, 157,
- *  176: 9 over 12); title to keep apart: 1.5 (18 over 12, synthetic « Question N of 20 »). Few real titles measured: the gap is wide on paper only. */
+ *  Starting value to calibrate. Footers measured over the body: 1.1 (11 pt over 10 pt), 0.75 (9 over 12); title to keep
+ *  apart: 1.5 (18 over 12, synthetic « Question N of 20 »). Few real titles measured: the gap is wide on paper only. */
 const MAX_COUNTER_SIZE_RATIO = 1.2;
 
 /** The largest figure taken for a page counter: a year or a reference number that changes by one per page is not one.
- *  VALEUR DE DÉPART À CALIBRER. Counters measured: 1 to 14 (15 pages at most); the figures to keep apart: years (2023+). */
+ *  Starting value to calibrate. Counters measured: 1 to 14 (15 pages at most); the figures to keep apart: years (2023+). */
 const MAX_COUNTER_FIGURE = 999;
 
 /** The outer fraction of the page height where running headers and footers live. Unstructured uses 7 % and 93 %.
  *  Used only when the caller knows the page heights.
  *
- *  VALEUR DE DÉPART À CALIBRER. Measured: furniture lines sit at 2 % to 6 % from an edge (074: 2.7 %, 094: 4.6 %); the
- *  repeated body text that must NOT be dropped sits at 7.6 % or more (054 p6: 15.7 %, 120 p7: 12 %, 047 p5: 7.9 %). */
+ *  Starting value to calibrate. Measured: furniture lines sit at 2 % to 6 % from an edge (2.7 %, 4.6 %); the repeated
+ *  body text that must NOT be dropped sits at 7.6 % or more (15.7 %, 12 %, 7.9 %). */
 const MAX_EDGE_BAND_FRACTION = 0.07;
 
 /** Page numbers change from page to page: the only variation admitted, neutralised before comparison.
@@ -175,16 +171,16 @@ export const normalizeText = (text: string): string => {
   return trimmed.replace(PAGE_NUMBER_AFTER_WORD, "p#").replace(PAGE_NUMBER_BEFORE_WORD, "p#");
 };
 
-const bucket = (value: number, tolerance: number): number => Math.round(value / tolerance);
+const toBucket = (value: number, tolerance: number): number => Math.round(value / tolerance);
 
 /** Are two lines' baselines within `ratio` times the larger size? */
-const within = (a: PageLine, b: PageLine, ratio: number): boolean => {
+const isWithinSizes = (a: PageLine, b: PageLine, ratio: number): boolean => {
   const size = Math.max(a.size, b.size);
   return size > 0 && Math.abs(a.y - b.y) <= size * ratio;
 };
 
 /** Two neighbouring lines belong to one block when their baselines are within `MAX_RUN_GAP_RATIO` of the larger size. */
-const contiguous = (a: PageLine, b: PageLine): boolean => within(a, b, MAX_RUN_GAP_RATIO);
+const isContiguous = (a: PageLine, b: PageLine): boolean => isWithinSizes(a, b, MAX_RUN_GAP_RATIO);
 
 /** Does a run of this length swallow its page (see `MAX_FURNITURE_RUN_LINES`)? */
 const swallowsPage = (length: number, pageLines: number): boolean =>
@@ -209,23 +205,24 @@ interface RunContext {
  * The lines of one edge run (walked from `from` by `step`) that are furniture, or none. See the walk's comment in
  * `detectPageFurniture` for the rules: loose repeats, one exact anchor, the bounded gap crossing, the page-swallowing bound.
  */
-const edgeRun = (page: RunContext, from: number, step: 1 | -1): number[] => {
+const findEdgeRun = (page: RunContext, from: number, step: 1 | -1): number[] => {
   const { lines, loose, exact, mostlyRepeated } = page;
   const run: number[] = [];
-  let beforeGap: number | undefined;
+  let lengthBeforeGap: number | undefined;
   for (let i = from; i >= 0 && i < lines.length && loose[i] === true; i += step) {
-    if (i !== from && !contiguous(lines[i - step]!, lines[i]!)) {
-      const mayCross =
-        beforeGap === undefined && !mostlyRepeated && exact[i] === true && run.some((j) => exact[j] === true);
-      if (!mayCross || !within(lines[i - step]!, lines[i]!, MAX_BANNER_GAP_RATIO)) break;
-      beforeGap = run.length;
+    if (i !== from && !isContiguous(lines[i - step]!, lines[i]!)) {
+      const mayCrossGap =
+        lengthBeforeGap === undefined && !mostlyRepeated && exact[i] === true && run.some((j) => exact[j] === true);
+      if (!mayCrossGap || !isWithinSizes(lines[i - step]!, lines[i]!, MAX_BANNER_GAP_RATIO)) break;
+      lengthBeforeGap = run.length;
     }
     run.push(i);
   }
-  if (beforeGap === undefined) dropLabelsOfTheBody(run, page, step);
-  const kept = swallowsPage(run.length, lines.length) && beforeGap !== undefined ? run.slice(0, beforeGap) : run;
-  if (isFurnitureRun(kept, page)) return kept;
-  return supportedEdgePrefix(kept, page);
+  if (lengthBeforeGap === undefined) dropLabelsOfTheBody(run, page, step);
+  const keptRun =
+    swallowsPage(run.length, lines.length) && lengthBeforeGap !== undefined ? run.slice(0, lengthBeforeGap) : run;
+  if (isFurnitureRun(keptRun, page)) return keptRun;
+  return findSupportedEdgePrefix(keptRun, page);
 };
 
 /** The last line of a walked run that stands closer to the line after the run than to the line before it, repeats on fewer than
@@ -235,35 +232,41 @@ const edgeRun = (page: RunContext, from: number, step: 1 | -1): number[] => {
  *  time, never the edge line. The strongest support is capped at the number of text pages (a page counter counts as all of them).
  *  The gap and support tests are both needed: the gap alone drops the last line of a footer printed close to a table (2-page document).
  *  ACCEPTED BIAS (laid, pinned by a test): a header block's own subtitle that is close to the body and repeats on few pages (other text per
- *  chapter) is published once per page, visible, rather than removed. A size guard (never drop a line of the strongest line's size) was tried and
- *  measured 15/10/2026: it kept the subtitle but lost 3 of the 5 saved documents (198 footnote, 208 table cells, 188 cells, all body-sized).
+ *  chapter) is published once per page, visible, rather than removed. A size guard (never drop a line of the strongest line's
+ *  size) was tried and measured: it kept the subtitle but lost 3 of the 5 saved documents (a footnote and table cells, all
+ *  body-sized).
  *  A next line on the same baseline is a neighbouring column, not the body: no drop. */
 const dropLabelsOfTheBody = (run: number[], page: RunContext, step: 1 | -1): void => {
   const { lines, support } = page;
-  const strongestLine = run.reduce((best, j) => (support[j]! > support[best]! ? j : best), run[0]!);
-  const strongest = Math.min(support[strongestLine]!, page.textPages);
+  const strongestIndex = run.reduce((best, index) => (support[index]! > support[best]! ? index : best), run[0]!);
+  const strongestSupport = Math.min(support[strongestIndex]!, page.textPages);
   while (run.length > 1) {
-    const last = run[run.length - 1]!;
-    const next = lines[last + step];
-    if (next === undefined || Math.abs(lines[last]!.y - next.y) <= POSITION_TOLERANCE) return;
-    const above = Math.abs(lines[run[run.length - 2]!]!.y - lines[last]!.y);
-    if (above <= Math.abs(lines[last]!.y - next.y) || support[last]! >= strongest * LABEL_SUPPORT_RATIO) return;
+    const lastIndex = run[run.length - 1]!;
+    const nextLine = lines[lastIndex + step];
+    if (nextLine === undefined || Math.abs(lines[lastIndex]!.y - nextLine.y) <= POSITION_TOLERANCE) return;
+    const gapAbove = Math.abs(lines[run[run.length - 2]!]!.y - lines[lastIndex]!.y);
+    if (
+      gapAbove <= Math.abs(lines[lastIndex]!.y - nextLine.y) ||
+      support[lastIndex]! >= strongestSupport * LABEL_SUPPORT_RATIO
+    )
+      return;
     run.pop();
   }
 };
 
 /** See `dropLabelsOfTheBody`.
  *
- *  VALEUR DE DÉPART À CALIBRER. Measured 15/10/2026 on 02-jvmalin (16 pages): the running header repeats on 16 pages, the label « Description » on 3
- *  (ratio 0.19); a header block's lines repeat together (ratio 1). Measured activations on 6 of the 300 Word PDFs of the local corpus (six documents, the five
- *  and 063 named in the commit): the saved lines repeat on 2 to 3 pages against 5 to 26 for the strongest line. The gap rests on few documents. */
+ *  Starting value to calibrate. Measured on a 16-page document: the running header repeats on 16 pages, the label
+ *  « Description » on 3 (ratio 0.19); a header block's lines repeat together (ratio 1). Measured activations on 6 of
+ *  300 Word PDFs: the saved lines repeat on 2 to 3 pages against 5 to 26 for the strongest line. The gap rests on few
+ *  documents. */
 const LABEL_SUPPORT_RATIO = 0.5;
 
-/** When a long run is refused only because part of it is a block repeated on too few pages (a footnote shared by two pages, 08 Ontario
- *  p5 and p8, right above « Page 5 of 13 »), the lines from the edge inward that repeat on enough pages by themselves are still
+/** When a long run is refused only because part of it is a block repeated on too few pages (a footnote shared by two pages,
+ *  right above « Page 5 of 13 »), the lines from the edge inward that repeat on enough pages by themselves are still
  *  furniture, provided they make a short run with an exact anchor. The refused block itself stays. A run that covers every line of
  *  its page (a template) gives nothing back. */
-const supportedEdgePrefix = (run: readonly number[], page: RunContext): number[] => {
+const findSupportedEdgePrefix = (run: readonly number[], page: RunContext): number[] => {
   if (run.length === page.lines.length || swallowsPage(run.length, page.lines.length)) return [];
   const prefix: number[] = [];
   for (const i of run) {
@@ -290,15 +293,15 @@ const isFurnitureRun = (run: readonly number[], page: RunContext): boolean =>
 
 /** Is this run a BLOCK (`LONG_BLOCK_*_THRESHOLD`) that either covers every line of its page or repeats on too few pages? */
 const isUnderSupportedBlock = (run: readonly number[], page: RunContext): boolean => {
-  const words = run.reduce(
+  const wordCount = run.reduce(
     (sum, i) =>
       sum +
       page.lines[i]!.text.replace(LETTER_SPACED, (spaced) => spaced.replace(/ /g, ""))
         .split(/[^\p{L}\p{N}]+/u)
-        .filter((w) => w !== "").length,
+        .filter((word) => word !== "").length,
     0,
   );
-  if (run.length < LONG_BLOCK_LINES_THRESHOLD && words < LONG_BLOCK_WORDS_THRESHOLD) return false;
+  if (run.length < LONG_BLOCK_LINES_THRESHOLD && wordCount < LONG_BLOCK_WORDS_THRESHOLD) return false;
   // ACCEPTED COST (laid bias, pinned by a test): in a 3-4 page document a real block of 4 lines or more that opens pages 1 and 3 only
   // is indistinguishable from a mirrored odd-page header, and is removed.
   // Pages without text offer no evidence either way; an odd/even block (a mirrored layout) is judged on the pages of its parity.
@@ -307,7 +310,7 @@ const isUnderSupportedBlock = (run: readonly number[], page: RunContext): boolea
 
 /** Is the line inside the top or bottom edge band of a page of this height, whose view starts at `pageBottom` in user space
  *  (a CropBox may start above 0)? Unknown height: never (the caller keeps the rule that needs no height). */
-const atPageEdge = (line: PageLine, pageHeight: number | undefined, pageBottom = 0): boolean => {
+const isAtPageEdge = (line: PageLine, pageHeight: number | undefined, pageBottom = 0): boolean => {
   if (pageHeight === undefined || pageHeight <= 0) return false;
   const y = line.y - pageBottom;
   return y >= pageHeight * (1 - MAX_EDGE_BAND_FRACTION) || y <= pageHeight * MAX_EDGE_BAND_FRACTION;
@@ -325,76 +328,77 @@ interface LineKeys {
  * digit runs equals the page index plus a constant while every other run stays put (« …AWS Schweiz 2 »,
  * « file.docx 1 / 7 October 7, 2025 », « 1 | Glossaire »). Such a line repeats by its loose key and its figure follows the page,
  * which is what the exact repeat of a page number says. The text around the figure must be long enough
- * (`COUNTER_TEXT_WORDS_THRESHOLD`): the 15/09/2026 rule stands for short one-per-page titles.
+ * (`COUNTER_TEXT_WORDS_THRESHOLD`): short one-per-page titles stay content.
  * A second reading, for the lines the first one cannot take (`EDGE_COUNTER_PAGES_THRESHOLD`): the position is compared without its
  * abscissa (a duplex layout swaps the margins page by page: « 388 - 1 » at x=509, « 388 - 2 » at x=72), a lower-case Roman numeral
  * counts as a figure (the front matter of a Word document: « September 2021 ii SY 2021-22 »), and neither the words nor the
  * place of the figure matter.
  */
-const counterLinesOf = (
+const findCounterLines = (
   pagesLines: readonly (readonly PageLine[])[],
   keys: (line: PageLine) => LineKeys,
   /** Is this line of this page inside the page's top or bottom edge band? (Never, when the heights are unknown.) */
   atEdge: (line: PageLine, page: number) => boolean,
 ): Set<PageLine> => {
-  const bodySize = furnitureBodySizeOf(pagesLines);
+  const bodySize = measureFurnitureBodySize(pagesLines);
   const groups = new Map<string, CounterEntry[]>();
   const relaxedGroups = new Map<string, CounterEntry[]>();
   pagesLines.forEach((lines, page) => {
     for (const line of lines) {
-      const entry = counterEntryOf(line, keys(line), {
+      const entry = readCounterEntry(line, keys(line), {
         page,
         pageCount: pagesLines.length,
         edge: atEdge(line, page),
         bodySize,
       });
       if (entry === undefined) continue;
-      if (entry.digits.length > 0) pushTo(groups, keys(line).loose, entry);
-      pushTo(relaxedGroups, entry.relaxed.key, entry);
+      if (entry.digits.length > 0) appendToGroup(groups, keys(line).loose, entry);
+      appendToGroup(relaxedGroups, entry.relaxed.key, entry);
     }
   });
-  const found = new Set<PageLine>();
+  const counterLines = new Set<PageLine>();
   // Strict: enough words around the figure, and the figure at a place a counter stands.
   for (const group of groups.values()) {
-    const texty = group.filter((e) => e.enoughText);
-    if (risesWithPage(texty, (e) => ({ digits: e.digits, standalone: e.strict })))
-      for (const e of texty) found.add(e.line);
+    const textEntries = group.filter((entry) => entry.enoughText);
+    if (risesWithPage(textEntries, (entry) => ({ digits: entry.digits, standalone: entry.strict })))
+      for (const entry of textEntries) counterLines.add(entry.line);
   }
   // Relaxed: a second, constant figure in the line, the same position inside the edge band, on enough pages.
   for (const group of relaxedGroups.values()) {
     if (
       group.length >= EDGE_COUNTER_PAGES_THRESHOLD &&
-      group.every((e) => e.edge && !e.oversize) &&
+      group.every((entry) => entry.edge && !entry.oversize) &&
       group[0]!.relaxed.digits.length >= 2 &&
-      risesWithPage(group, (e) => e.relaxed)
+      risesWithPage(group, (entry) => entry.relaxed)
     ) {
-      for (const e of group) found.add(e.line);
+      for (const entry of group) counterLines.add(entry.line);
     }
   }
-  return found;
+  return counterLines;
 };
 
 /** The document's body size: the font size that carries the most characters. */
-const furnitureBodySizeOf = (pagesLines: readonly (readonly PageLine[])[]): number => {
-  const chars = new Map<number, number>();
+const measureFurnitureBodySize = (pagesLines: readonly (readonly PageLine[])[]): number => {
+  const characterCountBySize = new Map<number, number>();
   for (const lines of pagesLines)
-    for (const l of lines) {
-      const b = bucket(l.size, SIZE_TOLERANCE);
-      chars.set(b, (chars.get(b) ?? 0) + l.text.length);
+    for (const line of lines) {
+      const sizeBucket = toBucket(line.size, SIZE_TOLERANCE);
+      characterCountBySize.set(sizeBucket, (characterCountBySize.get(sizeBucket) ?? 0) + line.text.length);
     }
   let best = 0;
-  let bestChars = -1;
-  for (const [b, n] of chars) if (n > bestChars || (n === bestChars && b > best)) [best, bestChars] = [b, n];
+  let bestCount = -1;
+  for (const [sizeBucket, count] of characterCountBySize)
+    if (count > bestCount || (count === bestCount && sizeBucket > best)) [best, bestCount] = [sizeBucket, count];
   return best * SIZE_TOLERANCE;
 };
 
-const pushTo = <T>(map: Map<string, T[]>, key: string, value: T): void => {
+const appendToGroup = <T>(map: Map<string, T[]>, key: string, value: T): void => {
   const list = map.get(key);
   if (list === undefined) map.set(key, [value]);
   else list.push(value);
 };
 
-/** One line read for the page-counter rules (`counterLinesOf`). */
+/** One line read for the page-counter rules (`findCounterLines`). */
 interface CounterEntry {
   line: PageLine;
   page: number;
@@ -411,32 +415,36 @@ interface CounterEntry {
   relaxed: { key: string; digits: number[]; standalone: boolean[] };
 }
 
-const counterEntryOf = (
+const readCounterEntry = (
   line: PageLine,
   { text }: LineKeys,
   { page, pageCount, edge, bodySize }: { page: number; pageCount: number; edge: boolean; bodySize: number },
 ): CounterEntry | undefined => {
-  const romanised = text.replace(ROMAN_FIGURE, (token) => String(romanValueOf(token)));
+  const romanised = text.replace(ROMAN_FIGURE, (token) => String(readRomanValue(token)));
   const romanRuns = [...romanised.matchAll(/\d+/g)];
   if (romanRuns.length === 0) return undefined;
   const runs = [...text.matchAll(/\d+/g)];
   return {
     line,
     page,
-    digits: runs.map((m) => Number(m[0])),
+    digits: runs.map((match) => Number(match[0])),
     // A figure glued to letters (« fr5/21 ») is not a page counter, whatever it does from page to page.
-    standalone: runs.map((m) => isStandalone(text, m.index, m[0].length)),
+    standalone: runs.map((match) => isStandalone(text, match.index, match[0].length)),
     strict: runs.map(
-      (m) => isStandalone(text, m.index, m[0].length) && inCounterPlace(text, m.index, m[0].length, pageCount),
+      (match) =>
+        isStandalone(text, match.index, match[0].length) &&
+        isInCounterPlace(text, match.index, match[0].length, pageCount),
     ),
     enoughText: hasCounterText(line.text.trim()),
     edge,
     oversize: line.size > bodySize * MAX_COUNTER_SIZE_RATIO,
     relaxed: {
-      key: `${romanised.replace(/\d+/g, "#")}|${romanised === text}|${bucket(line.y, POSITION_TOLERANCE)}|${bucket(line.size, SIZE_TOLERANCE)}`,
-      digits: romanRuns.map((m) => Number(m[0])),
+      key: `${romanised.replace(/\d+/g, "#")}|${romanised === text}|${toBucket(line.y, POSITION_TOLERANCE)}|${toBucket(line.size, SIZE_TOLERANCE)}`,
+      digits: romanRuns.map((match) => Number(match[0])),
       standalone: romanRuns.map(
-        (m) => isStandalone(romanised, m.index, m[0].length) || closesWithTotal(romanised, m.index, m[0].length),
+        (match) =>
+          isStandalone(romanised, match.index, match[0].length) ||
+          closesWithTotal(romanised, match.index, match[0].length),
       ),
     },
   };
@@ -445,54 +453,62 @@ const counterEntryOf = (
 /** Is there a digit run that rises by one per page while every other run stays put, over one entry per page? */
 const risesWithPage = (
   group: readonly CounterEntry[],
-  read: (e: CounterEntry) => { digits: number[]; standalone: readonly boolean[] },
+  readDigits: (entry: CounterEntry) => { digits: number[]; standalone: readonly boolean[] },
 ): boolean => {
-  if (new Set(group.map((e) => e.page)).size !== group.length || group.length < MIN_PAGES) return false;
-  const first = read(group[0]!);
+  if (new Set(group.map((entry) => entry.page)).size !== group.length || group.length < MIN_PAGES) return false;
+  const firstReading = readDigits(group[0]!);
   const firstPage = group[0]!.page;
-  const followsPage = (j: number): boolean =>
-    group.every((e) => {
-      const r = read(e);
+  const isRunFollowingPage = (j: number): boolean =>
+    group.every((entry) => {
+      const reading = readDigits(entry);
       return (
-        r.standalone[j] === true &&
-        r.digits[j]! <= MAX_COUNTER_FIGURE &&
-        r.digits[j]! - e.page === first.digits[j]! - firstPage
+        reading.standalone[j] === true &&
+        reading.digits[j]! <= MAX_COUNTER_FIGURE &&
+        reading.digits[j]! - entry.page === firstReading.digits[j]! - firstPage
       );
     });
-  const othersStay = (j: number): boolean =>
-    first.digits.every((_, m) => m === j || group.every((e) => read(e).digits[m] === first.digits[m]));
-  return first.digits.some((_, j) => followsPage(j) && othersStay(j));
+  const areOtherRunsConstant = (j: number): boolean =>
+    firstReading.digits.every(
+      (_, other) =>
+        other === j || group.every((entry) => readDigits(entry).digits[other] === firstReading.digits[other]),
+    );
+  return firstReading.digits.some((_, j) => isRunFollowingPage(j) && areOtherRunsConstant(j));
 };
 
 /** A lower-case Roman numeral up to 39 standing alone (front matter page numbers); upper case is left alone (« I » is a pronoun). */
 const ROMAN_FIGURE = /(?<![\p{L}\p{N}])(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3})(?![\p{L}\p{N}])/gu;
-const romanValueOf = (token: string): number => {
+const readRomanValue = (token: string): number => {
   const values: Record<string, number> = { i: 1, v: 5, x: 10 };
   let total = 0;
   for (let i = 0; i < token.length; i++) {
-    const v = values[token[i]!]!;
-    total += v < (values[token[i + 1] ?? ""] ?? 0) ? -v : v;
+    const value = values[token[i]!]!;
+    total += value < (values[token[i + 1] ?? ""] ?? 0) ? -value : value;
   }
   return total;
 };
 
-/** Where a page counter may stand: at the START or the END of the line, or followed by its total: « n / TOTAL » anywhere (063),
- *  « n of TOTAL » only when that closes the line (243, 240), TOTAL being the document's own page count. A rising figure anywhere else (« Article 2 : Dispositions
- *  generales », « Step 2 of 3 Choose your plan ») is a one-per-page title, and removing it would lose its words (review 14/10/2026). */
-const inCounterPlace = (text: string, index: number | undefined, length: number, pageCount: number): boolean => {
+/** Where a page counter may stand: at the START or the END of the line, or followed by its total: « n / TOTAL » anywhere,
+ *  « n of TOTAL » only when that closes the line, TOTAL being the document's own page count. A rising figure anywhere else
+ *  (« Article 2 : Dispositions generales », « Step 2 of 3 Choose your plan ») is a one-per-page title, and removing it would
+ *  lose its words. */
+const isInCounterPlace = (text: string, index: number | undefined, length: number, pageCount: number): boolean => {
   if (index === undefined) return false;
   const tail = text.slice(index + length);
   if (text.slice(0, index).trim() === "" || tail.trim() === "") return true;
-  const total = /^\s*(\/|of|sur|von)\s*(\d+)(?!\d)(.*)$/isu.exec(tail);
-  return total !== null && Number(total[2]) === pageCount && (total[1] === "/" || total[3]!.trim() === "");
+  const totalMatch = /^\s*(\/|of|sur|von)\s*(\d+)(?!\d)(.*)$/isu.exec(tail);
+  return (
+    totalMatch !== null &&
+    Number(totalMatch[2]) === pageCount &&
+    (totalMatch[1] === "/" || totalMatch[3]!.trim() === "")
+  );
 };
 
-/** A figure followed by « /total » closing the line is still a counter whatever touches it on its LEFT (the check ignores the left side; a printed web
- *  page's footer « …edge_no=…e997b9 1/3 » extracted without the space, 0000523): « N/M » at the end of a line is not an identifier.
- *  Only the relaxed rule reads it, which already demands the edge band, 3 pages, a constant figure and a rise of 1 per page.
+/** A figure followed by « /total » closing the line is still a counter whatever touches it on its LEFT (a printed web page's
+ *  footer « …edge_no=…e997b9 1/3 », extracted without the space): « N/M » at the end of a line is not an identifier. Only the
+ *  relaxed rule reads it, which already demands the edge band, 3 pages, a constant figure and a rise of 1 per page.
  *
- *  VALEUR DE DÉPART À CALIBRER. Measured: the one document (0000523, 3 pages); the glued-figure case to keep apart (« fr5/21 », 047)
- *  is also a rising counter, so nothing measured is lost to this reading. */
+ *  Starting value to calibrate. Measured: one document of 3 pages; the glued-figure case to keep apart (« fr5/21 ») is
+ *  also a rising counter, so nothing measured is lost to this reading. */
 const closesWithTotal = (text: string, index: number | undefined, length: number): boolean =>
   index !== undefined && /^\/\d+$/.test(text.slice(index + length));
 
@@ -511,67 +527,69 @@ const hasCounterText = (text: string): boolean =>
     .filter((w) => w !== "").length >= COUNTER_TEXT_WORDS_THRESHOLD;
 
 /** For each key, the set of DISTINCT pages whose items carry it. */
-const pagesByKeyOf = <T>(pages: readonly (readonly T[])[], key: (item: T) => string): Map<string, Set<number>> => {
+const groupPagesByKey = <T>(pages: readonly (readonly T[])[], key: (item: T) => string): Map<string, Set<number>> => {
   const pagesByKey = new Map<string, Set<number>>();
   pages.forEach((items, page) => {
     for (const item of items) {
-      const k = key(item);
-      const seen = pagesByKey.get(k) ?? new Set<number>();
+      const itemKey = key(item);
+      const seen = pagesByKey.get(itemKey) ?? new Set<number>();
       seen.add(page);
-      pagesByKey.set(k, seen);
+      pagesByKey.set(itemKey, seen);
     }
   });
   return pagesByKey;
 };
 
 /** Is the height `y` inside the UPPER half of any band? PDF y grows upward, so `top` > `bottom`. */
-const inUpperHalfOfBand = (y: number, bands: readonly TableBand[]): boolean =>
-  bands.some((b) => y <= b.top && y >= b.bottom && y >= (b.top + b.bottom) / 2);
+const isInUpperHalfOfBand = (y: number, bands: readonly TableBand[]): boolean =>
+  bands.some((band) => y <= band.top && y >= band.bottom && y >= (band.top + band.bottom) / 2);
 
-/**
- * Limit: lines are grouped by rounding, so two positions closer than the tolerance but on either side of a rounding
- * boundary fall in two groups. A pairwise match would close it, at a quadratic cost over the document's lines.
- */
-/** The keys of a line (exact, loose, normalized text), computed once per line. */
-const lineKeysMemo = (): ((line: PageLine) => LineKeys) => {
-  const keysOf = new WeakMap<PageLine, LineKeys>();
+/** The keys of a line (exact, loose, normalized text), computed once per line.
+ *  Limit: lines are grouped by rounding, so two positions closer than the tolerance but on either side of a rounding
+ *  boundary fall in two groups. A pairwise match would close it, at a quadratic cost over the document's lines. */
+const memoiseLineKeys = (): ((line: PageLine) => LineKeys) => {
+  const keysByLine = new WeakMap<PageLine, LineKeys>();
   return (line) => {
-    let k = keysOf.get(line);
-    if (k === undefined) {
+    let lineKeys = keysByLine.get(line);
+    if (lineKeys === undefined) {
       const text = normalizeText(line.text);
-      const where = `|${bucket(line.y, POSITION_TOLERANCE)}|${bucket(line.x, POSITION_TOLERANCE)}|${bucket(line.size, SIZE_TOLERANCE)}`;
+      const position = `|${toBucket(line.y, POSITION_TOLERANCE)}|${toBucket(line.x, POSITION_TOLERANCE)}|${toBucket(line.size, SIZE_TOLERANCE)}`;
       // Loose key: every digit run of the normalized text becomes one placeholder.
-      k = { exact: text + where, loose: text.replace(/\d+/g, "#") + where, text };
-      keysOf.set(line, k);
+      lineKeys = { exact: text + position, loose: text.replace(/\d+/g, "#") + position, text };
+      keysByLine.set(line, lineKeys);
     }
-    return k;
+    return lineKeys;
   };
 };
 
 /** The position key of a line (digits free, no abscissa), computed once per line. */
-const placeKeyMemo = (keys: (line: PageLine) => LineKeys): ((line: PageLine) => string) => {
-  const placeKeysOf = new WeakMap<PageLine, string>();
+const memoisePlaceKey = (keys: (line: PageLine) => LineKeys): ((line: PageLine) => string) => {
+  const placeKeysByLine = new WeakMap<PageLine, string>();
   return (line) => {
-    let k = placeKeysOf.get(line);
-    if (k === undefined) {
-      k = `${keys(line).text.replace(/\d+/g, "#")}|${bucket(line.y, POSITION_TOLERANCE)}|${bucket(line.size, SIZE_TOLERANCE)}`;
-      placeKeysOf.set(line, k);
+    let placeKey = placeKeysByLine.get(line);
+    if (placeKey === undefined) {
+      placeKey = `${keys(line).text.replace(/\d+/g, "#")}|${toBucket(line.y, POSITION_TOLERANCE)}|${toBucket(line.size, SIZE_TOLERANCE)}`;
+      placeKeysByLine.set(line, placeKey);
     }
-    return k;
+    return placeKey;
   };
 };
 
 /** Per position key: how many pages [even, odd] (by index) carry it. */
-const parityCountsOf = (pagesByPlaceKey: ReadonlyMap<string, ReadonlySet<number>>): Map<string, [number, number]> => {
+const countPagesByParity = (
+  pagesByPlaceKey: ReadonlyMap<string, ReadonlySet<number>>,
+): Map<string, [number, number]> => {
   const parityCountsByPlaceKey = new Map<string, [number, number]>();
   for (const [key, pagesOfKey] of pagesByPlaceKey) {
     const counts: [number, number] = [0, 0];
-    for (const p of pagesOfKey) counts[p % 2]!++;
+    for (const pageIndex of pagesOfKey) counts[pageIndex % 2]!++;
     parityCountsByPlaceKey.set(key, counts);
   }
   return parityCountsByPlaceKey;
 };
 
+/** Which lines of each page are running headers or footers: walked in from each page edge while they repeat (see the
+ *  walk below), a table's repeated header excepted. One flag per line, in the order of `pagesLines`. */
 export function detectPageFurniture(
   pagesLines: readonly (readonly PageLine[])[],
   tableBands: readonly (readonly TableBand[])[] = [],
@@ -583,29 +601,29 @@ export function detectPageFurniture(
 ): boolean[][] {
   if (pagesLines.length < MIN_PAGES) return pagesLines.map((lines) => lines.map(() => false));
 
-  const keys = lineKeysMemo();
+  const keys = memoiseLineKeys();
 
   /** On how many DISTINCT pages does each form appear? Two occurrences on the same
    *  page prove nothing: furniture repeats across pages, not within one. */
-  const pagesByKey = pagesByKeyOf(pagesLines, (line) => keys(line).exact);
-  const pagesByLooseKey = pagesByKeyOf(pagesLines, (line) => keys(line).loose);
-  const placeKeyOf = placeKeyMemo(keys);
-  const pagesByPlaceKey = pagesByKeyOf(pagesLines, placeKeyOf);
-  const parityCountsByPlaceKey = parityCountsOf(pagesByPlaceKey);
-  const counterLines = counterLinesOf(pagesLines, keys, (line, page) =>
-    atPageEdge(line, pageHeights[page], pageBottoms[page] ?? 0),
+  const pagesByKey = groupPagesByKey(pagesLines, (line) => keys(line).exact);
+  const pagesByLooseKey = groupPagesByKey(pagesLines, (line) => keys(line).loose);
+  const placeKeyOf = memoisePlaceKey(keys);
+  const pagesByPlaceKey = groupPagesByKey(pagesLines, placeKeyOf);
+  const parityCountsByPlaceKey = countPagesByParity(pagesByPlaceKey);
+  const counterLines = findCounterLines(pagesLines, keys, (line, page) =>
+    isAtPageEdge(line, pageHeights[page], pageBottoms[page] ?? 0),
   );
 
   // A counter line proved itself by rising with the page: it counts for every page. The position is compared WITHOUT its abscissa:
   // a right-aligned counter moves with its digit count (« Page 9 sur 11 » at x=489, « Page 10 sur 11 » at x=485) and is still
   // the same line of the same block.
-  const textPages = pagesLines.filter((l) => l.length > 0).length;
+  const textPages = pagesLines.filter((pageLines) => pageLines.length > 0).length;
   const textPagesByParity = [0, 1].map(
-    (parity) => pagesLines.filter((l, p) => l.length > 0 && p % 2 === parity).length,
+    (parity) => pagesLines.filter((pageLines, pageIndex) => pageLines.length > 0 && pageIndex % 2 === parity).length,
   );
-  const paritySupportOf = (line: PageLine, page: number): number =>
+  const measureParitySupport = (line: PageLine, page: number): number =>
     counterLines.has(line) ? Infinity : (parityCountsByPlaceKey.get(placeKeyOf(line))?.[page % 2] ?? 0);
-  const supportOf = (line: PageLine): number =>
+  const measureSupport = (line: PageLine): number =>
     counterLines.has(line)
       ? Infinity
       : Math.max(pagesByKey.get(keys(line).exact)?.size ?? 0, pagesByPlaceKey.get(placeKeyOf(line))?.size ?? 0);
@@ -614,24 +632,25 @@ export function detectPageFurniture(
     const bands = tableBands[page] ?? [];
     const repeatsExactly = (line: PageLine): boolean =>
       (pagesByKey.get(keys(line).exact)?.size ?? 0) >= MIN_PAGES || counterLines.has(line);
-    // Rule 2: only the upper half of a band is protected (a repeated table header sits at the top of its table) —
-    // unless the line repeats exactly AT THE PAGE EDGE: a letterhead boxed in a one-row grid (074) is not a table header.
+    // Only the upper half of a band is protected (a repeated table header sits at the top of its table), unless the
+    // line repeats exactly AT THE PAGE EDGE: a letterhead boxed in a one-row grid is not a table header.
     // A band whose lines ALL repeat exactly at the page edge is a banner. A band with any other line is a real table, whose
-    // repeated header stays: its words are content, and removing the header on every page loses them (review 14/10/2026).
-    const edgeRepeat = (line: PageLine): boolean =>
-      repeatsExactly(line) && atPageEdge(line, pageHeights[page], pageBottoms[page] ?? 0);
+    // repeated header stays: its words are content, and removing the header on every page would lose them.
+    const isEdgeRepeat = (line: PageLine): boolean =>
+      repeatsExactly(line) && isAtPageEdge(line, pageHeights[page], pageBottoms[page] ?? 0);
     // A band that reaches the page edge is a page-wide frame (a cover's border), not a table: it never protects.
     const height = pageHeights[page];
     const bottom = pageBottoms[page] ?? 0;
-    const frames = (b: TableBand): boolean =>
-      height !== undefined && (b.top - bottom >= height - 1 || b.bottom - bottom <= 1);
+    const isPageFrame = (band: TableBand): boolean =>
+      height !== undefined && (band.top - bottom >= height - 1 || band.bottom - bottom <= 1);
     const bannerBands = bands.filter(
-      (b) => frames(b) || lines.every((l) => !isInBand(l.y + l.size / 2, [b]) || edgeRepeat(l)),
+      (band) =>
+        isPageFrame(band) || lines.every((line) => !isInBand(line.y + line.size / 2, [band]) || isEdgeRepeat(line)),
     );
     const protectedByTable = lines.map(
       (line) =>
-        inUpperHalfOfBand(line.y + line.size / 2, bands) &&
-        !(edgeRepeat(line) && isInBand(line.y + line.size / 2, bannerBands)),
+        isInUpperHalfOfBand(line.y + line.size / 2, bands) &&
+        !(isEdgeRepeat(line) && isInBand(line.y + line.size / 2, bannerBands)),
     );
     const exact = lines.map((line, i) => !protectedByTable[i]! && repeatsExactly(line));
     // Inside a band (either half) only an EXACT repeat counts: amortisation rows at a fixed pitch repeat on every
@@ -644,46 +663,38 @@ export function detectPageFurniture(
           (pagesByLooseKey.get(keys(line).loose)?.size ?? 0) >= MIN_PAGES),
     );
 
-    // 🔴 REPETITION IS NOT ENOUGH: THE LINE MUST ALSO BE AT THE EDGE.
+    // REPETITION IS NOT ENOUGH: THE LINE MUST ALSO BE AT THE EDGE.
     //
-    // « They are necessarily the first and the last element of every page » — the
-    // second half of the definition. Without it, a document whose pages share the
-    // SAME layout sees all its content repeat identically, hence all of it
-    // classed as furniture and removed. Measured on 10/09/2026:
-    // `fixtures/pdf/11-Brochure-Deux-Colonnes.pdf` has two pages of identical
-    // geometry, and an existing test caught it.
+    // Running headers and footers are the first and the last elements of a page: the second half of the definition.
+    // Without it, a document whose pages share the SAME layout sees all its content repeat identically, hence all of
+    // it classed as furniture (a two-page brochure of identical geometry, held by a test).
     //
-    // So we walk in from the TOP and from the BOTTOM while lines repeat, and stop
-    // at the first that does not. A multi-line furniture block is still found; a
-    // repeated line in the MIDDLE of the page never is.
-    // The walk is bounded by GEOMETRY as much as by repetition: two lines more
-    // than `MAX_RUN_GAP_RATIO` sizes apart are not one block. Without that bound,
-    // a repeated body line is swallowed by the footer just because it precedes it.
+    // So the walk goes in from the TOP and from the BOTTOM while lines repeat, and stops at the first that does not. A
+    // multi-line furniture block is still found; a repeated line in the MIDDLE of the page never is.
+    // The walk is bounded by GEOMETRY as much as by repetition: two lines more than `MAX_RUN_GAP_RATIO` sizes apart are
+    // not one block. Without that bound, a repeated body line is swallowed by the footer just because it precedes it.
     //
-    // The walk accepts lines repeated under the LOOSE key (digits free), but the run
-    // is furniture ONLY IF it holds at least one EXACT repeat (the anchor). Why: the
-    // 15/09/2026 decision is that only a page number may change (fixture 19: « Annexe
-    // N » titles, one per page, are content). Measured case, fixture 47, 13/10/2026:
-    // « hauts-de-france@example.org5/21 » (page number glued to an address; the address is an example's here)
-    // stopped the exact walk at the first line, so the whole 4-line footer stayed.
-    // Accepted cost: a line that changes only by its digits,
-    // contiguous to an exactly repeated header/footer line at the same edge, is
-    // removed with it.
+    // The walk accepts lines repeated under the LOOSE key (digits free), but the run is furniture ONLY IF it holds at
+    // least one EXACT repeat (the anchor): only a page number may change (« Annexe N » titles, one per page, are
+    // content). Measured case: « hauts-de-france@example.org5/21 » (a page number glued to an address) stopped the
+    // exact walk at the first line, so the whole 4-line footer stayed.
+    // Accepted cost: a line that changes only by its digits, contiguous to an exactly repeated header or footer line at
+    // the same edge, is taken with it.
     const furniture = lines.map(() => false);
     //
-    // TWO BOUNDS on the walk, both measured on the local corpus (14/10/2026):
+    // TWO BOUNDS on the walk, both measured on the corpus:
     // - ONE larger gap may be crossed (`MAX_BANNER_GAP_RATIO`) to reach a line that repeats EXACTLY, when the run
-    //   below the gap is already anchored: a banner above a lone page number (094). A line that repeats only by its
-    //   digits never lets the run cross.
+    //   below the gap is already anchored: a banner above a lone page number. A line that repeats only by its digits
+    //   never lets the run cross.
     // - A run that would cover more than half of a long page (`MAX_FURNITURE_RUN_LINES`) is refused: it swallowed the
-    //   page, not a block (024, two template pages of 23 lines whose only difference is a digit). If the run that
-    //   crossed a gap is refused, the run before the gap stands.
-    // A page whose lines MOSTLY repeat is a template (the same layout twice, fixture 11), not a body with a banner: no crossing.
+    //   page, not a block (two template pages of 23 lines whose only difference is a digit). If the run that crossed a
+    //   gap is refused, the run before the gap stands.
+    // A page whose lines MOSTLY repeat is a template (the same layout twice), not a body with a banner: no crossing.
     const mostlyRepeated = exact.filter(Boolean).length * 2 > lines.length;
-    const support = lines.map(supportOf);
-    const paritySupport = lines.map((line) => paritySupportOf(line, page));
-    const mark = (from: number, step: 1 | -1): void => {
-      for (const i of edgeRun(
+    const support = lines.map(measureSupport);
+    const paritySupport = lines.map((line) => measureParitySupport(line, page));
+    const markEdgeRun = (from: number, step: 1 | -1): void => {
+      for (const i of findEdgeRun(
         {
           lines,
           loose,
@@ -699,8 +710,8 @@ export function detectPageFurniture(
       ))
         furniture[i] = true;
     };
-    mark(0, 1);
-    mark(lines.length - 1, -1);
+    markEdgeRun(0, 1);
+    markEdgeRun(lines.length - 1, -1);
     return furniture;
   });
 }
@@ -735,33 +746,33 @@ export function detectRepeatedHeadBlocks(
   /** The y of each page's bottom edge in user space (`view[1]`), 0 when absent. */
   pageBottoms: readonly number[] = [],
 ): boolean[][] {
-  /** Exact text → the size buckets under which it appeared at the head of a page. */
+  /** Exact text → the size buckets under which it appeared at the headLength of a page. */
   const seenInHead = new Map<string, Set<number>>();
-  const sizeKey = (line: PageLine): number => bucket(line.size, SIZE_TOLERANCE);
-  const out: boolean[][] = [];
+  const sizeKey = (line: PageLine): number => toBucket(line.size, SIZE_TOLERANCE);
+  const flagsByPage: boolean[][] = [];
 
   for (let page = 0; page < pagesLines.length; page++) {
     const lines = pagesLines[page] ?? [];
     const flags = lines.map(() => false);
-    const head = headBlockLength(lines, tableBands[page] ?? []);
+    const headLength = headBlockLength(lines, tableBands[page] ?? []);
 
     if (page > 0) {
       const height = pageHeights[page];
-      // The descent stops at the first line never seen at the head, and (heights known) at the first outside the edge band.
-      const repeated = (line: PageLine): boolean =>
+      // The descent stops at the first line never seen at the headLength, and (heights known) at the first outside the edge band.
+      const isRepeated = (line: PageLine): boolean =>
         seenInHead.get(line.text.trim())?.has(sizeKey(line)) === true &&
-        (height === undefined || atPageEdge(line, height, pageBottoms[page] ?? 0));
-      for (let i = 0; i < head && repeated(lines[i]!); i++) flags[i] = true;
+        (height === undefined || isAtPageEdge(line, height, pageBottoms[page] ?? 0));
+      for (let i = 0; i < headLength && isRepeated(lines[i]!); i++) flags[i] = true;
     }
 
-    for (const line of lines.slice(0, head)) {
+    for (const line of lines.slice(0, headLength)) {
       const sizes = seenInHead.get(line.text.trim()) ?? new Set<number>();
       sizes.add(sizeKey(line));
       seenInHead.set(line.text.trim(), sizes);
     }
-    out.push(flags);
+    flagsByPage.push(flags);
   }
-  return out;
+  return flagsByPage;
 }
 
 /** How many lines, from the top, form the head block of a page: the descent goes on while neighbouring lines stay
@@ -771,7 +782,7 @@ function headBlockLength(lines: readonly PageLine[], bands: readonly TableBand[]
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     const previous = lines[i - 1];
-    if (previous !== undefined && !contiguous(previous, line)) break;
+    if (previous !== undefined && !isContiguous(previous, line)) break;
     if (isInBand(line.y + line.size / 2, bands)) break;
     length = i + 1;
   }

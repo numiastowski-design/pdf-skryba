@@ -1,8 +1,8 @@
 /** The list markers a document gives itself, induced from the document.
- *  Decides: which short tokens, unknown to the fixed list of `list.ts#markerOf`, this document uses as bullets.
- *  Neither the levels nor what is published.
+ *  Decides which short tokens, unknown to the fixed list of `./list.ts#markerOf`, this document uses as bullets;
+ *  neither the levels nor what is published.
  *
- *  This module is kept on purpose, as the model of a pattern induction with its measure and its written guards.
+ *  It is also the model of a pattern induction in this reader: a precondition, its measure and its written guards.
  *  Limit: a list forms on contiguous candidates, so bullets separated by other blocks stay paragraphs even once
  *  their marker is induced.
  *
@@ -11,10 +11,9 @@
  *  which holds its column, from the word "o", which opens sentences at any indent. The rule abstains by itself
  *  where the document is not consistent.
  *
- *  NOT here: the fixed list of markers (`layout/list.ts#markerOf`), the grouping of items into lists
- *  (`layout/list.ts#listRuns`), nor the decision to publish (`extractor/pdf-paragraphs.ts`). Nothing removes the
- *  marker from the text: a PDF keeps its marker visible.
- *  Called by: `extractor/pdf-paragraphs.ts`. */
+ *  Not here: the fixed list of markers (`./list.ts#markerOf`), the grouping of items into lists
+ *  (`./list.ts#listRuns`), nor the decision to publish (`extractor/pdf-paragraphs.ts`). Nothing removes the
+ *  marker from the text: a PDF keeps its marker visible. */
 
 /** A line as the induction reads it: its text, and the left edge of its block. */
 export interface MarkerLine {
@@ -42,15 +41,15 @@ const ALREADY_KNOWN = /^(?:[-–—•·▪*]|[a-zA-Z0-9][.)]|[IVXivx]{1,4}[.)])
  *  pattern go through here: the one that induces the document's markers and the one that reads them back line by
  *  line. */
 export const leadingMarkerToken = (text: string): { token: string; length: number } | undefined => {
-  const found = LEADING_TOKEN.exec(text.trimStart());
-  const token = found?.[1];
-  if (found === null || token === undefined || token.length > MAX_MARKER_CHARS || ALREADY_KNOWN.test(token))
+  const match = LEADING_TOKEN.exec(text.trimStart());
+  const token = match?.[1];
+  if (match === null || token === undefined || token.length > MAX_MARKER_CHARS || ALREADY_KNOWN.test(token))
     return undefined;
-  return { token, length: found[0].length - 1 };
+  return { token, length: match[0].length - 1 };
 };
 
 /** The order `Array.prototype.sort` gives strings with no comparator (UTF-16 code units), written out; never `localeCompare`. */
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 
 const median = (values: readonly number[]): number => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -59,20 +58,20 @@ const median = (values: readonly number[]): number => {
 
 /** The markers this document uses, sorted so that two readings of one document return the same array. */
 export function inducedMarkers(lines: readonly MarkerLine[]): string[] {
-  const lefts = new Map<string, number[]>();
+  const leftEdgesByToken = new Map<string, number[]>();
   for (const line of lines) {
     const token = leadingMarkerToken(line.text)?.token;
     if (token === undefined) continue;
-    const list = lefts.get(token) ?? [];
-    list.push(line.left);
-    lefts.set(token, list);
+    const leftEdges = leftEdgesByToken.get(token) ?? [];
+    leftEdges.push(line.left);
+    leftEdgesByToken.set(token, leftEdges);
   }
 
-  const kept: string[] = [];
-  for (const [token, xs] of lefts) {
-    if (xs.length < MIN_LINES) continue;
-    const column = median(xs);
-    if (xs.every((x) => Math.abs(x - column) <= SAME_INDENT_PT)) kept.push(token);
+  const markers: string[] = [];
+  for (const [token, leftEdges] of leftEdgesByToken) {
+    if (leftEdges.length < MIN_LINES) continue;
+    const column = median(leftEdges);
+    if (leftEdges.every((left) => Math.abs(left - column) <= SAME_INDENT_PT)) markers.push(token);
   }
-  return kept.sort(byCodeUnit);
+  return markers.sort(compareCodeUnits);
 }

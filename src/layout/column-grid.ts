@@ -1,8 +1,7 @@
 /** Whether a page is a GRID OF COLUMNS, read on the left edges its blocks repeat rather than on the white between
- *  them — the signal that survives one stray fragment.
- *  NOT here: the gutter, which reads the white (`layout/gutter.ts`), nor the prose test a gutter cut must pass
- *  (`layout/column-discriminant.ts`), nor the band reading that uses the cuts (`extractor/pdf-bands.ts`).
- *  Called by: `extractor/pdf-document-scale.ts`. */
+ *  them: the signal that survives one stray fragment.
+ *  Not here: the gutter, which reads the white (`./gutter.ts`), nor the prose test a gutter cut must pass
+ *  (`./column-discriminant.ts`), nor the band reading that uses the cuts (`extractor/pdf-bands.ts`). */
 
 import { maxOf, minOf } from "../lib/extent";
 import type { GutterItem } from "./gutter";
@@ -47,31 +46,31 @@ interface GridColumn {
 /** What proves the grid: equal widths, or close character counts. */
 type GridEvidence = "width" | "chars";
 
-const median = (xs: readonly number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+const median = (values: readonly number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
 /** The column starts of a page: the left edges its fragments repeat, in ascending order. */
 export function columnStarts(items: readonly GutterItem[]): GridColumn[] {
-  const real = items.filter((it) => it.text.trim().length > 0);
-  if (real.length === 0) return [];
+  const textItems = items.filter((item) => item.text.trim().length > 0);
+  if (textItems.length === 0) return [];
   const groups: { at: number; count: number }[] = [];
-  for (const it of [...real].sort((a, b) => a.x - b.x)) {
-    const last = groups[groups.length - 1];
+  for (const item of [...textItems].sort((a, b) => a.x - b.x)) {
+    const lastGroup = groups[groups.length - 1];
     // Two points: the tolerance of a column edge, not of a line.
-    if (last !== undefined && it.x - last.at <= 2) last.count += 1;
-    else groups.push({ at: it.x, count: 1 });
+    if (lastGroup !== undefined && item.x - lastGroup.at <= 2) lastGroup.count += 1;
+    else groups.push({ at: item.x, count: 1 });
   }
-  const enough = Math.max(MIN_START_ITEMS, real.length * MIN_COLUMN_SHARE);
-  const starts = groups.filter((g) => g.count >= enough).map((g) => g.at);
+  const minCount = Math.max(MIN_START_ITEMS, textItems.length * MIN_COLUMN_SHARE);
+  const starts = groups.filter((group) => group.count >= minCount).map((group) => group.at);
 
   return starts.map((at, index) => {
-    const to = starts[index + 1] ?? Number.POSITIVE_INFINITY;
+    const nextStart = starts[index + 1] ?? Number.POSITIVE_INFINITY;
     // What starts between this start and the next. A crossing fragment is not set aside: the median drowns it.
-    const own = real.filter((it) => it.x >= at - 2 && it.x < to - 2);
+    const columnItems = textItems.filter((item) => item.x >= at - 2 && item.x < nextStart - 2);
     return {
       at,
-      count: own.length,
-      right: median(own.map((it) => it.x + it.width)),
-      chars: own.reduce((n, it) => n + it.text.trim().length, 0),
+      count: columnItems.length,
+      right: median(columnItems.map((item) => item.x + item.width)),
+      chars: columnItems.reduce((total, item) => total + item.text.trim().length, 0),
     };
   });
 }
@@ -83,15 +82,17 @@ export function columnStarts(items: readonly GutterItem[]): GridColumn[] {
 export function gridCuts(items: readonly GutterItem[], evidence: GridEvidence): number[] {
   const columns = columnStarts(items);
   if (columns.length < MIN_GRID_COLUMNS) return [];
-  if (columns.some((c, i) => i + 1 < columns.length && c.right >= columns[i + 1]!.at)) return [];
+  if (columns.some((column, index) => index + 1 < columns.length && column.right >= columns[index + 1]!.at)) return [];
 
-  const measured = evidence === "width" ? columns.map((c) => c.right - c.at) : columns.map((c) => c.chars);
-  const low = minOf(measured, (m) => m);
-  if (low <= 0) return [];
-  if (maxOf(measured, (m) => m) / low > (evidence === "width" ? MAX_WIDTH_RATIO : MAX_CHARS_RATIO)) return [];
+  const measures =
+    evidence === "width" ? columns.map((column) => column.right - column.at) : columns.map((column) => column.chars);
+  const smallest = minOf(measures, (measure) => measure);
+  if (smallest <= 0) return [];
+  if (maxOf(measures, (measure) => measure) / smallest > (evidence === "width" ? MAX_WIDTH_RATIO : MAX_CHARS_RATIO))
+    return [];
 
-  const real = items.filter((it) => it.text.trim().length > 0);
-  return columns.slice(0, -1).map((c, i) => placeCut(real, c.right, columns[i + 1]!.at));
+  const textItems = items.filter((item) => item.text.trim().length > 0);
+  return columns.slice(0, -1).map((column, index) => placeCut(textItems, column.right, columns[index + 1]!.at));
 }
 
 /**
@@ -107,16 +108,22 @@ export function gridCuts(items: readonly GutterItem[], evidence: GridEvidence): 
  */
 function placeCut(items: readonly GutterItem[], from: number, to: number): number {
   const middle = (from + to) / 2;
-  const crossing = items.filter((it) => it.x < to && it.x + it.width > from);
+  const crossing = items.filter((item) => item.x < to && item.x + item.width > from);
   if (crossing.length === 0) return middle;
   const edges = [
-    ...new Set([from, to, ...crossing.flatMap((it) => [it.x, it.x + it.width]).filter((x) => x > from && x < to)]),
+    ...new Set([
+      from,
+      to,
+      ...crossing.flatMap((item) => [item.x, item.x + item.width]).filter((x) => x > from && x < to),
+    ]),
   ].sort((a, b) => a - b);
-  const cost = (x: number): number => crossing.filter((it) => it.x < x && it.x + it.width > x).length;
-  const pieces = edges.slice(0, -1).map((a, i) => ({ at: (a + edges[i + 1]!) / 2, width: edges[i + 1]! - a }));
+  const countCrossings = (x: number): number => crossing.filter((item) => item.x < x && item.x + item.width > x).length;
+  const pieces = edges
+    .slice(0, -1)
+    .map((edge, index) => ({ at: (edge + edges[index + 1]!) / 2, width: edges[index + 1]! - edge }));
   return pieces.reduce((best, piece) => {
-    const [here, there] = [cost(piece.at), cost(best.at)];
-    if (here !== there) return here < there ? piece : best;
+    const [pieceCrossings, bestCrossings] = [countCrossings(piece.at), countCrossings(best.at)];
+    if (pieceCrossings !== bestCrossings) return pieceCrossings < bestCrossings ? piece : best;
     if (piece.width !== best.width) return piece.width > best.width ? piece : best;
     return Math.abs(piece.at - middle) < Math.abs(best.at - middle) ? piece : best;
   }).at;

@@ -1,9 +1,7 @@
 /** The vertical extent of a detected grid, and the question « is this height inside a grid? ».
- *  ONE rule for every caller: the CENTRE of the item (`y + height / 2`), the choice
- *  `layout/fragment-cells.ts#assignFragmentsToCells` makes; the caller passes the centre, never the baseline.
- *  NOT here: which grids exist (`layout/vector-grid.ts`, `layout/aligned-grid.ts`).
- *  Called by: `extractor/pdf.ts`, `extractor/pdf-page-tables.ts`, `extractor/pdf-page-stages.ts`,
- *  `extractor/pdf-document-scale.ts`, `extractor/pdf-region-order.ts`, `extractor/pdf-page-markers.ts`, `layout/page-furniture.ts`. */
+ *  One rule for every caller: the centre of the item (`y + height / 2`), the choice
+ *  `./fragment-cells.ts#assignFragmentsToCells` makes; the caller passes the centre, never the baseline.
+ *  Not here: which grids exist (`./vector-grid.ts`, `./aligned-grid.ts`). */
 
 /** The vertical extent of a detected grid (PDF y axis, `top` above `bottom`). */
 export interface GridBand {
@@ -19,7 +17,7 @@ export const gridBandOf = (grid: { readonly rowBoundaries: readonly number[] }):
 
 /** Is the height `y` (an item's centre) inside any of the bands? Both edges count. */
 export const isInBand = (y: number, bands: readonly GridBand[]): boolean =>
-  bands.some((b) => y <= b.top && y >= b.bottom);
+  bands.some((band) => y <= band.top && y >= band.bottom);
 
 /** The height of a line's (or item's) vertical middle: its baseline plus half its font size. */
 export const lineMiddle = (line: { readonly y: number; readonly fontSize: number }): number =>

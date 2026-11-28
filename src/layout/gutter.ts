@@ -1,10 +1,7 @@
-/** Where a column break falls when no line is painted to mark it — so a
- *  two-column page is not read in zigzag, and so a label column is not read as
- *  one either.
- *  NOT here: the reading order that uses it (`extractor/pdf-bands.ts`), the
- *  bordered-table case, which has real edges (`layout/geometry.ts`), nor the
- *  prose test the cut must pass (`layout/column-discriminant.ts`).
- *  Called by: `extractor/pdf-document-scale.ts`. */
+/** Where a column break falls when no line is painted to mark it, so that a two-column page is not read in zigzag, and
+ *  so that a label column is not read as one either.
+ *  Not here: the reading order that uses it (`extractor/pdf-bands.ts`), the bordered-table case, which has real edges
+ *  (`./geometry.ts`), nor the prose test the cut must pass (`./column-discriminant.ts`). */
 
 import { maxOf, minOf } from "../lib/extent";
 import { bandsCarryProse, type BandFragment } from "./column-discriminant";
@@ -59,71 +56,71 @@ export interface Gutter {
 
 /** The horizontal extent of a group of fragments, from the left edge of the leftmost to the right edge of the
  *  rightmost. */
-const spanOf = (items: readonly GutterItem[]): number =>
-  items.length === 0 ? 0 : maxOf(items, (it) => it.x + it.width) - minOf(items, (it) => it.x);
+const measureSpan = (items: readonly GutterItem[]): number =>
+  items.length === 0 ? 0 : maxOf(items, (item) => item.x + item.width) - minOf(items, (item) => item.x);
 
 /**
- * THE WHITE THAT EVERY LINE OF BOTH COLUMNS LEAVES, inside a white found among the kept fragments (10/11/2026, catalogue
- * `sd-1026348`). The widest fragments are hidden to FIND the white (`TRANSVERSE_RATIO`), but a hidden fragment that ends
- * before the right column starts (or starts after the left column ends) is a long line of its column, not a transverse:
- * the cut must not cross it. Measured: page 2 of the catalogue, a white of 219 to 314 among the kept fragments, its long
- * left lines ending at 279 — the cut moves from 266 to 296. A fragment that crosses the whole white stays a transverse
- * and is ignored, as before. Undefined when the lines close the white below `MIN_GUTTER_PT`: the old middle stands.
+ * THE WHITE THAT EVERY LINE OF BOTH COLUMNS LEAVES, inside a white found among the kept fragments. The widest fragments
+ * are hidden to FIND the white (`TRANSVERSE_RATIO`), but a hidden fragment that ends before the right column starts (or
+ * starts after the left column ends) is a long line of its column, not a transverse: the cut must not cross it.
+ * Measured on a catalogue page: a white of 219 to 314 among the kept fragments, its long left lines ending at 279; the
+ * cut moves from 266 to 296. A fragment that crosses the whole white stays a transverse and is ignored. Undefined when
+ * the lines close the white below `MIN_GUTTER_PT`: the middle of the first white stands.
  */
-const whiteOfEveryLine = (
-  real: readonly GutterItem[],
+const findWhiteOfEveryLine = (
+  textItems: readonly GutterItem[],
   start: number,
   end: number,
 ): { start: number; end: number } | undefined => {
-  let from = start;
-  let to = end;
-  for (const it of real) {
-    const right = it.x + it.width;
-    if (it.x < start && right > start && right <= end) from = Math.max(from, right);
-    if (right > end && it.x >= start && it.x < end) to = Math.min(to, it.x);
+  let whiteStart = start;
+  let whiteEnd = end;
+  for (const item of textItems) {
+    const right = item.x + item.width;
+    if (item.x < start && right > start && right <= end) whiteStart = Math.max(whiteStart, right);
+    if (right > end && item.x >= start && item.x < end) whiteEnd = Math.min(whiteEnd, item.x);
   }
-  if (from === start && to === end) return undefined;
-  return to - from >= MIN_GUTTER_PT ? { start: from, end: to } : undefined;
+  if (whiteStart === start && whiteEnd === end) return undefined;
+  return whiteEnd - whiteStart >= MIN_GUTTER_PT ? { start: whiteStart, end: whiteEnd } : undefined;
 };
 
 /**
  * Every clear gutter of a page: a vertical band that NO fragment crosses, with enough fragments on each side.
  *
- * Zero crossings is not a calibrated threshold: it is the definition of a column, and the criterion the repository
- * applies elsewhere, the most generous one WITHOUT ANY wrong split.
+ * Zero crossings is not a calibrated threshold: it is the definition of a column, and the most generous criterion
+ * WITHOUT ANY wrong split.
  */
 export function findGutters(items: readonly GutterItem[]): Gutter[] {
-  const real = items.filter((it) => it.text.trim().length > 0);
-  if (real.length < MIN_SIDE_ITEMS * 2) return [];
+  const textItems = items.filter((item) => item.text.trim().length > 0);
+  if (textItems.length < MIN_SIDE_ITEMS * 2) return [];
 
-  const widths = [...real.map((it) => it.width)].sort((a, b) => a - b);
+  const widths = [...textItems.map((item) => item.width)].sort((a, b) => a - b);
   const median = widths[Math.floor(widths.length / 2)] ?? 0;
-  const kept = median > 0 ? real.filter((it) => it.width <= median * TRANSVERSE_RATIO) : real;
-  if (kept.length < MIN_SIDE_ITEMS * 2) return [];
+  const narrowItems = median > 0 ? textItems.filter((item) => item.width <= median * TRANSVERSE_RATIO) : textItems;
+  if (narrowItems.length < MIN_SIDE_ITEMS * 2) return [];
 
-  const edges = [...new Set(kept.flatMap((it) => [it.x, it.x + it.width]))].sort((a, b) => a - b);
-  const found: Gutter[] = [];
+  const edges = [...new Set(narrowItems.flatMap((item) => [item.x, item.x + item.width]))].sort((a, b) => a - b);
+  const gutters: Gutter[] = [];
   for (let i = 0; i < edges.length - 1; i++) {
     const start = edges[i]!;
     const end = edges[i + 1]!;
     const widthPt = end - start;
     if (widthPt < MIN_GUTTER_PT) continue;
     const middle = (start + end) / 2;
-    if (kept.some((it) => it.x < middle && it.x + it.width > middle)) continue;
-    const white = whiteOfEveryLine(real, start, end);
+    if (narrowItems.some((item) => item.x < middle && item.x + item.width > middle)) continue;
+    const white = findWhiteOfEveryLine(textItems, start, end);
     const x = white === undefined ? middle : (white.start + white.end) / 2;
-    const left = kept.filter((it) => it.x + it.width <= x);
-    const right = kept.filter((it) => it.x >= x);
-    if (left.length < MIN_SIDE_ITEMS || right.length < MIN_SIDE_ITEMS) continue;
-    found.push({
+    const leftItems = narrowItems.filter((item) => item.x + item.width <= x);
+    const rightItems = narrowItems.filter((item) => item.x >= x);
+    if (leftItems.length < MIN_SIDE_ITEMS || rightItems.length < MIN_SIDE_ITEMS) continue;
+    gutters.push({
       x,
-      itemsLeft: left.length,
-      itemsRight: right.length,
+      itemsLeft: leftItems.length,
+      itemsRight: rightItems.length,
       widthPt: white === undefined ? widthPt : white.end - white.start,
-      columnPt: Math.min(spanOf(left), spanOf(right)),
+      columnPt: Math.min(measureSpan(leftItems), measureSpan(rightItems)),
     });
   }
-  return found.filter((g, i) => i === 0 || g.x - found[i - 1]!.x > GUTTER_APART_PT);
+  return gutters.filter((gutter, i) => i === 0 || gutter.x - gutters[i - 1]!.x > GUTTER_APART_PT);
 }
 
 /**
@@ -134,34 +131,42 @@ export function findGutters(items: readonly GutterItem[]): Gutter[] {
  * No new threshold: the band in between is judged on `MIN_COLUMN_PT`. What is too narrow to be a column does not
  * separate two columns. The wider of the two blanks is kept, so the sliver falls into a real band.
  */
-const withoutSlivers = (gutters: readonly Gutter[], real: readonly GutterItem[]): Gutter[] => {
-  const out: Gutter[] = [];
+const withoutSlivers = (gutters: readonly Gutter[], textItems: readonly GutterItem[]): Gutter[] => {
+  const kept: Gutter[] = [];
   for (const gutter of gutters) {
-    const previous = out[out.length - 1];
+    const previous = kept[kept.length - 1];
     if (previous === undefined) {
-      out.push(gutter);
+      kept.push(gutter);
       continue;
     }
-    const between = real.filter((it) => {
-      const middle = it.x + it.width / 2;
+    const between = textItems.filter((item) => {
+      const middle = item.x + item.width / 2;
       return middle > previous.x && middle < gutter.x;
     });
-    if (spanOf(between) >= MIN_COLUMN_PT) out.push(gutter);
-    else if (gutter.widthPt > previous.widthPt) out[out.length - 1] = gutter;
+    if (measureSpan(between) >= MIN_COLUMN_PT) kept.push(gutter);
+    else if (gutter.widthPt > previous.widthPt) kept[kept.length - 1] = gutter;
   }
-  return out;
+  return kept;
 };
 
 /** The gutters, without the first or last one when the band it leaves at the page's edge is narrower than
- *  `MIN_COLUMN_PT` — a margin of numbers or bullets, not a column (10/11/2026, see `columnCut`). */
-const withoutMarginBands = (gutters: readonly Gutter[], real: readonly GutterItem[]): Gutter[] => {
-  const centre = (it: GutterItem): number => it.x + it.width / 2;
-  const out = [...gutters];
-  const first = out[0];
-  if (first !== undefined && spanOf(real.filter((it) => centre(it) < first.x)) < MIN_COLUMN_PT) out.shift();
-  const last = out[out.length - 1];
-  if (last !== undefined && spanOf(real.filter((it) => centre(it) > last.x)) < MIN_COLUMN_PT) out.pop();
-  return out;
+ *  `MIN_COLUMN_PT`: a margin of numbers or bullets, not a column (see `columnCut`). */
+const withoutMarginBands = (gutters: readonly Gutter[], textItems: readonly GutterItem[]): Gutter[] => {
+  const centreOf = (item: GutterItem): number => item.x + item.width / 2;
+  const kept = [...gutters];
+  const firstGutter = kept[0];
+  if (
+    firstGutter !== undefined &&
+    measureSpan(textItems.filter((item) => centreOf(item) < firstGutter.x)) < MIN_COLUMN_PT
+  )
+    kept.shift();
+  const lastGutter = kept[kept.length - 1];
+  if (
+    lastGutter !== undefined &&
+    measureSpan(textItems.filter((item) => centreOf(item) > lastGutter.x)) < MIN_COLUMN_PT
+  )
+    kept.pop();
+  return kept;
 };
 
 /** Every cut of a page, in increasing order, where `columnCut` abstains as soon as a page has more than one gutter.
@@ -173,21 +178,21 @@ const withoutMarginBands = (gutters: readonly Gutter[], real: readonly GutterIte
  *
  *  Decides nothing of the reading order. */
 export function columnCuts(items: readonly GutterItem[]): number[] {
-  const real = items.filter((it) => it.text.trim().length > 0);
-  const gutters = withoutSlivers(findGutters(items), real);
+  const textItems = items.filter((item) => item.text.trim().length > 0);
+  const gutters = withoutSlivers(findGutters(items), textItems);
   if (gutters.length === 0) return [];
-  const xs = gutters.map((g) => g.x);
+  const cutPositions = gutters.map((gutter) => gutter.x);
 
-  return xs.filter((x, index) => {
-    const from = index === 0 ? Number.NEGATIVE_INFINITY : xs[index - 1]!;
-    const to = index === xs.length - 1 ? Number.POSITIVE_INFINITY : xs[index + 1]!;
-    const between = real.filter((it) => {
-      const middle = it.x + it.width / 2;
+  return cutPositions.filter((x, index) => {
+    const from = index === 0 ? Number.NEGATIVE_INFINITY : cutPositions[index - 1]!;
+    const to = index === cutPositions.length - 1 ? Number.POSITIVE_INFINITY : cutPositions[index + 1]!;
+    const between = textItems.filter((item) => {
+      const middle = item.x + item.width / 2;
       return middle > from && middle < to;
     });
-    const left = between.filter((it) => it.x + it.width / 2 < x);
-    const right = between.filter((it) => it.x + it.width / 2 >= x);
-    if (spanOf(left) < MIN_COLUMN_PT || spanOf(right) < MIN_COLUMN_PT) return false;
+    const leftItems = between.filter((item) => item.x + item.width / 2 < x);
+    const rightItems = between.filter((item) => item.x + item.width / 2 >= x);
+    if (measureSpan(leftItems) < MIN_COLUMN_PT || measureSpan(rightItems) < MIN_COLUMN_PT) return false;
     return bandsCarryProse(between, x);
   });
 }
@@ -203,36 +208,37 @@ export function columnCuts(items: readonly GutterItem[]): number[] {
  * bands); it takes a recursive cut by projection profile (XY-cut), horizontal bands before any gutter.
  */
 export function columnCut(items: readonly GutterItem[]): number | undefined {
-  const real = items.filter((it) => it.text.trim().length > 0);
-  // 🔴 A COLUMN OF NUMBERS IS NOT A COLUMN (10/11/2026, catalogue `sd-1026348`: « il faut juste un espace après
-  // les numéros de paragraphe »). The blank between a lot's number and its text made a gutter of its own, three on the
-  // page, and the count below abstained. A band narrower than `MIN_COLUMN_PT` at the page's edge, or between two gutters
-  // (`withoutSlivers`), is a margin of numbers: its gutter is not counted. The prose guard below still judges the cut.
-  const gutters = withoutMarginBands(withoutSlivers(findGutters(items), real), real);
-  const only = gutters.length === 1 ? gutters[0]! : undefined;
+  const textItems = items.filter((item) => item.text.trim().length > 0);
+  // A COLUMN OF NUMBERS IS NOT A COLUMN. The blank between a paragraph number and its text makes a gutter of its own,
+  // three on a catalogue page, and the count below would abstain. A band narrower than `MIN_COLUMN_PT` at the page's
+  // edge, or between two gutters (`withoutSlivers`), is a margin of numbers: its gutter is not counted. The prose guard
+  // below still judges the cut.
+  const gutters = withoutMarginBands(withoutSlivers(findGutters(items), textItems), textItems);
+  const singleGutter = gutters.length === 1 ? gutters[0]! : undefined;
   // The width is checked here, not in `findGutters`: dropping a narrow gutter before the count turns a two-gutter
   // grid into a one-gutter page, that is declares a label/value table "two columns". `findGutters` measures,
   // `columnCut` decides.
-  if (only === undefined || only.columnPt < MIN_COLUMN_PT) return undefined;
+  if (singleGutter === undefined || singleGutter.columnPt < MIN_COLUMN_PT) return undefined;
 
   // A column of labels is not a column of text: a "label | value" form read in two bands gives every label, then
   // every value. So both bands must carry prose. The measure takes every fragment of the page, not the ones
   // `findGutters` keeps: hiding the transverse ones serves to find the blank, not to describe what the bands hold.
-  return bandsCarryProse(items, only.x) ? only.x : undefined;
+  return bandsCarryProse(items, singleGutter.x) ? singleGutter.x : undefined;
 }
 
 /** The abscissas that describe the same cut, within 10 pt, grouped, in increasing order. */
-const cutGroups = (cuts: readonly number[]): number[][] => {
+const groupNearbyCuts = (cuts: readonly number[]): number[][] => {
   const groups: number[][] = [];
   for (const x of [...cuts].sort((a, b) => a - b)) {
-    const last = groups[groups.length - 1];
-    if (last !== undefined && x - last[last.length - 1]! <= 10) last.push(x);
+    const lastGroup = groups[groups.length - 1];
+    if (lastGroup !== undefined && x - lastGroup[lastGroup.length - 1]! <= 10) lastGroup.push(x);
     else groups.push([x]);
   }
   return groups;
 };
 
-const representative = (group: readonly number[]): number => group[Math.floor(group.length / 2)]!;
+/** The middle member of a group of nearby cuts, the abscissa that stands for the group. */
+const pickRepresentative = (group: readonly number[]): number => group[Math.floor(group.length / 2)]!;
 
 /**
  * The column cut of a document, decided once for all its pages. This is an invariant, not an optimisation: decided
@@ -244,10 +250,10 @@ const representative = (group: readonly number[]): number => group[Math.floor(gr
  * when a full-width line crosses the cut inside the zone.
  */
 export function documentColumnCut(pages: readonly (readonly GutterItem[])[]): number | undefined {
-  const groups = cutGroups(pages.map(columnCut).filter((x): x is number => x !== undefined));
+  const groups = groupNearbyCuts(pages.map(columnCut).filter((x): x is number => x !== undefined));
   if (groups.length === 0) return undefined;
   // eslint-disable-next-line sonarjs/reduce-initial-value -- groups is non-empty here (the line above returned otherwise)
-  return representative(groups.reduce((a, b) => (b.length > a.length ? b : a)));
+  return pickRepresentative(groups.reduce((a, b) => (b.length > a.length ? b : a)));
 }
 
 /**
@@ -276,11 +282,11 @@ export function documentCutsRanked(
   pages: readonly (readonly GutterItem[])[],
   cutsOfPage: (page: readonly GutterItem[]) => readonly number[],
 ): { all: number[]; dominant: number | undefined } {
-  const groups = cutGroups(pages.flatMap((page) => [...cutsOfPage(page)]));
+  const groups = groupNearbyCuts(pages.flatMap((page) => [...cutsOfPage(page)]));
   if (groups.length === 0) return { all: [], dominant: undefined };
   // eslint-disable-next-line sonarjs/reduce-initial-value -- groups is non-empty here (the line above returned otherwise)
-  const dominant = representative(groups.reduce((a, b) => (b.length > a.length ? b : a)));
-  return { all: apart(groups), dominant };
+  const dominant = pickRepresentative(groups.reduce((a, b) => (b.length > a.length ? b : a)));
+  return { all: keepCutsApart(groups), dominant };
 }
 
 /**
@@ -291,11 +297,11 @@ export function documentCutsRanked(
  * No new threshold. The cut most pages carry is kept; on a tie the leftmost, so that the choice does not depend on
  * the order the pages are visited.
  */
-function apart(groups: readonly (readonly number[])[]): number[] {
-  const byStrength = [...groups].sort((a, b) => b.length - a.length || representative(a) - representative(b));
+function keepCutsApart(groups: readonly (readonly number[])[]): number[] {
+  const byStrength = [...groups].sort((a, b) => b.length - a.length || pickRepresentative(a) - pickRepresentative(b));
   const kept: number[] = [];
   for (const group of byStrength) {
-    const x = representative(group);
+    const x = pickRepresentative(group);
     if (!kept.some((other) => Math.abs(other - x) < MIN_COLUMN_PT)) kept.push(x);
   }
   return kept.sort((a, b) => a - b);

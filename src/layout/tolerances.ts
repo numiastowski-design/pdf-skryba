@@ -1,8 +1,6 @@
 /** The shared numeric tolerances of the layout code: one source for values that several modules need to agree on.
- *  NOT here: the comparison (strict or not) and the written reason of each site; the 3 pt ink continuity of
- *  `layout/intersection-cells.ts`, which has its own measured justification.
- *  Called by: `layout/{baseline-lines,fragment-cells,list,merged-cells,page-furniture,position-clusters,vector-grid}.ts`,
- *  `extractor/pdf-{bands,document-scale,line-breaks}.ts`. */
+ *  Not here: the comparison (strict or not) and the reason of each use; the ink continuity of
+ *  `./intersection-cells.ts`, which has its own measured justification. */
 
 /** Two positions within this many PDF points are the same grid line / tab stop / frame edge. */
 export const SAME_POSITION_PT = 2;
