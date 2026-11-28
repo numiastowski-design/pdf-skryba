@@ -45,11 +45,19 @@ export function builtInType1Encoding(program: Uint8Array): readonly string[] | u
   const afterEncoding = cleartext.slice(encodingAt + "/Encoding".length);
 
   const named = NAMED_CLAUSE.exec(afterEncoding);
-  if (named !== null) {
-    const table = NAMED_ENCODINGS[named[1]!];
-    return table === undefined ? undefined : [...table];
-  }
+  if (named !== null) return readNamedEncoding(named[1]!);
+  return readCustomEncoding(afterEncoding);
+}
 
+/** §10: the table of an encoding the program names (`/Encoding StandardEncoding def`); `undefined` when we hold none. */
+function readNamedEncoding(name: string): readonly string[] | undefined {
+  const table = NAMED_ENCODINGS[name];
+  return table === undefined ? undefined : [...table];
+}
+
+/** §10: the 256 names a custom `/Encoding` array places with its `dup <code> /<name> put` lines; `undefined` when it
+ *  places none. */
+function readCustomEncoding(afterEncoding: string): readonly string[] | undefined {
   const names: string[] = Array.from({ length: 256 }, () => NOTDEF);
   let placed = 0;
   DUP_ENTRY.lastIndex = 0;

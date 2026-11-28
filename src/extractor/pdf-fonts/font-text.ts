@@ -155,6 +155,41 @@ export function fontDeclaredText(
   return (code) => toUnicode?.rejected.get(code);
 }
 
+/** The text each code of a composite font paints: its `/ToUnicode` first, then the code itself when its predefined
+ *  CMap has the code point as its code.
+ *  A PREDEFINED `UniXXX-UCS2-[HV]` CMAP HAS THE CODE POINT ITSELF AS ITS CODE: its codespace is the BMP minus the
+ *  surrogates, so the code reads as is, with no embedded table (`./predefined-cmaps.ts`).
+ *  THE ORDER OF §9.10.2 IS KEPT: `/ToUnicode` first — it is the font's statement about its text —, identity next. */
+function readCompositeFontText(
+  reader: FontReader,
+  font: PdfDict,
+  toUnicode: ToUnicode | undefined,
+): (code: number) => string | undefined {
+  const encoding = readName(reader.resolve(font.get("Encoding")));
+  const codeForm = encoding === undefined ? undefined : unicodeCodeForm(encoding);
+  return (code) => {
+    const mapped = toUnicode?.text.get(code);
+    if (mapped !== undefined) return mapped;
+    if (codeForm === undefined) return undefined;
+    return textOfUnicodeCode(code);
+  };
+}
+
+/** The text each code of a simple font paints: its `/ToUnicode` first, then the glyph name its encoding gives. */
+function readSimpleFontText(
+  reader: FontReader,
+  font: PdfDict,
+  toUnicode: ToUnicode | undefined,
+): (code: number) => string | undefined {
+  const names = encodingNames(encodingChoiceOf(reader, font));
+  return (code) => {
+    const mapped = toUnicode?.text.get(code);
+    if (mapped !== undefined) return mapped;
+    const name = code >= 0 && code < 256 ? (names[code] as string) : "";
+    return textOfGlyphName(name);
+  };
+}
+
 /** The text each code of this font paints. Read once per font; the function it returns is pure.
  *  `memo` shares the `/ToUnicode` tables between the fonts of one document; without it, each font re-reads and
  *  retains its own (see `FontTextMemo`). */
@@ -166,27 +201,6 @@ export function fontText(
 ): (code: number) => string | undefined {
   const toUnicode = readFontToUnicode(reader, font, memo, budget);
   const isComposite = readName(reader.resolve(font.get("Subtype"))) === "Type0";
-
-  if (isComposite) {
-    // A PREDEFINED `UniXXX-UCS2-[HV]` CMAP HAS THE CODE POINT ITSELF AS ITS CODE: its codespace is the BMP minus the
-    // surrogates, so the code reads as is, with no embedded table (`./predefined-cmaps.ts`).
-    // THE ORDER OF §9.10.2 IS KEPT: `/ToUnicode` first — it is the font's statement about its text —, identity next.
-    const encoding = readName(reader.resolve(font.get("Encoding")));
-    const codeForm = encoding === undefined ? undefined : unicodeCodeForm(encoding);
-    return (code) => {
-      const mapped = toUnicode?.text.get(code);
-      if (mapped !== undefined) return mapped;
-      if (codeForm === undefined) return undefined;
-      return textOfUnicodeCode(code);
-    };
-  }
-
-  const names = encodingNames(encodingChoiceOf(reader, font));
-
-  return (code) => {
-    const mapped = toUnicode?.text.get(code);
-    if (mapped !== undefined) return mapped;
-    const name = code >= 0 && code < 256 ? (names[code] as string) : "";
-    return textOfGlyphName(name);
-  };
+  if (isComposite) return readCompositeFontText(reader, font, toUnicode);
+  return readSimpleFontText(reader, font, toUnicode);
 }

@@ -117,17 +117,22 @@ const readLatin1 = (bytes: Uint8Array, start: number, end: number): string => {
   return text;
 };
 
-/** §7.2.2 white space and §7.2.3 comments (a comment runs to CR or LF). */
+/** §7.2.3: the position just past a comment whose `%` is at `from` (a comment runs to CR or LF, not included). */
+function skipComment(bytes: Uint8Array, from: number): number {
+  let position = from + 1;
+  while (byteAt(bytes, position) !== EOF && byteAt(bytes, position) !== LF && byteAt(bytes, position) !== CR)
+    position += 1;
+  return position;
+}
+
+/** §7.2.2 white space and §7.2.3 comments. */
 function skipSeparators(bytes: Uint8Array, from: number): number {
   let position = from;
   for (;;) {
     const byte = byteAt(bytes, position);
     if (isWhiteSpace(byte)) position += 1;
-    else if (byte === PERCENT_SIGN) {
-      position += 1;
-      while (byteAt(bytes, position) !== EOF && byteAt(bytes, position) !== LF && byteAt(bytes, position) !== CR)
-        position += 1;
-    } else return position;
+    else if (byte === PERCENT_SIGN) position = skipComment(bytes, position);
+    else return position;
   }
 }
 
@@ -187,22 +192,25 @@ function decodeSimpleEscape(byte: number): number {
   }
 }
 
+/** Table 3 of §7.3.4.2: `\ddd`, one to three octal digits from `from`, high-order overflow ignored; returns where to go on. */
+function readOctalEscape(bytes: Uint8Array, from: number, out: number[]): number {
+  let position = from;
+  let value = 0;
+  while (position - from < 3 && byteAt(bytes, position) >= 0x30 && byteAt(bytes, position) <= 0x37) {
+    value = value * 8 + byteAt(bytes, position) - 0x30;
+    position += 1;
+  }
+  pushByte(out, value & 0xff);
+  return position;
+}
+
 /** One escape of a literal string, `from` being the character after the reverse solidus; returns where to go on. */
 function readEscape(bytes: Uint8Array, from: number, out: number[]): number {
   const byte = byteAt(bytes, from);
   if (byte === EOF) return refuse("truncated");
   if (byte === CR) return byteAt(bytes, from + 1) === LF ? from + 2 : from + 1;
   if (byte === LF) return from + 1;
-  if (byte >= 0x30 && byte <= 0x37) {
-    let position = from;
-    let value = 0;
-    while (position - from < 3 && byteAt(bytes, position) >= 0x30 && byteAt(bytes, position) <= 0x37) {
-      value = value * 8 + byteAt(bytes, position) - 0x30;
-      position += 1;
-    }
-    pushByte(out, value & 0xff);
-    return position;
-  }
+  if (byte >= 0x30 && byte <= 0x37) return readOctalEscape(bytes, from, out);
   pushByte(out, decodeSimpleEscape(byte));
   return from + 1;
 }
@@ -398,16 +406,20 @@ function readValueStep(
 function attachToContainer(stack: ContainerFrame[], value: PdfValue): boolean {
   const top = stack.at(-1);
   if (top === undefined) return false;
-  if (top.kind === "array") top.items.push(value);
-  else {
-    // §7.3.9: an entry whose value is null is as if absent. A repeated key keeps the last value, a last null included (it removes the entry).
-    if (top.key !== undefined) {
-      if (value.kind === "null") top.entries.delete(top.key);
-      else top.entries.set(top.key, value);
-    }
-    top.key = undefined;
+  if (top.kind === "array") {
+    top.items.push(value);
+    return true;
   }
+  if (top.key !== undefined) setDictionaryEntry(top.entries, top.key, value);
+  top.key = undefined;
   return true;
+}
+
+/** §7.3.9: an entry whose value is null is as if absent. A repeated key keeps the last value, a last null included
+ *  (it removes the entry). */
+function setDictionaryEntry(entries: Map<string, PdfValue>, key: string, value: PdfValue): void {
+  if (value.kind === "null") entries.delete(key);
+  else entries.set(key, value);
 }
 
 /** Refuses an offset that is not an integer inside the bytes. */
@@ -477,15 +489,19 @@ function readObjectHeader(bytes: Uint8Array, offset: number): ObjectHeader {
   return { objectNumber, generation, end: objKeyword.end };
 }
 
+/** The number `/Length` declares, direct or through the callback; `undefined` when it is neither a number nor a
+ *  reference. A reference the callback cannot resolve is refused. */
+function resolveDeclaredLength(declared: PdfValue | undefined, resolveLength: ResolveLength): number | undefined {
+  if (declared?.kind === "number") return declared.value;
+  if (declared?.kind !== "ref") return undefined;
+  const length = resolveLength(declared);
+  if (length === undefined) return refuse("length-unresolved");
+  return length;
+}
+
 /** Table 5 and §7.3.8.2: the integer `/Length`, direct or through the callback; never larger than the bytes left. */
 function readStreamLength(dict: PdfDict, resolveLength: ResolveLength, available: number): number {
-  const declared = dict.get("Length");
-  let length: number | undefined;
-  if (declared?.kind === "number") length = declared.value;
-  else if (declared?.kind === "ref") {
-    length = resolveLength(declared);
-    if (length === undefined) return refuse("length-unresolved");
-  }
+  const length = resolveDeclaredLength(dict.get("Length"), resolveLength);
   if (length === undefined || !Number.isInteger(length) || length < 0 || length > available)
     return refuse("stream-length");
   return length;

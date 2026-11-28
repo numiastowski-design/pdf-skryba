@@ -185,6 +185,55 @@ function readCidWidths(
   return (code) => state.table.get(code) ?? defaultWidth;
 }
 
+/** The advance of each code of a Type0 font, through its descendant font (§9.7.4.3).
+ *  `/W` IS INDEXED BY CID, NOT BY CODE, and the code equals the CID only for `Identity-H/V`. For any other CMap the CID
+ *  comes from the CMap (§9.7.5, §9.7.6.2): we hold Adobe's table for TWO predefined collections
+ *  (`./cns-cmap-data.ts`, `./jis-cmap-data.ts`) and read the exact CID there; for every other CMap — the legacy
+ *  mixed-byte ones, the GB and KS collections, an embedded CMap — `/W` is not read, because returning the advance of
+ *  ANOTHER glyph glues or splits words with no refusal to show for it. Those fall back on `/DW`. */
+function readType0Widths(
+  reader: FontReader,
+  font: PdfDict,
+  budget: TableBudget | undefined,
+): (code: number) => number | undefined {
+  const encoding = reader.resolve(font.get("Encoding"));
+  const isIdentity = encoding?.kind === "name" && encoding.value.startsWith("Identity");
+  const descendants = reader.resolve(font.get("DescendantFonts"));
+  const descendant = descendants?.kind === "array" ? reader.dictOf(descendants.items[0]) : undefined;
+  // An unreadable descendant (absent, empty, not a dictionary) is no reason to abstain: the caller reads an
+  // abstention as 0 and stacks every letter on one point. §9.7.4.3 gives 1000 when the file says nothing: the
+  // chosen bias, ugly and visible.
+  if (descendant === undefined) return () => DEFAULT_CID_WIDTH;
+  if (isIdentity) return readCidWidthsOnce(reader, descendant, budget);
+  const encodingName = encoding?.kind === "name" ? encoding.value : "";
+  return readPredefinedCmapWidths(reader, descendant, encodingName, budget);
+}
+
+/** The advance of each code of a Type0 font whose CMap is not `Identity`.
+ *  `/W` IS UNUSABLE WITHOUT THE CID, BUT `/DW` IS USABLE: §9.7.4.3 makes `/DW` the default advance of EVERY CID the
+ *  font does not list. It is the font's OWN declaration, never another glyph's advance, so the reason for not reading
+ *  `/W` does not reach it. Evenly spaced letters are ugly where the real advances vary; stacked letters are WRONG, and
+ *  the bias is chosen: ugly and visible rather than wrong and invisible. */
+function readPredefinedCmapWidths(
+  reader: FontReader,
+  descendant: PdfDict,
+  encodingName: string,
+  budget: TableBudget | undefined,
+): (code: number) => number | undefined {
+  const defaultWidth = readNumber(reader, descendant.get("DW")) ?? DEFAULT_CID_WIDTH;
+  // `/W` is not read without the table: reading it charges the document's table budget, so a few fonts declaring
+  // `/W [0 65535 1000]` would refuse a document that `/DW` alone publishes. The table is resolved here, once, not for
+  // each code a page paints.
+  const cidTable = cidTableOf(encodingName);
+  if (cidTable === undefined) return () => defaultWidth;
+  // With the table of a predefined CMap, the code gives the CID, the CID gives `/W`, and the advance is exact.
+  const widthOfCid = readCidWidthsOnce(reader, descendant, budget, cidTable.highest);
+  return (code) => {
+    const cid = cidTable.of(code);
+    return cid === undefined ? defaultWidth : widthOfCid(cid);
+  };
+}
+
 /** The advance of each code of this font, read once; the function it returns is pure. */
 export function fontWidths(
   reader: FontReader,
@@ -192,40 +241,6 @@ export function fontWidths(
   budget?: TableBudget,
 ): (code: number) => number | undefined {
   const subtype = reader.resolve(font.get("Subtype"));
-  if (subtype?.kind === "name" && subtype.value === "Type0") {
-    // `/W` IS INDEXED BY CID, NOT BY CODE (§9.7.4.3), and the code equals the CID only for `Identity-H/V`. For any
-    // other CMap the CID comes from the CMap (§9.7.5, §9.7.6.2): we hold Adobe's table for TWO predefined collections
-    // (`./cns-cmap-data.ts`, `./jis-cmap-data.ts`) and read the exact CID there; for every other CMap — the legacy
-    // mixed-byte ones, the GB and KS collections, an embedded CMap — `/W` is not read, because returning the advance
-    // of ANOTHER glyph glues or splits words with no refusal to show for it. Those fall back on `/DW`.
-    const encoding = reader.resolve(font.get("Encoding"));
-    const isIdentity = encoding?.kind === "name" && encoding.value.startsWith("Identity");
-    const descendants = reader.resolve(font.get("DescendantFonts"));
-    const descendant = descendants?.kind === "array" ? reader.dictOf(descendants.items[0]) : undefined;
-    // An unreadable descendant (absent, empty, not a dictionary) is no reason to abstain: the caller reads an
-    // abstention as 0 and stacks every letter on one point. §9.7.4.3 gives 1000 when the file says nothing: the
-    // chosen bias, ugly and visible.
-    if (descendant === undefined) return () => DEFAULT_CID_WIDTH;
-    // `/W` IS UNUSABLE WITHOUT THE CID, BUT `/DW` IS USABLE: §9.7.4.3 makes `/DW` the default advance of EVERY CID the
-    // font does not list. It is the font's OWN declaration, never another glyph's advance, so the reason for the
-    // abstention above does not reach it. Evenly spaced letters are ugly where the real advances vary; stacked letters
-    // are WRONG, and the bias is chosen: ugly and visible rather than wrong and invisible.
-    if (!isIdentity) {
-      // With the table of a predefined CMap, the code gives the CID, the CID gives `/W`, and the advance is exact.
-      const encodingName = encoding?.kind === "name" ? encoding.value : "";
-      const defaultWidth = readNumber(reader, descendant.get("DW")) ?? DEFAULT_CID_WIDTH;
-      // `/W` is not read without the table: reading it charges the document's table budget, so a few fonts declaring
-      // `/W [0 65535 1000]` would refuse a document that `/DW` alone publishes. The table is resolved here, once, not
-      // for each code a page paints.
-      const cidTable = cidTableOf(encodingName);
-      if (cidTable === undefined) return () => defaultWidth;
-      const widthOfCid = readCidWidthsOnce(reader, descendant, budget, cidTable.highest);
-      return (code) => {
-        const cid = cidTable.of(code);
-        return cid === undefined ? defaultWidth : widthOfCid(cid);
-      };
-    }
-    return readCidWidthsOnce(reader, descendant, budget);
-  }
+  if (subtype?.kind === "name" && subtype.value === "Type0") return readType0Widths(reader, font, budget);
   return readSimpleWidths(reader, font);
 }

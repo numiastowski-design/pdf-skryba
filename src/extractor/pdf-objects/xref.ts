@@ -21,7 +21,7 @@ import {
   MAX_XREF_SECTIONS,
   STARTXREF_SEARCH_BYTES,
 } from "./bounds";
-import type { PdfDict, PdfValue } from "./objects";
+import type { PdfDict, PdfStream, PdfValue } from "./objects";
 import { parseIndirectObject, parseValue } from "./parse";
 import { PdfObjectsRefusal } from "./refusal";
 import { decodeStream } from "./streams";
@@ -167,7 +167,7 @@ function readSubsection(
 }
 
 /** §7.5.4: one entry, `nnnnnnnnnn ggggg n` or `… f`, read by token rather than by its twenty bytes. */
-function readEntry(bytes: Uint8Array, from: number): { entry: MergedEntry; end: number } {
+function readEntry(bytes: Uint8Array, from: number): { readonly entry: MergedEntry; readonly end: number } {
   const offset = expectInteger(bytes, from, "xref-syntax");
   const generation = expectInteger(bytes, offset.end, "xref-syntax");
   const type = expectToken(bytes, generation.end, "xref-syntax");
@@ -191,18 +191,15 @@ function readBigEndian(data: Uint8Array, from: number, width: number, fallback: 
 function readFieldWidths(dict: PdfDict): readonly [number, number, number] {
   const widthArray: PdfValue | undefined = dict.get("W");
   if (widthArray?.kind !== "array" || widthArray.items.length !== 3) throw new PdfObjectsRefusal("xref-stream");
-  const widths = widthArray.items.map((item) => {
-    if (
-      item.kind !== "number" ||
-      !Number.isInteger(item.value) ||
-      item.value < 0 ||
-      item.value > MAX_XREF_FIELD_BYTES
-    ) {
-      throw new PdfObjectsRefusal("xref-stream");
-    }
-    return item.value;
-  });
+  const widths = widthArray.items.map(readFieldWidth);
   return [widths[0] as number, widths[1] as number, widths[2] as number];
+}
+
+/** One width of `/W`: an integer from 0 to `MAX_XREF_FIELD_BYTES`; anything else refuses the section. */
+function readFieldWidth(item: PdfValue): number {
+  if (item.kind !== "number" || !Number.isInteger(item.value) || item.value < 0 || item.value > MAX_XREF_FIELD_BYTES)
+    throw new PdfObjectsRefusal("xref-stream");
+  return item.value;
 }
 
 /** A non-negative integer of a cross-reference stream's dictionary; anything else refuses the section. */
@@ -226,8 +223,8 @@ function readIndexRanges(dict: PdfDict): readonly (readonly [number, number])[] 
   return ranges;
 }
 
-/** §7.5.8: the cross-reference STREAM at `offset`. Its own dictionary IS the trailer (§7.5.8.2). */
-function readStreamSection(bytes: Uint8Array, offset: number, spend: SpendBytes): XrefSection {
+/** §7.5.8: the stream object at `offset`, which must be a cross-reference stream (`/Type /XRef`). */
+function parseXrefStream(bytes: Uint8Array, offset: number): PdfStream {
   let object;
   try {
     // An indirect `/Length` cannot be resolved here: resolving it would need the very section being read.
@@ -242,33 +239,46 @@ function readStreamSection(bytes: Uint8Array, offset: number, spend: SpendBytes)
   if (stream.kind !== "stream") throw new PdfObjectsRefusal("xref-offset");
   const type: PdfValue | undefined = stream.dict.get("Type");
   if (type?.kind !== "name" || type.value !== "XRef") throw new PdfObjectsRefusal("xref-stream");
+  return stream;
+}
 
-  const { widths, rowBytes, ranges, total } = readStreamShape(stream.dict);
+/** §7.5.8: the cross-reference STREAM at `offset`. Its own dictionary IS the trailer (§7.5.8.2). */
+function readStreamSection(bytes: Uint8Array, offset: number, spend: SpendBytes): XrefSection {
+  const stream = parseXrefStream(bytes, offset);
+  const shape = readStreamShape(stream.dict);
   const data = decodeStream(bytes, stream);
   // Paid BEFORE being read: it is the decompression that costs, and a section that inflates must be counted even if
   // its shape makes it refused on the next line.
   spend(data.length);
-  if (total * rowBytes > data.length) throw new PdfObjectsRefusal("xref-stream");
+  if (shape.total * shape.rowBytes > data.length) throw new PdfObjectsRefusal("xref-stream");
+  return { entries: readStreamRows(data, shape), trailer: stream.dict };
+}
 
+/** §7.5.8.3: the rows of a decoded cross-reference stream, one per object of its `/Index` ranges; the first row to
+ *  place an object wins. */
+function readStreamRows(data: Uint8Array, shape: XrefStreamShape): Map<number, MergedEntry> {
   const entries = new Map<number, MergedEntry>();
   let position = 0;
-  for (const [firstObjectNumber, count] of ranges) {
+  for (const [firstObjectNumber, count] of shape.ranges) {
     for (let index = 0; index < count; index += 1) {
       const objectNumber = firstObjectNumber + index;
-      if (!entries.has(objectNumber)) entries.set(objectNumber, readStreamEntry(data, position, widths));
-      position += rowBytes;
+      if (!entries.has(objectNumber)) entries.set(objectNumber, readStreamEntry(data, position, shape.widths));
+      position += shape.rowBytes;
     }
   }
-  return { entries, trailer: stream.dict };
+  return entries;
+}
+
+/** What the dictionary of a cross-reference stream says of its rows. */
+interface XrefStreamShape {
+  readonly widths: readonly [number, number, number];
+  readonly rowBytes: number;
+  readonly ranges: readonly (readonly [number, number])[];
+  readonly total: number;
 }
 
 /** §7.5.8.2: what the dictionary of a cross-reference stream says of its rows, all checked before a byte is read. */
-function readStreamShape(dict: PdfDict): {
-  widths: readonly [number, number, number];
-  rowBytes: number;
-  ranges: readonly (readonly [number, number])[];
-  total: number;
-} {
+function readStreamShape(dict: PdfDict): XrefStreamShape {
   const widths = readFieldWidths(dict);
   const rowBytes = widths[0] + widths[1] + widths[2];
   if (rowBytes === 0) throw new PdfObjectsRefusal("xref-stream");
@@ -295,29 +305,24 @@ function readStreamEntry(
   return { kind: "free" };
 }
 
-/** §7.5.8.4: a hybrid file's classic table points at a stream that holds the compressed objects it cannot name. */
-function readHybridOffset(trailer: PdfDict, bytes: Uint8Array): number | undefined {
-  const xrefStm: PdfValue | undefined = trailer.get("XRefStm");
-  if (xrefStm === undefined) return undefined;
-  if (
-    xrefStm.kind !== "number" ||
-    !Number.isInteger(xrefStm.value) ||
-    xrefStm.value < 0 ||
-    xrefStm.value >= bytes.length
-  ) {
+/** A byte offset a trailer entry gives, checked to be an integer inside the file; `undefined` when the entry is absent. */
+function readTrailerOffset(trailer: PdfDict, key: "XRefStm" | "Prev", bytes: Uint8Array): number | undefined {
+  const offset: PdfValue | undefined = trailer.get(key);
+  if (offset === undefined) return undefined;
+  if (offset.kind !== "number" || !Number.isInteger(offset.value) || offset.value < 0 || offset.value >= bytes.length) {
     throw new PdfObjectsRefusal("xref-offset");
   }
-  return xrefStm.value;
+  return offset.value;
 }
 
-/** §7.5.6: the previous section's offset, checked to be an integer inside the file. */
+/** §7.5.8.4: a hybrid file's classic table points at a stream that holds the compressed objects it cannot name. */
+function readHybridOffset(trailer: PdfDict, bytes: Uint8Array): number | undefined {
+  return readTrailerOffset(trailer, "XRefStm", bytes);
+}
+
+/** §7.5.6: the previous section's offset. */
 function readPrevOffset(trailer: PdfDict, bytes: Uint8Array): number | undefined {
-  const prev: PdfValue | undefined = trailer.get("Prev");
-  if (prev === undefined) return undefined;
-  if (prev.kind !== "number" || !Number.isInteger(prev.value) || prev.value < 0 || prev.value >= bytes.length) {
-    throw new PdfObjectsRefusal("xref-offset");
-  }
-  return prev.value;
+  return readTrailerOffset(trailer, "Prev", bytes);
 }
 
 /** The newest placement of an object wins, and the ceiling of `bounds.ts` is held for the WHOLE chain — which is

@@ -278,22 +278,41 @@ function decodeOwnedStream(
  *  NOT applied to an object that lives in an object STREAM (§7.5.7: the container was decrypted as a whole, its
  *  members never again), nor to the `/Encrypt` dictionary itself (§7.6.1: its strings are in the clear). */
 function decryptStrings(value: PdfValue, objectNumber: number, generation: number, decryptor: Decryptor): PdfValue {
-  if (value.kind === "string")
-    return { kind: "string", bytes: decryptor.decryptStream(objectNumber, generation, value.bytes) };
-  if (value.kind === "array") {
-    return {
-      kind: "array",
-      items: value.items.map((item) => decryptStrings(item, objectNumber, generation, decryptor)),
-    };
-  }
-  if (value.kind === "dict" || value.kind === "stream") {
-    const entries = new Map<string, PdfValue>();
-    for (const [key, entry] of value.kind === "dict" ? value.entries : value.dict) {
-      entries.set(key, decryptStrings(entry, objectNumber, generation, decryptor));
+  switch (value.kind) {
+    case "string":
+      return { kind: "string", bytes: decryptor.decryptStream(objectNumber, generation, value.bytes) };
+    case "array":
+      return {
+        kind: "array",
+        items: value.items.map((item) => decryptStrings(item, objectNumber, generation, decryptor)),
+      };
+    case "dict":
+      return { kind: "dict", entries: decryptEntries(value.entries, objectNumber, generation, decryptor) };
+    case "stream":
+      return { ...value, dict: decryptEntries(value.dict, objectNumber, generation, decryptor) };
+    case "null":
+    case "bool":
+    case "number":
+    case "name":
+    case "ref":
+      return value;
+    default: {
+      const unhandled: never = value;
+      return unhandled;
     }
-    return value.kind === "dict" ? { kind: "dict", entries } : { ...value, dict: entries };
   }
-  return value;
+}
+
+/** The entries of a dictionary, each value with its strings decrypted (`decryptStrings`), in the same order. */
+function decryptEntries(
+  entries: PdfDict,
+  objectNumber: number,
+  generation: number,
+  decryptor: Decryptor,
+): Map<string, PdfValue> {
+  const decrypted = new Map<string, PdfValue>();
+  for (const [key, entry] of entries) decrypted.set(key, decryptStrings(entry, objectNumber, generation, decryptor));
+  return decrypted;
 }
 
 /** A value kept in a cache that holds at most `max` of them, the oldest leaving first. Exported for its test:
@@ -340,6 +359,17 @@ function readDecryptor(lookups: ObjectLookups, trailer: PdfDict): Decryptor | un
   return outcome.decryptor;
 }
 
+/** The three readers of a stream's bytes. Function properties, not methods: the caller destructures them, and none
+ *  reads `this`. */
+interface StreamReaders {
+  readonly streamBytes: (stream: PdfStream) => Uint8Array;
+  readonly rawStreamBytes: (stream: PdfStream) => Uint8Array;
+  readonly imageStreamOf: (stream: PdfStream) => {
+    readonly imageFilter: string | undefined;
+    readonly data: Uint8Array;
+  };
+}
+
 /** The three ways to read a stream's bytes: decoded (`streamBytes`), decrypted only (`rawStreamBytes`), and a
  *  picture's (`imageStreamOf`: decrypted, its non-image filters undone, the image filter named). All three are
  *  paid for out of the document's one budget (`spend`). */
@@ -348,12 +378,7 @@ function createStreamReaders(
   spend: (count: number) => void,
   owners: ReadonlyMap<number, PdfRef>,
   decryptor: () => Decryptor | undefined,
-): {
-  // Function properties, not methods: the caller destructures them, and none reads `this`.
-  streamBytes: (stream: PdfStream) => Uint8Array;
-  rawStreamBytes: (stream: PdfStream) => Uint8Array;
-  imageStreamOf: (stream: PdfStream) => { readonly imageFilter: string | undefined; readonly data: Uint8Array };
-} {
+): StreamReaders {
   function streamBytes(stream: PdfStream): Uint8Array {
     const type = stream.dict.get("Type");
     // §7.6.1: a cross-reference stream is never encrypted — it has to be read to find the `/Encrypt` dictionary in

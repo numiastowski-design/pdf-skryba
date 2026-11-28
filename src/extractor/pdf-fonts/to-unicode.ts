@@ -32,7 +32,7 @@ const refuse = (): never => {
 
 /** §7.3.4.3: the bytes of a hexadecimal string, and where it ends. §9.7.6.2 caps a code at four bytes, and a
  *  destination is capped by its own ceiling (`MAX_TOUNICODE_UNITS`). */
-function readHexString(data: Uint8Array, from: number): { bytes: number[]; end: number } | undefined {
+function readHexString(data: Uint8Array, from: number): { readonly bytes: number[]; readonly end: number } | undefined {
   if (data[from] !== LESS_THAN_SIGN) return undefined;
   const bytes: number[] = [];
   let highNibble = -1;
@@ -69,10 +69,10 @@ const hexDigitValue = (byte: number): number => {
 
 /** The next token: a hexadecimal string, an array of them, a keyword, or nothing left. */
 type CMapToken =
-  | { kind: "hex"; bytes: number[]; end: number }
-  | { kind: "array"; items: number[][]; end: number }
-  | { kind: "word"; text: string; end: number }
-  | { kind: "end" };
+  | { readonly kind: "hex"; readonly bytes: readonly number[]; readonly end: number }
+  | { readonly kind: "array"; readonly items: readonly (readonly number[])[]; readonly end: number }
+  | { readonly kind: "word"; readonly text: string; readonly end: number }
+  | { readonly kind: "end" };
 
 /** The first position at or after `from` that is not white space. */
 function skipWhiteSpace(data: Uint8Array, from: number): number {
@@ -236,7 +236,7 @@ function placeRange(state: Placing, destination: CMapToken, first: number, last:
   if (destination.kind === "array") {
     if (destination.items.length < last - first + 1) return refuse();
     for (let code = first; code <= last; code += 1)
-      placeCode(state, code, readDestination(destination.items[code - first] as number[]));
+      placeCode(state, code, readDestination(destination.items[code - first] as readonly number[]));
     return destination.end;
   }
   if (destination.kind !== "hex") return refuse();

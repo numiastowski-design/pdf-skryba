@@ -25,6 +25,9 @@
  *  NOT here: reading a `/ToUnicode` CMap (`./to-unicode.ts`), the text of a code (`./font-text.ts`), the advances
  *  (`./widths.ts`), the splitting of a painted string into codes (`extractor/pdf-glyph-source.ts`). */
 
+import { CNS_RANGE_FIRST_CID, CNS_RANGE_FIRST_CODE, CNS_RANGE_LAST_CODE } from "./cns-cmap-data";
+import { JIS_RANGE_FIRST_CID, JIS_RANGE_FIRST_CODE, JIS_RANGE_LAST_CODE } from "./jis-cmap-data";
+
 /** The SHAPE of the codes of a CMap whose code is Unicode — it decides the splitting.
  *  - `"ucs2"`: two FIXED bytes. The codespace is `0x0000–0xD7FF & 0xE000–0xFFFF`, so there is never
  *    a surrogate pair, hence never a longer code.
@@ -37,9 +40,6 @@ export type UnicodeCodeForm = "ucs2" | "utf16";
  *  remains a Unicode code point, only the drawn shapes change. */
 const UCS2_PREDEFINED = /^Uni(?:CNS|GB|JIS|KS)-UCS2-(?:HW-)?[HV]$/u;
 const UTF16_PREDEFINED = /^Uni(?:CNS|GB|JIS|KS)-UTF16-[HV]$/u;
-
-import { CNS_RANGE_FIRST_CID, CNS_RANGE_FIRST_CODE, CNS_RANGE_LAST_CODE } from "./cns-cmap-data";
-import { JIS_RANGE_FIRST_CID, JIS_RANGE_FIRST_CODE, JIS_RANGE_LAST_CODE } from "./jis-cmap-data";
 
 /** The shape of this predefined CMap's codes, or `undefined` when we cannot read it. */
 export function unicodeCodeForm(encoding: string): UnicodeCodeForm | undefined {
@@ -121,19 +121,21 @@ function readRanges(collection: string): CidRanges {
 export function cidTableOf(encoding: string): CidTable | undefined {
   const held = HELD_UCS2.exec(encoding);
   if (held === null) return undefined;
-  const { first, last, cid, highest } = readRanges(held[1]!);
-  const of = (code: number): number | undefined => {
-    let low = 0;
-    let high = first.length - 1;
-    while (low <= high) {
-      const middle = (low + high) >> 1;
-      if (code < first[middle]!) high = middle - 1;
-      else if (code > last[middle]!) low = middle + 1;
-      else return cid[middle]! + (code - first[middle]!);
-    }
-    return undefined;
-  };
-  return { of, highest };
+  const ranges = readRanges(held[1]!);
+  return { of: (code) => findCid(ranges, code), highest: ranges.highest };
+}
+
+/** The CID of a code: a binary search over the sorted, disjoint ranges; `undefined` outside every range. */
+function findCid({ first, last, cid }: CidRanges, code: number): number | undefined {
+  let low = 0;
+  let high = first.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (code < first[middle]!) high = middle - 1;
+    else if (code > last[middle]!) low = middle + 1;
+    else return cid[middle]! + (code - first[middle]!);
+  }
+  return undefined;
 }
 
 /** The codes of a painted string, according to the shape of the CMap.

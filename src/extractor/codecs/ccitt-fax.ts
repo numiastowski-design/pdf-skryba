@@ -347,6 +347,11 @@ function alignToByte(reader: BitReader, source: Uint8Array): boolean {
   return true;
 }
 
+/** `BlackIs1`: every bit of the row inverted, so that a 1 bit is black. */
+function invertRow(codingLine: Uint8Array, pitch: number): void {
+  for (let index = 0; index < pitch; index += 1) codingLine[index] = ~codingLine[index]! & 0xff;
+}
+
 /** Whether the decoder takes these dimensions (the same limits as PDFium, and a byte budget of its own). */
 function isAcceptedSize(columns: number, rows: number): boolean {
   if (columns <= 0 || rows <= 0 || columns > MAX_DIMENSION || rows > MAX_DIMENSION) return false;
@@ -375,7 +380,7 @@ export function decodeCcittFax(src: Uint8Array, options: CcittOptions): CcittIma
     referenceLine = decodeRow(reader, codingLine, referenceLine, columns, options.K);
     if (options.EndOfLine) skipEol(reader);
     if (isByteAligned && !isAtEnd(reader)) isByteAligned = alignToByte(reader, src);
-    if (options.BlackIs1) for (let index = 0; index < pitch; index += 1) codingLine[index] = ~codingLine[index]! & 0xff;
+    if (options.BlackIs1) invertRow(codingLine, pitch);
   }
   // Rows the stream never reached are white: 1 bits, or 0 when BlackIs1 inverts the picture.
   bits.fill(options.BlackIs1 ? 0x00 : 0xff, decodedRows * pitch);

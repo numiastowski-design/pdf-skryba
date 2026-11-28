@@ -94,6 +94,12 @@ function readKeyword(data: Uint8Array, from: number): Keyword | undefined {
   return { text: Buffer.from(data.subarray(from, position)).toString("latin1"), end: position };
 }
 
+/** Where a read ends, and the nodes it makes us retain. */
+interface ReadExtent {
+  readonly end: number;
+  readonly nodes: number;
+}
+
 /** §7.3.2 and §7.3.9: the bare words that are values, not operators. */
 const BARE_WORDS: Readonly<Record<string, PdfValue>> = {
   true: { kind: "bool", value: true },
@@ -102,11 +108,7 @@ const BARE_WORDS: Readonly<Record<string, PdfValue>> = {
 };
 
 /** One key and its value of an inline image dictionary, read at `position` and added to `entries`. */
-function readInlineEntry(
-  data: Uint8Array,
-  position: number,
-  entries: Map<string, PdfValue>,
-): { end: number; nodes: number } {
+function readInlineEntry(data: Uint8Array, position: number, entries: Map<string, PdfValue>): ReadExtent {
   if (entries.size >= MAX_INLINE_IMAGE_ENTRIES) throw new PdfObjectsRefusal("inline-image", undefined, position);
   const key = parseContentValue(data, position);
   if (key.value.kind !== "name") throw new PdfObjectsRefusal("inline-image");
@@ -118,7 +120,10 @@ function readInlineEntry(
 /** §8.9.7: the dictionary between `BI` and `ID`, with the NUMBER OF NODES it makes us retain. The whole `BI` counts
  *  as one content node, so both the number of keys (`MAX_INLINE_IMAGE_ENTRIES`) and the weight of the values are
  *  counted here. */
-function readInlineImageDict(data: Uint8Array, from: number): { entries: PdfDict; dataStart: number; nodes: number } {
+function readInlineImageDict(
+  data: Uint8Array,
+  from: number,
+): { readonly entries: PdfDict; readonly dataStart: number; readonly nodes: number } {
   const entries = new Map<string, PdfValue>();
   let nodes = 0;
   let position = from;
@@ -145,12 +150,22 @@ function readInlineImageDict(data: Uint8Array, from: number): { entries: PdfDict
 /** Where the binary data of an inline image ends: the offset just past its `EI`. */
 function findInlineDataEnd(data: Uint8Array, dataStart: number, entries: PdfDict): number {
   const declared = entries.get("L") ?? entries.get("Length");
-  if (declared?.kind === "number" && Number.isInteger(declared.value) && declared.value >= 0) {
-    const after = skipWhiteSpaceAndComments(data, dataStart + declared.value);
-    const keyword = readKeyword(data, after);
-    if (keyword?.text !== "EI") throw new PdfObjectsRefusal("inline-image");
-    return keyword.end;
-  }
+  if (declared?.kind === "number" && Number.isInteger(declared.value) && declared.value >= 0)
+    return findDeclaredInlineDataEnd(data, dataStart + declared.value);
+  return scanForInlineDataEnd(data, dataStart);
+}
+
+/** The `EI` that must follow data of a declared length, `dataEnd` being where that data ends; refused otherwise. */
+function findDeclaredInlineDataEnd(data: Uint8Array, dataEnd: number): number {
+  const after = skipWhiteSpaceAndComments(data, dataEnd);
+  const keyword = readKeyword(data, after);
+  if (keyword?.text !== "EI") throw new PdfObjectsRefusal("inline-image");
+  return keyword.end;
+}
+
+/** §8.9.7: with no declared length, the first white space, `EI` and separator after the data start; refused when
+ *  there is none. */
+function scanForInlineDataEnd(data: Uint8Array, dataStart: number): number {
   for (let position = dataStart; position + 2 < data.length; position += 1) {
     if (!isWhiteSpace(data[position] as number) || data[position + 1] !== 0x45 || data[position + 2] !== 0x49) continue;
     const after = position + 3;
@@ -161,8 +176,8 @@ function findInlineDataEnd(data: Uint8Array, dataStart: number, entries: PdfDict
 }
 
 /** One operand read at `position`; the refusal says WHERE, since the lexer does not know it is in a content stream. */
-function readOperand(data: Uint8Array, position: number, operands: PdfValue[]): { end: number; nodes: number } {
-  if (operands.length >= MAX_CONTENT_OPERANDS) throw new PdfObjectsRefusal("content-operands", undefined, position);
+function readOperand(data: Uint8Array, position: number, operands: PdfValue[]): ReadExtent {
+  checkOperandRoom(operands, position);
   let parsed;
   try {
     parsed = parseContentValue(data, position);
@@ -178,12 +193,7 @@ function readOperand(data: Uint8Array, position: number, operands: PdfValue[]): 
 
 /** One operator, with the operands read so far — or, for `BI`, the inline image read whole (§8.9.7). Returns
  *  where to go on, and the nodes the operator makes us RETAIN beyond itself (an inline image's dictionary). */
-function readOperator(
-  data: Uint8Array,
-  keyword: Keyword,
-  operands: readonly PdfValue[],
-  ops: ContentOp[],
-): { end: number; nodes: number } {
+function readOperator(data: Uint8Array, keyword: Keyword, operands: readonly PdfValue[], ops: ContentOp[]): ReadExtent {
   if (ops.length >= MAX_CONTENT_OPS) throw new PdfObjectsRefusal("content-too-long");
   if (keyword.text !== "BI") {
     ops.push({ op: keyword.text, operands });
@@ -193,6 +203,11 @@ function readOperator(
   const end = findInlineDataEnd(data, dataStart, entries);
   ops.push({ op: "BI", operands: [{ kind: "dict", entries }] });
   return { end, nodes };
+}
+
+/** Refuses one more operand past `MAX_CONTENT_OPERANDS`. */
+function checkOperandRoom(operands: readonly PdfValue[], position: number): void {
+  if (operands.length >= MAX_CONTENT_OPERANDS) throw new PdfObjectsRefusal("content-operands", undefined, position);
 }
 
 /** What the content stream retains is bounded: see `MAX_CONTENT_NODES`. */
@@ -242,7 +257,7 @@ export function tokenizeContent(data: Uint8Array): { readonly ops: readonly Cont
 
     const bareWord = readBareWordValue(keyword.text);
     if (bareWord !== undefined) {
-      if (operands.length >= MAX_CONTENT_OPERANDS) throw new PdfObjectsRefusal("content-operands", undefined, position);
+      checkOperandRoom(operands, position);
       operands.push(bareWord);
       position = keyword.end;
       continue;

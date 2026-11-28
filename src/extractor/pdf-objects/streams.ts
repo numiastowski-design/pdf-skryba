@@ -39,16 +39,19 @@ function growBuffer(buffer: Uint8Array, length: number, needed: number): Uint8Ar
   return bigger;
 }
 
+/** A growing byte buffer: bytes pushed one by one or by run, then read back whole. */
+interface ByteSink {
+  readonly push: (byte: number) => void;
+  readonly pushAll: (source: Uint8Array, from: number, count: number) => void;
+  readonly size: () => number;
+  readonly bytes: () => Uint8Array;
+}
+
 /** A growing byte buffer, and the one place the output ceiling bites.
  *  WHY NOT A `number[]`: an array of numbers costs EIGHT heap bytes per decoded byte, so the 64 MB ceiling would be
  *  paid with hundreds of megabytes of heap before refusing — a memory crash on a small runtime, not the named
  *  refusal. Here, one byte costs one byte, and the ceiling is checked BEFORE each growth. */
-function createByteSink(): {
-  push(byte: number): void;
-  pushAll(source: Uint8Array, from: number, count: number): void;
-  size(): number;
-  bytes(): Uint8Array;
-} {
+function createByteSink(): ByteSink {
   let buffer: Uint8Array = new Uint8Array(1024);
   let length = 0;
   const ensureRoom = (needed: number): void => {
@@ -91,7 +94,7 @@ function decodeAsciiHex(raw: Uint8Array): Uint8Array {
 
 /** §7.4.3: one group of five base-85 digits turned into four bytes — a short last group is padded with the
  *  highest digit and gives `count - 1` bytes. */
-function flushAscii85Group(group: number[], count: number, out: ReturnType<typeof createByteSink>): void {
+function flushAscii85Group(group: number[], count: number, out: ByteSink): void {
   while (group.length < 5) group.push(84);
   let value = 0;
   for (const digit of group) value = value * 85 + digit;
@@ -102,7 +105,7 @@ function flushAscii85Group(group: number[], count: number, out: ReturnType<typeo
 }
 
 /** §7.4.3: one byte of the data — `z` stands for four zero bytes, and a fifth digit closes the group. */
-function readAscii85Byte(byte: number, group: number[], out: ReturnType<typeof createByteSink>): void {
+function readAscii85Byte(byte: number, group: number[], out: ByteSink): void {
   if (byte === 0x7a && group.length === 0) {
     for (let index = 0; index < 4; index += 1) out.push(0);
     return;
@@ -129,7 +132,7 @@ function decodeAscii85(raw: Uint8Array): Uint8Array {
 }
 
 /** §7.4.5: the literal bytes a length under 128 announces, copied as they are. */
-function copyLiteralRun(raw: Uint8Array, from: number, count: number, out: ReturnType<typeof createByteSink>): void {
+function copyLiteralRun(raw: Uint8Array, from: number, count: number, out: ByteSink): void {
   if (from + count > raw.length) throw new PdfObjectsRefusal("stream-decode");
   out.pushAll(raw, from, count);
 }
@@ -300,8 +303,15 @@ function findDecodeParms(
   return item.entries;
 }
 
+/** §7.4.4.3 Table 8: the predictor a filter's parameters name, and the row shape it works on. */
+interface PredictorShape {
+  readonly predictor: number;
+  readonly columns: number;
+  readonly colors: number;
+}
+
 /** §7.4.4.4: the predictor and its shape, or `undefined` when there is none to undo. */
-function readPredictor(parms: PdfDict | undefined): { predictor: number; columns: number; colors: number } | undefined {
+function readPredictor(parms: PdfDict | undefined): PredictorShape | undefined {
   if (parms === undefined) return undefined;
   const predictor = readIntegerEntry(parms, "Predictor", 1, "predictor");
   if (predictor === 1) return undefined;
@@ -377,24 +387,45 @@ const STREAM_FILTERS: Readonly<Record<string, (data: Uint8Array, parms: PdfDict 
   RL: (data) => decodeRunLength(data),
 };
 
+/** A stream's filter chain, and which of its filters takes the predictor of a lone `/DecodeParms` dictionary. */
+interface FilterChain {
+  readonly filters: readonly string[];
+  readonly predictorFilterIndex: number;
+}
+
+/** §7.4: the filter names of a stream dictionary, refused past `MAX_FILTER_CHAIN`.
+ *  THE CHAIN IS BOUNDED: a `/Filter` of a hundred thousand names fits in half a megabyte, and each filter allocates
+ *  its buffer. No honest file chains more than two filters (`[/A85 /Fl]`). */
+function readFilterChain(dict: PdfDict): FilterChain {
+  const filters = readFilterNames(dict);
+  if (filters.length > MAX_FILTER_CHAIN) throw new PdfObjectsRefusal("filter-unsupported");
+  // Searched once for the chain: it does not depend on the current filter, and a search per filter would be quadratic.
+  return { filters, predictorFilterIndex: filters.findIndex(isPredictorFilter) };
+}
+
+/** The decoder of one stream filter, refused when we do not implement it.
+ *  `Object.hasOwn`, never a bare lookup: the name comes from the FILE, and `/Filter /toString` would otherwise find a
+ *  function on `Object.prototype` and return a string where bytes are promised. */
+function findStreamFilter(filter: string): (data: Uint8Array, parms: PdfDict | undefined) => Uint8Array {
+  const decode = Object.hasOwn(STREAM_FILTERS, filter) ? STREAM_FILTERS[filter] : undefined;
+  if (decode === undefined) throw new PdfObjectsRefusal("filter-unsupported");
+  return decode;
+}
+
+/** Refuses the output of a filter past the decoded ceiling. */
+function checkDecodedLength(data: Uint8Array): void {
+  if (data.length > MAX_DECODED_STREAM_BYTES) throw new PdfObjectsRefusal("stream-decode");
+}
+
 /** The decoded bytes of one stream, the whole chain applied in order (§7.4: the first filter named is the first
  *  applied). */
 export const decodeStream: DecodeStream = (bytes, stream) => {
-  const filters = readFilterNames(stream.dict);
-  // THE CHAIN IS BOUNDED: a `/Filter` of a hundred thousand names fits in half a megabyte, and each filter allocates
-  // its buffer. No honest file chains more than two filters (`[/A85 /Fl]`).
-  if (filters.length > MAX_FILTER_CHAIN) throw new PdfObjectsRefusal("filter-unsupported");
-  // Taken out of the loop: it does not depend on the current filter, and a search per filter would be quadratic.
-  const predictorFilterIndex = filters.findIndex(isPredictorFilter);
+  const { filters, predictorFilterIndex } = readFilterChain(stream.dict);
   let data = bytes.subarray(stream.start, stream.start + stream.length);
-
   for (const [index, filter] of filters.entries()) {
-    // `Object.hasOwn`, never a bare lookup: the name comes from the FILE, and `/Filter /toString` would otherwise
-    // find a function on `Object.prototype` and return a string where bytes are promised.
-    const decode = Object.hasOwn(STREAM_FILTERS, filter) ? STREAM_FILTERS[filter] : undefined;
-    if (decode === undefined) throw new PdfObjectsRefusal("filter-unsupported");
+    const decode = findStreamFilter(filter);
     data = decode(data, findDecodeParms(stream.dict, index, filters, predictorFilterIndex));
-    if (data.length > MAX_DECODED_STREAM_BYTES) throw new PdfObjectsRefusal("stream-decode");
+    checkDecodedLength(data);
   }
   return data;
 };
@@ -436,19 +467,16 @@ export const decodeToImageFilter = (
   data: Uint8Array,
   dict: PdfDict,
 ): { readonly imageFilter: string | undefined; readonly data: Uint8Array } => {
-  const filters = readFilterNames(dict);
-  if (filters.length > MAX_FILTER_CHAIN) throw new PdfObjectsRefusal("filter-unsupported");
-  const predictorFilterIndex = filters.findIndex(isPredictorFilter);
+  const { filters, predictorFilterIndex } = readFilterChain(dict);
   let decoded = data;
   for (const [index, filter] of filters.entries()) {
     if (IMAGE_FILTERS.has(filter)) {
       if (index !== filters.length - 1) throw new PdfObjectsRefusal("filter-unsupported");
       return { imageFilter: filter, data: decoded };
     }
-    const decode = Object.hasOwn(STREAM_FILTERS, filter) ? STREAM_FILTERS[filter] : undefined;
-    if (decode === undefined) throw new PdfObjectsRefusal("filter-unsupported");
+    const decode = findStreamFilter(filter);
     decoded = decode(decoded, findDecodeParms(dict, index, filters, predictorFilterIndex));
-    if (decoded.length > MAX_DECODED_STREAM_BYTES) throw new PdfObjectsRefusal("stream-decode");
+    checkDecodedLength(decoded);
   }
   return { imageFilter: undefined, data: decoded };
 };
@@ -469,7 +497,7 @@ export interface ObjectStreamMembers {
 }
 
 /** An unsigned integer at `from` in the decoded data, for the pairs of §7.5.7. */
-function readIntegerAt(data: Uint8Array, from: number): { value: number; end: number } {
+function readIntegerAt(data: Uint8Array, from: number): { readonly value: number; readonly end: number } {
   let parsed;
   try {
     parsed = parseValue(data, from);
@@ -484,16 +512,13 @@ function readIntegerAt(data: Uint8Array, from: number): { value: number; end: nu
   return { value: parsed.value.value, end: parsed.end };
 }
 
-/** §7.5.7: `N` pairs of `objectNumber offset`, then the members themselves from `First`. */
-export function readObjectStream(bytes: Uint8Array, stream: PdfStream, decode: DecodeStream): ObjectStreamMembers {
-  const count = readIntegerEntry(stream.dict, "N", -1, "object-stream");
-  const first = readIntegerEntry(stream.dict, "First", -1, "object-stream");
-  if (count < 0 || first < 0 || count > MAX_OBJECT_STREAM_MEMBERS) throw new PdfObjectsRefusal("object-stream");
-
-  const data = decode(bytes, stream);
-  // Each pair needs at least two bytes: a count beyond that cannot be honest, whatever the dictionary claims.
-  if (count > data.length / 2 || first > data.length) throw new PdfObjectsRefusal("object-stream");
-
+/** §7.5.7: the `count` pairs of `objectNumber offset` that open the decoded data, each offset turned into the
+ *  member's start from `first`. The first pair to name an object wins. */
+function readMemberPairs(
+  data: Uint8Array,
+  count: number,
+  first: number,
+): { readonly numbers: readonly number[]; readonly offsets: ReadonlyMap<number, number> } {
   const numbers: number[] = [];
   const offsets = new Map<number, number>();
   let position = 0;
@@ -509,7 +534,34 @@ export function readObjectStream(bytes: Uint8Array, stream: PdfStream, decode: D
     }
     position = offset.end;
   }
+  return { numbers, offsets };
+}
 
+/** Where the member starting at `start` ends: the next member's start, or the end of the decompressed data. A binary
+ *  search over the sorted starts. */
+function findNextStart(sortedStarts: readonly number[], start: number, dataLength: number): number {
+  let low = 0;
+  let high = sortedStarts.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((sortedStarts[middle] as number) > start) high = middle;
+    else low = middle + 1;
+  }
+  return sortedStarts[low] ?? dataLength;
+}
+
+/** §7.5.7: `N` pairs of `objectNumber offset`, then the members themselves from `First`. */
+export function readObjectStream(bytes: Uint8Array, stream: PdfStream, decode: DecodeStream): ObjectStreamMembers {
+  const count = readIntegerEntry(stream.dict, "N", -1, "object-stream");
+  const first = readIntegerEntry(stream.dict, "First", -1, "object-stream");
+  if (count < 0 || first < 0 || count > MAX_OBJECT_STREAM_MEMBERS) throw new PdfObjectsRefusal("object-stream");
+
+  const data = decode(bytes, stream);
+  // Each pair needs at least two bytes: a count beyond that cannot be honest, whatever the dictionary claims.
+  if (count > data.length / 2 || first > data.length) throw new PdfObjectsRefusal("object-stream");
+
+  const { numbers, offsets } = readMemberPairs(data, count, first);
+  // SORTED ONCE: sorting the offsets at each `extentOf` would cost N log N per object read.
   const sortedStarts = [...offsets.values()].sort((left, right) => left - right);
 
   return {
@@ -517,16 +569,7 @@ export function readObjectStream(bytes: Uint8Array, stream: PdfStream, decode: D
     extentOf: (num) => {
       const start = offsets.get(num);
       if (start === undefined) return 0;
-      // Up to the next member, or to the end of the decompressed data. The offsets are SORTED ONCE: sorting them at
-      // each call would cost N log N per object read.
-      let low = 0;
-      let high = sortedStarts.length;
-      while (low < high) {
-        const middle = (low + high) >> 1;
-        if ((sortedStarts[middle] as number) > start) high = middle;
-        else low = middle + 1;
-      }
-      return (sortedStarts[low] ?? data.length) - start;
+      return findNextStart(sortedStarts, start, data.length) - start;
     },
     valueOf: (num) => {
       const start = offsets.get(num);
