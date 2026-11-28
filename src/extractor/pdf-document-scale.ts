@@ -292,9 +292,11 @@ export const decideDocumentScale = (
   const furnitureByPage = detectPageFurniture(pageLines, bandsByPage, pageHeights, pageBottoms);
   const repeatedByPage = detectRepeatedHeadBlocks(pageLines, bandsByPage, pageHeights, pageBottoms);
 
-  const furniture = furnitureRuns(linesByPage, (pageIndex, lineIndex) => {
-    return furnitureByPage[pageIndex]?.[lineIndex] === true || repeatedByPage[pageIndex]?.[lineIndex] === true;
-  });
+  const furniture = furnitureRuns(
+    linesByPage,
+    (pageIndex, lineIndex) =>
+      furnitureByPage[pageIndex]?.[lineIndex] === true || repeatedByPage[pageIndex]?.[lineIndex] === true,
+  );
 
   // Heading sizes are decided for the whole document, never per page: the body of one page is not the body of the
   // document, and the same heading would get two levels. Two exclusions: furniture (a footer copyright is no

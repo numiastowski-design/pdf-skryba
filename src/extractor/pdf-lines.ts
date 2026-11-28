@@ -279,7 +279,7 @@ const continuesRun = (
   italic: boolean,
   href: string | undefined,
   sup: boolean,
-): last is TextRun =>
+): boolean =>
   last !== undefined &&
   last.marker === undefined &&
   last.bold === bold &&
@@ -329,7 +329,8 @@ export const linesFromGroups = (
       const pieces = linkPieces(item);
       const href = pieces[0]!.href;
       const last = runs[runs.length - 1];
-      if (before === undefined && continuesRun(last, bold, italic, href, sup)) last.text += separator + pieces[0]!.text;
+      if (before === undefined && last !== undefined && continuesRun(last, bold, italic, href, sup))
+        last.text += separator + pieces[0]!.text;
       else {
         const continuesLink = href === undefined || last?.href === href;
         const lead = leadingSeparator(before !== undefined, sup, continuesLink, separator);

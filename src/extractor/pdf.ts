@@ -158,17 +158,12 @@ interface EnrichedRuns {
   readonly originalOf: Map<PositionedItem, PdfTextRun>;
 }
 
-/** The page's glyphs, each glyph of a linked word copied with its `href`; the same array when no glyph is linked. */
-const withLinkedGlyphs = (
-  glyphs: GlyphFragment[],
-  hrefByGlyph: ReadonlyMap<GlyphFragment, string>,
-): GlyphFragment[] => {
-  if (hrefByGlyph.size === 0) return glyphs;
-  return glyphs.map((glyph) => {
+/** The page's glyphs, each glyph of a linked word copied with its `href`. Called only when some glyph is linked. */
+const withLinkedGlyphs = (glyphs: GlyphFragment[], hrefByGlyph: ReadonlyMap<GlyphFragment, string>): GlyphFragment[] =>
+  glyphs.map((glyph) => {
     const href = hrefByGlyph.get(glyph);
     return href === undefined ? glyph : { ...glyph, href };
   });
-};
 
 /** The runs, each run a link covers copied with its link spans and led back to the reader's run; the same array when no
  *  run is linked. */
