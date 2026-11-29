@@ -91,7 +91,7 @@ const isPaintedBetween = (sortedIndices: readonly number[], a: number, b: number
  *  overlap it, then a binary search per candidate container (« is one strictly between the two indices »). That is
  *  O(group x page + pairs x log) instead of O(pairs x page), which could still reach about 10^9 operations under the caps
  *  (nested containers plus intervening fills that defeat the early exit). */
-export function hiddenRepaintFills(
+export function findHiddenRepaintFills(
   fills: readonly PaintedBox[],
   tolerancePt: number,
   maxInsetPt: number,

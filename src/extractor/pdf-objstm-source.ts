@@ -29,8 +29,8 @@ function readDecryptedStreams(doc: PdfObjectsDocument, region: string): Uint8Arr
 
 /** The reader's view of a file, as the gate needs it. Without a document — a file our reader could not open — nothing is
  *  decrypted and nothing is declared encrypted. */
-export const objectStreamSource = (doc?: PdfObjectsDocument): ObjectStreamSource => ({
-  encrypted: doc?.trailer().has("Encrypt") === true,
+export const createObjectStreamSource = (doc?: PdfObjectsDocument): ObjectStreamSource => ({
+  isEncrypted: doc?.trailer().has("Encrypt") === true,
   maxDecodedStreamBytes: MAX_DECODED_STREAM_BYTES,
   maxDocumentBytes: MAX_DOCUMENT_BYTES,
   decryptedStreams: (region) => (doc === undefined ? [] : readDecryptedStreams(doc, region)),

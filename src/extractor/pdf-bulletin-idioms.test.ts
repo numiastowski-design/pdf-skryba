@@ -32,7 +32,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { IRBlock, Inline } from "doc-ir";
 import { buildGlyphFragments, type GlyphFragment } from "./glyph-positions";
 import { extractPdf } from "./pdf";
-import type { PdfPathArg } from "./pdf-ops";
+import type { PdfPathOperand } from "./pdf-ops";
 import { readPdfSource, type PdfTextRun } from "./pdf-source";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -85,7 +85,7 @@ describe("30 — a grid whose rules are FILLED rectangles, never strokes", () =>
   it("the page paints no stroke at all: every rule is a fill", () => {
     // Fixture integrity. Drop this and the next expectation would also pass on
     // a document with ordinary stroked borders, i.e. on nothing new.
-    const paints = ops.filter((op) => op.op === "constructPath").map((op) => (op.args as PdfPathArg).paint);
+    const paints = ops.filter((op) => op.op === "constructPath").map((op) => (op.args as PdfPathOperand).paint);
     expect(paints.filter((paint) => paint !== undefined && STROKE_OPS.has(paint))).toEqual([]);
     expect(paints.filter((paint) => paint === "fill").length).toBeGreaterThan(50);
   });

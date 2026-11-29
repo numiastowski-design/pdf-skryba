@@ -12,7 +12,7 @@ import { readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import { openPdfObjects, type PdfObjectsDocument } from "../../src/extractor/pdf-objects/document";
-import type { PdfDict } from "../../src/extractor/pdf-objects/objects";
+import type { PdfDictionary } from "../../src/extractor/pdf-objects/objects";
 import { PdfObjectsRefusal } from "../../src/extractor/pdf-objects/refusal";
 import { contentsOf, nameOf, shownOf } from "./shown-glyphs";
 
@@ -38,7 +38,7 @@ interface Type0Use {
   bytes: number;
 }
 
-function examine(doc: PdfObjectsDocument, font: PdfDict, file: string): { encoding: string; widths: number[] } {
+function examine(doc: PdfObjectsDocument, font: PdfDictionary, file: string): { encoding: string; widths: number[] } {
   const encoding = doc.resolve(font.get("Encoding"));
   const named = nameOf(encoding);
   if (named !== undefined) return { encoding: named, widths: named.startsWith("Identity") ? [2] : [] };

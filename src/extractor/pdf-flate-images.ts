@@ -3,31 +3,31 @@
  *  carries a soft mask (`/SMask`, §11.6.5.3), and RGB, 24 bits, when it carries none.
  *  Decided here, for an image with 1, 2, 4 or 8 bits per component and no `/Decode`: a DeviceRGB, DeviceGray, ICCBased
  *  (N = 3 or 1) or Indexed picture. The colours are the samples themselves (a grey picture repeated in three channels,
- *  a lookup table read for an indexed one); the alpha, when there is a soft mask, is the mask's (`alphaOf`), not
+ *  a lookup table read for an indexed one); the alpha, when there is a soft mask, is the mask's (`resampleSoftMaskAlpha`), not
  *  premultiplied.
- *  LIMIT, written: a picture whose `/SMask` is a stream we do not read (`maskSupported`) stays unreadable, rather than
+ *  LIMIT, written: a picture whose `/SMask` is a stream we do not read (`isMaskSupported`) stays unreadable, rather than
  *  being published opaque — its transparency is part of what it shows.
  *  NOT here: the placement, the soft mask itself (`pdf-smask.ts`). */
 
-import { singleFilterOf } from "./pdf-objects/document";
+import { readSingleFilter } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
-import type { PdfDict, PdfStream } from "./pdf-objects/objects";
+import type { PdfDictionary, PdfStream } from "./pdf-objects/objects";
 import type { PictureScope } from "./pdf-image-pixels";
 import type { DecodedImageObject } from "./pdf-ccitt-images";
-import { alphaOf, maskSupported } from "./pdf-smask";
+import { resampleSoftMaskAlpha, isMaskSupported } from "./pdf-smask";
 import {
-  objectRefOf,
-  componentsOfSpace,
-  entryOf,
-  indexedOf,
-  nameOf,
-  numberOf,
-  pictureSizeOk,
+  readObjectReferenceKey,
+  countColourSpaceComponents,
+  readEntry,
+  readIndexedColourSpace,
+  readName,
+  readNumber,
+  isImageSizeAllowed,
   unpackSamples,
 } from "./pdf-image-pixels";
 
-type Palette = NonNullable<ReturnType<typeof indexedOf>>;
+type Palette = NonNullable<ReturnType<typeof readIndexedColourSpace>>;
 
 /** The image dictionary's entries this module reads, once checked: the layout of the unpacked samples. */
 interface FlateLayout {
@@ -40,21 +40,21 @@ interface FlateLayout {
 
 /** Whether the dictionary is one this module decodes: Flate or uncoded, no stencil mask, no `/Decode`, no predictor,
  *  1, 2, 4 or 8 bits per component. */
-function isFlateDictSupported(doc: PdfObjectsDocument, dict: PdfDict): boolean {
-  if (nameOf(doc.resolve(dict.get("Subtype"))) !== "Image") return false;
+function isFlateDictSupported(doc: PdfObjectsDocument, dict: PdfDictionary): boolean {
+  if (readName(doc.resolve(dict.get("Subtype"))) !== "Image") return false;
   // Flate-coded, or not coded at all (the samples as they are): the two a picture can carry here.
-  const filter = singleFilterOf(doc, dict);
+  const filter = readSingleFilter(doc, dict);
   if (filter !== "FlateDecode" && filter !== undefined) return false;
-  // `/ImageMask`, `/Mask` and `/Decode` are read by their value, not their presence (`entryOf`): `/ImageMask false` is
+  // `/ImageMask`, `/Mask` and `/Decode` are read by their value, not their presence (`readEntry`): `/ImageMask false` is
   // legal, and a `/Mask` that points at a free object is no mask.
-  const imageMask = entryOf(doc, dict, "ImageMask");
+  const imageMask = readEntry(doc, dict, "ImageMask");
   if (
-    entryOf(doc, dict, "Mask") !== undefined ||
-    entryOf(doc, dict, "Decode") !== undefined ||
+    readEntry(doc, dict, "Mask") !== undefined ||
+    readEntry(doc, dict, "Decode") !== undefined ||
     (imageMask?.kind === "bool" && imageMask.value)
   )
     return false;
-  const bitsPerComponent = numberOf(doc.resolve(dict.get("BitsPerComponent")));
+  const bitsPerComponent = readNumber(doc.resolve(dict.get("BitsPerComponent")));
   if (bitsPerComponent !== 1 && bitsPerComponent !== 2 && bitsPerComponent !== 4 && bitsPerComponent !== 8)
     return false;
   const decodeParms = doc.dictOf(doc.resolve(dict.get("DecodeParms")));
@@ -62,16 +62,21 @@ function isFlateDictSupported(doc: PdfObjectsDocument, dict: PdfDict): boolean {
 }
 
 /** The size, depth and colour layout of the picture, or `undefined` when it is not one we read. */
-function readFlateLayout(doc: PdfObjectsDocument, dict: PdfDict): FlateLayout | undefined {
-  const bitsPerComponent = numberOf(doc.resolve(dict.get("BitsPerComponent")));
-  const width = numberOf(doc.resolve(dict.get("Width")));
-  const height = numberOf(doc.resolve(dict.get("Height")));
-  if (bitsPerComponent === undefined || width === undefined || height === undefined || !pictureSizeOk(width, height))
+function readFlateLayout(doc: PdfObjectsDocument, dict: PdfDictionary): FlateLayout | undefined {
+  const bitsPerComponent = readNumber(doc.resolve(dict.get("BitsPerComponent")));
+  const width = readNumber(doc.resolve(dict.get("Width")));
+  const height = readNumber(doc.resolve(dict.get("Height")));
+  if (
+    bitsPerComponent === undefined ||
+    width === undefined ||
+    height === undefined ||
+    !isImageSizeAllowed(width, height)
+  )
     return undefined;
   const colourSpace = doc.resolve(dict.get("ColorSpace"));
   // An indexed picture (§8.6.6.3): one index per pixel, looked up in the lookup table.
-  const palette = indexedOf(doc, colourSpace);
-  const components = palette !== undefined ? 1 : componentsOfSpace(doc, colourSpace);
+  const palette = readIndexedColourSpace(doc, colourSpace);
+  const components = palette !== undefined ? 1 : countColourSpaceComponents(doc, colourSpace);
   if (components !== 1 && components !== 3) return undefined;
   return { width, height, bitsPerComponent, components, palette };
 }
@@ -167,21 +172,21 @@ function readSamples(doc: PdfObjectsDocument, stream: PdfStream, layout: FlateLa
  *  opaque would show what the mask hides. */
 function readSoftMask(
   doc: PdfObjectsDocument,
-  dict: PdfDict,
+  dict: PdfDictionary,
   size: { width: number; height: number },
 ): { alpha: Uint8Array | undefined } | undefined {
   const softMask = doc.resolve(dict.get("SMask"));
   // An absent `/SMask`, or one that is not a stream (`/SMask null` is written by real producers): an opaque picture.
   if (softMask?.kind !== "stream") return { alpha: undefined };
-  if (!maskSupported(doc, softMask)) return undefined;
-  const alpha = alphaOf(doc, softMask, size.width, size.height);
+  if (!isMaskSupported(doc, softMask)) return undefined;
+  const alpha = resampleSoftMaskAlpha(doc, softMask, size.width, size.height);
   return alpha === undefined ? undefined : { alpha };
 }
 
 /** The Flate or uncoded picture `name` of the page, as the object the image reader takes: RGBA with its soft mask, RGB
  *  without one. `undefined` when it is not decoded here (a mask we do not read, a picture we do not read, or a refusal
  *  of the reader). */
-export function flateImageObjectOf(
+export function decodeFlateImageObject(
   doc: PdfObjectsDocument,
   scope: PictureScope,
   name: string,
@@ -200,7 +205,7 @@ export function flateImageObjectOf(
   if (samples === undefined) return undefined;
   const data = buildPixels(samples, mask.alpha, layout);
   return {
-    ref: objectRefOf(declared),
+    ref: readObjectReferenceKey(declared),
     width: layout.width,
     height: layout.height,
     kind: mask.alpha === undefined ? kinds.rgb : kinds.rgba,

@@ -336,7 +336,9 @@ describe("readObjectStream - generated object streams (7.5.7)", () => {
         const members = readObjectStream(bytes, stream, decodeStream);
         expect(members.numbers).toEqual(model.numbers);
         model.numbers.forEach((num, i) => {
-          expect(members.valueOf(num)?.value, `member ${num}`).toEqual(expectedValue(model.members[i] as ValueModel));
+          expect(members.readMemberValue(num)?.value, `member ${num}`).toEqual(
+            expectedValue(model.members[i] as ValueModel),
+          );
         });
       }),
       params(150),
@@ -364,7 +366,7 @@ describe("readObjectStream - generated object streams (7.5.7)", () => {
             { kind: "stream", dict, start: 0, length: damaged.length },
             decodeStream,
           );
-          for (const num of members.numbers) members.valueOf(num);
+          for (const num of members.numbers) members.readMemberValue(num);
           seen.read += 1;
         } catch (error) {
           expect(error, "a refusal of ours, never a raw error").toBeInstanceOf(PdfObjectsRefusal);

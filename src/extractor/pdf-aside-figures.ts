@@ -3,11 +3,11 @@
  *  is ordered against (`extractor/pdf-region-order.ts`), nor the reading of the picture itself
  *  (`extractor/pdf-image-anchors.ts`). */
 
-import { maxOf, minOf } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";
 
 import type { ImageAnchor, PageRegion } from "./pdf-model";
-import { visualLines } from "./pdf-region-order";
+import { groupVisualLines } from "./pdf-region-order";
 import type { PdfTextRun } from "./pdf-source";
 
 /** A picture, the lines that run beside it, and the table that holds both. */
@@ -40,13 +40,17 @@ const findBesideRun = (anchor: ImageAnchor, lines: readonly PdfTextRun[][]): Pdf
   const isButting = (index: number): boolean => {
     const ink = inks[index]!;
     if (ink.length === 0) return false;
-    const right = maxOf(ink, (run) => run.x + run.width);
-    return right <= left && left - right <= maxOf(ink, (run) => run.fontSize);
+    const right = computeMaximum(ink, (run) => run.x + run.width);
+    return right <= left && left - right <= computeMaximum(ink, (run) => run.fontSize);
   };
   /** The line meets the picture's height: the run has to hold at least one, or it is beside nothing. */
   const isMeetingPicture = (index: number): boolean => {
     const ink = inks[index]!;
-    return ink.length > 0 && maxOf(ink, (run) => run.y + run.height) >= bottom && minOf(ink, (run) => run.y) <= top;
+    return (
+      ink.length > 0 &&
+      computeMaximum(ink, (run) => run.y + run.height) >= bottom &&
+      computeMinimum(ink, (run) => run.y) <= top
+    );
   };
   const butting = lines.map((_, index) => index).filter((index) => isButting(index));
   if (!butting.some((index) => isMeetingPicture(index))) return [];
@@ -72,13 +76,20 @@ const buildFigure = (
   const table: IRBlock = { kind: "table", rows: [{ cells: [{ blocks: beside }, { blocks: anchor.blocks }] }] };
   // The table is read where the run STARTS: everything above it comes before, everything below comes after.
   const top = Math.max(
-    maxOf(ink, (run) => run.y + run.height),
+    computeMaximum(ink, (run) => run.y + run.height),
     anchor.top,
   );
   return {
     anchor,
     lines,
-    region: { top, bottom: top, orderAt: top, xMin: minOf(ink, (run) => run.x), blocks: [table], consumesBand: false },
+    region: {
+      top,
+      bottom: top,
+      orderAt: top,
+      xMin: computeMinimum(ink, (run) => run.x),
+      blocks: [table],
+      consumesBand: false,
+    },
   };
 };
 
@@ -90,14 +101,14 @@ const buildFigure = (
  * picture is not offered to the next — two pictures at the same height would otherwise publish the same text
  * twice.
  */
-export const asideFigures = (
+export const findAsideFigures = (
   items: readonly PdfTextRun[],
   anchors: readonly ImageAnchor[],
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
 ): { figures: AsideFigure[]; taken: Set<PdfTextRun> } => {
   // Most pages have no picture: their lines are not grouped for nothing.
   if (anchors.length === 0) return { figures: [], taken: new Set() };
-  const lines = visualLines(items);
+  const lines = groupVisualLines(items);
   const taken = new Set<PdfTextRun>();
   const figures: AsideFigure[] = [];
   for (const anchor of [...anchors].sort((first, second) => second.top - first.top)) {

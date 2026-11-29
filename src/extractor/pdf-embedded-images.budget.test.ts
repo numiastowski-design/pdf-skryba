@@ -1,10 +1,10 @@
 /** What the embedded-image reader inflates is bounded in all, and a picture's size is judged as everywhere else (security review of
- *  02/11/2026, round 2, finding 9): `pictureSizeOk` (positive whole numbers, 25 million pixels at most), and a running total of
+ *  02/11/2026, round 2, finding 9): `isImageSizeAllowed` (positive whole numbers, 25 million pixels at most), and a running total of
  *  inflated bytes capped at `MAX_DOCUMENT_BYTES` — one picture is capped by its declared size, but a file may hold thousands. */
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
-import { documentCacheOf } from "./document-cache";
+import { resolveDocumentCache } from "./document-cache";
 import { openEmbeddedImages } from "./pdf-embedded-images";
 import { openPdfObjects } from "./pdf-objects/document";
 import { MAX_DOCUMENT_BYTES } from "./pdf-objects/bounds";
@@ -183,6 +183,6 @@ describe("openEmbeddedImages : un JPEG transmis tel quel est une vue du fichier 
     const doc = openPdfObjects(pdfWithJpeg(2_000_000));
     const read = await openEmbeddedImages(doc);
     expect(read("5R")?.mimeType).toBe("image/jpeg");
-    expect(documentCacheOf(doc).size).toBe(0);
+    expect(resolveDocumentCache(doc).size).toBe(0);
   });
 });

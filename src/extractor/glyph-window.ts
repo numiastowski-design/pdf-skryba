@@ -38,12 +38,12 @@ export const CENTRE_WINDOW: GlyphWindowOptions = { anchor: "centre", leftSlackEm
 /** The window of letter-spacing: the glyph start from 0.25 em before the run to 0.1 em before its end. */
 export const START_WINDOW: GlyphWindowOptions = { anchor: "start", leftSlackEm: 0.25, rightTrimEm: 0.1 };
 
-/** `glyphs` sorted by `y` (stable): the list `glyphsOfRun` bisects. The caller filters (spaces in or out) first. */
-export const sortedByBaseline = (glyphs: readonly GlyphFragment[]): GlyphFragment[] =>
+/** `glyphs` sorted by `y` (stable): the list `findRunGlyphs` bisects. The caller filters (spaces in or out) first. */
+export const sortByBaseline = (glyphs: readonly GlyphFragment[]): GlyphFragment[] =>
   [...glyphs].sort((a, b) => a.y - b.y);
 
-/** The glyphs of a run, left to right. `byY` is sorted by `y` (`sortedByBaseline`). Same baseline: |dy| < 0.25 em. */
-export const glyphsOfRun = (
+/** The glyphs of a run, left to right. `byY` is sorted by `y` (`sortByBaseline`). Same baseline: |dy| < 0.25 em. */
+export const findRunGlyphs = (
   run: { readonly x: number; readonly y: number; readonly width: number; readonly fontSize: number },
   byY: readonly GlyphFragment[],
   options: GlyphWindowOptions,

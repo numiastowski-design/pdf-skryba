@@ -21,21 +21,21 @@ import {
   MAX_XREF_SECTIONS,
   STARTXREF_SEARCH_BYTES,
 } from "./bounds";
-import type { PdfDict, PdfStream, PdfValue } from "./objects";
+import type { PdfDictionary, PdfStream, PdfValue } from "./objects";
 import { parseIndirectObject, parseValue } from "./parse";
 import { PdfObjectsRefusal } from "./refusal";
 import { decodeStream } from "./streams";
 
 /** Where one object is: at a byte offset of the file, or inside an object stream (§7.5.7). */
 export type XrefEntry =
-  | { readonly kind: "offset"; readonly offset: number; readonly gen: number }
+  | { readonly kind: "offset"; readonly offset: number; readonly generationNumber: number }
   | { readonly kind: "compressed"; readonly container: number; readonly index: number };
 
 export interface Xref {
   /** In-use objects only, by object number. A free object is absent. */
   readonly entries: ReadonlyMap<number, XrefEntry>;
   /** The sections' trailers merged, the newest winning key by key (§7.5.6). */
-  readonly trailer: PdfDict;
+  readonly trailer: PdfDictionary;
 }
 
 /** §7.5.4: the smallest an entry can be written, `0000000000 00000 n` plus one end-of-line byte. */
@@ -113,7 +113,7 @@ type MergedEntry = XrefEntry | { readonly kind: "free" };
 
 interface XrefSection {
   readonly entries: ReadonlyMap<number, MergedEntry>;
-  readonly trailer: PdfDict;
+  readonly trailer: PdfDictionary;
 }
 
 /** What reading the cross-reference chain MAKES the document's cumulative budget PAY: the bytes it decompresses.
@@ -175,7 +175,7 @@ function readEntry(bytes: Uint8Array, from: number): { readonly entry: MergedEnt
   const entry: MergedEntry =
     type.text === "f"
       ? { kind: "free" }
-      : { kind: "offset", offset: Number(offset.text), gen: Number(generation.text) };
+      : { kind: "offset", offset: Number(offset.text), generationNumber: Number(generation.text) };
   return { entry, end: type.end };
 }
 
@@ -188,7 +188,7 @@ function readBigEndian(data: Uint8Array, from: number, width: number, fallback: 
 }
 
 /** §7.5.8.2: `/W`, exactly three field widths, each small enough to mean something. */
-function readFieldWidths(dict: PdfDict): readonly [number, number, number] {
+function readFieldWidths(dict: PdfDictionary): readonly [number, number, number] {
   const widthArray: PdfValue | undefined = dict.get("W");
   if (widthArray?.kind !== "array" || widthArray.items.length !== 3) throw new PdfObjectsRefusal("xref-stream");
   const widths = widthArray.items.map(readFieldWidth);
@@ -210,7 +210,7 @@ function readWholeNumber(value: PdfValue | undefined): number {
 }
 
 /** §7.5.8.2: `/Index`, pairs of first object number and count; its default is `[0 Size]`. */
-function readIndexRanges(dict: PdfDict): readonly (readonly [number, number])[] {
+function readIndexRanges(dict: PdfDictionary): readonly (readonly [number, number])[] {
   const index: PdfValue | undefined = dict.get("Index");
   if (index === undefined) return [[0, readWholeNumber(dict.get("Size"))]];
   if (index.kind !== "array" || index.items.length === 0 || index.items.length % 2 !== 0)
@@ -278,7 +278,7 @@ interface XrefStreamShape {
 }
 
 /** §7.5.8.2: what the dictionary of a cross-reference stream says of its rows, all checked before a byte is read. */
-function readStreamShape(dict: PdfDict): XrefStreamShape {
+function readStreamShape(dict: PdfDictionary): XrefStreamShape {
   const widths = readFieldWidths(dict);
   const rowBytes = widths[0] + widths[1] + widths[2];
   if (rowBytes === 0) throw new PdfObjectsRefusal("xref-stream");
@@ -298,7 +298,7 @@ function readStreamEntry(
   const type = readBigEndian(data, position, typeWidth, 1);
   const second = readBigEndian(data, position + typeWidth, secondWidth, 0);
   const third = readBigEndian(data, position + typeWidth + secondWidth, thirdWidth, 0);
-  if (type === 1) return { kind: "offset", offset: second, gen: third };
+  if (type === 1) return { kind: "offset", offset: second, generationNumber: third };
   if (type === 2) return { kind: "compressed", container: second, index: third };
   // Type 0 is a free object; any OTHER type stands for the null object, which is the same thing for us: the
   // object is not there, and it hides an older placement.
@@ -306,7 +306,7 @@ function readStreamEntry(
 }
 
 /** A byte offset a trailer entry gives, checked to be an integer inside the file; `undefined` when the entry is absent. */
-function readTrailerOffset(trailer: PdfDict, key: "XRefStm" | "Prev", bytes: Uint8Array): number | undefined {
+function readTrailerOffset(trailer: PdfDictionary, key: "XRefStm" | "Prev", bytes: Uint8Array): number | undefined {
   const offset: PdfValue | undefined = trailer.get(key);
   if (offset === undefined) return undefined;
   if (offset.kind !== "number" || !Number.isInteger(offset.value) || offset.value < 0 || offset.value >= bytes.length) {
@@ -316,12 +316,12 @@ function readTrailerOffset(trailer: PdfDict, key: "XRefStm" | "Prev", bytes: Uin
 }
 
 /** §7.5.8.4: a hybrid file's classic table points at a stream that holds the compressed objects it cannot name. */
-function readHybridOffset(trailer: PdfDict, bytes: Uint8Array): number | undefined {
+function readHybridOffset(trailer: PdfDictionary, bytes: Uint8Array): number | undefined {
   return readTrailerOffset(trailer, "XRefStm", bytes);
 }
 
 /** §7.5.6: the previous section's offset. */
-function readPrevOffset(trailer: PdfDict, bytes: Uint8Array): number | undefined {
+function readPrevOffset(trailer: PdfDictionary, bytes: Uint8Array): number | undefined {
   return readTrailerOffset(trailer, "Prev", bytes);
 }
 
@@ -342,7 +342,7 @@ function mergeSection(merged: Map<number, MergedEntry>, entries: ReadonlyMap<num
  *  are precisely those the table says are free. */
 function foldHybridStream(
   bytes: Uint8Array,
-  trailer: PdfDict,
+  trailer: PdfDictionary,
   section: ReadonlyMap<number, MergedEntry>,
   visited: Set<number>,
   spend: SpendBytes,

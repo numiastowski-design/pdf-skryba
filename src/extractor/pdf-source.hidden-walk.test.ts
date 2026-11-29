@@ -3,7 +3,7 @@
  *  paid its glyph walk twice. */
 import { describe, expect, it, vi } from "vitest";
 
-import { openOurGlyphs } from "./pdf-glyph-source";
+import { openGlyphSource } from "./pdf-glyph-source";
 
 const walks = vi.hoisted(() => ({ count: 0, builds: 0 }));
 vi.mock("./glyph-positions", async (importActual) => {
@@ -47,7 +47,7 @@ function pdfWithContent(content: string): Uint8Array {
 
 const walksFor = (content: string): number => {
   const bytes = pdfWithContent(content);
-  const ours = openOurGlyphs(bytes);
+  const ours = openGlyphSource(bytes);
   const ctx = {
     file: bytes,
     cost: undefined,

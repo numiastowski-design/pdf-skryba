@@ -115,8 +115,8 @@ export function buildGridsFromVectorLines(lines: readonly ClassifiedLine[]): Tab
   const mergedVerticals = mergeCollinear(
     verticals.map((vertical) => ({
       at: vertical.x,
-      lo: vertical.yMin,
-      hi: vertical.yMax,
+      low: vertical.yMin,
+      high: vertical.yMax,
       thickness: vertical.thickness ?? 0,
     })),
     true,
@@ -124,8 +124,8 @@ export function buildGridsFromVectorLines(lines: readonly ClassifiedLine[]): Tab
   const mergedHorizontals = mergeCollinear(
     horizontals.map((horizontal) => ({
       at: horizontal.y,
-      lo: horizontal.xMin,
-      hi: horizontal.xMax,
+      low: horizontal.xMin,
+      high: horizontal.xMax,
       thickness: horizontal.thickness ?? 0,
     })),
   );
@@ -213,7 +213,7 @@ function buildOneRegion(
   //
   // A LYING FILL DOES NOT VOTE. The short side of a filled rectangle wider than tall is a vertical as long as the
   // rectangle is thick. Two such sides agree with each other exactly, so a logo fill ties with a two-border table and
-  // wins the tie by height (`largestAgreeingExtent`); its region then fails and the search stops. Measured on one
+  // wins the tie by height (`findLargestAgreeingExtent`); its region then fails and the search stops. Measured on one
   // document: both instruction tables lost to prose.
   //
   // The rule: thicker than a rule (`MAX_SEPARATOR_THICKNESS`) AND no longer than its thickness plus
@@ -257,7 +257,7 @@ function buildOneRegion(
   //    count: 3 boundaries per true box against 11 here, two populations of one document each: not a threshold).
   // 3. **A one-cell table with no mark at all** (a title above a 4-column grid, the topmost mark of the page being the
   //    grid). Nothing to read; the heading is published.
-  const vote = largestAgreeingExtent(mergedVerticals.filter((vertical) => !isLyingFillEnd(vertical)));
+  const vote = findLargestAgreeingExtent(mergedVerticals.filter((vertical) => !isLyingFillEnd(vertical)));
   if (vote === undefined) return undefined;
   const rowExtent = vote.extent;
   const consumed = new Set(vote.members);
@@ -265,14 +265,15 @@ function buildOneRegion(
   // STEP 3: the admission stays generous: every vertical that covers the extent is a boundary. This recovers the
   // table's right edge when it coincides with the page frame, and the separators that stop one row early.
   const gridVerticals = mergedVerticals.filter(
-    (vertical) => measureOverlapFraction(vertical.lo, vertical.hi, rowExtent.lo, rowExtent.hi) >= MIN_SPAN_COVERAGE,
+    (vertical) =>
+      measureOverlapFraction(vertical.low, vertical.high, rowExtent.low, rowExtent.high) >= MIN_SPAN_COVERAGE,
   );
   const colBoundaries = clusterPositions(gridVerticals.map((vertical) => vertical.at)).sort((a, b) => a - b);
   if (colBoundaries.length < MIN_BOUNDARIES) return { grid: undefined, consumed };
 
   // STEP 4: the horizontals are bounded to the table's extent, besides having to cross it. Without the bound the
   // frame's horizontals, which cross the whole width, reopen the grid on the sheet and pull in header and footer.
-  const columnExtent = { lo: colBoundaries[0]!, hi: colBoundaries[colBoundaries.length - 1]! };
+  const columnExtent = { low: colBoundaries[0]!, high: colBoundaries[colBoundaries.length - 1]! };
 
   // STEP 5: the local boundaries, the ones that carry a `rowspan`. The separator between the two levels of a header
   // runs only under the sub-columns it separates, so the coverage threshold rejects it. Two guards, since snapping
@@ -281,17 +282,18 @@ function buildOneRegion(
   const snapsToColumn = (x: number): boolean =>
     colBoundaries.some((boundary) => Math.abs(boundary - x) <= SEPARATOR_SNAP_TOLERANCE);
   const isLocalSeparator = (horizontal: MergedLine): boolean =>
-    horizontal.hi > horizontal.lo &&
+    horizontal.high > horizontal.low &&
     horizontal.thickness <= MAX_SEPARATOR_THICKNESS &&
-    snapsToColumn(horizontal.lo) &&
-    snapsToColumn(horizontal.hi);
+    snapsToColumn(horizontal.low) &&
+    snapsToColumn(horizontal.high);
 
   const gridHorizontals = mergedHorizontals.filter(
     (horizontal) =>
-      (measureOverlapFraction(horizontal.lo, horizontal.hi, columnExtent.lo, columnExtent.hi) >= MIN_SPAN_COVERAGE ||
+      (measureOverlapFraction(horizontal.low, horizontal.high, columnExtent.low, columnExtent.high) >=
+        MIN_SPAN_COVERAGE ||
         isLocalSeparator(horizontal)) &&
-      horizontal.at >= rowExtent.lo - CLUSTER_TOLERANCE &&
-      horizontal.at <= rowExtent.hi + CLUSTER_TOLERANCE,
+      horizontal.at >= rowExtent.low - CLUSTER_TOLERANCE &&
+      horizontal.at <= rowExtent.high + CLUSTER_TOLERANCE,
   );
   const rowBoundaries = clusterPositions(gridHorizontals.map((horizontal) => horizontal.at)).sort((a, b) => b - a);
   if (rowBoundaries.length < MIN_BOUNDARIES) return { grid: undefined, consumed };
@@ -321,7 +323,7 @@ const IMAGE_FRAME_TOLERANCE = CLUSTER_TOLERANCE;
  * 2. **"Contained in an image"**: every line inside an image's box. One page moves 711 words of its table to later
  *    pages, and two pages lose their grids.
  */
-export function withoutImageFrames(
+export function removeImageFrames(
   lines: readonly ClassifiedLine[],
   images: readonly { xMin: number; xMax: number; yMin: number; yMax: number }[],
 ): ClassifiedLine[] {
@@ -351,8 +353,8 @@ export function withoutImageFrames(
 /** A merged line: one position, and the union of the extents of every segment at it. */
 export interface MergedLine {
   at: number;
-  lo: number;
-  hi: number;
+  low: number;
+  high: number;
   /** The thinnest source among the merged segments. A fill and a rule may share a position (the edge of a cell
    *  background along its border): the minimum answers whether a real rule is there. */
   thickness: number;
@@ -385,11 +387,11 @@ export interface MergedLine {
  *  stays.
  *
  *  The defect is accepted: it loses a frame, never text. */
-export function mergeCollinear(segments: readonly MergedLine[], cutUncrossedGaps = false): MergedLine[] {
+export function mergeCollinear(segments: readonly MergedLine[], shouldCutUncrossedGaps = false): MergedLine[] {
   // The members of each abscissa are the chained group's own (never a window around its centre); one sort, no rescans
   // (each abscissa scanning the whole page cost seconds on 20 000 pieces).
   const groups = clusterGroups(segments, (segment) => segment.at);
-  if (!cutUncrossedGaps) return groups.map(uniteGroup);
+  if (!shouldCutUncrossedGaps) return groups.map(uniteGroup);
   const runsByPosition = groups.map(chainTouchingSegments);
   const isGapCrossed = buildGapCrossingTest(runsByPosition);
   return runsByPosition.flatMap((runs, group) => joinCrossedRuns(runs, group, isGapCrossed));
@@ -397,10 +399,10 @@ export function mergeCollinear(segments: readonly MergedLine[], cutUncrossedGaps
 
 /** One line at the group's centre: the union of its members' extents, and the thinnest member's thickness. */
 const uniteGroup = ({ center: at, members }: PositionGroup<MergedLine>): MergedLine => {
-  const union: MergedLine = { at, lo: Infinity, hi: -Infinity, thickness: Infinity };
+  const union: MergedLine = { at, low: Infinity, high: -Infinity, thickness: Infinity };
   for (const member of members) {
-    union.lo = Math.min(union.lo, member.lo);
-    union.hi = Math.max(union.hi, member.hi);
+    union.low = Math.min(union.low, member.low);
+    union.high = Math.max(union.high, member.high);
     union.thickness = Math.min(union.thickness, member.thickness);
   }
   return union;
@@ -409,12 +411,12 @@ const uniteGroup = ({ center: at, members }: PositionGroup<MergedLine>): MergedL
 /** The runs of one abscissa: its segments chained while they touch (within `CLUSTER_TOLERANCE`), sorted by start. */
 const chainTouchingSegments = ({ center: at, members }: PositionGroup<MergedLine>): MergedLine[] => {
   const runs: MergedLine[] = [];
-  for (const member of [...members].sort((a, b) => a.lo - b.lo || a.hi - b.hi)) {
+  for (const member of [...members].sort((a, b) => a.low - b.low || a.high - b.high)) {
     const lastRun = runs[runs.length - 1];
-    if (lastRun !== undefined && member.lo <= lastRun.hi + CLUSTER_TOLERANCE) {
-      lastRun.hi = Math.max(lastRun.hi, member.hi);
+    if (lastRun !== undefined && member.low <= lastRun.high + CLUSTER_TOLERANCE) {
+      lastRun.high = Math.max(lastRun.high, member.high);
       lastRun.thickness = Math.min(lastRun.thickness, member.thickness);
-    } else runs.push({ at, lo: member.lo, hi: member.hi, thickness: member.thickness });
+    } else runs.push({ at, low: member.low, high: member.high, thickness: member.thickness });
   }
   return runs;
 };
@@ -428,7 +430,7 @@ type GapCrossingTest = (a: MergedLine, group: number, b: MergedLine) => boolean;
  * across the gap); two stacked tables, or an underline's end beside a border, have nothing across it (see
  * `mergeCollinear`). STARTING RULE, not a calibrated threshold: it only reuses `CLUSTER_TOLERANCE`.
  *
- * The question is « does a run of another abscissa start at or before `a.hi + tol` and end at or after `b.lo - tol` »:
+ * The question is « does a run of another abscissa start at or before `a.high + tol` and end at or after `b.low - tol` »:
  * the runs sorted by start, with a running best end per prefix (the two best ends of two DIFFERENT abscissae, so that
  * the asker's own abscissa can be set aside), answer it by binary search. The runs are never modified (the output holds
  * copies), so the index is built once. Two distinct abscissae are more than `CLUSTER_TOLERANCE` apart (cluster centres
@@ -437,26 +439,26 @@ type GapCrossingTest = (a: MergedLine, group: number, b: MergedLine) => boolean;
 const buildGapCrossingTest = (runsByPosition: readonly (readonly MergedLine[])[]): GapCrossingTest => {
   const byStart = runsByPosition
     .flatMap((runs, group) => runs.map((run) => ({ run, group })))
-    .sort((a, b) => a.run.lo - b.run.lo);
+    .sort((a, b) => a.run.low - b.run.low);
   interface PrefixBest {
-    readonly hi: number;
+    readonly high: number;
     readonly group: number;
     readonly otherHi: number;
   }
   const prefix: PrefixBest[] = [];
   for (const { run, group } of byStart) {
-    const previous = prefix[prefix.length - 1] ?? { hi: -Infinity, group: -1, otherHi: -Infinity };
-    if (run.hi > previous.hi) {
-      prefix.push({ hi: run.hi, group, otherHi: group === previous.group ? previous.otherHi : previous.hi });
-    } else if (group !== previous.group && run.hi > previous.otherHi) {
-      prefix.push({ hi: previous.hi, group: previous.group, otherHi: run.hi });
+    const previous = prefix[prefix.length - 1] ?? { high: -Infinity, group: -1, otherHi: -Infinity };
+    if (run.high > previous.high) {
+      prefix.push({ high: run.high, group, otherHi: group === previous.group ? previous.otherHi : previous.high });
+    } else if (group !== previous.group && run.high > previous.otherHi) {
+      prefix.push({ high: previous.high, group: previous.group, otherHi: run.high });
     } else prefix.push(previous);
   }
   return (a, group, b) => {
-    const startedCount = lowerBound(byStart.length, (i) => byStart[i]!.run.lo > a.hi + CLUSTER_TOLERANCE);
+    const startedCount = lowerBound(byStart.length, (i) => byStart[i]!.run.low > a.high + CLUSTER_TOLERANCE);
     if (startedCount === 0) return false;
     const best = prefix[startedCount - 1]!;
-    return (best.group === group ? best.otherHi : best.hi) >= b.lo - CLUSTER_TOLERANCE;
+    return (best.group === group ? best.otherHi : best.high) >= b.low - CLUSTER_TOLERANCE;
   };
 };
 
@@ -466,7 +468,7 @@ const joinCrossedRuns = (runs: readonly MergedLine[], group: number, isGapCrosse
   for (const run of runs) {
     const lastRun = joinedRuns[joinedRuns.length - 1];
     if (lastRun !== undefined && isGapCrossed(lastRun, group, run)) {
-      lastRun.hi = Math.max(lastRun.hi, run.hi);
+      lastRun.high = Math.max(lastRun.high, run.high);
       lastRun.thickness = Math.min(lastRun.thickness, run.thickness);
     } else joinedRuns.push({ ...run });
   }
@@ -476,7 +478,7 @@ const joinCrossedRuns = (runs: readonly MergedLine[], group: number, isGapCrosse
 /** The short side of a lying fill: thicker than a rule, and no longer than its own thickness (see step 2 of
  *  `buildOneRegion`). */
 const isLyingFillEnd = (line: MergedLine): boolean =>
-  line.thickness > MAX_SEPARATOR_THICKNESS && line.hi - line.lo <= line.thickness + CLUSTER_TOLERANCE;
+  line.thickness > MAX_SEPARATOR_THICKNESS && line.high - line.low <= line.thickness + CLUSTER_TOLERANCE;
 
 /**
  * The extent on which the GREATEST NUMBER of lines agree, both ends within `CLUSTER_TOLERANCE`.
@@ -490,32 +492,32 @@ const isLyingFillEnd = (line: MergedLine): boolean =>
  * sit higher: the lying fills are therefore filtered out before this call, the thin underlines are not (step 2 says
  * why).
  */
-export function largestAgreeingExtent(
+export function findLargestAgreeingExtent(
   lines: readonly MergedLine[],
 ): { extent: MergedLine; members: MergedLine[] } | undefined {
   // Indexed by `lo`: the lines agreeing with a seed all lie in its `lo` window, found by binary search, instead of a
   // scan of every line per seed. The members come back in the input order.
-  const indicesByLo = lines.map((_, i) => i).sort((a, b) => lines[a]!.lo - lines[b]!.lo || a - b);
+  const indicesByLo = lines.map((_, i) => i).sort((a, b) => lines[a]!.low - lines[b]!.low || a - b);
   let best: { extent: MergedLine; members: MergedLine[] } | undefined;
   let bestCount = 0;
   for (const seed of lines) {
     const windowStart = lowerBound(
       indicesByLo.length,
-      (i) => lines[indicesByLo[i]!]!.lo >= seed.lo - CLUSTER_TOLERANCE,
+      (i) => lines[indicesByLo[i]!]!.low >= seed.low - CLUSTER_TOLERANCE,
     );
     const agreeing: number[] = [];
     for (
       let k = windowStart;
-      k < indicesByLo.length && lines[indicesByLo[k]!]!.lo <= seed.lo + CLUSTER_TOLERANCE;
+      k < indicesByLo.length && lines[indicesByLo[k]!]!.low <= seed.low + CLUSTER_TOLERANCE;
       k++
     ) {
-      if (Math.abs(lines[indicesByLo[k]!]!.hi - seed.hi) <= CLUSTER_TOLERANCE) agreeing.push(indicesByLo[k]!);
+      if (Math.abs(lines[indicesByLo[k]!]!.high - seed.high) <= CLUSTER_TOLERANCE) agreeing.push(indicesByLo[k]!);
     }
     const isBetter =
       best === undefined ||
       agreeing.length > bestCount ||
       (agreeing.length === bestCount &&
-        (seed.hi > best.extent.hi || (seed.hi === best.extent.hi && seed.lo < best.extent.lo)));
+        (seed.high > best.extent.high || (seed.high === best.extent.high && seed.low < best.extent.low)));
     if (isBetter) {
       best = { extent: seed, members: [...agreeing].sort((a, b) => a - b).map((i) => lines[i]!) };
       bestCount = agreeing.length;

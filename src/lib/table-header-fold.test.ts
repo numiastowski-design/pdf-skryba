@@ -1,11 +1,11 @@
 /** B replaces A (24/10/2026, after the A/B/C comparison of 16-23/10 on 2 020 tables of 429 PDFs: B moved no word, crushed no table, came as close
- *  to the Word source as A — 1 932 rows off against 1 934): the PDF extraction's table call (`withoutLeadingBandsDeep`, `extractor/pdf.ts`) folds the whole
+ *  to the Word source as A — 1 932 rows off against 1 934): the PDF extraction's table call (`foldLayeredHeaders`, `extractor/pdf.ts`) folds the whole
  *  group of rows tied by spans into ONE header row, after the rows that hold nothing at the top fall.
  *  Run: npx vitest run --project=main src/lib/table-header-fold.test.ts */
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
-import { withoutLeadingBandsDeep } from "./table-leading-bands";
+import { foldLayeredHeaders } from "./table-leading-bands";
 
 type Table = Extract<IRBlock, { kind: "table" }>;
 type Cell = Table["rows"][number]["cells"][number];
@@ -17,7 +17,7 @@ const table = (rows: Cell[][]): Table => ({ kind: "table", rows: rows.map((cells
 const joined = (c: Cell): string =>
   c.blocks.map((b) => (b as { inlines: { text: string }[] }).inlines.map((i) => i.text).join("")).join("+") || "∅";
 const rowTexts = (t: Table): string[] => t.rows.map((r) => r.cells.map(joined).join(" | "));
-const product = (t: Table): Table => withoutLeadingBandsDeep([t])[0] as Table;
+const product = (t: Table): Table => foldLayeredHeaders([t])[0] as Table;
 
 /** 49 p. 9, table 1.6.3: the band row, the header cut into eight rows, two empty rows, the data row. */
 const table163 = (): Table =>
@@ -55,7 +55,7 @@ describe("the PDF extraction folds a header cut into lines into ONE row (B)", ()
 
   it("a table nested in a cell is folded too", () => {
     const outer = table([[{ blocks: [table163()] }]]);
-    const inner = (withoutLeadingBandsDeep([outer])[0] as Table).rows[0]!.cells[0]!.blocks[0] as Table;
+    const inner = (foldLayeredHeaders([outer])[0] as Table).rows[0]!.cells[0]!.blocks[0] as Table;
     expect(inner.rows).toHaveLength(3);
   });
 

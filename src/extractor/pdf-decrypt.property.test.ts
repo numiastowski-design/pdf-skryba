@@ -222,7 +222,7 @@ function expectDamagedOutcome(
 ): TrialOutcome {
   if (outcome.error !== undefined) {
     // Only the `/Encrypt` dictionary may refuse for damage: every text needs it. An info or an image fails alone
-    // (decision of 24/11/2026, `pdf-objects/refusal.ts#partOrAbsent`) — unless a bound of the reader bit there: a
+    // (decision of 24/11/2026, `pdf-objects/refusal.ts#readOptionalPart`) — unless a bound of the reader bit there: a
     // refusal for security is never absorbed by a part (`refusal.ts#isSecurityRefusal`), wherever it happens.
     // The cause is read too: a refusal thrown while opening the document arrives wrapped (`pdf-source.ts#openDocumentOrRefuse`).
     const security =
@@ -240,7 +240,7 @@ function expectDamagedOutcome(
 describe("decryption - the real encrypted fixture, damaged", () => {
   // Replay of the weekly ×100 run (28/11/2026): 26 bytes 0x01 over `64 /Length 1349 >>\nstream\n` of the image 7 run
   // into its JPEG data as one token longer than `MAX_TOKEN_BYTES`: a bound bit, so the whole file is refused for
-  // security, as `partOrAbsent` decides; the property had expected an image never to refuse.
+  // security, as `readOptionalPart` decides; the property had expected an image never to refuse.
   it("replay: an image damaged into an over-long token is refused for security (7.3.2, the reader's bound)", async () => {
     const bytes = fixture(ENCRYPTED);
     const targets = agreedTargets(bytes).agreed;

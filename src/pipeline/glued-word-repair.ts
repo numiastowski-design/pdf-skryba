@@ -1,6 +1,6 @@
 /**
  * Proves where a glued page word should be split again, from the PDF's own reading, and hands the spaces back to the
- * caller as edits. The caller applies them and re-checks the page with `noWorse`.
+ * caller as edits. The caller applies them and re-checks the page with `isGluedRepairNoWorse`.
  *
  * THE RULE. A page token is split only when its letters, as the conservation check normalises them, are exactly the
  * concatenation of the two or more consecutive source words the word reading proved. A space goes at each boundary the
@@ -169,10 +169,17 @@ const countSplitWords = (verdict: ConservationVerdict): number =>
 /** Whether the re-checked page is no worse than the original in any way. The caller applies the edits and re-checks,
  *  because it writes the page; the rule for keeping or undoing a repair stays here, so that no caller keeps a page
  *  that lost a letter. A repair is kept whole or not at all. */
-export const noWorse = (before: ConservationVerdict, after: ConservationVerdict, repaired: number): boolean =>
+export const isGluedRepairNoWorse = (
+  before: ConservationVerdict,
+  after: ConservationVerdict,
+  repaired: number,
+): boolean =>
   after.lostLetters <= before.lostLetters &&
   (after.decision !== "lost" || before.decision === "lost") &&
   after.decision !== "abstain" &&
   after.gluedWords <= before.gluedWords - repaired &&
   after.unmatchedPageWords <= before.unmatchedPageWords &&
   countSplitWords(after) <= countSplitWords(before);
+
+/** @deprecated Since 0.11.0: use {@link isGluedRepairNoWorse}, the same function. Removed in 1.0. */
+export const noWorse = isGluedRepairNoWorse;

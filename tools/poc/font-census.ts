@@ -14,7 +14,7 @@ import { readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import { openPdfObjects, type PdfObjectsDocument } from "../../src/extractor/pdf-objects/document";
-import type { PdfDict } from "../../src/extractor/pdf-objects/objects";
+import type { PdfDictionary } from "../../src/extractor/pdf-objects/objects";
 import { PdfObjectsRefusal } from "../../src/extractor/pdf-objects/refusal";
 import { contentsOf, nameOf, shownOf } from "./shown-glyphs";
 
@@ -51,7 +51,7 @@ const STANDARD_14 = new Set([
 ]);
 
 /** §9.6.6: an encoding is a name, or a dictionary with `/BaseEncoding` and `/Differences`. */
-function encodingKind(doc: PdfObjectsDocument, font: PdfDict): { named?: string; differences: boolean; base?: string } {
+function encodingKind(doc: PdfObjectsDocument, font: PdfDictionary): { named?: string; differences: boolean; base?: string } {
   const encoding = doc.resolve(font.get("Encoding"));
   if (encoding === undefined) return { differences: false };
   if (encoding.kind === "name") return { named: encoding.value, differences: false };
@@ -63,7 +63,7 @@ function encodingKind(doc: PdfObjectsDocument, font: PdfDict): { named?: string;
 }
 
 /** A font's descriptor: its symbolic flag (§9.8.2, bit 3) and whether its program is embedded. */
-function descriptorOf(doc: PdfObjectsDocument, font: PdfDict): { symbolic: boolean; embedded: boolean } {
+function descriptorOf(doc: PdfObjectsDocument, font: PdfDictionary): { symbolic: boolean; embedded: boolean } {
   const descendants = doc.resolve(font.get("DescendantFonts"));
   const descendant = descendants?.kind === "array" ? doc.dictOf(descendants.items[0]) : undefined;
   const descriptor = doc.dictOf((descendant ?? font).get("FontDescriptor"));
@@ -74,7 +74,7 @@ function descriptorOf(doc: PdfObjectsDocument, font: PdfDict): { symbolic: boole
   return { symbolic, embedded };
 }
 
-function classify(doc: PdfObjectsDocument, font: PdfDict): Omit<FontUse, "key" | "bytes"> {
+function classify(doc: PdfObjectsDocument, font: PdfDictionary): Omit<FontUse, "key" | "bytes"> {
   const subtype = nameOf(doc.resolve(font.get("Subtype"))) ?? "?";
   const { symbolic, embedded } = descriptorOf(doc, font);
   const hasToUnicode = font.get("ToUnicode") !== undefined;

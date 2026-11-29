@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { ourFontObject, ourItalicOf, ourWeightOf } from "./pdf-font-objects";
+import { readFontFacts, classifyItalic, classifyFontWeight } from "./pdf-font-objects";
 import { openPdfObjects } from "./pdf-objects/document";
 import { isSymbolFont } from "doc-ir/internal";
 
@@ -42,7 +42,7 @@ const fontOf = (font: string) => {
   const fonts = doc.dictOf(doc.pages()[0]?.resources?.get("Font"));
   const dict = doc.dictOf(fonts?.get("F1"));
   if (dict === undefined) throw new Error("police absente du fixture");
-  return ourFontObject(doc, dict);
+  return readFontFacts(doc, dict);
 };
 
 describe("ourFontObject: the name comes from /BaseFont, never from a pdf.js value", () => {
@@ -96,28 +96,28 @@ describe("Symbol detection, read from the dictionary (repaired on 31/10/2026)", 
 
 describe("ourWeightOf: the weight per ISO 32000-1 Table 122, then the name", () => {
   it("🔴 the descriptor's /FontWeight prevails: 700 and 900 are bold, 400 is regular, even if the name says Bold", () => {
-    expect(ourWeightOf(700, "Arial")).toBe("bold");
-    expect(ourWeightOf(900, "Arial-Black")).toBe("bold");
-    expect(ourWeightOf(400, "Arial-BoldMT")).toBe("normal");
+    expect(classifyFontWeight(700, "Arial")).toBe("bold");
+    expect(classifyFontWeight(900, "Arial-Black")).toBe("bold");
+    expect(classifyFontWeight(400, "Arial-BoldMT")).toBe("normal");
   });
 
   it("without /FontWeight, the name decides: Bold, Black or Heavy are bold", () => {
-    expect(ourWeightOf(undefined, "Arial-BoldMT")).toBe("bold");
-    expect(ourWeightOf(undefined, "Impact-Heavy")).toBe("bold");
+    expect(classifyFontWeight(undefined, "Arial-BoldMT")).toBe("bold");
+    expect(classifyFontWeight(undefined, "Impact-Heavy")).toBe("bold");
   });
 
   it("a base font without « Bold » in its name is regular; another with a mute name stays unknown", () => {
-    expect(ourWeightOf(undefined, "Helvetica")).toBe("normal");
-    expect(ourWeightOf(undefined, "Calibri")).toBe("unknown");
+    expect(classifyFontWeight(undefined, "Helvetica")).toBe("normal");
+    expect(classifyFontWeight(undefined, "Calibri")).toBe("unknown");
   });
 
   it("does NOT use bit 19 of /Flags (ForceBold): the standard reserves it for rendering small sizes", () => {
     // ForceBold alone does not fix the weight: this module does not even receive /Flags.
-    expect(ourWeightOf(400, "Arial")).toBe("normal");
+    expect(classifyFontWeight(400, "Arial")).toBe("normal");
   });
 
   it("ignores a value outside 100 to 900: the standard does not allow it", () => {
-    expect(ourWeightOf(1000, "Calibri")).toBe("unknown");
+    expect(classifyFontWeight(1000, "Calibri")).toBe("unknown");
   });
 });
 
@@ -148,14 +148,14 @@ describe("the italic of a font, read from what the PDF declares (05/11/2026)", (
   });
 
   it("ourItalicOf: the three readings in order", () => {
-    expect(ourItalicOf(64, undefined, "ABCDEF+Garamond")).toBe(true);
-    expect(ourItalicOf(32, -12, "ABCDEF+Garamond")).toBe(true);
-    expect(ourItalicOf(32, 0, "Garamond-Italic")).toBe(true);
-    expect(ourItalicOf(32, 0, "Courier")).toBe(false);
+    expect(classifyItalic(64, undefined, "ABCDEF+Garamond")).toBe(true);
+    expect(classifyItalic(32, -12, "ABCDEF+Garamond")).toBe(true);
+    expect(classifyItalic(32, 0, "Garamond-Italic")).toBe(true);
+    expect(classifyItalic(32, 0, "Courier")).toBe(false);
     // A descriptor whose flags say nothing of italic is an upright font: the document has spoken. Without a descriptor,
     // a mute name says nothing.
-    expect(ourItalicOf(32, 0, "ABCDEF+Garamond")).toBe(false);
-    expect(ourItalicOf(undefined, undefined, "ABCDEF+Garamond")).toBeUndefined();
-    expect(ourItalicOf(undefined, undefined, undefined)).toBeUndefined();
+    expect(classifyItalic(32, 0, "ABCDEF+Garamond")).toBe(false);
+    expect(classifyItalic(undefined, undefined, "ABCDEF+Garamond")).toBeUndefined();
+    expect(classifyItalic(undefined, undefined, undefined)).toBeUndefined();
   });
 });

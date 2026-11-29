@@ -4,7 +4,7 @@
  *  prose is not representative (`extractor/pdf-document-scale.ts`), nor what a heading becomes in the document
  *  (`extractor/pdf-paragraphs.ts`). */
 
-import { modeOf } from "./mode";
+import { findMode } from "./mode";
 
 /**
  * WHY IT EXISTS. A reader that finds no heading loses more than structure: a long page with no headings is unusable
@@ -31,7 +31,7 @@ import { modeOf } from "./mode";
  *  · On a real school report (body 6.5) the sizes 8, 9 and 10, fields of a header block, are at least 1.2 x the body
  *    and become headings. Pinned in `heading-sizes.test.ts`.
  *  · A size used by one glyph WITH a letter or digit still takes a rank of its own and shifts the levels below it; a
- *    symbol-only size does not (see SYMBOL SIZES on `sizeClasses`).
+ *    symbol-only size does not (see SYMBOL SIZES on `classifySizes`).
  *  · Headings at the body size (bold or capitals only) are invisible to size alone: 48 of the 156 headings measured.
  */
 
@@ -65,9 +65,9 @@ export const MAX_LEVEL = 6;
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
 /** The body size: the one carrying the most characters; on a tie the SMALLEST (the body is smaller than the headings). */
-export function bodySizeOf(charsBySize: ReadonlyMap<number, number>): number | undefined {
-  return modeOf(
-    new Map([...charsBySize].filter(([size, characterCount]) => size > 0 && characterCount > 0)),
+export function findBodySize(charactersBySize: ReadonlyMap<number, number>): number | undefined {
+  return findMode(
+    new Map([...charactersBySize].filter(([size, characterCount]) => size > 0 && characterCount > 0)),
     "smallest",
   );
 }
@@ -85,7 +85,7 @@ export interface SizeFacts {
  * body half serves the figure-label test and the body text area, which must know what running text looks like in
  * THIS document without deriving it again.
  *
- * THE BODY SIZE is the dominant one (`bodySizeOf`). The body SET is the band around it, sizes from body / ratio up to
+ * THE BODY SIZE is the dominant one (`findBodySize`). The body SET is the band around it, sizes from body / ratio up to
  * (excluding) body x ratio. A size under the band is a caption or a footer, never a heading.
  *
  * THE LEVEL is the rank of the size among the distinct heading sizes, largest first, capped at MAX_LEVEL. Ranks are
@@ -102,7 +102,7 @@ export interface SizeFacts {
  *
  * `body` is empty only when the document has no sizes at all.
  */
-export function sizeClasses(
+export function classifySizes(
   charsBySize: ReadonlyMap<number, number>,
   ratio: number = DEFAULT_HEADING_SIZE_RATIO,
   facts?: SizeFacts,
@@ -112,7 +112,7 @@ export function sizeClasses(
     .sort((a, b) => a[0] - b[0]);
   if (sizes.length === 0) return { body: new Set(), bodySize: undefined, levels: new Map() };
 
-  const bodySize = bodySizeOf(charsBySize)!;
+  const bodySize = findBodySize(charsBySize)!;
 
   const body = new Set(
     sizes.map(([size]) => size).filter((size) => size >= bodySize / ratio && size < bodySize * ratio),

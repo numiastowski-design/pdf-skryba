@@ -1,15 +1,15 @@
 /** The LINKS of a page (`/Link` annotations, ISO 32000-1 §12.5.6.5, with a URI action, §12.6.4.7), read by OUR reader,
- *  in the form the caller keeps (`linkAnnotationsOfPage`). Decides: which link annotations are visible, and which URI
+ *  in the form the caller keeps (`readPageLinkAnnotations`). Decides: which link annotations are visible, and which URI
  *  target they carry, by the rules of the reference reader this one replaced, kept for identical output:
  *  - a target `www.x.y` gets `http://`, then goes through WHATWG parsing (`URL`); it is kept only if its protocol is
  *    http, https, ftp, mailto or tel;
  *  - an action with a `/NewWindow` entry is dropped.
- *  NOT here: the final filter of publishable targets (`lib/link-schemes.ts#PUBLISHED_SCHEME`), the binding to words
+ *  NOT here: the final filter of publishable targets (`lib/link-schemes.ts#PUBLISHED_LINK_SCHEME_PATTERN`), the binding to words
  *  (`pdf-links.ts`). */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
-import type { PdfDict, PdfValue } from "./pdf-objects/objects";
-import { partOrAbsent } from "./pdf-objects/refusal";
+import type { PdfDictionary, PdfValue } from "./pdf-objects/objects";
+import { readOptionalPart } from "./pdf-objects/refusal";
 import type { PdfLinkAnnotation } from "./pdf-source";
 
 const nameOf = (value: PdfValue | undefined): string | undefined => (value?.kind === "name" ? value.value : undefined);
@@ -40,7 +40,7 @@ function reinterpretAsUtf8(text: string): string {
 
 /** The target of a URI action: `www.` prefix completed, UTF-8 conversion, then absolute parsing and protocol. ORDER
  *  MATTERS: `www.` is completed on the original string, then the string is converted. */
-export function absoluteTargetOf(raw: string): string | undefined {
+export function resolveAbsoluteTarget(raw: string): string | undefined {
   if (raw.length === 0) return undefined;
   let text = raw;
   if (text.startsWith("www.") && (text.match(/\./g)?.length ?? 0) >= 2) text = `http://${text}`;
@@ -55,7 +55,7 @@ export function absoluteTargetOf(raw: string): string | undefined {
 
 /** The rectangle of an annotation (`/Rect`, §12.5.2): four finite numbers, normalised to lower-left then upper-right
  *  corner (§7.9.5: a reader normalises a rectangle given by any two opposite corners). */
-function readRect(doc: PdfObjectsDocument, annotation: PdfDict): [number, number, number, number] | undefined {
+function readRect(doc: PdfObjectsDocument, annotation: PdfDictionary): [number, number, number, number] | undefined {
   const rect = doc.resolve(annotation.get("Rect"));
   if (rect?.kind !== "array" || rect.items.length !== 4) return undefined;
   const values = rect.items.map((item) => {
@@ -69,7 +69,7 @@ function readRect(doc: PdfObjectsDocument, annotation: PdfDict): [number, number
 
 /** Is an annotation visible on screen? Decided by the `/F` flags (§12.5.3). `/QuadPoints` (§12.5.6.5) does not decide
  *  it here. */
-function isVisible(doc: PdfObjectsDocument, annotation: PdfDict): boolean {
+function isVisible(doc: PdfObjectsDocument, annotation: PdfDictionary): boolean {
   const flags = doc.resolve(annotation.get("F"));
   const flagBits = flags?.kind === "number" ? flags.value : 0;
   return (flagBits & (FLAG_INVISIBLE | FLAG_HIDDEN | FLAG_NO_VIEW)) === 0;
@@ -89,7 +89,7 @@ function readLinkAnnotation(doc: PdfObjectsDocument, item: PdfValue): PdfLinkAnn
   // A URI target is a SEQUENCE OF BYTES (§12.6.4.7: an ASCII string), not a text string: we do NOT apply
   // PDFDocEncoding decoding to it (which would turn 0xA0 into a euro). The bytes are taken as they are, then re-read as
   // UTF-8.
-  const url = absoluteTargetOf(Buffer.from(uri.bytes).toString("latin1"));
+  const url = resolveAbsoluteTarget(Buffer.from(uri.bytes).toString("latin1"));
   const rect = readRect(doc, annotation);
   if (url === undefined || rect === undefined) return undefined;
   return { url, rect };
@@ -98,12 +98,12 @@ function readLinkAnnotation(doc: PdfObjectsDocument, item: PdfValue): PdfLinkAnn
 /** The links of a page, in the caller's format: an absolute URI target and its rectangle.
  *  §12.5.6.5: a link carries no text. An annotation we cannot read is absent, the others are kept, and the read goes
  *  on; an `/Annots` array we cannot read gives no link on the page. */
-export function linkAnnotationsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry): PdfLinkAnnotation[] {
+export function readPageLinkAnnotations(doc: PdfObjectsDocument, page: PdfPageEntry): PdfLinkAnnotation[] {
   const links: PdfLinkAnnotation[] = [];
-  const annotations = partOrAbsent(() => doc.resolve(page.dict.get("Annots")));
+  const annotations = readOptionalPart(() => doc.resolve(page.dict.get("Annots")));
   if (annotations?.kind !== "array") return links;
   for (const item of annotations.items) {
-    const link = partOrAbsent(() => readLinkAnnotation(doc, item));
+    const link = readOptionalPart(() => readLinkAnnotation(doc, item));
     if (link !== undefined) links.push(link);
   }
   return links;

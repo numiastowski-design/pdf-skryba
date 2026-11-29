@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GlyphFragment } from "./glyph-positions";
-import { respaceLetterSpacedRuns, respacedText } from "./pdf-letter-spacing";
+import { respaceLetterSpacedRuns, computeRespacedText } from "./pdf-letter-spacing";
 import type { PdfTextRun } from "./pdf-source";
 
 const FONT = 20;
@@ -43,41 +43,47 @@ const glyphsOf = (chars: string, x: number, advance: number): GlyphFragment[] =>
 describe("respacedText — a run pdf.js letter-spaced takes the glyphs' text", () => {
   it("« L I V R E T », one glyph per letter, publishes « LIVRET »", () => {
     // Six letters 17 pt apart: the run gets a space in each 5 pt gap (as pdf.js did).
-    expect(respacedText(run("L I V R E T", 100, 97), glyphsOf("LIVRET", 100, 17))).toBe("LIVRET");
+    expect(computeRespacedText(run("L I V R E T", 100, 97), glyphsOf("LIVRET", 100, 17))).toBe("LIVRET");
   });
 
   it("keeps the document's real spaces: « 1 | P a g e » → « 1 | Page »", () => {
-    expect(respacedText(run("1 | P a g e", 100, 125), glyphsOf("1 | Page", 100, 15))).toBe("1 | Page");
+    expect(computeRespacedText(run("1 | P a g e", 100, 125), glyphsOf("1 | Page", 100, 15))).toBe("1 | Page");
   });
 
   it("a run that is not letter-spaced is left alone", () => {
-    expect(respacedText(run("Livret d’accueil", 100, 200), glyphsOf("Livretd’accueil", 100, 13))).toBeUndefined();
+    expect(
+      computeRespacedText(run("Livret d’accueil", 100, 200), glyphsOf("Livretd’accueil", 100, 13)),
+    ).toBeUndefined();
   });
 
   it("a document that spaces its own letters with real space glyphs reads the same both ways: nothing moves", () => {
-    expect(respacedText(run("V I N E T", 100, 110), glyphsOf("V I N E T", 100, 12))).toBeUndefined();
+    expect(computeRespacedText(run("V I N E T", 100, 110), glyphsOf("V I N E T", 100, 12))).toBeUndefined();
   });
 
   it("abstains when the two readings disagree on the letters", () => {
-    expect(respacedText(run("L I V R E T", 100, 97), glyphsOf("LIVRES", 100, 17))).toBeUndefined();
+    expect(computeRespacedText(run("L I V R E T", 100, 97), glyphsOf("LIVRES", 100, 17))).toBeUndefined();
   });
 
   it("abstains when the run also holds a word: « Chapitre S T A M P S » is not glued into « ChapitreSTAMPS »", () => {
     // Glyphs with no real space: the word boundary cannot be told from a letter gap.
-    expect(respacedText(run("Chapitre S T A M P S", 100, 250), glyphsOf("ChapitreSTAMPS", 100, 17))).toBeUndefined();
+    expect(
+      computeRespacedText(run("Chapitre S T A M P S", 100, 250), glyphsOf("ChapitreSTAMPS", 100, 17)),
+    ).toBeUndefined();
   });
 
   it("abstains when no glyph was read at that place", () => {
-    expect(respacedText(run("L I V R E T", 100, 97), [])).toBeUndefined();
+    expect(computeRespacedText(run("L I V R E T", 100, 97), [])).toBeUndefined();
   });
 
   it("abstains on a rotated run, whose box does not describe where it is drawn", () => {
-    expect(respacedText(run("L I V R E T", 100, 97, { rotated: true }), glyphsOf("LIVRET", 100, 17))).toBeUndefined();
+    expect(
+      computeRespacedText(run("L I V R E T", 100, 97, { rotated: true }), glyphsOf("LIVRET", 100, 17)),
+    ).toBeUndefined();
   });
 
   it("does not take the next run's space glyph, drawn at a zero gap", () => {
     const glyphs = glyphsOf("LIVRET ", 100, 17);
-    expect(respacedText(run("L I V R E T", 100, 97), glyphs)).toBe("LIVRET");
+    expect(computeRespacedText(run("L I V R E T", 100, 97), glyphs)).toBe("LIVRET");
   });
 });
 

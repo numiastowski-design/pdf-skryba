@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { decodeOps, decodePathSubpaths, HiddenLayerStack, readPathArg, type PdfOp } from "./pdf-ops";
+import { decodeOperators, decodePathSubpaths, HiddenLayerStack, readPathOperand, type PdfOperator } from "./pdf-ops";
 
 /** A minimal `OPS`, written by hand: this test does not load pdf.js. */
 const OPS = {
@@ -38,14 +38,14 @@ const list = (pairs: [number, unknown][]): { fnArray: number[]; argsArray: unkno
 describe("decodeOps — the numeric fnArray of pdf.js → named operations", () => {
   it("names the operations by their code", () => {
     expect(
-      decodeOps(
+      decodeOperators(
         list([
           [10, null],
           [11, null],
         ]),
         OPS,
       ),
-    ).toEqual<PdfOp[]>([
+    ).toEqual<PdfOperator[]>([
       { op: "save", args: null },
       { op: "restore", args: null },
     ]);
@@ -56,14 +56,14 @@ describe("decodeOps — the numeric fnArray of pdf.js → named operations", () 
     // images). Naming them "unknown" would make `buildGlyphFragments` throw, which
     // only throws on what LOOKS like text.
     expect(
-      decodeOps(
+      decodeOperators(
         list([
           [999, [1]],
           [10, null],
         ]),
         OPS,
       ),
-    ).toEqual<PdfOp[]>([{ op: "save", args: null }]);
+    ).toEqual<PdfOperator[]>([{ op: "save", args: null }]);
   });
 });
 
@@ -71,7 +71,7 @@ describe("decodeOps — THE NORMALISATION OF MATRICES, the decoding that produce
   const six = { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6 };
 
   it("six flat numbers", () => {
-    expect(decodeOps(list([[12, [1, 2, 3, 4, 5, 6]]]), OPS)[0]).toEqual({ op: "transform", args: six });
+    expect(decodeOperators(list([[12, [1, 2, 3, 4, 5, 6]]]), OPS)[0]).toEqual({ op: "transform", args: six });
   });
 
   it("MEASURED: an object with numeric keys WRAPPED in an array", () => {
@@ -80,13 +80,13 @@ describe("decodeOps — THE NORMALISATION OF MATRICES, the decoding that produce
     // `args as number[]` gives `undefined` everywhere there — one of the two causes
     // of the `NaN`s of the first reconstruction (09/09/2026).
     const wrapped = [{ 0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6 }];
-    expect(decodeOps(list([[42, wrapped]]), OPS)[0]).toEqual({ op: "setTextMatrix", args: six });
+    expect(decodeOperators(list([[42, wrapped]]), OPS)[0]).toEqual({ op: "setTextMatrix", args: six });
   });
 
   it("a Float32Array, wrapped or not", () => {
     const f32 = Float32Array.from([1, 2, 3, 4, 5, 6]);
-    expect(decodeOps(list([[12, f32]]), OPS)[0]).toEqual({ op: "transform", args: six });
-    expect(decodeOps(list([[12, [f32]]]), OPS)[0]).toEqual({ op: "transform", args: six });
+    expect(decodeOperators(list([[12, f32]]), OPS)[0]).toEqual({ op: "transform", args: six });
+    expect(decodeOperators(list([[12, [f32]]]), OPS)[0]).toEqual({ op: "transform", args: six });
   });
 
   it("THE READING IS INDEXED, NEVER BASED ON `.length`", () => {
@@ -94,28 +94,28 @@ describe("decodeOps — THE NORMALISATION OF MATRICES, the decoding that produce
     // and both shapes are met. We check what we need — six
     // numbers at indices 0 to 5 — not the type of the container. An array of more
     // than six numbers is therefore accepted on its first six.
-    expect(decodeOps(list([[12, [1, 2, 3, 4, 5, 6, 7, 8]]]), OPS)[0]).toEqual({ op: "transform", args: six });
+    expect(decodeOperators(list([[12, [1, 2, 3, 4, 5, 6, 7, 8]]]), OPS)[0]).toEqual({ op: "transform", args: six });
   });
 
   it("THROWS on an unrecognised shape, rather than returning a partial matrix", () => {
     // Returning wrong coordinates silently is exactly what we refuse
     // everywhere else: a page published on an invented geometry reads
     // without anyone noticing.
-    expect(() => decodeOps(list([[12, [1, 2, 3]]]), OPS)).toThrow(/unrecognized argument shape/);
-    expect(() => decodeOps(list([[42, "pas une matrice"]]), OPS)).toThrow(/unrecognized argument shape/);
-    expect(() => decodeOps(list([[42, [1, 2, 3, 4, 5, null]]]), OPS)).toThrow(/unrecognized argument shape/);
+    expect(() => decodeOperators(list([[12, [1, 2, 3]]]), OPS)).toThrow(/unrecognized argument shape/);
+    expect(() => decodeOperators(list([[42, "pas une matrice"]]), OPS)).toThrow(/unrecognized argument shape/);
+    expect(() => decodeOperators(list([[42, [1, 2, 3, 4, 5, null]]]), OPS)).toThrow(/unrecognized argument shape/);
   });
 
   it("does NOT touch the arguments of other operations", () => {
     expect(
-      decodeOps(
+      decodeOperators(
         list([
           [40, [763, -90]],
           [37, ["g_d0_f1", 75]],
         ]),
         OPS,
       ),
-    ).toEqual<PdfOp[]>([
+    ).toEqual<PdfOperator[]>([
       { op: "moveText", args: [763, -90] },
       { op: "setFont", args: ["g_d0_f1", 75] },
     ]);
@@ -130,8 +130,8 @@ describe("readPathArg — the shape of `constructPath`, unwrapping included", ()
     // nowhere: it is exactly the knowledge that a version bump breaks
     // without anything saying so.
     const packed = [0, 50, 500, 1, 250, 500];
-    expect(readPathArg([20, [packed], [50, 500, 250, 500]])).toEqual({
-      paintOp: 20,
+    expect(readPathOperand([20, [packed], [50, 500, 250, 500]])).toEqual({
+      paintOperator: 20,
       subpaths: [
         [
           { x: 50, y: 500 },
@@ -146,16 +146,16 @@ describe("readPathArg — the shape of `constructPath`, unwrapping included", ()
     // 14 of the 34 `constructPath` of the corpus are in this case. The old code never
     // saw it: it decoded after filtering on the painting
     // operation. It is the oracle that found it, by stumbling on it.
-    expect(readPathArg([20, [null], undefined])).toEqual({ paintOp: 20, subpaths: [] });
+    expect(readPathOperand([20, [null], undefined])).toEqual({ paintOperator: 20, subpaths: [] });
   });
 
   it("also accepts the UNWRAPPED shape, in case it changes (never observed: 34 out of 34 are wrapped)", () => {
-    expect(readPathArg([20, [0, 10, 20], undefined]).subpaths).toEqual([[{ x: 10, y: 20 }]]);
+    expect(readPathOperand([20, [0, 10, 20], undefined]).subpaths).toEqual([[{ x: 10, y: 20 }]]);
   });
 
   it("`minMax` is optional", () => {
-    expect(readPathArg([22, [[0, 10, 20]]]).minMax).toBeUndefined();
-    expect(readPathArg([22, [[0, 10, 20]], null]).minMax).toBeUndefined();
+    expect(readPathOperand([22, [[0, 10, 20]]]).minMax).toBeUndefined();
+    expect(readPathOperand([22, [[0, 10, 20]], null]).minMax).toBeUndefined();
   });
 
   it("MEASURED: `minMax` is a Float32Array, and dropping it makes the colour discs disappear", () => {
@@ -164,14 +164,14 @@ describe("readPathArg — the shape of `constructPath`, unwrapping included", ()
     // a disc is a path with curves that `decodePathSubpaths` refuses, so
     // `minMax` is the only trace of its footprint.
     const mm = Float32Array.from([10, 20, 30, 40]);
-    expect(readPathArg([22, [[0, 1, 2]], mm]).minMax).toEqual([10, 20, 30, 40]);
+    expect(readPathOperand([22, [[0, 1, 2]], mm]).minMax).toEqual([10, 20, 30, 40]);
   });
 
   it("THROWS on an unrecognised shape rather than returning an empty path", () => {
     // An empty path would be indistinguishable from a path without segments: the
     // detector would conclude "no border" instead of "I do not know".
-    expect(() => readPathArg("pas un chemin")).toThrow(/unrecognized argument shape/);
-    expect(() => readPathArg([])).toThrow(/unrecognized argument shape/);
+    expect(() => readPathOperand("pas un chemin")).toThrow(/unrecognized argument shape/);
+    expect(() => readPathOperand([])).toThrow(/unrecognized argument shape/);
   });
 
   it("NAMES the painting operation — it lives in the same code space as `OPS`", () => {
@@ -179,24 +179,24 @@ describe("readPathArg — the shape of `constructPath`, unwrapping included", ()
     // (checked on 04/09/2026 by printing the two side by side). Naming it here
     // saves the consumer from needing `OPS` to classify a painting,
     // and it is what lets `walkPage` become pure.
-    expect(readPathArg([20, [[0, 1, 2]]], OPS).paint).toBe("stroke");
-    expect(readPathArg([22, [[0, 1, 2]]], OPS).paint).toBe("fill");
+    expect(readPathOperand([20, [[0, 1, 2]]], OPS).paint).toBe("stroke");
+    expect(readPathOperand([22, [[0, 1, 2]]], OPS).paint).toBe("fill");
   });
 
   it("an UNKNOWN painting code returns `undefined`, not an error", () => {
     // A clipping path alone is never painted: it has no painting
     // name, and that is not an anomaly.
-    expect(readPathArg([777, [[0, 1, 2]]], OPS).paint).toBeUndefined();
+    expect(readPathOperand([777, [[0, 1, 2]]], OPS).paint).toBeUndefined();
     // Without a code table, no name — the shape stays readable all the same.
-    expect(readPathArg([20, [[0, 1, 2]]]).paint).toBeUndefined();
-    expect(readPathArg([20, [[0, 1, 2]]]).paintOp).toBe(20);
+    expect(readPathOperand([20, [[0, 1, 2]]]).paint).toBeUndefined();
+    expect(readPathOperand([20, [[0, 1, 2]]]).paintOperator).toBe(20);
   });
 
-  it("`decodeOps` normalises `constructPath` as it normalises matrices", () => {
-    const decoded = decodeOps({ fnArray: [91], argsArray: [[20, [[0, 1, 2]], undefined]] }, OPS)[0];
+  it("`decodeOperators` normalises `constructPath` as it normalises matrices", () => {
+    const decoded = decodeOperators({ fnArray: [91], argsArray: [[20, [[0, 1, 2]], undefined]] }, OPS)[0];
     expect(decoded).toEqual({
       op: "constructPath",
-      args: { paintOp: 20, paint: "stroke", subpaths: [[{ x: 1, y: 2 }]] },
+      args: { paintOperator: 20, paint: "stroke", subpaths: [[{ x: 1, y: 2 }]] },
     });
   });
 });
@@ -251,18 +251,18 @@ describe("HiddenLayerStack", () => {
   const on = () => true;
   it("counts only hidden optional-content sections, nested with plain marked content", () => {
     const s = new HiddenLayerStack();
-    expect(s.hidden).toBe(false);
+    expect(s.isHidden).toBe(false);
     s.enter("beginMarkedContent", ["Span"], off);
-    expect(s.hidden).toBe(false);
+    expect(s.isHidden).toBe(false);
     s.enter("beginMarkedContentProps", ["OC", "g1"], off);
-    expect(s.hidden).toBe(true);
+    expect(s.isHidden).toBe(true);
     s.enter("beginMarkedContent", ["Span"], off);
     s.leave();
-    expect(s.hidden).toBe(true);
+    expect(s.isHidden).toBe(true);
     s.leave();
-    expect(s.hidden).toBe(false);
+    expect(s.isHidden).toBe(false);
     s.leave();
-    expect(s.hidden).toBe(false);
+    expect(s.isHidden).toBe(false);
   });
   it("ignores a surplus EMC, null args, an unreadable group and an absent verdict", () => {
     const s = new HiddenLayerStack();
@@ -272,6 +272,6 @@ describe("HiddenLayerStack", () => {
     s.enter("beginMarkedContentProps", ["OC", "g"], undefined);
     s.enter("beginMarkedContentProps", ["OC", "g"], on);
     s.enter("beginMarkedContent", ["OC", "g"], off);
-    expect(s.hidden).toBe(false);
+    expect(s.isHidden).toBe(false);
   });
 });

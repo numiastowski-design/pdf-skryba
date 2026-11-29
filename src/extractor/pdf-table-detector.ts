@@ -10,7 +10,7 @@
  *  segments and fragments, so it stays testable without a PDF. The detection itself writes no page; the inline-image PNGs
  *  and the bounded column cut it computes are published by the stages that read its signals. */
 
-import { maxOf, minOf } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import { type ExtractionCost } from "./extraction-cost";
 import { NOT_PAINTED_MODES } from "./glyph-positions";
 import { toFragment, type LostPlace } from "./pdf-model";
@@ -19,8 +19,8 @@ import {
   GraphicsStateStack,
   HiddenLayerStack,
   readFormMatrix,
-  type PdfOp,
-  type PdfPathArg,
+  type PdfOperator,
+  type PdfPathOperand,
 } from "./pdf-ops";
 import { readPdfSource, type PdfSource, type PdfSourcePage } from "./pdf-source";
 import { encodePng } from "doc-ir/internal";
@@ -30,12 +30,12 @@ import {
   assignFragmentsToCells,
   buildGridFromAlignedRows,
   buildGridsFromVectorLines,
-  withoutImageFrames,
+  removeImageFrames,
   findCellsByIntersection,
   isBoxesInVoidsRegion,
   classifyLineSegment,
   detectAlignedColumns,
-  dominantTextSize,
+  findDominantTextSize,
   detectColumnGutter,
   groupFragmentsIntoVisualLines,
   hasRepeatedSecondRhythm,
@@ -56,7 +56,7 @@ import {
   type LineSegment,
   type TableGrid,
 } from "../layout/geometry";
-import { hiddenRepaintFills, type PaintedBox } from "../layout/hidden-repaints";
+import { findHiddenRepaintFills, type PaintedBox } from "../layout/hidden-repaints";
 import { detectMergedCells } from "../layout/merged-cells";
 import { mergeDoubledBoundaries } from "../layout/straddled-boundaries";
 
@@ -346,7 +346,7 @@ function applyMarkedContentOp(
 /** A text-showing operator counts as visible or invisible text (by its text rendering mode), unless it sits in an
  *  optional-content group that is switched off. */
 function countShownText(walker: PageWalker): void {
-  if (walker.layers.hidden) return;
+  if (walker.layers.isHidden) return;
   if (NOT_PAINTED_MODES.has(walker.stack.current.textMode)) walker.invisibleTextOps += 1;
   else walker.visibleTextOps += 1;
 }
@@ -383,7 +383,7 @@ function recordImage(walker: PageWalker, args: unknown): void {
  *  A STROKED path carries the thickness of its stroke (the line width through the CTM), whatever its shape — the outline
  *  of a rectangle is made of four rules. A FILLED path carries the smallest dimension of its box: its flat-fill
  *  thickness, lying or standing. */
-function pathThickness(paint: string, subpaths: PdfPathArg["subpaths"], state: WalkState): number {
+function pathThickness(paint: string, subpaths: PdfPathOperand["subpaths"], state: WalkState): number {
   const { a, b, c, d } = state.matrix;
   const scale = Math.sqrt(Math.abs(a * d - b * c));
   const thickness = state.lineWidth * scale;
@@ -395,7 +395,7 @@ function pathThickness(paint: string, subpaths: PdfPathArg["subpaths"], state: W
 /** A painted path gives its segments, and, when it is filled, the fill itself. A path whose painting operator is not a
  *  known one (a clipping path ended by `n`) is not painted, so no segments come from it. */
 function recordPath(walker: PageWalker, args: unknown): void {
-  const { paint, subpaths } = args as PdfPathArg;
+  const { paint, subpaths } = args as PdfPathOperand;
   if (paint === undefined || !PAINT_OPS.has(paint)) return;
   const state = walker.stack.current;
   const edgesFrom = walker.segments.length;
@@ -426,7 +426,7 @@ function recordPath(walker: PageWalker, args: unknown): void {
  *  horizontals cut cells, and only their removal was checked against the declared rows of the source documents. The
  *  container and fills of another colour keep all their edges. */
 function withoutHiddenRepaintHorizontals(walker: PageWalker): LineSegment[] {
-  const hidden = hiddenRepaintFills(
+  const hidden = findHiddenRepaintFills(
     walker.filled,
     REPAINT_CONTAINMENT_LIMIT_PT,
     REPAINT_MAX_INSET_PT,
@@ -446,7 +446,7 @@ function withoutHiddenRepaintHorizontals(walker: PageWalker): LineSegment[] {
  *  leaves no visible mark and is excluded), already in default user space, the space of the text runs.
  *
  *  Our operator decoding fuses a path's construction and its painting operator into ONE `constructPath` entry that
- *  names the painting operator (`PdfPathArg.paint`); a path whose operator is not a painting one is not painted.
+ *  names the painting operator (`PdfPathOperand.paint`); a path whose operator is not a painting one is not painted.
  *
  *  One pass serves both needs, table geometry and OCR-layer detection, the second almost free. The text rendering mode
  *  (`Tr`) is part of the graphics state, so it is saved and restored with the CTM, not tracked aside.
@@ -454,7 +454,7 @@ function withoutHiddenRepaintHorizontals(walker: PageWalker): LineSegment[] {
  *  `isLayerVisible` is the optional-content verdict of the document (`HidePolicy.isLayerVisible`): text inside a group
  *  that is switched off is invisible, so it counts as neither visible nor invisible text here. */
 export function walkPage(
-  ops: readonly PdfOp[],
+  ops: readonly PdfOperator[],
   pageWidth: number,
   pageHeight: number,
   isLayerVisible?: (group: unknown) => boolean,
@@ -566,7 +566,7 @@ export interface PdfPageSignals {
    *  read. Absent for a page without any. */
   blockImagesByPage: Map<number, BlockImage[]>;
   /** Per page, the large images the detector left out because our reader gave no reference for them, counted by
-   *  cause (`PdfSourcePage.imageFailure`). Added to what `pageFigures` loses at reading time (`extractPdf`). */
+   *  cause (`PdfSourcePage.imageFailure`). Added to what `findPageFigures` loses at reading time (`extractPdf`). */
   droppedImagesByPage: Map<number, { slow: number; unreadable: number; places: LostPlace[] }>;
   /** Every closed rectangle drawn on a page (`findCellsByIntersection` over all its strokes). Absent for a page without
    *  any. */
@@ -609,7 +609,7 @@ function boundedCutAboveGrids(
   fragmentsByLine: readonly Fragment[][],
   grids: readonly TableGrid[],
 ): { cut: number; above: number } | undefined {
-  const gridTop = maxOf(
+  const gridTop = computeMaximum(
     grids.flatMap((grid) => grid.rowBoundaries),
     (boundary) => boundary,
   );
@@ -674,8 +674,8 @@ function gridHoldsItsContent(grid: TableGrid, fragmentsByLine: readonly Fragment
 /** The non-blank fragments whose baseline sits inside the grid's row extent — the ONE scoping rule the second opinion
  *  and the doubled-rail guard share. */
 function fragmentsInRowExtent(grid: TableGrid, fragments: readonly Fragment[]): Fragment[] {
-  const bottom = minOf(grid.rowBoundaries, (boundary) => boundary);
-  const top = maxOf(grid.rowBoundaries, (boundary) => boundary);
+  const bottom = computeMinimum(grid.rowBoundaries, (boundary) => boundary);
+  const top = computeMaximum(grid.rowBoundaries, (boundary) => boundary);
   return fragments.filter((fragment) => fragment.y >= bottom && fragment.y <= top && fragment.text.trim().length > 0);
 }
 
@@ -778,13 +778,13 @@ export async function detectPdfPageSignals(
   /** The caller's single read of the boundary: document already opened, runs already read, so a PDF is not analysed
    *  twice. Optional on purpose: `detectPdfTableGrids` stays an entry for tools and tests with bytes only, and then opens
    *  the document itself. */
-  partage?: PdfSource,
+  sharedSource?: PdfSource,
   /** Work counter, fed at the call sites — see `extraction-cost`. */
   cost?: ExtractionCost,
 ): Promise<PdfPageSignals> {
   // THE BOUNDARY IS THE ONLY READING: runs that already carry their weight and their rotation, and operators that are
   // already decoded.
-  const source = partage ?? (await readPdfSource(bytes, { cost, wantOps: (_pageIndex, runs) => runs.length > 0 }));
+  const source = sharedSource ?? (await readPdfSource(bytes, { cost, wantOps: (_pageIndex, runs) => runs.length > 0 }));
 
   const grids: PageTableGrid[] = [];
   const ocrLayerPages: number[] = [];
@@ -847,7 +847,7 @@ export async function detectPdfPageSignals(
     // text: nothing but their PIXELS describes them, so we copy them. The threshold is relative to the page's body text
     // (`INLINE_IMAGE_MAX_HEIGHT_RATIO`). Large images do not go through this encoder: they are blocks, read from the PDF
     // structure.
-    const body = dominantTextSize(allFragments);
+    const body = findDominantTextSize(allFragments);
     if (body !== undefined && body > 0)
       classifyImages(images, pageIndex, page, imageBoxes, INLINE_IMAGE_MAX_HEIGHT_RATIO * body);
     if (ocrLayer) ocrLayerPages.push(pageIndex);
@@ -855,18 +855,18 @@ export async function detectPdfPageSignals(
       .map(classifyLineSegment)
       .filter((line): line is ClassifiedLine => line !== undefined);
     // Every CLOSED rectangle the page draws: the containers the centred-pair rule measures against
-    // (`pdf-line-breaks.ts#centredContainerReader`).
+    // (`pdf-line-breaks.ts#createCentredContainerReader`).
     const boxes = findCellsByIntersection(classified);
     if (boxes.length > 0) boxesByPage.set(pageIndex, boxes);
 
     // STAGE 0 — the vector grid decides alone: it reads the grid IN the document, where everything else infers it.
-    // An image frame is never a grid border (`withoutImageFrames`).
+    // An image frame is never a grid border (`removeImageFrames`).
     // BOXES IN VOIDS: a region whose painted cells are boxes separated by voids (at least two closed cells, none touching
     // another) is a diagram or a layout of cards, not a table — `isBoxesInVoidsRegion`. It is dropped and the page flows as
     // paragraphs and images in reading order, all words kept. A page left with no region records `no-grid` and must NOT
     // fall to the alignment path. Tried and set aside: a page-wide « non-axis edge of a few points » rule, whose populations
     // overlap real tables. Known leftover: a lone box (1x1) stays a one-cell table. A curve gives no edge at all.
-    const gridLines = withoutImageFrames(classified, imageBoxes);
+    const gridLines = removeImageFrames(classified, imageBoxes);
     const allVectorGrids = withMergedDoubledRails(buildGridsFromVectorLines(gridLines), fragmentsByLine);
     const vectorGrids = allVectorGrids.filter((grid) => !isBoxesInVoidsRegion(grid, boxes));
     if (allVectorGrids.length > 0 && vectorGrids.length === 0) {

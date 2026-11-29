@@ -6,7 +6,7 @@ import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
 import { assertObjectStreamsBounded } from "./pdf-objstm-guard";
-import { objectStreamSource } from "./pdf-objstm-source";
+import { createObjectStreamSource } from "./pdf-objstm-source";
 import { ocrScannedPages } from "./pdf-scanned";
 import { MAX_DECODED_STREAM_BYTES } from "./pdf-objects/bounds";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
@@ -54,14 +54,14 @@ const OVER = MAX_DECODED_STREAM_BYTES + 1_000_000;
 describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans ses octets", () => {
   it("🔴 un flux d'objets qui dépasse le plafond d'un flux, que nulle table ne mentionne, est refusé (document-too-large)", async () => {
     const hostile = pdfWithStream("/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode", bomb(OVER));
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "document-too-large",
     );
   });
 
   it("🔴 le nom écrit avec des échappements (/Obj#53tm) est reconnu comme /ObjStm", async () => {
     const hostile = pdfWithStream("/Type /Obj#53tm /N 1 /First 4 /Filter /FlateDecode", bomb(OVER));
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "document-too-large",
     );
   });
@@ -90,8 +90,11 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
     for (const offset of offsets) table += `${String(offset).padStart(10, "0")} 00000 n\r\n`;
     chunks.push(text(`${table}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${length}\n%%EOF\n`));
     expect(
-      (await refusalOf(() => assertObjectStreamsBounded(new Uint8Array(Buffer.concat(chunks)), objectStreamSource())))
-        ?.reason,
+      (
+        await refusalOf(() =>
+          assertObjectStreamsBounded(new Uint8Array(Buffer.concat(chunks)), createObjectStreamSource()),
+        )
+      )?.reason,
     ).toBe("document-too-large");
   }, 60_000);
 
@@ -100,7 +103,7 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
       "/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode",
       Buffer.from(deflateSync(text("1 0 << /A 1 >>"))),
     );
-    expect(await refusalOf(() => assertObjectStreamsBounded(fine, objectStreamSource()))).toBeUndefined();
+    expect(await refusalOf(() => assertObjectStreamsBounded(fine, createObjectStreamSource()))).toBeUndefined();
   });
 
   it("un flux qui n'est pas un flux d'objets n'est pas décompressé, même énorme (une grosse image Flate d'un scan)", async () => {
@@ -109,7 +112,7 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
       bomb(OVER),
     );
     const started = performance.now();
-    expect(await refusalOf(() => assertObjectStreamsBounded(image, objectStreamSource()))).toBeUndefined();
+    expect(await refusalOf(() => assertObjectStreamsBounded(image, createObjectStreamSource()))).toBeUndefined();
     expect(performance.now() - started, "rien n'a été décompressé").toBeLessThan(300);
   });
 
@@ -126,7 +129,7 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
   for (const [label, dict] of hostileDicts) {
     it(`🔴 ${label} ne cache pas la bombe`, async () => {
       expect(
-        (await refusalOf(() => assertObjectStreamsBounded(pdfWithStream(dict, bomb(OVER)), objectStreamSource())))
+        (await refusalOf(() => assertObjectStreamsBounded(pdfWithStream(dict, bomb(OVER)), createObjectStreamSource())))
           ?.reason,
       ).toBe("document-too-large");
     });
@@ -140,7 +143,7 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
   for (const [label, dict] of round3) {
     it(`🔴 ${label} ne cache pas la bombe`, async () => {
       expect(
-        (await refusalOf(() => assertObjectStreamsBounded(pdfWithStream(dict, bomb(OVER)), objectStreamSource())))
+        (await refusalOf(() => assertObjectStreamsBounded(pdfWithStream(dict, bomb(OVER)), createObjectStreamSource())))
           ?.reason,
       ).toBe("document-too-large");
     });
@@ -152,14 +155,14 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
     );
     const nul = String.fromCharCode(0);
     const hostile = new Uint8Array(Buffer.from(plain.replace("4 0 obj", `4${nul}0${nul}obj`), "latin1"));
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "document-too-large",
     );
   });
 
   it("🔴 un /Filter indirect (/Filter 9 0 R) est refusé : on ne sait pas le compter", async () => {
     const hostile = pdfWithStream("/Type /ObjStm /N 1 /First 4 /Filter 9 0 R", bomb(1000));
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "filter-unsupported",
     );
   });
@@ -170,15 +173,18 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
     const lf = String.fromCharCode(10);
     for (const line of [`stream${cr}`, `stream  ${cr}${lf}`]) {
       expect(
-        (await refusalOf(() => assertObjectStreamsBounded(pdfWithStream(dict, bomb(OVER), line), objectStreamSource())))
-          ?.reason,
+        (
+          await refusalOf(() =>
+            assertObjectStreamsBounded(pdfWithStream(dict, bomb(OVER), line), createObjectStreamSource()),
+          )
+        )?.reason,
       ).toBe("document-too-large");
     }
   });
 
   it("🔴 une chaîne de filtres (ASCIIHex puis Flate) est refusée : on ne sait pas la compter", async () => {
     const hostile = pdfWithStream("/Type /ObjStm /N 1 /First 4 /Filter [/ASCIIHexDecode /FlateDecode]", bomb(1000));
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "filter-unsupported",
     );
   });
@@ -187,7 +193,7 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
     const broken = bomb(OVER);
     broken[broken.length - 1] = broken[broken.length - 1]! ^ 0xff;
     const hostile = pdfWithStream("/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode", broken);
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "document-too-large",
     );
   });
@@ -202,7 +208,7 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
       resolve: () => stream,
       rawStreamBytes: () => new Uint8Array(bomb(OVER)),
     } as never;
-    expect((await refusalOf(() => assertObjectStreamsBounded(encrypted, objectStreamSource(doc))))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(encrypted, createObjectStreamSource(doc))))?.reason).toBe(
       "document-too-large",
     );
   });
@@ -214,7 +220,7 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
     const many = Buffer.from("%PDF-1.5" + lf + unit.repeat(50_000) + last, "latin1");
     const started = performance.now();
     expect(
-      await refusalOf(() => assertObjectStreamsBounded(new Uint8Array(many), objectStreamSource())),
+      await refusalOf(() => assertObjectStreamsBounded(new Uint8Array(many), createObjectStreamSource())),
     ).toBeUndefined();
     expect(performance.now() - started).toBeLessThan(1500);
   });
@@ -240,14 +246,14 @@ describe("assertObjectStreamsBounded : tour 4 de la revue de sécurité", () => 
     const lf = String.fromCharCode(10);
     const hostile = pdfWithStream(dict, bomb(OVER), `%c${lf}stream${lf}`);
     // The builder writes `>>` + newline + line: the comment line sits between them.
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "document-too-large",
     );
   });
 
   it("🔴 le mot stream sans fin de ligne derrière est refusé (on ne sait pas si c'est un mot-clé)", async () => {
     const hostile = pdfWithStream(dict, bomb(OVER), "stream");
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "filter-unsupported",
     );
   });
@@ -260,7 +266,7 @@ describe("assertObjectStreamsBounded : tour 4 de la revue de sécurité", () => 
     const rest = zlib.deflateRawSync(Buffer.alloc(OVER, 0x20));
     const body = Buffer.concat([Buffer.from([0x78, 0x01]), stored, rest, Buffer.alloc(4)]); // checksum is wrong: the count survives it
     const hostile = pdfWithStream(dict, body);
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "document-too-large",
     );
   });
@@ -273,14 +279,14 @@ describe("assertObjectStreamsBounded : tour 4 de la revue de sécurité", () => 
       bomb(OVER),
     );
     const file = new Uint8Array(Buffer.concat([Buffer.from(font, "latin1"), Buffer.from(image)]));
-    expect(await refusalOf(() => assertObjectStreamsBounded(file, objectStreamSource()))).toBeUndefined();
+    expect(await refusalOf(() => assertObjectStreamsBounded(file, createObjectStreamSource()))).toBeUndefined();
   });
 });
 
 describe("assertObjectStreamsBounded : le garde lui-même se lit en temps linéaire (revue de performance du 02/11/2026)", () => {
   const timed = async (file: Buffer): Promise<number> => {
     const started = performance.now();
-    await refusalOf(() => assertObjectStreamsBounded(new Uint8Array(file), objectStreamSource()));
+    await refusalOf(() => assertObjectStreamsBounded(new Uint8Array(file), createObjectStreamSource()));
     return performance.now() - started;
   };
 
@@ -301,7 +307,7 @@ describe("assertObjectStreamsBounded : le garde lui-même se lit en temps linéa
       rawStreamBytes: () => new Uint8Array(),
     } as never;
     const started = performance.now();
-    await refusalOf(() => assertObjectStreamsBounded(new Uint8Array(file), objectStreamSource(doc)));
+    await refusalOf(() => assertObjectStreamsBounded(new Uint8Array(file), createObjectStreamSource(doc)));
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
@@ -329,7 +335,7 @@ describe("assertObjectStreamsBounded : contre-revue de performance du 02/11/2026
     );
     expect(plain.includes("<00>>>")).toBe(false);
     expect(Buffer.from(hostile).toString("latin1")).toContain("<00>>>");
-    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, objectStreamSource())))?.reason).toBe(
+    expect((await refusalOf(() => assertObjectStreamsBounded(hostile, createObjectStreamSource())))?.reason).toBe(
       "document-too-large",
     );
   });

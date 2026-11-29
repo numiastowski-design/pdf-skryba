@@ -33,9 +33,9 @@ export type OpModel =
       readonly declareLength: boolean;
     };
 
-/** What the reader yields for one operator (`content.ts#ContentOp`). */
+/** What the reader yields for one operator (`content.ts#ContentOperator`). */
 export interface ExpectedOp {
-  readonly op: string;
+  readonly operator: string;
   readonly operands: readonly PdfValue[];
 }
 
@@ -120,8 +120,8 @@ function expectedInlineDict(op: Extract<OpModel, { kind: "inline" }>): Map<strin
 export function expectedOps(ops: readonly OpModel[]): ExpectedOp[] {
   return ops.map((op) =>
     op.kind === "op"
-      ? { op: op.op, operands: op.operands.map(expectedValue) }
-      : { op: "BI", operands: [{ kind: "dict", entries: expectedInlineDict(op) }] },
+      ? { operator: op.op, operands: op.operands.map(expectedValue) }
+      : { operator: "BI", operands: [{ kind: "dict", entries: expectedInlineDict(op) }] },
   );
 }
 

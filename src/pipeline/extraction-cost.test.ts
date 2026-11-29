@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { extractPdf } from "../extractor/pdf";
-import { COUNTERS, emptyExtractionCost, type ExtractionCost } from "../extractor/extraction-cost";
+import { COUNTERS, createExtractionCost, type ExtractionCost } from "../extractor/extraction-cost";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "../..");
@@ -31,7 +31,7 @@ const FIXTURES = [
   "18-Composition-Reelle",
 ] as const;
 
-const KEYS = Object.keys(emptyExtractionCost()) as (keyof ExtractionCost)[];
+const KEYS = Object.keys(createExtractionCost()) as (keyof ExtractionCost)[];
 
 /** The golden's keys are the `ExtractionCost` field names, so the failure
  *  message names the very key one would edit in the file. */

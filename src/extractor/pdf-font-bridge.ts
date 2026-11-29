@@ -11,7 +11,7 @@
  *  that chooses (`./pdf-source.ts`). */
 
 import { chargeFormCall } from "./pdf-glyph-source";
-import { readContentOps, type ContentOp } from "./pdf-objects/content";
+import { readContentOperators, type ContentOperator } from "./pdf-objects/content";
 import type { PdfValue } from "./pdf-objects/objects";
 
 /** The value of a name operand; `undefined` for anything else. */
@@ -27,7 +27,7 @@ export const SCOPE_SEPARATOR = "\u0000";
 /** A resolved form: its stream, and its SCOPE — the form's unique path from the page. */
 export type ResolvedForm = { readonly scope: string } & (
   | { readonly data: Uint8Array } // the form's bytes, to tokenize here
-  | { readonly ops: readonly ContentOp[] } // its operators, when the resolver already has them tokenized (once per document)
+  | { readonly ops: readonly ContentOperator[] } // its operators, when the resolver already has them tokenized (once per document)
 );
 
 /** Resolves the name of a form called from the scope `scope` (the page has the scope `""`). */
@@ -35,7 +35,7 @@ export type FormResolver = (name: string, scope: string) => ResolvedForm | undef
 
 /** The `Tf` of a stream, tied to their scope. Forms unroll at EVERY level (§8.10.1): a form nested in a form is
  *  called by the form, with the latter's resources. */
-export function ourFontNamesIn(content: Uint8Array, resolve: FormResolver): (string | undefined)[] {
+export function collectFontNames(content: Uint8Array, resolve: FormResolver): (string | undefined)[] {
   const walk: FontKeyWalk = { resolve, budget: { forms: 0 }, into: [] };
   collectFontKeys(content, walk, "", 0);
   return walk.into;
@@ -53,16 +53,16 @@ interface FontKeyWalk {
  *  🔴 A form has its own resources (§8.10.1): its `Tf /F1` is not the page's font `/F1`. Without this tie, the fonts
  *  declared inside forms — the case of many exported designs — were not found, and their weight became "unknown". */
 function collectFontKeys(
-  content: Uint8Array | readonly ContentOp[],
+  content: Uint8Array | readonly ContentOperator[],
   walk: FontKeyWalk,
   scope: string,
   depth: number,
 ): void {
-  for (const { op, operands } of content instanceof Uint8Array ? readContentOps(content) : content) {
-    if (op === "Tf") {
+  for (const { operator, operands } of content instanceof Uint8Array ? readContentOperators(content) : content) {
+    if (operator === "Tf") {
       const name = readName(operands[0]);
       walk.into.push(name === undefined ? undefined : `${scope}${SCOPE_SEPARATOR}${name}`);
-    } else if (op === "Do" && depth < MAX_FORM_DEPTH) {
+    } else if (operator === "Do" && depth < MAX_FORM_DEPTH) {
       const form = walk.resolve(readName(operands[0]) ?? "", scope);
       if (form === undefined) continue;
       // Counted across the whole page, like the two other readers that unroll forms (a loop, not `push(...)`: a spread of

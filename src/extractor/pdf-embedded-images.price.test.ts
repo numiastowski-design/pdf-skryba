@@ -4,7 +4,7 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
-import { documentCacheOf } from "./document-cache";
+import { resolveDocumentCache } from "./document-cache";
 import { openEmbeddedImages } from "./pdf-embedded-images";
 import { openPdfObjects } from "./pdf-objects/document";
 
@@ -41,7 +41,7 @@ const priceOf = async (filter: string, body: Buffer): Promise<{ mime: string | u
   const doc = openPdfObjects(pdfWithPicture(filter, body));
   const read = await openEmbeddedImages(doc);
   const image = read("4R");
-  return { mime: image?.mimeType, price: documentCacheOf(doc).size };
+  return { mime: image?.mimeType, price: resolveDocumentCache(doc).size };
 };
 
 describe("the price of a JPEG in the document's cache", () => {

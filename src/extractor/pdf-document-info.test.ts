@@ -2,7 +2,7 @@
  *  that the measurement on 415 files revealed, and that pdf.js settled (removed since, on 01/11/2026). Measurement: `tools/poc/info-shadow.ts` (deleted, see git history), 415 out of 415. */
 import { describe, expect, it } from "vitest";
 
-import { documentInfoOf } from "./pdf-document-info";
+import { readDocumentInfo } from "./pdf-document-info";
 import { openPdfObjects } from "./pdf-objects/document";
 
 const enc = (s: string): Uint8Array => Uint8Array.from(Buffer.from(s, "latin1"));
@@ -25,7 +25,7 @@ function pdfWith(objects: Record<number, string>, info = false, header = "%PDF-1
 
 const infoOf = (made: { bytes: Uint8Array }) => {
   const doc = openPdfObjects(made.bytes);
-  return documentInfoOf(doc, made.bytes);
+  return readDocumentInfo(doc, made.bytes);
 };
 
 describe("documentInfoOf: producer and creator", () => {

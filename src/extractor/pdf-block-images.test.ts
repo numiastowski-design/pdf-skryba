@@ -17,12 +17,12 @@ import {
   type ImageCandidate,
   type PageRegion,
 } from "./pdf";
-import { pagePlanReader } from "./pdf-page-plan";
+import { createPagePlanReader } from "./pdf-page-plan";
 import { encryptedPdf } from "./pdf-password-protected.test.support";
 
 /** The plan of a test page, which carries the cuts. A new plan per call, as in production (one per page). */
-const planOn = (...cuts: number[]): ReturnType<typeof pagePlanReader> =>
-  pagePlanReader(cuts.length === 0 ? undefined : { cut: cuts[0]!, all: cuts });
+const planOn = (...cuts: number[]): ReturnType<typeof createPagePlanReader> =>
+  createPagePlanReader(cuts.length === 0 ? undefined : { cut: cuts[0]!, all: cuts });
 
 /**
  * A VISUAL LINE IS SPLIT WHERE A GAP BETWEEN TWO FRAGMENTS CONTAINS A WHOLE GUTTER OF THE

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_DECODED_STREAM_BYTES } from "./pdf-objects/bounds";
 import { openPdfObjects } from "./pdf-objects/document";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
-import { ourOpsOfPage } from "./pdf-ops-ours";
+import { readPageOperators } from "./pdf-ops-ours";
 import { pageContentOf } from "./pdf-page-content";
 
 /** A one-page PDF whose `/Contents` is the given streams (raw bytes, Flate-coded when `flate`). */
@@ -83,6 +83,6 @@ describe("pageContentOf : le contenu d'une page, en un seul flux", () => {
         { data: forty, flate: true },
       ]),
     );
-    expect(() => ourOpsOfPage(doc, doc.pages()[0]!)).toThrow(PdfObjectsRefusal);
+    expect(() => readPageOperators(doc, doc.pages()[0]!)).toThrow(PdfObjectsRefusal);
   });
 });

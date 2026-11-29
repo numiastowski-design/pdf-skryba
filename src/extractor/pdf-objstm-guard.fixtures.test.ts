@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { openPdfObjects } from "./pdf-objects/document";
 import { assertObjectStreamsBounded } from "./pdf-objstm-guard";
-import { objectStreamSource } from "./pdf-objstm-source";
+import { createObjectStreamSource } from "./pdf-objstm-source";
 import { publicFixturePath, publicFixtures } from "./public-fixtures.test.support";
 
 describe("assertObjectStreamsBounded : les fixtures PDF ordinaires ne sont pas refusées", () => {
@@ -24,7 +24,7 @@ describe("assertObjectStreamsBounded : les fixtures PDF ordinaires ne sont pas r
         } catch {
           return; // our reader refuses it: it never reaches the guard
         }
-        await expect(assertObjectStreamsBounded(bytes, objectStreamSource(doc))).resolves.toBeUndefined();
+        await expect(assertObjectStreamsBounded(bytes, createObjectStreamSource(doc))).resolves.toBeUndefined();
       },
       60_000,
     );

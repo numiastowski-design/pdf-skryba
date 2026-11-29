@@ -38,7 +38,7 @@ function readCleartextPortion(program: Uint8Array): string {
 }
 
 /** The 256 glyph names a Type 1 program declares, or `undefined` when it declares none we can read. */
-export function builtInType1Encoding(program: Uint8Array): readonly string[] | undefined {
+export function readBuiltInType1Encoding(program: Uint8Array): readonly string[] | undefined {
   const cleartext = readCleartextPortion(program);
   const encodingAt = cleartext.indexOf("/Encoding");
   if (encodingAt < 0) return undefined;

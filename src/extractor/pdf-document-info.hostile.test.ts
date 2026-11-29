@@ -4,7 +4,7 @@
  *  limit, so a long chain of `/Kids` overflowed the stack with a bare `RangeError` that is not a refusal. */
 import { describe, expect, it } from "vitest";
 
-import { documentInfoOf } from "./pdf-document-info";
+import { readDocumentInfo } from "./pdf-document-info";
 import { openPdfObjects } from "./pdf-objects/document";
 
 /** A one-page PDF whose catalog carries `catalogExtras` and whose objects 6.. are `more`. */
@@ -43,7 +43,7 @@ describe("documentInfoOf : un formulaire hostile ne fait ni boucler ni déborder
     more.push("<< /FT /Sig /Rect [0 0 0 0] >>");
     const doc = openPdfObjects(pdfWith("/AcroForm << /Fields [6 0 R] /SigFlags 1 >>", more));
     const started = performance.now();
-    documentInfoOf(doc);
+    readDocumentInfo(doc);
     expect(performance.now() - started, "la lecture se termine tout de suite").toBeLessThan(100);
   });
 
@@ -53,7 +53,7 @@ describe("documentInfoOf : un formulaire hostile ne fait ni boucler ni déborder
     for (let n = 6; n < 12_006; n += 1) more.push(`<< /FT /Sig /V << >> /Kids [${n + 1} 0 R] >>`);
     more.push("<< /FT /Sig >>");
     const doc = openPdfObjects(pdfWith("/AcroForm << /Fields [6 0 R] >>", more));
-    expect(() => documentInfoOf(doc)).not.toThrow();
+    expect(() => readDocumentInfo(doc)).not.toThrow();
   });
 
   it("🔴 une chaîne de 12 000 nœuds de l'arbre des pièces jointes ne déborde pas la pile", () => {
@@ -61,7 +61,7 @@ describe("documentInfoOf : un formulaire hostile ne fait ni boucler ni déborder
     for (let n = 6; n < 12_006; n += 1) more.push(`<< /Kids [${n + 1} 0 R] >>`);
     more.push("<< /Names [(a) 1 0 R] >>");
     const doc = openPdfObjects(pdfWith("/Names << /EmbeddedFiles 6 0 R >>", more));
-    expect(() => documentInfoOf(doc)).not.toThrow();
+    expect(() => readDocumentInfo(doc)).not.toThrow();
   });
 
   it("un formulaire réel (deux niveaux, une signature signée) est lu comme avant", () => {
@@ -71,7 +71,7 @@ describe("documentInfoOf : un formulaire hostile ne fait ni boucler ni déborder
         "<< /FT /Sig /V << /Type /Sig >> /Rect [10 10 100 40] >>",
       ]),
     );
-    expect(documentInfoOf(doc).form).toBe(true);
-    expect(documentInfoOf(doc).signatures).toBe(1);
+    expect(readDocumentInfo(doc).form).toBe(true);
+    expect(readDocumentInfo(doc).signatures).toBe(1);
   });
 });

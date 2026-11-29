@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
-import { MAX_OBJECT_STREAM_CACHE, MAX_PAGE_TREE_DEPTH, MAX_PAGES, MAX_REF_HOPS, MAX_VALUE_NODES } from "./bounds";
+import { MAX_OBJECT_STREAM_CACHE, MAX_PAGE_TREE_DEPTH, MAX_PAGES, MAX_REFERENCE_HOPS, MAX_VALUE_NODES } from "./bounds";
 import { openPdfObjects, remember } from "./document";
 import type { PdfValue } from "./objects";
 import { PdfObjectsRefusal } from "./refusal";
@@ -279,7 +279,7 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
   it("refuses a chain of references longer than MAX_REF_HOPS", () => {
     // Each object points to the next; at the ninth hop the reading refuses instead of following.
     const bodies = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"];
-    for (let i = 0; i < MAX_REF_HOPS + 2; i += 1) bodies.push(`${bodies.length + 2} 0 R`);
+    for (let i = 0; i < MAX_REFERENCE_HOPS + 2; i += 1) bodies.push(`${bodies.length + 2} 0 R`);
     const doc = openPdfObjects(buildPdf(bodies));
     expect(refusalOf(() => doc.resolve({ kind: "ref", num: 3, gen: 0 })).reason).toBe("ref-hops");
   });
@@ -296,12 +296,12 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
 
   it("refuses a chain of indirect /Length deeper than MAX_REF_HOPS, without overflowing the call stack", () => {
     // Security review of 31/10/2026: `objectOf → /Length → objectOf` is RECURSIVE, and nothing counted this
-    // descent — `MAX_REF_HOPS` only counted the hops of `resolve`, the `reading` set only the cycles.
+    // descent — `MAX_REFERENCE_HOPS` only counted the hops of `resolve`, the `reading` set only the cycles.
     // A thousand streams each of whose `/Length` points to the next fit in 75 KB and overflowed the CALL
     // STACK: a `RangeError`, not a refusal.
     const bodies = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"];
     const first = bodies.length + 1;
-    const count = MAX_REF_HOPS + 4;
+    const count = MAX_REFERENCE_HOPS + 4;
     for (let i = 0; i < count; i += 1) {
       bodies.push(`<< /Length ${first + i + 1} 0 R >>\nstream\nx\nendstream`);
     }

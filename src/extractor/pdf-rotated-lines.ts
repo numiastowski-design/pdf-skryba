@@ -6,7 +6,7 @@ import { groupByBaseline } from "../layout/baseline-lines";
 import { separatorBefore } from "./pdf-lines";
 import type { PositionedItem } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
-import { writingDirectionTurned } from "./text-writing-direction";
+import { isWritingDirectionTurned } from "./text-writing-direction";
 
 /**
  * THE DEFECT (the rule: « a rotated text is published straight, its letters in the order it is READ »). The page flow
@@ -80,7 +80,7 @@ const frameRunsByDirection = (runs: readonly PdfTextRun[]): Map<string, FramedRu
 
 /** Can the run join a rotated line: turned, carrying no link (the spans index its text) and some text? */
 const isGatherable = (run: PdfTextRun): boolean =>
-  writingDirectionTurned(run.matrix) && (run as PositionedItem).links === undefined && run.text.trim() !== "";
+  isWritingDirectionTurned(run.matrix) && (run as PositionedItem).links === undefined && run.text.trim() !== "";
 
 /**
  * `runs` with every line of several rotated runs replaced by one run. `onCopy(copy, source)` is told each copy and the run it stands for

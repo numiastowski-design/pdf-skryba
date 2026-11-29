@@ -2,8 +2,8 @@
  *  `name` field of pdf.js, always empty, so it NEVER triggered the translation of private-use points. */
 import { describe, expect, it } from "vitest";
 
-import { ourFontObject } from "./pdf-font-objects";
-import { symbolVerdictOf } from "./pdf-symbol-verdict";
+import { readFontFacts } from "./pdf-font-objects";
+import { isDeclaredSymbolFont } from "./pdf-symbol-verdict";
 import { openPdfObjects } from "./pdf-objects/document";
 
 /** A one-page PDF whose `/F1` is the given font. */
@@ -34,28 +34,28 @@ function fontOf(font: string) {
   const fonts = doc.dictOf(doc.pages()[0]?.resources?.get("Font"));
   const dict = doc.dictOf(fonts?.get("F1"));
   if (dict === undefined) throw new Error("police absente");
-  return ourFontObject(doc, dict);
+  return readFontFacts(doc, dict);
 }
 
 describe("symbolVerdictOf: the verdict comes from the dictionary", () => {
   it("🔴 recognises a subset SymbolMT — the one that was invisible to the product", () => {
     // 359 fonts of this type in the fixtures; the product detected zero before the repair.
-    expect(symbolVerdictOf(fontOf("<< /Type /Font /Subtype /Type1 /BaseFont /BCDJEE+SymbolMT >>"))).toBe(true);
+    expect(isDeclaredSymbolFont(fontOf("<< /Type /Font /Subtype /Type1 /BaseFont /BCDJEE+SymbolMT >>"))).toBe(true);
   });
 
   it("also recognises the style, as `isSymbolFont` does", () => {
-    expect(symbolVerdictOf(fontOf("<< /Type /Font /Subtype /Type1 /BaseFont /Symbol,Bold >>"))).toBe(true);
+    expect(isDeclaredSymbolFont(fontOf("<< /Type /Font /Subtype /Type1 /BaseFont /Symbol,Bold >>"))).toBe(true);
   });
 
   it("does not take Helvetica for Symbol", () => {
-    expect(symbolVerdictOf(fontOf("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"))).toBe(false);
+    expect(isDeclaredSymbolFont(fontOf("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"))).toBe(false);
   });
 
   it("a font without /BaseFont is not Symbol: ignorance, nothing to translate", () => {
-    expect(symbolVerdictOf(fontOf("<< /Type /Font /Subtype /Type1 >>"))).toBe(false);
+    expect(isDeclaredSymbolFont(fontOf("<< /Type /Font /Subtype /Type1 >>"))).toBe(false);
   });
 
   it("an absent font is not Symbol", () => {
-    expect(symbolVerdictOf(undefined)).toBe(false);
+    expect(isDeclaredSymbolFont(undefined)).toBe(false);
   });
 });

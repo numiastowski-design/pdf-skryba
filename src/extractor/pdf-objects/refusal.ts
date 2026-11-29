@@ -72,7 +72,7 @@ export class PdfObjectsRefusal extends ReaderError {
 /** The bounds of the object reader: a refusal for one of them is a `limit` that bit — a file REFUSED FOR SECURITY,
  *  never published, attached or retried — and any other refusal a damaged file.
  *  A `Record` so a reason added to `PdfObjectsRefusalReason` does not compile until it is classified here. */
-export const REFUSAL_IS_BOUND: Record<PdfObjectsRefusalReason, boolean> = {
+export const IS_BOUND_REFUSAL: Record<PdfObjectsRefusalReason, boolean> = {
   syntax: false,
   truncated: false,
   "nesting-too-deep": true,
@@ -113,7 +113,7 @@ export const REFUSAL_IS_BOUND: Record<PdfObjectsRefusalReason, boolean> = {
 /** A refusal for security: a bound of the object reader that bit, or a `FILE_UNSAFE`. Never absorbed by a part: a
  *  trapped file is refused as a whole. */
 export function isSecurityRefusal(error: unknown): boolean {
-  if (error instanceof PdfObjectsRefusal) return REFUSAL_IS_BOUND[error.reason];
+  if (error instanceof PdfObjectsRefusal) return IS_BOUND_REFUSAL[error.reason];
   return error instanceof ReaderError && error.code === "FILE_UNSAFE";
 }
 
@@ -128,7 +128,7 @@ export function rethrowSecurityRefusal(error: unknown): void {
  *  any other error still propagate.
  *  NOT a repair: the cross-reference table and the page tree stay strict, and an object that carries text (page
  *  content, fonts, `/ToUnicode`) still refuses the document. */
-export function partOrAbsent<T>(read: () => T): T | undefined {
+export function readOptionalPart<T>(read: () => T): T | undefined {
   try {
     return read();
   } catch (error) {

@@ -9,7 +9,7 @@
 
 import { PDFArray, PDFDict, PDFHexString, PDFName, PDFNumber, PDFString, type PDFDocument } from "@cantoo/pdf-lib";
 
-import { standardOutcome, type DecryptOutcome, type StandardSecurity } from "./pdf-decrypt";
+import { evaluateStandardSecurity, type DecryptOutcome, type StandardSecurity } from "./pdf-decrypt";
 
 /** The bytes of a string entry of the dictionary, literal or hexadecimal; `undefined` for anything else. */
 const readStringEntry = (dict: PDFDict, key: string): Uint8Array | undefined => {
@@ -66,5 +66,5 @@ export function openDecryptorFor(doc: PDFDocument): DecryptOutcome {
   const security = readStandardSecurity(doc);
   if (security === "clear") return { kind: "clear" };
   if (security === "unsupported") return { kind: "unsupported" };
-  return standardOutcome(security);
+  return evaluateStandardSecurity(security);
 }

@@ -5,12 +5,12 @@
 
 import type { ImageRef, IRBlock } from "doc-ir";
 import type { MergeMap, TableGrid } from "../layout/geometry";
-import { gridBandOf, type GridBand } from "../layout/grid-band";
+import { computeGridBand, type GridBand } from "../layout/grid-band";
 import type { HeadingLevel } from "../layout/heading-sizes";
 import { holdsPoint, RECT_RULES, rawFromEdges } from "doc-ir/internal";
 import type { GlyphFragment } from "./glyph-positions";
 import { bandedSplit } from "./pdf-bands";
-import { imageRegion, placeImages } from "./pdf-image-anchors";
+import { createImageRegion, placeImages } from "./pdf-image-anchors";
 import { groupItemsIntoLines } from "./pdf-lines";
 import type { ImageCandidate, Line, PositionedItem } from "./pdf-model";
 import { paragraphsFromSegment } from "./pdf-paragraphs";
@@ -61,12 +61,12 @@ export function renderPageTables(
   headingLevelOf?: (size: number) => HeadingLevel | undefined,
   /** The page's large images, not read yet — see `placeImages`. */
   imageCandidates: readonly ImageCandidate[] = [],
-  /** The container two lines share — see `pdf-line-breaks.ts#centredContainerReader`. */
+  /** The container two lines share — see `pdf-line-breaks.ts#createCentredContainerReader`. */
   centredContainer?: (line: Line, next: Line, segment: readonly Line[]) => number | undefined,
   /** Receives what a rendered table removes on purpose — see `renderTableRegion`. */
   recordRemoval?: (text: string) => void,
   /** The vertical extent of each region's grid, when the caller already measured it (`PageContext.bands`). */
-  gridBands: readonly GridBand[] = regions.map((region) => gridBandOf(region.grid)),
+  gridBands: readonly GridBand[] = regions.map((region) => computeGridBand(region.grid)),
   /** Receives the top/bottom of each region published AS A TABLE, top to bottom (`tableBands` of the outcome): a region published
    *  flat is prose and carries no band — see where the array is built. */
   recordBands?: (bands: { top: number; bottom: number }[]) => void,
@@ -164,7 +164,7 @@ export function renderPageTables(
         // into one table, a new structure calibrated on one case.
         box: { top: region.top, bottom: region.bottom, xMin: Number.NEGATIVE_INFINITY, xMax: Number.POSITIVE_INFINITY },
       })),
-      ...outsideTables.map(imageRegion),
+      ...outsideTables.map(createImageRegion),
     ],
     prose,
   );

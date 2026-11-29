@@ -7,11 +7,11 @@
  *  braces and bare operators are refused as syntax), and any repair of a damaged file. */
 
 import { MAX_NAME_BYTES, MAX_NESTING_DEPTH, MAX_STRING_BYTES, MAX_TOKEN_BYTES, MAX_VALUE_NODES } from "./bounds";
-import type { PdfDict, PdfRef, PdfValue } from "./objects";
+import type { PdfDictionary, PdfReference, PdfValue } from "./objects";
 import { PdfObjectsRefusal } from "./refusal";
 
 /** Resolves the object number of an indirect `/Length` to its integer value; `undefined` when it cannot. */
-export type ResolveLength = (ref: PdfRef) => number | undefined;
+export type ResolveLength = (ref: PdfReference) => number | undefined;
 
 export interface ParsedValue {
   readonly value: PdfValue;
@@ -23,8 +23,8 @@ export interface ParsedValue {
 }
 
 export interface ParsedObject {
-  readonly num: number;
-  readonly gen: number;
+  readonly objectNumber: number;
+  readonly generationNumber: number;
   readonly value: PdfValue;
   /** Offset just past `endobj`. */
   readonly end: number;
@@ -500,7 +500,7 @@ function resolveDeclaredLength(declared: PdfValue | undefined, resolveLength: Re
 }
 
 /** Table 5 and §7.3.8.2: the integer `/Length`, direct or through the callback; never larger than the bytes left. */
-function readStreamLength(dict: PdfDict, resolveLength: ResolveLength, available: number): number {
+function readStreamLength(dict: PdfDictionary, resolveLength: ResolveLength, available: number): number {
   const length = resolveDeclaredLength(dict.get("Length"), resolveLength);
   if (length === undefined || !Number.isInteger(length) || length < 0 || length > available)
     return refuse("stream-length");
@@ -541,14 +541,20 @@ function readObjectBody(bytes: Uint8Array, header: ObjectHeader, resolveLength: 
   const word = readWord(bytes, parsed.end);
   const { objectNumber, generation } = header;
   if (word.text === "endobj")
-    return { num: objectNumber, gen: generation, value: parsed.value, end: word.end, nodes: parsed.nodes };
+    return {
+      objectNumber: objectNumber,
+      generationNumber: generation,
+      value: parsed.value,
+      end: word.end,
+      nodes: parsed.nodes,
+    };
   if (word.text !== "stream" || parsed.value.kind !== "dict") return refuse("syntax");
   const start = findStreamDataStart(bytes, word.end);
   const length = readStreamLength(parsed.value.entries, resolveLength, bytes.length - start);
   const end = expectEndobj(bytes, findEndstreamEnd(bytes, start + length));
   return {
-    num: objectNumber,
-    gen: generation,
+    objectNumber: objectNumber,
+    generationNumber: generation,
     value: { kind: "stream", dict: parsed.value.entries, start, length },
     end,
     nodes: parsed.nodes,

@@ -13,7 +13,7 @@
  *    would publish all the labels, then all the values. **The discriminant
  *    does not partition it** — its second line-spacing rhythm, repeated 3 times,
  *    designates it as a table (stage 2). A SECOND guard backs it up since
- *    16/09/2026: it carries TWO gutters, hence a grid, and `columnCut`
+ *    16/09/2026: it carries TWO gutters, hence a grid, and `findColumnCut`
  *    abstains. The three expectations of this file fell the day an
  *    intermediate version discarded the narrower of the two BEFORE the count —
  *    which left only one, hence "two columns". They did their

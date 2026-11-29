@@ -4,8 +4,8 @@
  *  on (`extractor/glyph-positions.ts`). */
 
 import type { GlyphFragment } from "./glyph-positions";
-import { firstWordWidthOf } from "../layout/cell-text";
-import { markerOf } from "../layout/list";
+import { measureFirstWordWidth } from "../layout/cell-text";
+import { readMarker } from "../layout/list";
 import type { Line } from "./pdf-model";
 import { SAME_LINE_TOLERANCE } from "./pdf-lines";
 import { SAME_LINE_PT } from "../layout/tolerances";
@@ -14,7 +14,7 @@ import { SAME_LINE_PT } from "../layout/tolerances";
  * The exact width of a line's first word: the sum of its glyph advances, up to the first space.
  * Tried then dropped: estimating it pro rata of the characters, which failed on short words.
  */
-export const firstWordWidthReader =
+export const createFirstWordWidthReader =
   (glyphs: readonly GlyphFragment[]) =>
   /** `left`: the line's own left edge. On a page of several columns, the glyphs at an ordinate belong to every column
    *  that has a line there; without it the word measured would be the LEFTMOST column's, and the spare room judged on
@@ -27,7 +27,7 @@ export const firstWordWidthReader =
       )
       .sort((a, b) => a.x - b.x);
     // A glyph flagged `isSpace` (code 32) can carry a non-blank text; it still ends the word.
-    return firstWordWidthOf(sameLine.map((glyph) => (glyph.isSpace ? { text: " ", width: glyph.width } : glyph)));
+    return measureFirstWordWidth(sameLine.map((glyph) => (glyph.isSpace ? { text: " ", width: glyph.width } : glyph)));
   };
 
 /**
@@ -150,7 +150,7 @@ const innermostBox = (boxes: readonly ContainerBox[], line: Line, next: Line): C
  * Undefined when not even the text area is known, or when the first line's
  * value is in a column the next line does not start in.
  */
-export const centredContainerReader =
+export const createCentredContainerReader =
   (
     boxes: readonly ContainerBox[],
     cut: { cut: number; above?: number } | undefined,
@@ -229,7 +229,7 @@ export const valueColumnStarts = (lines: readonly { left: number; valueStart?: n
  * The tolerance only absorbs coordinate noise.
  */
 export const startsNewItem = (line: Line, next: Line): boolean =>
-  line.left - next.left > SAME_LINE_PT && markerOf(next.text) !== undefined;
+  line.left - next.left > SAME_LINE_PT && readMarker(next.text) !== undefined;
 
 /**
  * A marker line and the indented line after it are an item and its continuation, never a centred block: without this
@@ -251,7 +251,7 @@ export const startsNewItem = (line: Line, next: Line): boolean =>
  * indent; (iii) covers it as well.
  */
 export const hangsFromMarker = (line: Line, next: Line): boolean =>
-  next.left - line.left > SAME_LINE_PT && markerOf(line.text) !== undefined && !isSubBulletUnder(line, next);
+  next.left - line.left > SAME_LINE_PT && readMarker(line.text) !== undefined && !isSubBulletUnder(line, next);
 
 /** `next` is a one-character bullet indented past the item's text, which starts where the marker line's `lead` ends. */
 const isSubBulletUnder = (line: Line, next: Line): boolean => {

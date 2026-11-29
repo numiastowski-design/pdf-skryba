@@ -39,7 +39,7 @@ export interface ExtractionCost {
   imagesRead: number;
 }
 
-export const emptyExtractionCost = (): ExtractionCost => ({
+export const createExtractionCost = (): ExtractionCost => ({
   docOpens: 0,
   operatorsWalked: 0,
   glyphFragments: 0,

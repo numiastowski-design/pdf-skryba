@@ -13,12 +13,12 @@
  *  NOT here: the text a code paints (`./font-text.ts`), the positions (`extractor/glyph-positions.ts`), the font
  *  programs. */
 
-import type { PdfDict, PdfValue } from "../pdf-objects/objects";
-import { encodingChoiceOf, type FontReader } from "./font-text";
+import type { PdfDictionary, PdfValue } from "../pdf-objects/objects";
+import { readEncodingChoice, type FontReader } from "./font-text";
 import { MAX_CID_WIDTH_ENTRIES } from "./bounds";
 import { chargeTableEntries, type TableBudget } from "./table-budget";
 import { STANDARD_METRICS } from "./glyph-data";
-import { cidTableOf } from "./predefined-cmaps";
+import { findCidTable } from "./predefined-cmaps";
 import { encodingNames, standardFontOf } from "./names";
 
 /** §9.7.4.3: the default advance of a CID font that declares no `/DW`. */
@@ -41,14 +41,14 @@ const readBuiltInEncoding = (standardFont: string): string | undefined => {
  *  encoding in force decides which width a code gets. */
 function readStandardWidths(
   reader: FontReader,
-  font: PdfDict,
+  font: PdfDictionary,
   standardFont: string,
 ): (code: number) => number | undefined {
   const metrics = STANDARD_METRICS.get(standardFont);
   // Symbol and ZapfDingbats have their own built-in encoding (§9.6.6.1); the others fall back on Standard. The
   // encoding is read by `font-text.ts`, the same reading for the text and for the advance, so that both name the
   // same glyph.
-  const names = encodingNames(encodingChoiceOf(reader, font, readBuiltInEncoding(standardFont)));
+  const names = encodingNames(readEncodingChoice(reader, font, readBuiltInEncoding(standardFont)));
   return (code) => {
     const name = code >= 0 && code < 256 ? (names[code] as string) : "";
     return name === "" ? undefined : metrics?.get(name);
@@ -56,7 +56,7 @@ function readStandardWidths(
 }
 
 /** §9.6.2.1: `/Widths` is indexed from `/FirstChar`; `/MissingWidth` answers for a code outside it. */
-function readSimpleWidths(reader: FontReader, font: PdfDict): (code: number) => number | undefined {
+function readSimpleWidths(reader: FontReader, font: PdfDictionary): (code: number) => number | undefined {
   const firstChar = readNumber(reader, font.get("FirstChar")) ?? 0;
   const widths = reader.resolve(font.get("Widths"));
   const descriptor = reader.dictOf(font.get("FontDescriptor"));
@@ -139,12 +139,12 @@ function readWidthEntry(reader: FontReader, items: readonly ResolvedValue[], ind
  *  several Type0 fonts naming the same descendant read and charge its `/W` once, as `/ToUnicode` is read once per
  *  object. The inner key is the CID ceiling, because it changes the table: one descendant named by an `Identity-H`
  *  font and by a `UniCNS-UCS2-H` one does not hold the same entries. */
-const WIDTHS_OF_DESCENDANT = new WeakMap<PdfDict, Map<number, (code: number) => number | undefined>>();
+const WIDTHS_OF_DESCENDANT = new WeakMap<PdfDictionary, Map<number, (code: number) => number | undefined>>();
 
 /** §9.7.4.3: the `/W` advances of a descendant font, read once per descendant and CID ceiling. */
 function readCidWidthsOnce(
   reader: FontReader,
-  descendant: PdfDict,
+  descendant: PdfDictionary,
   budget: TableBudget | undefined,
   highest = 65_535,
 ): (code: number) => number | undefined {
@@ -163,7 +163,7 @@ function readCidWidthsOnce(
 /** §9.7.4.3: `/W` mixes `c [w w w]` and `cFirst cLast w`; anything else in it is ignored, never guessed. */
 function readCidWidths(
   reader: FontReader,
-  descendant: PdfDict,
+  descendant: PdfDictionary,
   budget: TableBudget | undefined,
   highest: number,
 ): (code: number) => number | undefined {
@@ -193,7 +193,7 @@ function readCidWidths(
  *  ANOTHER glyph glues or splits words with no refusal to show for it. Those fall back on `/DW`. */
 function readType0Widths(
   reader: FontReader,
-  font: PdfDict,
+  font: PdfDictionary,
   budget: TableBudget | undefined,
 ): (code: number) => number | undefined {
   const encoding = reader.resolve(font.get("Encoding"));
@@ -216,7 +216,7 @@ function readType0Widths(
  *  the bias is chosen: ugly and visible rather than wrong and invisible. */
 function readPredefinedCmapWidths(
   reader: FontReader,
-  descendant: PdfDict,
+  descendant: PdfDictionary,
   encodingName: string,
   budget: TableBudget | undefined,
 ): (code: number) => number | undefined {
@@ -224,20 +224,20 @@ function readPredefinedCmapWidths(
   // `/W` is not read without the table: reading it charges the document's table budget, so a few fonts declaring
   // `/W [0 65535 1000]` would refuse a document that `/DW` alone publishes. The table is resolved here, once, not for
   // each code a page paints.
-  const cidTable = cidTableOf(encodingName);
+  const cidTable = findCidTable(encodingName);
   if (cidTable === undefined) return () => defaultWidth;
   // With the table of a predefined CMap, the code gives the CID, the CID gives `/W`, and the advance is exact.
   const widthOfCid = readCidWidthsOnce(reader, descendant, budget, cidTable.highest);
   return (code) => {
-    const cid = cidTable.of(code);
+    const cid = cidTable.mapCodeToCid(code);
     return cid === undefined ? defaultWidth : widthOfCid(cid);
   };
 }
 
 /** The advance of each code of this font, read once; the function it returns is pure. */
-export function fontWidths(
+export function readFontWidths(
   reader: FontReader,
-  font: PdfDict,
+  font: PdfDictionary,
   budget?: TableBudget,
 ): (code: number) => number | undefined {
   const subtype = reader.resolve(font.get("Subtype"));

@@ -164,7 +164,7 @@ function computeObjectKey(key: Uint8Array, num: number, gen: number): Uint8Array
 /** What the standard handler can do with this security. Separate from the pdf-lib reading (`./pdf-decrypt-pdflib.ts`)
  *  so it can be exercised on a FABRICATED security: tampering with `/U` produces exactly what the code sees for a
  *  document protected by a real password. */
-export function standardOutcome(security: StandardSecurity): DecryptOutcome {
+export function evaluateStandardSecurity(security: StandardSecurity): DecryptOutcome {
   if (!isHandledAlgorithm(security)) return { kind: "unsupported" };
   const key = computeEncryptionKey(security);
   // ORDER MATTERS: an unhandled algorithm says NOTHING about the password, so

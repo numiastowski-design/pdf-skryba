@@ -22,7 +22,7 @@
  * document is an empty page announced, not a failure, and an *unreadable* scan is a vision-layer failure.
  */
 
-import { withoutLeadingBandsDeep } from "../lib/table-leading-bands";
+import { foldLayeredHeaders } from "../lib/table-leading-bands";
 import type { DocumentNotice, PageLanguage } from "doc-ir";
 import type { PdfTableDetection } from "../layout/geometry";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
@@ -32,28 +32,33 @@ import { MAX_NOTICE_IMAGE_PLACES, MAX_NOTICE_PAGE_RANGES, unpublishedPartNotices
 import type { PdfTextUnreadReason, PictureRefusal } from "doc-ir";
 import type { LostPlace, PdfLinkSpan } from "./pdf-model";
 import { withholdOversizedTables } from "doc-ir/internal";
-import { gridBandOf } from "../layout/grid-band";
-import { emptyExtractionCost, count, type ExtractionCost } from "./extraction-cost";
+import { computeGridBand } from "../layout/grid-band";
+import { createExtractionCost, count, type ExtractionCost } from "./extraction-cost";
 import { openEmbeddedImages, type EmbeddedImageReader } from "./pdf-embedded-images";
 import { positionKey } from "../layout/geometry";
 
 import type { PdfExtractResult, PositionedItem, TextSourceRun } from "./pdf-model";
-import { openPdfSource, glyphReader, readPageSignals } from "./pdf-open";
+import { openPdfSource, createGlyphReader, readPageSignals } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { scaleOfPage, decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
 import { createImageStore, type ImageStore } from "./pdf-image-store";
 import { linesFromItems } from "./pdf-lines";
 import { gatherRotatedLines } from "./pdf-rotated-lines";
-import { hyphenationLanguageOf, joinCutParagraphs, resolveCutHyphens } from "../layout/cut-word";
+import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../layout/cut-word";
 import { respaceLetterSpacedRuns } from "./pdf-letter-spacing";
-import { linkTieOfPage } from "./pdf-links";
+import { buildPageLinkTie } from "./pdf-links";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
 import type { BlockImage, PageTableGrid, PdfPageSignals } from "./pdf-table-detector";
-import { centredContainerReader, firstWordWidthReader, valueColumnStarts, type ContainerBox } from "./pdf-line-breaks";
+import {
+  createCentredContainerReader,
+  createFirstWordWidthReader,
+  valueColumnStarts,
+  type ContainerBox,
+} from "./pdf-line-breaks";
 import { pageMarkers } from "./pdf-page-markers";
-import { pageFigures } from "./pdf-page-figures";
-import { pagePlanReader, type PagePlan } from "./pdf-page-plan";
+import { findPageFigures } from "./pdf-page-figures";
+import { createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import { pageColumnCut } from "./pdf-column-cut";
 import { declaredRanks } from "./pdf-reading-order";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
@@ -199,7 +204,7 @@ const enrichRuns = (
   const items = readItems.map((runs, pageIndex) => {
     const glyphs = glyphsByPage[pageIndex]!;
     const respaced = respaceLetterSpacedRuns(runs, glyphs, (copy, source) => originalOf.set(copy, source));
-    const { spansByRun: spans, hrefByGlyph } = linkTieOfPage(respaced, glyphs, source.pages[pageIndex]?.links ?? []);
+    const { spansByRun: spans, hrefByGlyph } = buildPageLinkTie(respaced, glyphs, source.pages[pageIndex]?.links ?? []);
     if (hrefByGlyph.size > 0) glyphsByPage[pageIndex] = withLinkedGlyphs(glyphs, hrefByGlyph);
     const linked = withLinkSpans(respaced, spans, originalOf);
     // A rotated line of several runs is one run, read along its own axis (`pdf-rotated-lines.ts`), led back to its first
@@ -309,7 +314,7 @@ interface DocumentRead {
   readonly sourceRun: <R extends PositionedItem>(run: R) => R | PdfTextRun;
   readonly detected: DocumentSignals;
   /** The vertical reach of the detected grids, per page. */
-  readonly bandsByPage: ReturnType<typeof gridBandOf>[][];
+  readonly bandsByPage: ReturnType<typeof computeGridBand>[][];
   readonly scale: DocumentScale;
   readonly images: DocumentImages;
   readonly declaredRankByPage: ReturnType<typeof declaredRankFor>;
@@ -355,7 +360,7 @@ const boxesOfPage = (signals: PdfPageSignals, pageIndex: number): ContainerBox[]
 /**
  * What the stages ask for, built on the FIRST read and once. A page with no text builds it too, for its pictures alone: a
  * scan's page has no candidate (`pdf-open.ts` names no operator of it), so it opens and counts nothing.
- * `lostImageCounts` receives, per page, how many placed images no reader could obtain (`pageFigures`).
+ * `lostImageCounts` receives, per page, how many placed images no reader could obtain (`findPageFigures`).
  */
 const pageLayoutReader = (
   doc: DocumentRead,
@@ -375,7 +380,7 @@ const pageLayoutReader = (
       items: pageItems,
       inlineImages: signals.inlineImagesByPage.get(pageIndex) ?? [],
     });
-    const { candidates, place, lost } = pageFigures(images.storeForPage(pageIndex), cost, {
+    const { candidates, place, lost } = findPageFigures(images.storeForPage(pageIndex), cost, {
       source: source.pages[pageIndex],
       blockImages: images.blockImagesAll[pageIndex]!,
       readEmbedded: images.readEmbedded,
@@ -388,12 +393,12 @@ const pageLayoutReader = (
     const gutter = scale.gutterCut === undefined ? undefined : { cut: scale.gutterCut, all: scale.gutterCuts };
     const cut = pageColumnCut(pageItems, cutByPage.get(pageIndex), gutter);
     const boxes = boxesOfPage(signals, pageIndex);
-    const planner = pagePlanReader(cut);
+    const planner = createPagePlanReader(cut);
     pagePlans?.set(pageIndex, planner.plan);
     laid = {
       ...markers,
-      wordWidthAt: firstWordWidthReader(glyphsByPage[pageIndex]!),
-      centredContainer: centredContainerReader(
+      wordWidthAt: createFirstWordWidthReader(glyphsByPage[pageIndex]!),
+      centredContainer: createCentredContainerReader(
         boxes,
         cut,
         scale.bodyTextArea,
@@ -469,14 +474,14 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
       declaredRank: declaredRankByPage[pageIndex],
       layout: pageLayoutReader(doc, pageIndex, pageItems, lostImageCounts, pagePlans),
     });
-    if (outcome.scanned) scannedPageIndices.push(pageIndex);
+    if (outcome.isScanned) scannedPageIndices.push(pageIndex);
     // A PAGE THAT PUBLISHED NO TABLE IS NOT A TABLE-STAGE PAGE for a letters control: it has no band to cut out, so its
     // order is judged on the WHOLE page like any prose page. The table stage can run and publish only flat regions, which
     // is exactly that case: an empty array here would leave the page's order unjudged, where a real move hides.
     if (outcome.tableBands !== undefined && outcome.tableBands.length > 0)
       tableBandsByPage.set(pageIndex, outcome.tableBands);
     // Pages visited in order, one entry at most each: the list stays sorted and without duplicates.
-    if (outcome.flattenedGrid === true) flattenedGridPages.push(pageIndex);
+    if (outcome.hasFlattenedGrid === true) flattenedGridPages.push(pageIndex);
     deliberateRemovals.push(...(outcome.deliberateRemovals ?? []));
     deliberateRemovalsByPage.push([...(outcome.deliberateRemovals ?? [])]);
     pages.push(outcome.blocks);
@@ -513,7 +518,7 @@ const imageLossOf = (
 
 /** The tab layout cuts at the page: a header cut into lines folds into ONE row (`lib/table-leading-bands.ts`). */
 const withBandsFallen = (pages: readonly (readonly IRBlock[])[]): IRBlock[][] =>
-  pages.map((blocks) => withoutLeadingBandsDeep(blocks));
+  pages.map((blocks) => foldLayeredHeaders(blocks));
 
 /** The text cycles of every page for a letters control, the structure-tree order of the pages published in it
  *  (`declaredRanks`: the tree accounts for all the page's content text), and the pages the table stage laid out, with
@@ -625,7 +630,7 @@ const assembleResult = (
   // the DOCUMENT's language (`layout/cut-word.ts`). A word cut between two published paragraphs joins them first
   // (`layout/cut-word.ts#joinCutParagraphs`).
   const fallen = withBandsFallen(pages).map((page) => joinCutParagraphs(page));
-  const merged = resolveCutHyphens(fallen, hyphenationLanguageOf(fallen, pageLanguage));
+  const merged = resolveCutHyphens(fallen, selectHyphenationLanguage(fallen, pageLanguage));
   // `deliberateRemovalsByPage` is indexed like `merged`: it relies on no pass above changing the page count (they keep
   // the split by page).
   const deliberateRemovalsByPage = laid.deliberateRemovalsByPage.map((removed) => [...removed]);
@@ -668,7 +673,7 @@ const assembleResult = (
 };
 
 /** The PDF read into one block list per page. `pageLanguage` picks the hyphenation table only when the document's own
- *  language cannot be told (`layout/cut-word.ts#hyphenationLanguageOf`). */
+ *  language cannot be told (`layout/cut-word.ts#selectHyphenationLanguage`). */
 export const extractPdf = async (
   bytes: Uint8Array,
   pageLanguage: PageLanguage = "en",
@@ -686,14 +691,14 @@ export const extractPdf = async (
   // THE WORK COUNTER, created here and returned in the result — never a global state: two concurrent extractions must
   // not add up, and a module-level counter would leak from one document to the next. See `extraction-cost.ts` for what
   // it catches and above all what it does not see.
-  const cost = emptyExtractionCost();
+  const cost = createExtractionCost();
   const { source, items: readItems } = await openPdfSource(
     bytes,
     cost,
     opts?.pageLimit ?? opts?.limits?.pageLimit,
     opts?.firstPages,
   );
-  const glyphsOfPage = glyphReader(source);
+  const glyphsOfPage = createGlyphReader(source);
   const glyphsByPage = readItems.map((_, pageIndex) => glyphsOfPage(pageIndex));
   const { items, originalOf } = enrichRuns(source, readItems, glyphsByPage);
   const sourceRun: DocumentRead["sourceRun"] = (run) => originalOf.get(run) ?? run;
@@ -703,7 +708,7 @@ export const extractPdf = async (
   // for a page footer, the heading detection to exclude the sizes of a table, and the rendering of a page to know what is
   // not prose.
   const bandsByPage = items.map((_, pageIndex) =>
-    (detected.gridByPage.get(pageIndex)?.regions ?? []).map((region) => gridBandOf(region.grid)),
+    (detected.gridByPage.get(pageIndex)?.regions ?? []).map((region) => computeGridBand(region.grid)),
   );
   const scale = decideDocumentScale(
     items,

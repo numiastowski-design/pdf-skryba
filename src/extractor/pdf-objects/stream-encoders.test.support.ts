@@ -12,7 +12,7 @@
 
 import { deflateSync } from "node:zlib";
 
-import type { PdfDict, PdfValue } from "./objects";
+import type { PdfDictionary, PdfValue } from "./objects";
 import type { Choices } from "./pdf-syntax-writer.test.support";
 
 const latin1 = (text: string): Uint8Array => Uint8Array.from(text, (char) => char.charCodeAt(0));
@@ -259,7 +259,7 @@ export function encodeChain(data: Uint8Array, steps: readonly FilterStep[], choi
 const name = (value: string): PdfValue => ({ kind: "name", value });
 const num = (value: number): PdfValue => ({ kind: "number", value });
 
-function parmsOf(step: FilterStep): PdfDict | undefined {
+function parmsOf(step: FilterStep): PdfDictionary | undefined {
   const entries = new Map<string, PdfValue>();
   if (step.predictor !== undefined) {
     entries.set("Predictor", num(step.predictor.predictor));
@@ -285,7 +285,7 @@ export function chainDict(steps: readonly FilterStep[], choices: Choices): Map<s
   const parms = steps.map(parmsOf);
   if (parms.every((entry) => entry === undefined)) return dict;
   const key = "DecodeParms";
-  if (!asArray) dict.set(key, { kind: "dict", entries: parms[0] as PdfDict });
+  if (!asArray) dict.set(key, { kind: "dict", entries: parms[0] as PdfDictionary });
   else
     dict.set(key, {
       kind: "array",

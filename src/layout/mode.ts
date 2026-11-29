@@ -8,7 +8,7 @@ export type ModeTie = "smallest" | "largest" | "first";
 
 /** The key with the highest count, `undefined` for an empty table. Ties are broken by `tie` and nothing else, so the
  *  result never depends on anything but the table (same input, same bytes). */
-export function modeOf<K extends number>(counts: ReadonlyMap<K, number>, tie: ModeTie): K | undefined {
+export function findMode<K extends number>(counts: ReadonlyMap<K, number>, tie: ModeTie): K | undefined {
   let best: K | undefined;
   let bestCount = -Infinity;
   for (const [key, count] of counts) {
@@ -27,4 +27,4 @@ export function modeOf<K extends number>(counts: ReadonlyMap<K, number>, tie: Mo
 
 /** A size rounded to the nearest quarter of a point: one body comes out at 6.499 or 6.501 depending on the fragment,
  *  and two neighbouring classes would share the vote. */
-export const quarterPoint = (x: number): number => Math.round(x * 4) / 4;
+export const roundToQuarterPoint = (x: number): number => Math.round(x * 4) / 4;

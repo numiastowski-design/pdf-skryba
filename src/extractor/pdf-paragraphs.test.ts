@@ -10,10 +10,10 @@ import type { HeadingLevel } from "../layout/heading-sizes";
 
 vi.mock("../layout/list", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../layout/list")>();
-  return { ...actual, listRuns: vi.fn(actual.listRuns) };
+  return { ...actual, findListRuns: vi.fn(actual.findListRuns) };
 });
 
-import { listRuns, type ListCandidate } from "../layout/list";
+import { findListRuns, type ListCandidate } from "../layout/list";
 import type { Line, TextRun } from "./pdf-model";
 import { paragraphsFromLines } from "./pdf-paragraphs";
 
@@ -24,7 +24,7 @@ const line = (y: number, text: string, extra: Partial<Line> & { bold?: boolean; 
     y,
     fontSize: BODY,
     text,
-    runs: runs ?? [{ text, bold }],
+    runs: runs ?? [{ text, isBold: bold }],
     left: 72,
     right: 72 + text.length * 6,
     firstWordWidth: 0,
@@ -121,11 +121,11 @@ const withTitle = (title: Partial<Line> & { bold?: boolean } = {}): Line[] => [
 ];
 
 beforeEach(() => {
-  vi.mocked(listRuns).mockClear();
+  vi.mocked(findListRuns).mockClear();
 });
 
 /** The candidates the list decision was handed, one per block. */
-const candidates = (): readonly ListCandidate[] => vi.mocked(listRuns).mock.calls.at(-1)![0];
+const candidates = (): readonly ListCandidate[] => vi.mocked(findListRuns).mock.calls.at(-1)![0];
 
 describe("paragraphsFromLines: headings", () => {
   it("lines of one size and a regular gap are one paragraph, joined by a space", () => {
@@ -208,11 +208,11 @@ describe("paragraphsFromLines: gathering the lines", () => {
   it("the junction space goes on the piece before (a bold piece keeps it, the next piece never starts with it); a link continues only with the same link", () => {
     const first = line(700, "plain bold", {
       runs: [
-        { text: "plain ", bold: false },
-        { text: "bold", bold: true },
+        { text: "plain ", isBold: false },
+        { text: "bold", isBold: true },
       ],
     });
-    const second = line(688, "next", { runs: [{ text: "next", bold: false }] });
+    const second = line(688, "next", { runs: [{ text: "next", isBold: false }] });
     const [paragraph] = paragraphsFromLines([first, second]);
     expect(paragraph!.kind === "paragraph" && paragraph.inlines.map((i) => [i.text, i.marks ?? []])).toEqual([
       ["plain ", []],
@@ -221,12 +221,12 @@ describe("paragraphsFromLines: gathering the lines", () => {
     ]);
     const linked = line(700, "see site", {
       runs: [
-        { text: "see ", bold: false },
-        { text: "site", bold: false, href: "https://a.example/" },
+        { text: "see ", isBold: false },
+        { text: "site", isBold: false, href: "https://a.example/" },
       ],
     });
-    const same = line(688, "site again", { runs: [{ text: "site again", bold: false, href: "https://a.example/" }] });
-    const other = line(688, "other", { runs: [{ text: "other", bold: false }] });
+    const same = line(688, "site again", { runs: [{ text: "site again", isBold: false, href: "https://a.example/" }] });
+    const other = line(688, "other", { runs: [{ text: "other", isBold: false }] });
     const hrefs = (lines: Line[]) => {
       const [p] = paragraphsFromLines(lines);
       return p!.kind === "paragraph" ? p.inlines.map((i) => [i.text, i.href]) : [];
@@ -288,10 +288,10 @@ describe("paragraphsFromLines: what the list decision is told about each block",
       at(580, 100, "Indented body"),
     ]);
     expect(candidates()).toEqual([
-      { indented: false, marker: undefined, left: 72, geometry: { firstLeft: 72, firstY: 700, lastY: 700 } },
-      { indented: false, marker: undefined, left: 72, geometry: { firstLeft: 72, firstY: 660, lastY: 660 } },
-      { indented: false, marker: undefined, left: 72, geometry: { firstLeft: 72, firstY: 620, lastY: 620 } },
-      { indented: true, marker: undefined, left: 100, geometry: { firstLeft: 100, firstY: 580, lastY: 580 } },
+      { isIndented: false, marker: undefined, left: 72, geometry: { firstLeft: 72, firstY: 700, lastY: 700 } },
+      { isIndented: false, marker: undefined, left: 72, geometry: { firstLeft: 72, firstY: 660, lastY: 660 } },
+      { isIndented: false, marker: undefined, left: 72, geometry: { firstLeft: 72, firstY: 620, lastY: 620 } },
+      { isIndented: true, marker: undefined, left: 100, geometry: { firstLeft: 100, firstY: 580, lastY: 580 } },
     ]);
   });
 
@@ -301,7 +301,12 @@ describe("paragraphsFromLines: what the list decision is told about each block",
       at(688, 72, "second line that reaches it too", { right: 372 }),
     ]);
     expect(candidates()).toEqual([
-      { indented: false, marker: undefined, left: 72, geometry: { firstLeft: 80, firstY: 700, lastY: 688, pitch: 12 } },
+      {
+        isIndented: false,
+        marker: undefined,
+        left: 72,
+        geometry: { firstLeft: 80, firstY: 700, lastY: 688, pitch: 12 },
+      },
     ]);
   });
 
@@ -387,8 +392,8 @@ describe("paragraphsFromLines: which pairs of lines are one paragraph", () => {
     const marker = { sha256: "m1", mimeType: "image/png" as const };
     const marked = line(700, " Absent", {
       runs: [
-        { text: "", bold: false, marker },
-        { text: " Absent", bold: false },
+        { text: "", isBold: false, marker },
+        { text: " Absent", isBold: false },
       ],
     });
     const next = line(688, "next line");
@@ -399,8 +404,8 @@ describe("paragraphsFromLines: which pairs of lines are one paragraph", () => {
     ]);
     const endsWithMarker = line(700, "badge", {
       runs: [
-        { text: "badge", bold: false },
-        { text: "", bold: false, marker },
+        { text: "badge", isBold: false },
+        { text: "", isBold: false, marker },
       ],
     });
     const [joined] = paragraphsFromLines([endsWithMarker, next]);
@@ -442,8 +447,8 @@ describe("a line that opens with a note number opens a paragraph (05/11/2026)", 
   const note = (y: number, number: string, text: string, right: number): Line =>
     line(y, `${number} ${text}`, {
       runs: [
-        { text: number, bold: false, sup: true },
-        { text: ` ${text}`, bold: false },
+        { text: number, isBold: false, isSuperscript: true },
+        { text: ` ${text}`, isBold: false },
       ],
       right,
     });
@@ -464,9 +469,9 @@ describe("a line that opens with a note number opens a paragraph (05/11/2026)", 
   it("a call INSIDE a line decides nothing: the wrap below it still joins", () => {
     const first = line(700, "the Commission noted4 that the", {
       runs: [
-        { text: "the Commission noted", bold: false },
-        { text: "4", bold: false, sup: true },
-        { text: " that the", bold: false },
+        { text: "the Commission noted", isBold: false },
+        { text: "4", isBold: false, isSuperscript: true },
+        { text: " that the", isBold: false },
       ],
       right: 380,
     });

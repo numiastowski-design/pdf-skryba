@@ -2,7 +2,7 @@
  *  The measurement that validates them: `tools/poc/links-shadow.ts` (deleted, see git history), 7,231 pages out of 7,231 in agreement with pdf.js. */
 import { describe, expect, it } from "vitest";
 
-import { absoluteTargetOf, linkAnnotationsOfPage } from "./pdf-links-ours";
+import { resolveAbsoluteTarget, readPageLinkAnnotations } from "./pdf-links-ours";
 import { openPdfObjects } from "./pdf-objects/document";
 
 /** A page whose annotations are `annots` (objects 4, 5…), root 1, page 3. */
@@ -36,45 +36,45 @@ const uriLink = (uri: string, extra = ""): string =>
 
 const linksOf = (annots: string[]) => {
   const doc = openPdfObjects(pdfWithAnnots(annots));
-  return linkAnnotationsOfPage(doc, doc.pages()[0]!);
+  return readPageLinkAnnotations(doc, doc.pages()[0]!);
 };
 
 describe("absoluteTargetOf: the target of a link, as pdf.js took it", () => {
   it("keeps an absolute target, and normalises it as WHATWG parsing does (trailing slash added)", () => {
-    expect(absoluteTargetOf("https://example.org")).toBe("https://example.org/");
+    expect(resolveAbsoluteTarget("https://example.org")).toBe("https://example.org/");
   });
 
   it("adds http:// to a www. prefix that has at least two dots", () => {
-    expect(absoluteTargetOf("www.example.org")).toBe("http://www.example.org/");
+    expect(resolveAbsoluteTarget("www.example.org")).toBe("http://www.example.org/");
   });
 
   it("adds NOTHING to a www. with only one dot: it is not a host name", () => {
-    expect(absoluteTargetOf("www.example")).toBeUndefined();
+    expect(resolveAbsoluteTarget("www.example")).toBeUndefined();
   });
 
   it("refuses a protocol that pdf.js did not keep", () => {
-    expect(absoluteTargetOf("javascript:alert(1)")).toBeUndefined();
-    expect(absoluteTargetOf("file:///etc/passwd")).toBeUndefined();
+    expect(resolveAbsoluteTarget("javascript:alert(1)")).toBeUndefined();
+    expect(resolveAbsoluteTarget("file:///etc/passwd")).toBeUndefined();
   });
 
   it("keeps mailto, tel and ftp", () => {
-    expect(absoluteTargetOf("mailto:a@example.org")).toBe("mailto:a@example.org");
-    expect(absoluteTargetOf("tel:+33123")).toBe("tel:+33123");
-    expect(absoluteTargetOf("ftp://ftp.example.org/x")).toBe("ftp://ftp.example.org/x");
+    expect(resolveAbsoluteTarget("mailto:a@example.org")).toBe("mailto:a@example.org");
+    expect(resolveAbsoluteTarget("tel:+33123")).toBe("tel:+33123");
+    expect(resolveAbsoluteTarget("ftp://ftp.example.org/x")).toBe("ftp://ftp.example.org/x");
   });
 
   it("refuses a relative target: pdf.js put it in unsafeUrl, not in url", () => {
-    expect(absoluteTargetOf("/sitemap.xml")).toBeUndefined();
+    expect(resolveAbsoluteTarget("/sitemap.xml")).toBeUndefined();
   });
 
   it("🔴 re-reads the bytes as UTF-8, as pdf.js did: « à » encoded on two bytes becomes « à »", () => {
     // The bytes C3 A0 ("à" in UTF-8) read as latin1 give "Ã" + "NBSP"; re-read as UTF-8 they give "à" again.
-    expect(absoluteTargetOf("https://e.org/Ã ")).toBe("https://e.org/%C3%A0");
+    expect(resolveAbsoluteTarget("https://e.org/Ã ")).toBe("https://e.org/%C3%A0");
   });
 
   it("leaves a string that is not valid UTF-8 as it is, as pdf.js did", () => {
     // A lone 0xFF is not UTF-8: pdf.js kept the original string, which then encodes as latin1 percent.
-    expect(absoluteTargetOf("https://e.org/ÿ")).toBe("https://e.org/%C3%BF");
+    expect(resolveAbsoluteTarget("https://e.org/ÿ")).toBe("https://e.org/%C3%BF");
   });
 });
 

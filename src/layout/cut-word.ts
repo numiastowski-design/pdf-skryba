@@ -3,7 +3,7 @@
  * Decides that two lines join with NO separator because the upper one ends on a word the layout broke (a LETTER
  * before the hyphen, a LETTER after it, and no blank at the end of the upper line); that two published paragraphs
  * split inside such a word are one (`joinCutParagraphs`); whether the hyphen of a cut word stays
- * (`resolveCutHyphens`), and in which language's table (`hyphenationLanguageOf`: the document's).
+ * (`resolveCutHyphens`), and in which language's table (`selectHyphenationLanguage`: the document's).
  * Not here: the wrap junction INSIDE a table cell, a different and wider rule (`./cell-text.ts#endsOnJoiningHyphen`:
  * anything ending on `-` or `_` joins, safe only because it is reached for a line whose last word did not fit the
  * cell's drawn edge); nor what a junction without a cut word writes (a space in the page flow, a `\n` in a cell
@@ -58,7 +58,7 @@ import type { IRBlock } from "doc-ir";
 import { mapBlockChildren, mapInlines, walkInlines } from "doc-ir/internal";
 import type { PageLanguage } from "doc-ir";
 import { detectLanguage } from "doc-ir/language";
-import { legalCutOf } from "./hyphenation";
+import { buildLegalCutTest } from "./hyphenation";
 
 /** The upper line ends on a letter followed by a hyphen. */
 const CUT_WORD_END = /\p{L}-$/u;
@@ -66,7 +66,7 @@ const CUT_WORD_END = /\p{L}-$/u;
 const CUT_WORD_START = /^\p{L}/u;
 
 /** Whether `previous` ends on a word the layout cut and `line` goes on with it (see the header for why it is narrow). */
-export const cutAcrossLines = (previous: string, line: string): boolean =>
+export const isCutAcrossLines = (previous: string, line: string): boolean =>
   previous === previous.trimEnd() && CUT_WORD_END.test(previous) && CUT_WORD_START.test(line);
 
 /** The character a page-flow join writes IN PLACE of the hyphen of a cut word, until the document is read whole
@@ -179,7 +179,7 @@ const continuesCutWord = (upper: IRBlock, upperText: string, lower: IRBlock, low
   isProse(lower) &&
   isSameProseKind(upper, lower) &&
   LOWERCASE_START.test(lowerText) &&
-  cutAcrossLines(upperText, lowerText);
+  isCutAcrossLines(upperText, lowerText);
 
 /** The inlines of a chain of blocks, in ONE pass (rebuilding the growing block at each merge was quadratic on a
  *  hostile page of thousands of « a- » paragraphs). Every block but the last has its final hyphen turned
@@ -214,7 +214,7 @@ const mergeChainInlines = (chain: readonly ProseBlock[]): ProseInline[] => {
 /** A WORD THE PAPER CUT NEVER ENDS A PARAGRAPH. Measured over 155 real PDFs: 393 published blocks ended on
  *  « letter- », and 300 had their continuation in the VERY NEXT block: « non- monetised », « régu- lièrement », two
  *  non-words a search cannot find.
- *  The upper block ends on a cut word (`cutAcrossLines`) and the next one starts LOWERCASE: they become one block, joined
+ *  The upper block ends on a cut word (`isCutAcrossLines`) and the next one starts LOWERCASE: they become one block, joined
  *  by the cut mark, and `resolveCutHyphens` then decides the hyphen as for any line of a paragraph. A capital or a digit
  *  after the hyphen stays apart: a new sentence or a figure is as likely as a continuation.
  *  WRITTEN LIMITS: the other 79 blocks find their continuation two to seven blocks further, in a newsletter whose columns
@@ -251,7 +251,7 @@ export const joinCutParagraphs = (blocks: readonly IRBlock[]): IRBlock[] => {
  *  deterministic (`doc-ir/language`). A language without a table gets NONE: the hyphen stays unless the document
  *  writes the whole word, ugly and visible rather than a wrong table deciding. A document too short or too mixed to
  *  tell keeps the page's language. */
-export const hyphenationLanguageOf = (
+export const selectHyphenationLanguage = (
   pages: readonly IRBlock[][],
   pageLanguage: PageLanguage | undefined,
 ): PageLanguage | undefined => {
@@ -287,12 +287,12 @@ const collectVocabularies = (pages: readonly IRBlock[][]): { words: Set<string>;
 /** EVERY CUT MARK OF A DOCUMENT, RESOLVED: the hyphen goes when the document writes the joined word elsewhere (any
  *  case), or when the cut is a legal hyphenation point of the page's language and nothing refuses it (see the header);
  *  else it comes back. The vocabularies are read from every inline of every page, marked words left out. */
-export const resolveCutHyphens = (pages: readonly IRBlock[][], lang?: PageLanguage): IRBlock[][] => {
+export const resolveCutHyphens = (pages: readonly IRBlock[][], language?: PageLanguage): IRBlock[][] => {
   const { words, hyphenated } = collectVocabularies(pages);
-  const isLegalCut = lang === undefined ? undefined : legalCutOf(lang);
+  const isLegalCut = language === undefined ? undefined : buildLegalCutTest(language);
   const shouldJoin = (left: string, right: string): boolean => {
     if (words.has(`${left}${right}`.toLowerCase())) return true;
-    if (lang === "fr" && FRENCH_CONTRACTED_RELATIVES.has(`${left}${right}`.toLowerCase())) return true;
+    if (language === "fr" && FRENCH_CONTRACTED_RELATIVES.has(`${left}${right}`.toLowerCase())) return true;
     if (hyphenated.has(`${left}-${right}`.toLowerCase())) return false;
     // Both halves are words of the document: a compound cut at its own hyphen (see the header).
     if (words.has(left.toLowerCase()) && words.has(right.toLowerCase())) return false;

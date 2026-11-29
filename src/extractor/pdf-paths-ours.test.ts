@@ -3,18 +3,18 @@
  *  its sub-path, and every coordinate is a Float32 value. */
 import { describe, expect, it } from "vitest";
 
-import { PathBuilder, PATH_OPS } from "./pdf-paths-ours";
-import { readContentOps } from "./pdf-objects/content";
-import type { PdfPathArg } from "./pdf-ops";
+import { PathBuilder, PATH_OPERATORS } from "./pdf-paths-ours";
+import { readContentOperators } from "./pdf-objects/content";
+import type { PdfPathOperand } from "./pdf-ops";
 
-/** The painted paths of a stream, in order: one `PdfPathArg` per painting operator, a painting with no segment included.
+/** The painted paths of a stream, in order: one `PdfPathOperand` per painting operator, a painting with no segment included.
  *  The product feeds `PathBuilder` from `pdf-ops-ours.ts`; this is the same loop, on a bare stream. */
-function pathsOf(stream: string): PdfPathArg[] {
+function pathsOf(stream: string): PdfPathOperand[] {
   const builder = new PathBuilder();
-  const out: PdfPathArg[] = [];
-  for (const { op, operands } of readContentOps(Buffer.from(stream, "latin1"))) {
-    if (!PATH_OPS.has(op)) continue;
-    const painted = builder.feed(op, operands);
+  const out: PdfPathOperand[] = [];
+  for (const { operator, operands } of readContentOperators(Buffer.from(stream, "latin1"))) {
+    if (!PATH_OPERATORS.has(operator)) continue;
+    const painted = builder.feed(operator, operands);
     if (painted !== undefined) out.push(painted);
   }
   return out;
@@ -35,7 +35,7 @@ describe("PathBuilder: the painted paths of a page, read from our stream", () =>
   it("a painted rectangle is four closed sides, painted at once", () => {
     expect(pathsOf("10 20 30 40 re f")).toEqual([
       {
-        paintOp: 0,
+        paintOperator: 0,
         paint: "fill",
         minMax: [10, 20, 40, 60],
         subpaths: [
@@ -80,7 +80,7 @@ describe("PathBuilder: the painted paths of a page, read from our stream", () =>
   });
 
   it("a path without a segment is a painting like the others", () => {
-    expect(pathsOf("f")).toEqual([{ paintOp: 0, paint: "fill", subpaths: [] }]);
+    expect(pathsOf("f")).toEqual([{ paintOperator: 0, paint: "fill", subpaths: [] }]);
   });
 
   it("coordinates are single-precision floats, as in pdf.js's buffer", () => {

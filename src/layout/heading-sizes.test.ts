@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_HEADING_SIZE_RATIO, sizeClasses } from "./heading-sizes";
+import { DEFAULT_HEADING_SIZE_RATIO, classifySizes } from "./heading-sizes";
 
 /** Every distribution below was measured on a real document (size × characters of the prose outside tables), not
  *  written: an invented one would test what we believe a document holds. This test reads no file. */
@@ -29,7 +29,7 @@ describe("sizeClasses with page facts", () => {
       ],
       10,
     );
-    const { levels } = sizeClasses(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
+    const { levels } = classifySizes(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
     expect(levels.get(24)).toBe(1);
     expect(levels.get(20)).toBe(1);
   });
@@ -48,7 +48,7 @@ describe("sizeClasses with page facts", () => {
       ],
       15,
     );
-    const { levels } = sizeClasses(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
+    const { levels } = classifySizes(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
     expect(levels.get(18)).toBeUndefined();
     expect([levels.get(30), levels.get(20), levels.get(16), levels.get(14)]).toEqual([1, 1, 2, 3]);
     // The rule path (headings at the body size) sits one level under the deepest ranked section size.
@@ -68,7 +68,7 @@ describe("sizeClasses with page facts", () => {
       ],
       13,
     );
-    const { levels } = sizeClasses(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
+    const { levels } = classifySizes(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
     expect([levels.get(25), levels.get(20)]).toEqual([1, 1]);
   });
 
@@ -83,7 +83,7 @@ describe("sizeClasses with page facts", () => {
       ],
       2,
     );
-    const { levels } = sizeClasses(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
+    const { levels } = classifySizes(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
     expect([levels.get(22), levels.get(14)]).toEqual([1, 1]);
   });
 
@@ -98,7 +98,7 @@ describe("sizeClasses with page facts", () => {
       ],
       3,
     );
-    const { levels } = sizeClasses(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
+    const { levels } = classifySizes(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
     expect(levels.get(16)).toBeUndefined();
     expect([levels.get(24), levels.get(20)]).toEqual([1, 1]);
   });
@@ -112,7 +112,7 @@ describe("sizeClasses with page facts", () => {
       ],
       1,
     );
-    const { levels } = sizeClasses(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
+    const { levels } = classifySizes(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
     expect([levels.get(22), levels.get(14)]).toEqual([1, 2]);
   });
 
@@ -126,12 +126,12 @@ describe("sizeClasses with page facts", () => {
       ],
       3,
     );
-    const { levels } = sizeClasses(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
+    const { levels } = classifySizes(d.charsBySize, DEFAULT_HEADING_SIZE_RATIO, d.facts);
     expect([levels.get(30), levels.get(20), levels.get(16)]).toEqual([1, 1, 2]);
   });
 
   it("without facts, the ladder is unchanged and the rule path stays at 2", () => {
-    const { levels } = sizeClasses(
+    const { levels } = classifySizes(
       new Map([
         [11, 849],
         [14, 62],

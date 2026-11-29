@@ -4,7 +4,7 @@
  *
  *  THREE OUTCOMES, BECAUSE THERE ARE THREE STATES OF KNOWLEDGE:
  *   - `bold`    — a reading ruled FOR.
- *   - `normal`  — a reading ruled AGAINST (`pdf-font-objects.ts#ourWeightOf`: a `/FontWeight` below 600, or one of the
+ *   - `normal`  — a reading ruled AGAINST (`pdf-font-objects.ts#classifyFontWeight`: a `/FontWeight` below 600, or one of the
  *                 standard 14 fonts with no weight in its name).
  *   - `unknown` — nobody ruled. This is not "not bold": it is ignorance, named so that another reading can fill it.
  *
@@ -23,7 +23,7 @@ export type FontWeight = "bold" | "normal" | "unknown";
 
 /**
  * "Bold by name": `bold` anywhere in the font's name, case ignored. Narrower than the name rule of
- * `pdf-font-objects.ts#ourWeightOf`, which also reads `Black` and `Heavy`.
+ * `pdf-font-objects.ts#classifyFontWeight`, which also reads `Black` and `Heavy`.
  *
  * It catches `Bold`, `SemiBold`, `DemiBold`, `ExtraBold` — all the weights built on the word. It misses `Black`, `Heavy`,
  * and any mute name.
@@ -32,7 +32,7 @@ const BOLD_NAME_PATTERN = /bold/i;
 
 /** What this module needs to read about a font object (the one from our reader, `pdf-font-objects.ts`). The shape
  *  is deliberately minimal and everything in it is optional. Describing less means depending on less. */
-export interface FontLike {
+export interface FontWeightSource {
   name?: unknown;
   bold?: unknown;
   missingFile?: unknown;
@@ -42,7 +42,7 @@ export interface FontLike {
  * The weight of a font, read in order: what the font object asserts, then what
  * the name says, then abstention.
  */
-export function fontWeight(font: FontLike | undefined): FontWeight {
+export function readFontWeight(font: FontWeightSource | undefined): FontWeight {
   // The font object has ruled: its answer is authoritative in BOTH directions.
   if (font?.bold === true) return "bold";
   if (font?.bold === false) return "normal";

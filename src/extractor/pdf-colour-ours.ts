@@ -13,25 +13,30 @@ const toHexByte = (value: number): string => {
 };
 
 /** A grey level in [0, 1] as the RGB hex string. */
-export function greyHex(grey: number): string {
+export function formatGreyHex(grey: number): string {
   const hexByte = toHexByte(grey * 255);
   return `#${hexByte}${hexByte}${hexByte}`;
 }
 
 /** Red, green and blue in [0, 1] as the RGB hex string. */
-export function rgbHex(red: number, green: number, blue: number): string {
+export function formatRgbHex(red: number, green: number, blue: number): string {
   return `#${toHexByte(red * 255)}${toHexByte(green * 255)}${toHexByte(blue * 255)}`;
 }
 
 /** Cyan, magenta, yellow and black in [0, 1] as the RGB hex string (the DeviceCMYK polynomial, bytes 0–255). */
-export function cmykHex(cyan: number, magenta: number, yellow: number, black: number): string {
-  const [red, green, blue] = cmykBytes(cyan, magenta, yellow, black);
+export function formatCmykHex(cyan: number, magenta: number, yellow: number, black: number): string {
+  const [red, green, blue] = convertCmykToRgb(cyan, magenta, yellow, black);
   return `#${toHexByte(red)}${toHexByte(green)}${toHexByte(blue)}`;
 }
 
 /** The same conversion as numbers: red, green, blue in [0, 255] (not rounded), for pixel loops. `c`, `m`, `y`, `k`
  *  are the component names of the standard's DeviceCMYK formulas. */
-export function cmykBytes(cyan: number, magenta: number, yellow: number, black: number): [number, number, number] {
+export function convertCmykToRgb(
+  cyan: number,
+  magenta: number,
+  yellow: number,
+  black: number,
+): [number, number, number] {
   const c = cyan;
   const m = magenta;
   const y = yellow;

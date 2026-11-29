@@ -1,25 +1,25 @@
 /**
  * TWO READINGS OF THE SAME RULE, HELD AGAINST EACH OTHER (03/11/2026). `decodeToImageFilter` decides a picture's filter
- * chain while DECODING it; `chainRefusal` decides the same thing from the NAMES alone, without touching a byte, so that
+ * chain while DECODING it; `findFilterChainRefusal` decides the same thing from the NAMES alone, without touching a byte, so that
  * a cause can be named for a picture nobody decoded (`pdf-image-refusal.ts`). Two readings that may disagree are worth
  * nothing: this file is the test that holds them equal, chain by chain.
  *
- * What `chainRefusal` cannot see is deliberate and written: a refusal only the BYTES give — a truncated stream, a wrong
+ * What `findFilterChainRefusal` cannot see is deliberate and written: a refusal only the BYTES give — a truncated stream, a wrong
  * checksum, the decoded ceiling. Those cases are listed apart below, and the asymmetry is asserted, not hidden.
  */
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
-import { chainRefusal, decodeToImageFilter } from "./streams";
+import { findFilterChainRefusal, decodeToImageFilter } from "./streams";
 import { PdfObjectsRefusal } from "./refusal";
-import type { PdfDict, PdfValue } from "./objects";
+import type { PdfDictionary, PdfValue } from "./objects";
 
 const name = (value: string): PdfValue => ({ kind: "name", value });
 const array = (items: PdfValue[]): PdfValue => ({ kind: "array", items });
-const dictOf = (filter?: PdfValue): PdfDict => new Map(filter === undefined ? [] : [["Filter", filter]]);
+const dictOf = (filter?: PdfValue): PdfDictionary => new Map(filter === undefined ? [] : [["Filter", filter]]);
 
 /** Does the decoding refuse this chain? `undefined` when it goes through, "filters" when it refuses it as a chain. */
-const decodingRefusal = (dict: PdfDict, data: Uint8Array): "filters" | undefined => {
+const decodingRefusal = (dict: PdfDictionary, data: Uint8Array): "filters" | undefined => {
   try {
     decodeToImageFilter(data, dict);
     return undefined;
@@ -49,14 +49,14 @@ describe("chainRefusal says exactly what decodeToImageFilter refuses, from the n
     ["/Filter holding a number", { kind: "number", value: 1 } satisfies PdfValue, flated],
   ])("%s", (_case, filter, data) => {
     const dict = dictOf(filter);
-    expect(chainRefusal(dict)).toBe(decodingRefusal(dict, data));
+    expect(findFilterChainRefusal(dict)).toBe(decodingRefusal(dict, data));
   });
 });
 
 describe("what only the BYTES can refuse, and the names cannot", () => {
   it("a Flate stream that is not Flate: the names say nothing, the decoding refuses", () => {
     const dict = dictOf(name("FlateDecode"));
-    expect(chainRefusal(dict)).toBeUndefined();
+    expect(findFilterChainRefusal(dict)).toBeUndefined();
     expect(() => decodeToImageFilter(Uint8Array.from([1, 2, 3]), dict)).toThrow(PdfObjectsRefusal);
   });
 });

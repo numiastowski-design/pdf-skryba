@@ -60,7 +60,7 @@ function nestedBlockListsOf(block: IRBlock): readonly (readonly IRBlock[])[] {
  *  cache entry. */
 const pngByPixels = new WeakMap<object, { png: { bytes: Uint8Array; mimeType: string } | undefined }>();
 
-export const pageFigures = (
+export const findPageFigures = (
   store: ImageStore,
   cost: ExtractionCost,
   page: {

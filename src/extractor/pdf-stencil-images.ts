@@ -12,17 +12,17 @@
  *  cause `mask` at the counter, which says to look.
  *  NOT here: where the colour comes from (`pdf-source.ts`), the PNG (`png.ts`), the placement (`pdf-page-figures.ts`). */
 
-import { singleFilterOf } from "./pdf-objects/document";
+import { readSingleFilter } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
-import type { PdfDict, PdfStream } from "./pdf-objects/objects";
+import type { PdfDictionary, PdfStream } from "./pdf-objects/objects";
 import type { DecodedImageObject } from "./pdf-ccitt-images";
 import {
-  objectRefOf,
+  readObjectReferenceKey,
   decodeArrayOf,
-  nameOf,
-  numberOf,
-  pictureSizeOk,
+  readName,
+  readNumber,
+  isImageSizeAllowed,
   type PictureScope,
   unpackSamples,
 } from "./pdf-image-pixels";
@@ -39,15 +39,15 @@ function parseHexColour(colour: string | undefined): readonly [number, number, n
 }
 
 /** Whether the dictionary is a stencil mask this module reads: an image mask of one bit, Flate-coded or uncoded. */
-function isStencilSupported(doc: PdfObjectsDocument, dict: PdfDict): boolean {
-  if (nameOf(doc.resolve(dict.get("Subtype"))) !== "Image") return false;
+function isStencilSupported(doc: PdfObjectsDocument, dict: PdfDictionary): boolean {
+  if (readName(doc.resolve(dict.get("Subtype"))) !== "Image") return false;
   // By its value: `/ImageMask false` is no stencil mask. An ordinary image reaching this module would otherwise be
   // painted as a stencil mask, in one colour.
   const imageMask = doc.resolve(dict.get("ImageMask"));
   if (imageMask?.kind !== "bool" || !imageMask.value) return false;
-  const bitsPerComponent = numberOf(doc.resolve(dict.get("BitsPerComponent")));
+  const bitsPerComponent = readNumber(doc.resolve(dict.get("BitsPerComponent")));
   if (bitsPerComponent !== undefined && bitsPerComponent !== 1) return false;
-  const filter = singleFilterOf(doc, dict);
+  const filter = readSingleFilter(doc, dict);
   return filter === undefined || filter === "FlateDecode";
 }
 
@@ -78,11 +78,11 @@ interface StencilLayout {
 
 /** The size and the sample that PAINTS, or `undefined` when the stencil mask is not one we read. §8.9.6.2: the default
  *  `/Decode` of an image mask is [0 1], so a sample of 0 paints; [1 0] swaps them. */
-function readStencilLayout(doc: PdfObjectsDocument, dict: PdfDict): StencilLayout | undefined {
+function readStencilLayout(doc: PdfObjectsDocument, dict: PdfDictionary): StencilLayout | undefined {
   if (!isStencilSupported(doc, dict)) return undefined;
-  const width = numberOf(doc.resolve(dict.get("Width")));
-  const height = numberOf(doc.resolve(dict.get("Height")));
-  if (width === undefined || height === undefined || !pictureSizeOk(width, height)) return undefined;
+  const width = readNumber(doc.resolve(dict.get("Width")));
+  const height = readNumber(doc.resolve(dict.get("Height")));
+  if (width === undefined || height === undefined || !isImageSizeAllowed(width, height)) return undefined;
   const decodes = decodeArrayOf(doc, dict, 1);
   if (decodes === null) return undefined;
   return { width, height, paintsOn: decodes?.[0]?.[0] === 1 ? 1 : 0 };
@@ -106,7 +106,7 @@ function readSamples(
 
 /** The stencil mask `name` of the page, painted in `colour`, as the object the image reader takes (RGBA), or
  *  `undefined` when it is not one we read. */
-export function stencilImageObjectOf(
+export function decodeStencilImageObject(
   doc: PdfObjectsDocument,
   scope: PictureScope,
   name: string,
@@ -123,5 +123,5 @@ export function stencilImageObjectOf(
   const samples = readSamples(doc, stream, layout.width, layout.height);
   if (samples === undefined) return undefined;
   const data = buildPixels(samples, rgb, layout.paintsOn, layout.width * layout.height);
-  return { ref: objectRefOf(declared), width: layout.width, height: layout.height, kind: kinds.rgba, data };
+  return { ref: readObjectReferenceKey(declared), width: layout.width, height: layout.height, kind: kinds.rgba, data };
 }

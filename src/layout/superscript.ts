@@ -4,7 +4,7 @@
  *  Not here: the line grouping itself (`./fragment-cells.ts`, `extractor/pdf-lines.ts#groupItemsIntoLines`), nor the `sup`
  *  mark of the page flow (`extractor/pdf-lines.ts#isRaisedCall`; a table cell says it through `./cell-text.ts#CellLine.raised`). */
 import { BULLET } from "./list";
-import { modeOf } from "./mode";
+import { findMode } from "./mode";
 
 /**
  * A SUPERSCRIPT BELONGS TO ITS LINE.
@@ -167,7 +167,7 @@ export const reseatListMarkers = <T extends SuperscriptReading>(groups: T[][], s
 /** The DOMINANT size of a line's items: the size carrying the most characters, a tie going to the LARGER size (between two halves,
  *  the one that carries the title). The ONE reading of a line's host size, shared by the page flow (`extractor/pdf-lines.ts`) and
  *  the table cells (`./cell-text.ts#raisedCallsOf`). */
-export const dominantSizeByChars = <T>(
+export const findDominantSizeByCharacters = <T>(
   items: readonly T[],
   textOf: (item: T) => string,
   sizeOf: (item: T) => number,
@@ -175,7 +175,7 @@ export const dominantSizeByChars = <T>(
   const characterCountBySize = new Map<number, number>();
   for (const item of items)
     characterCountBySize.set(sizeOf(item), (characterCountBySize.get(sizeOf(item)) ?? 0) + textOf(item).length);
-  return modeOf(characterCountBySize, "largest") ?? 0;
+  return findMode(characterCountBySize, "largest") ?? 0;
 };
 
 /** What the rule reads of a run: its box and its text size (the page flow carries `fontSize`, a table glyph its

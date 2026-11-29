@@ -3,7 +3,7 @@
  *  Not here: the grid the page draws (`./vector-grid.ts`), the placement of the fragments in the cells
  *  (`./fragment-cells.ts`), nor the prose-or-columns discriminant (`./column-discriminant.ts`). */
 
-import { maxOf } from "../lib/extent";
+import { computeMaximum } from "../lib/extent";
 import type { Fragment, TableGrid } from "doc-ir/internal";
 import { CLUSTER_TOLERANCE, clusterGroups, MIN_BOUNDARIES } from "./position-clusters";
 
@@ -125,7 +125,8 @@ export function buildGridFromAlignedRows(
   const rightEdges = textFragments
     .filter((fragment) => fragment.x >= lastColumnStart - CLUSTER_TOLERANCE)
     .map((fragment) => fragment.x + fragment.width);
-  const maxRightEdge = rightEdges.length > 0 ? maxOf(rightEdges, (edge) => edge) : lastColumnStart + typicalHeight;
+  const maxRightEdge =
+    rightEdges.length > 0 ? computeMaximum(rightEdges, (edge) => edge) : lastColumnStart + typicalHeight;
   colBoundaries.push(maxRightEdge + typicalHeight / 2);
 
   return { rowBoundaries, colBoundaries };

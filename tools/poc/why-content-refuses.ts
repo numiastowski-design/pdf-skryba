@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 
-import { readContentOps } from "../../src/extractor/pdf-objects/content";
+import { readContentOperators } from "../../src/extractor/pdf-objects/content";
 import { openPdfObjects } from "../../src/extractor/pdf-objects/document";
 import type { PdfValue } from "../../src/extractor/pdf-objects/objects";
 import { PdfObjectsRefusal } from "../../src/extractor/pdf-objects/refusal";
@@ -54,7 +54,7 @@ function report(path: string): void {
         return;
       }
       try {
-        readContentOps(data);
+        readContentOperators(data);
       } catch (error) {
         if (!(error instanceof PdfObjectsRefusal)) throw error;
         console.log(`${path}\n  p${pageNumber} flux ${index} : ${error.message}`);

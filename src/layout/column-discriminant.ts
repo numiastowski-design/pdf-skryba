@@ -4,8 +4,8 @@
  *  (`./vector-grid.ts`, `./aligned-grid.ts`). */
 
 import type { Fragment } from "doc-ir/internal";
-import { modeOf } from "./mode";
-import { dominantTextSize } from "./text-size";
+import { findMode } from "./mode";
+import { findDominantTextSize } from "./text-size";
 
 // Four stages. Stage 0 is `buildGridFromVectorLines` (`./vector-grid.ts`), which decides alone when the document
 // draws its grid; the other three live here, on geometry only.
@@ -71,7 +71,7 @@ export function detectColumnGutter(
   if (!(right - left <= COLUMN_GUTTER_MAX_SPAN)) return undefined;
   const width = Math.ceil(right - left);
   if (width <= 0) return undefined;
-  const bodySize = dominantTextSize(allFragments);
+  const bodySize = findDominantTextSize(allFragments);
   const minGutterWidth =
     bodySize !== undefined && bodySize > 0 ? GUTTER_MIN_WIDTH_RATIO * bodySize : GUTTER_MIN_WIDTH_FALLBACK;
 
@@ -138,7 +138,7 @@ export interface VerticalRhythm {
 
 /** The histogram of vertical gaps between consecutive lines, rounded to the point. Expects the lines sorted by
  *  decreasing ordinate. */
-export function verticalRhythm(fragmentsByLine: readonly Fragment[][]): VerticalRhythm | undefined {
+export function measureVerticalRhythm(fragmentsByLine: readonly Fragment[][]): VerticalRhythm | undefined {
   const baselines = fragmentsByLine
     .map((line) => line.find((fragment) => fragment.text.trim().length > 0)?.y)
     .filter((y): y is number => y !== undefined);
@@ -149,10 +149,10 @@ export function verticalRhythm(fragmentsByLine: readonly Fragment[][]): Vertical
   if (gaps.length === 0) return undefined;
   const histogram = new Map<number, number>();
   for (const gap of gaps) histogram.set(gap, (histogram.get(gap) ?? 0) + 1);
-  const mode = modeOf(histogram, "smallest")!;
+  const mode = findMode(histogram, "smallest")!;
   const otherGaps = new Map(histogram);
   otherGaps.delete(mode);
-  const second = modeOf(otherGaps, "smallest");
+  const second = findMode(otherGaps, "smallest");
   return {
     mode,
     modeCount: histogram.get(mode)!,
@@ -173,7 +173,7 @@ export function verticalRhythm(fragmentsByLine: readonly Fragment[][]): Vertical
  * mode and is not seen.
  */
 export function hasRepeatedSecondRhythm(fragmentsByLine: readonly Fragment[][]): boolean {
-  const rhythm = verticalRhythm(fragmentsByLine);
+  const rhythm = measureVerticalRhythm(fragmentsByLine);
   return rhythm !== undefined && rhythm.secondCount >= MIN_SECOND_RHYTHM_OCCURRENCES;
 }
 
@@ -209,7 +209,7 @@ export interface BandFragment {
  * On the cuts the gutter really kept, the poorer band of a label column read as text measures 1.00 to 3.57 words per
  * fragment, that of real prose columns 5.75: `MIN_WORDS_PER_FRAGMENT` falls in the gap, so no new threshold.
  */
-export function bandsCarryProse(fragments: readonly BandFragment[], cut: number): boolean {
+export function hasProseInBands(fragments: readonly BandFragment[], cut: number): boolean {
   const textFragments = fragments.filter((fragment) => fragment.text.trim().length > 0);
   // Both bands must carry prose: a page with one empty band is in one column.
   for (const isOnSide of [
@@ -264,7 +264,7 @@ export function looksLikeTextColumns(fragmentsByLine: readonly Fragment[][], cut
     .map((line) => line.filter((fragment) => fragment.text.trim().length > 0))
     .filter((line) => line.length > 0);
   if (lines.length < MIN_COLUMN_LINES) return false;
-  if (!bandsCarryProse(lines.flat(), cut)) return false;
+  if (!hasProseInBands(lines.flat(), cut)) return false;
   for (const isOnSide of [
     (fragment: Fragment) => fragment.x + fragment.width / 2 < cut,
     (fragment: Fragment) => fragment.x + fragment.width / 2 >= cut,

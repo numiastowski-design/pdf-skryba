@@ -4,7 +4,7 @@
  *  NOT here: the read of the structure tree (`extractor/pdf-source.ts`), where the geometric segments come from
  *  (`extractor/pdf-bands.ts`), nor any use of the tree's structure TYPES, which never cross the boundary — one exception,
  *  `Note` content drawn below the rest of the page is ranked at the end (`declaredRanks`, through
- *  `extractor/pdf-source.ts#notesAfterText`). */
+ *  `extractor/pdf-source.ts#placeNotesAfterText`). */
 
 /**
  * The tags are taken for the order, never for the type.
@@ -45,7 +45,7 @@
  */
 
 import type { PositionedItem } from "./pdf-model";
-import { notesAfterText, type PdfSourcePage } from "./pdf-source";
+import { placeNotesAfterText, type PdfSourcePage } from "./pdf-source";
 
 /**
  * The declared rank of each of a page's text cycles, by cycle index — or
@@ -61,7 +61,7 @@ import { notesAfterText, type PdfSourcePage } from "./pdf-source";
 export const declaredRanks = (page: PdfSourcePage): readonly (number | undefined)[] | undefined => {
   const tree = page.declaredOrder;
   if (tree === undefined || tree.length === 0) return undefined;
-  const declared = page.noteIds === undefined ? tree : notesAfterText(tree, page.runs, page.noteIds);
+  const declared = page.noteIds === undefined ? tree : placeNotesAfterText(tree, page.runs, page.noteIds);
   // FIRST OCCURRENCE WINS. A marked-content identifier named twice in one tree is read at the first place it is named;
   // taking the last would move the text forward for no stated reason.
   const rankOfId = new Map<string, number>();

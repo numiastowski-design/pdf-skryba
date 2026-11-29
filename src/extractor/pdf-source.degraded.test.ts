@@ -19,8 +19,8 @@ vi.mock("./pdf-ops", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./pdf-ops")>();
   return {
     ...actual,
-    decodeOps: (...args: Parameters<typeof actual.decodeOps>) => {
-      const ops = actual.decodeOps(...args);
+    decodeOperators: (...args: Parameters<typeof actual.decodeOperators>) => {
+      const ops = actual.decodeOperators(...args);
       return state.extraOps ? [...ops, ...state.extraOps] : ops;
     },
   };
@@ -41,14 +41,14 @@ vi.mock("./glyph-positions", async (importOriginal) => {
   return {
     ...actual,
     // `pdf-source.ts` reads the glyphs once (`readGlyphs`) then filters them: the filter is the step where the failure is injected.
-    filteredGlyphs: (...args: Parameters<typeof actual.filteredGlyphs>) => {
+    filterGlyphs: (...args: Parameters<typeof actual.filterGlyphs>) => {
       if (state.glyphFailure !== undefined) throw new Error(state.glyphFailure);
-      return actual.filteredGlyphs(...args);
+      return actual.filterGlyphs(...args);
     },
   };
 });
 
-import { emptyExtractionCost } from "./extraction-cost";
+import { createExtractionCost } from "./extraction-cost";
 import { readPdfSource } from "./pdf-source";
 
 const HIDDEN = "uniqhiddenword";
@@ -158,14 +158,14 @@ describe("readPdfSource: the best-effort reads", () => {
   it("links come from our document, on pages with text only; a page without text has none and keeps no cost", async () => {
     // Links are read from OUR document since 31/10/2026 (`pdf-links-ours.ts`); pdf.js, removed on 01/11/2026, no longer
     // read them. A document that our reader refuses therefore has no links, and its text is published all the same.
-    const cost = emptyExtractionCost();
+    const cost = createExtractionCost();
     const source = await readPdfSource(bytes, { cost });
     expect(texts(source.pages[1]!)).toContain("uniqvistwo");
     expect(cost).not.toHaveProperty("getAnnotations");
 
     const empty = await PDFDocument.create();
     empty.addPage([612, 792]);
-    const noText = emptyExtractionCost();
+    const noText = createExtractionCost();
     const emptySource = await readPdfSource(await empty.save(), { cost: noText });
     expect(emptySource.pages[0]!.links).toEqual([]);
   }, 60_000);
@@ -185,7 +185,7 @@ describe("readPdfSource: the best-effort reads", () => {
     const plain = await readPdfSource(bytes);
     expect(plain.pages.every((p) => p.glyphs.length === 0 && !("glyphsUnavailable" in p))).toBe(true);
 
-    const cost = emptyExtractionCost();
+    const cost = createExtractionCost();
     const asked = await readPdfSource(bytes, { cost, wantGlyphs: () => true });
     expect(asked.pages.every((p) => p.glyphs.length > 0 && !("glyphsUnavailable" in p))).toBe(true);
     expect(cost.glyphFragments).toBe(asked.pages.reduce((n, p) => n + p.glyphs.length, 0));
@@ -193,7 +193,7 @@ describe("readPdfSource: the best-effort reads", () => {
     // Security review of 02/11/2026, finding 10: the reason is ours, a word of a closed list (16/11/2026). The text of a native error can carry what the
     // file chose (a property name read off a malformed dictionary), so it is read to classify and never stored.
     state.glyphFailure = "boom with a title from the client's file";
-    const failedCost = emptyExtractionCost();
+    const failedCost = createExtractionCost();
     const failed = await readPdfSource(bytes, { cost: failedCost, wantGlyphs: () => true });
     expect(failed.pages.map((p) => p.glyphsUnavailable)).toEqual(["unexpected", "unexpected"]);
     expect(failed.pages.every((p) => p.glyphs.length === 0 && p.runs.length === 0)).toBe(true);
@@ -201,12 +201,12 @@ describe("readPdfSource: the best-effort reads", () => {
   }, 60_000);
 
   it("operators are kept where a predicate asks, and every page's are counted (our reader names them all); a predicate for glyphs implies operators", async () => {
-    const cost = emptyExtractionCost();
+    const cost = createExtractionCost();
     const none = await readPdfSource(bytes, { cost });
     expect(none.pages.every((p) => p.ops.length === 0)).toBe(true);
     expect(cost.operatorsWalked).toBeGreaterThan(0);
 
-    const ops = emptyExtractionCost();
+    const ops = createExtractionCost();
     const second = await readPdfSource(bytes, { cost: ops, wantOps: (i) => i === 1 });
     expect(second.pages[0]!.ops).toEqual([]);
     expect(second.pages[1]!.ops.length).toBeGreaterThan(0);

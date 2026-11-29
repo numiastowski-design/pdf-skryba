@@ -5,12 +5,12 @@
  *  font objects (`./pdf-font-objects.ts`), and the boundary that chooses (`./pdf-source.ts`). */
 
 import { isSymbolFont } from "doc-ir/internal";
-import type { OurFontObject } from "./pdf-font-objects";
+import type { FontFacts } from "./pdf-font-objects";
 
-export type { OurFontObject };
+export type { FontFacts };
 
 /** True when our dictionary says the font is the Symbol font. A font without `/BaseFont` is not
  *  Symbol: it is ignorance, and so nothing is translated from it. */
-export function symbolVerdictOf(font: OurFontObject | undefined): boolean {
+export function isDeclaredSymbolFont(font: FontFacts | undefined): boolean {
   return isSymbolFont(font?.name);
 }

@@ -251,9 +251,9 @@ describe("readObjectStream: compressed objects (7.5.7)", () => {
   it("reads a member's value at its own offset", () => {
     const { bytes, stream } = objStm();
     const members = readObjectStream(bytes, stream, decodeStream);
-    const first: PdfValue | undefined = members.valueOf(4)?.value;
+    const first: PdfValue | undefined = members.readMemberValue(4)?.value;
     expect(first?.kind).toBe("dict");
-    expect(members.valueOf(5)?.value).toEqual({ kind: "number", value: 42 });
+    expect(members.readMemberValue(5)?.value).toEqual({ kind: "number", value: 42 });
   });
 
   it("DIT COMBIEN DE NŒUDS le membre fait retenir, pas seulement sa valeur", () => {
@@ -268,13 +268,13 @@ describe("readObjectStream: compressed objects (7.5.7)", () => {
       deflate(`${pairs}${members}`),
     );
     const read = readObjectStream(bytes, stream, decodeStream);
-    expect(read.valueOf(4)?.nodes).toBeGreaterThanOrEqual(4);
-    expect(read.valueOf(5)?.nodes).toBe(1);
+    expect(read.readMemberValue(4)?.nodes).toBeGreaterThanOrEqual(4);
+    expect(read.readMemberValue(5)?.nodes).toBe(1);
   });
 
   it("gives nothing for an object it does not hold", () => {
     const { bytes, stream } = objStm();
-    expect(readObjectStream(bytes, stream, decodeStream).valueOf(9)).toBeUndefined();
+    expect(readObjectStream(bytes, stream, decodeStream).readMemberValue(9)).toBeUndefined();
   });
 
   it("refuses an N bigger than the data can hold", () => {
@@ -327,7 +327,7 @@ describe("readXref: a cross-reference STREAM where a table would be (7.5.8)", ()
   }
 
   it("reads an offset entry (type 1)", () => {
-    expect(readXref(fileWithXrefStream()).entries.get(2)).toEqual({ kind: "offset", offset: 9, gen: 0 });
+    expect(readXref(fileWithXrefStream()).entries.get(2)).toEqual({ kind: "offset", offset: 9, generationNumber: 0 });
   });
 
   it("reads a compressed entry (type 2) as its container and index", () => {
@@ -385,7 +385,7 @@ describe("readXref: a cross-reference STREAM where a table would be (7.5.8)", ()
 
     expect(readXref(bytes).entries.get(4)).toEqual({ kind: "compressed", container: 7, index: 3 });
     // And what the TABLE places wins: object 1 stays at the offset it gives.
-    expect(readXref(bytes).entries.get(1)).toEqual({ kind: "offset", offset: 9, gen: 0 });
+    expect(readXref(bytes).entries.get(1)).toEqual({ kind: "offset", offset: 9, generationNumber: 0 });
   });
 
   it("refuses an object at that offset that is not a cross-reference stream", () => {

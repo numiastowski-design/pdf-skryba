@@ -2,7 +2,7 @@
  * Reading an IMAGE object of the store (formerly pdf.js's), and its translation into a neutral
  * pixel format. Step 4c of the boundary (14/09/2026).
  *
- * `ImageKind` is INJECTED, as `OPS` is for `decodeOps`. (Before the removal of pdf.js, on 01/11/2026,
+ * `ImageKind` is INJECTED, as `OPS` is for `decodeOperators`. (Before the removal of pdf.js, on 01/11/2026,
  * `pdf-images.pdfjs.test.ts` (deleted, see git history) checked that our three names matched those that `pdfjs-dist` published;
  * that file no longer exists.)
  */

@@ -6,12 +6,12 @@
 import { describe, expect, it } from "vitest";
 import { mergeCollinear, type MergedLine } from "./vector-grid";
 
-const piece = (at: number, lo: number, hi: number): MergedLine => ({ at, lo, hi, thickness: 1 });
+const piece = (at: number, lo: number, hi: number): MergedLine => ({ at, low: lo, high: hi, thickness: 1 });
 
 describe("mergeCollinear — every piece of a chained group counts", () => {
   it("🔴 pieces at 100, 102, 104, 106: one line spanning all their lengths", () => {
     const merged = mergeCollinear([piece(100, 0, 10), piece(102, 10, 20), piece(104, 20, 30), piece(106, 30, 40)]);
     expect(merged).toHaveLength(1);
-    expect([merged[0]!.lo, merged[0]!.hi]).toEqual([0, 40]);
+    expect([merged[0]!.low, merged[0]!.high]).toEqual([0, 40]);
   });
 });

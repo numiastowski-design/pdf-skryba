@@ -9,7 +9,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   conservationKey,
+  isGluedRepairNoWorse,
+  isParagraphJoinNoWorse,
+  joinNoWorse,
   lostWords,
+  noWorse,
   MAX_PAYLOAD_BYTES,
   textConservation,
   wordKeysOf,
@@ -67,6 +71,19 @@ describe("lostWords — the lost source words of a verdict, as keys", () => {
       blocks: ["Le chat dort."],
     });
     expect(lostWords(verdict)).toEqual(["profondément", "vraiment"]);
+  });
+});
+
+describe("the two « no worse » checks — standard names, deprecated aliases until 1.0", () => {
+  it("publishes `isGluedRepairNoWorse` and `isParagraphJoinNoWorse`, two different checks", () => {
+    expect(typeof isGluedRepairNoWorse).toBe("function");
+    expect(typeof isParagraphJoinNoWorse).toBe("function");
+    expect(isGluedRepairNoWorse).not.toBe(isParagraphJoinNoWorse);
+  });
+
+  it("keeps `noWorse` and `joinNoWorse` as the SAME functions, so a 0.10 caller changes nothing", () => {
+    expect(noWorse).toBe(isGluedRepairNoWorse);
+    expect(joinNoWorse).toBe(isParagraphJoinNoWorse);
   });
 });
 

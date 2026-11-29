@@ -2,7 +2,7 @@
  *  held for every page until `readPdfSource` returned, they were a few hundred megabytes on a 300-page text document. */
 import { describe, expect, it } from "vitest";
 
-import { openOurGlyphs } from "./pdf-glyph-source";
+import { openGlyphSource } from "./pdf-glyph-source";
 import { readPageText } from "./pdf-source";
 
 function pdfWithText(): Uint8Array {
@@ -31,7 +31,7 @@ function pdfWithText(): Uint8Array {
 }
 
 const contextOf = (bytes: Uint8Array, keepOps: boolean, keepGlyphs: boolean) => {
-  const ours = openOurGlyphs(bytes);
+  const ours = openGlyphSource(bytes);
   return {
     file: bytes,
     cost: undefined,
@@ -69,7 +69,7 @@ describe("readPageText : ce que l'appelant ne demandera jamais n'est pas gardé"
 describe("readPageText : le contenu d'une page est décodé une fois (revue de performance du 02/11/2026)", () => {
   it("🔴 les opérateurs, puis les polices, puis les glyphes d'une page ne décodent son flux qu'une fois", () => {
     const bytes = pdfWithText();
-    const ours = openOurGlyphs(bytes);
+    const ours = openGlyphSource(bytes);
     let decodes = 0;
     const counting = {
       ...ours.document,

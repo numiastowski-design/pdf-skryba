@@ -16,7 +16,7 @@ import type { IRBlock } from "doc-ir";
 
 import { textUnitsOf } from "./pdf-corpus-cases.test.support";
 import { openPdfObjects } from "./pdf-objects/document";
-import type { PdfDict, PdfValue } from "./pdf-objects/objects";
+import type { PdfDictionary, PdfValue } from "./pdf-objects/objects";
 import { parseIndirectObject } from "./pdf-objects/parse";
 import { readXref } from "./pdf-objects/xref";
 import type { PdfSource } from "./pdf-source";
@@ -76,7 +76,7 @@ const nameValue = (value: PdfValue | undefined): string | undefined =>
 
 /** ISO 32000-1 §8.9.5 (`/Subtype /Image`), §14.3.2 (`/Type /Metadata`), §12.3.3 (the outline dictionary, and an item:
  *  a `/Title` and a `/Parent`), §12.5.6.5 (`/Subtype /Link`). */
-function kindOfDict(dict: PdfDict): TargetKind | undefined {
+function kindOfDict(dict: PdfDictionary): TargetKind | undefined {
   const type = nameValue(dict.get("Type"));
   const subtype = nameValue(dict.get("Subtype"));
   if (subtype === "Image") return "image";
@@ -110,7 +110,8 @@ export function readerTargets(bytes: Uint8Array): Target[] {
           ? "encrypt"
           : undefined;
     const kind = fromTrailer ?? (dict === undefined ? undefined : kindOfDict(dict));
-    if (kind !== undefined) targets.push({ num, gen: entry.gen, kind, start: entry.offset, end: parsed.end });
+    if (kind !== undefined)
+      targets.push({ num, gen: entry.generationNumber, kind, start: entry.offset, end: parsed.end });
   }
   return targets;
 }

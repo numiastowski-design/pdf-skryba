@@ -36,9 +36,9 @@ export interface CcittOptions {
   readonly EncodedByteAlign: boolean;
   readonly BlackIs1: boolean;
   /** `Columns` (default 1728 in the PDF; the caller resolves it). */
-  readonly columns: number;
+  readonly Columns: number;
   /** `Rows`: the height. A zero is the image's own height, the caller resolves it. */
-  readonly rows: number;
+  readonly Rows: number;
 }
 
 /** The decoded image: `rows` rows of `pitch` bytes each, `columns` pixels per row. */
@@ -360,12 +360,12 @@ function isAcceptedSize(columns: number, rows: number): boolean {
 
 /** Decodes a CCITT fax stream into its rows. The result has `rows` rows; a stream that ends early leaves the rest white.
  *  Returns `undefined` for a size the decoder refuses (the same limits as PDFium, and a byte budget of its own). */
-export function decodeCcittFax(src: Uint8Array, options: CcittOptions): CcittImage | undefined {
-  const { columns, rows } = options;
+export function decodeCcittFax(source: Uint8Array, options: CcittOptions): CcittImage | undefined {
+  const { Columns: columns, Rows: rows } = options;
   if (!isAcceptedSize(columns, rows)) return undefined;
   const pitch = computePitch(columns);
   const bits = new Uint8Array(pitch * rows);
-  const reader = new BitReader(src, src.length * 8);
+  const reader = new BitReader(source, source.length * 8);
   let referenceLine = new Uint8Array(pitch).fill(0xff);
   let isByteAligned = options.EncodedByteAlign;
   let decodedRows = rows;
@@ -379,7 +379,7 @@ export function decodeCcittFax(src: Uint8Array, options: CcittOptions): CcittIma
     codingLine.fill(0xff);
     referenceLine = decodeRow(reader, codingLine, referenceLine, columns, options.K);
     if (options.EndOfLine) skipEol(reader);
-    if (isByteAligned && !isAtEnd(reader)) isByteAligned = alignToByte(reader, src);
+    if (isByteAligned && !isAtEnd(reader)) isByteAligned = alignToByte(reader, source);
     if (options.BlackIs1) invertRow(codingLine, pitch);
   }
   // Rows the stream never reached are white: 1 bits, or 0 when BlackIs1 inverts the picture.

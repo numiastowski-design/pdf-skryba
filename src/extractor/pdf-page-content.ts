@@ -4,9 +4,9 @@
  *  document, whichever reader asks (`pageContentOf`, `parsedFormOf`), kept in the document's one cache (`document-cache.ts`).
  *  NOT here: reading the operators (`pdf-objects/content.ts`), decoding one stream (`pdf-objects/streams.ts`). */
 
-import { documentCacheOf } from "./document-cache";
-import { HEAP_PER_NODE, HEAP_PER_OPERATOR, MAX_DECODED_STREAM_BYTES } from "./pdf-objects/bounds";
-import { tokenizeContent, type ContentOp } from "./pdf-objects/content";
+import { resolveDocumentCache } from "./document-cache";
+import { HEAP_BYTES_PER_NODE, HEAP_BYTES_PER_OPERATOR, MAX_DECODED_STREAM_BYTES } from "./pdf-objects/bounds";
+import { tokenizeContent, type ContentOperator } from "./pdf-objects/content";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import type { PdfStream } from "./pdf-objects/objects";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
@@ -17,22 +17,22 @@ const FORM = Symbol("tokenized form");
 /** The operators of a form XObject (§8.10), tokenized ONCE per document, whichever page or reader draws it: a marker drawn
  *  thousands of times would otherwise be tokenized as many times, and again by the font walk. Tokenizing is the heavy part
  *  of drawing a form, not decoding it, and the decoded bytes are not kept once tokenized.
- *  What it costs in the cache is an estimate of what it retains: `HEAP_PER_OPERATOR` for each operator and `HEAP_PER_NODE`
+ *  What it costs in the cache is an estimate of what it retains: `HEAP_BYTES_PER_OPERATOR` for each operator and `HEAP_BYTES_PER_NODE`
  *  for each node its operands make (a count of operators alone would price `[0 0 0 …] TJ`, two arrays of a million numbers,
  *  at a few bytes), plus ALL the bytes it was read from, even a view of the file: the tokenizer COPIES every string
  *  operand, so those bytes can be retained up to their length.
  *  🔴 Errs by EXCESS on purpose, twice: the node counter counts an operand twice, and a filtered form's decoded bytes are
  *  counted though not kept. A real form stays far below the cap; it is the hostile form that this overstates. */
-export function parsedFormOf(doc: PdfObjectsDocument, form: PdfStream): readonly ContentOp[] {
+export function parsedFormOf(doc: PdfObjectsDocument, form: PdfStream): readonly ContentOperator[] {
   let cost = 0;
-  return documentCacheOf(doc).getOrCompute<readonly ContentOp[]>(
+  return resolveDocumentCache(doc).getOrCompute<readonly ContentOperator[]>(
     FORM,
     form,
     () => cost,
     () => {
       const bytes = doc.streamBytes(form);
       const { ops, nodes } = tokenizeContent(bytes);
-      cost = bytes.length + ops.length * HEAP_PER_OPERATOR + nodes * HEAP_PER_NODE;
+      cost = bytes.length + ops.length * HEAP_BYTES_PER_OPERATOR + nodes * HEAP_BYTES_PER_NODE;
       return ops;
     },
   );
@@ -44,7 +44,7 @@ export function parsedFormOf(doc: PdfObjectsDocument, form: PdfStream): readonly
  *  ask for it, and each decode would inflate the streams again, charged to the document. */
 export function pageContentOf(doc: PdfObjectsDocument, page: PdfPageEntry): Uint8Array {
   let cost = 0;
-  return documentCacheOf(doc).getOrCompute<Uint8Array>(
+  return resolveDocumentCache(doc).getOrCompute<Uint8Array>(
     PAGE,
     page,
     () => cost,

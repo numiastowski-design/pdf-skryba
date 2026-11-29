@@ -415,7 +415,7 @@ describe("walkPage — la couleur de remplissage fait partie de l'état graphiqu
   const rect = (x: number, y: number) => ({
     op: "constructPath",
     args: {
-      paintOp: 23,
+      paintOperator: 23,
       paint: "eoFill",
       subpaths: [
         [
@@ -454,7 +454,7 @@ describe("walkPage — a fill at ca 0 is no fill", () => {
   const rect = (x: number, y: number) => ({
     op: "constructPath",
     args: {
-      paintOp: 23,
+      paintOperator: 23,
       paint: "fill",
       subpaths: [
         [

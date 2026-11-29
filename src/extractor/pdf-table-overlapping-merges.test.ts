@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { cellsOfRow } from "./pdf-table-render";
+import { collectRowCells } from "./pdf-table-render";
 
 /** A 2×2 grid whose slots hold one word each. */
 const byCase = [
@@ -28,7 +28,7 @@ describe("deux fusions qui se recouvrent", () => {
         [2, 1],
       ],
     };
-    const publié = [0, 1].flatMap((row) => cellsOfRow(byCase, row, merge).flatMap((c) => c.fragments));
+    const publié = [0, 1].flatMap((row) => collectRowCells(byCase, row, merge).flatMap((c) => c.fragments));
     expect(publié.filter((mot) => mot === "partagé")).toEqual(["partagé"]);
   });
 
@@ -44,12 +44,12 @@ describe("deux fusions qui se recouvrent", () => {
         [1, 2],
       ],
     };
-    const publié = [0, 1].flatMap((row) => cellsOfRow(byCase, row, merge).flatMap((c) => c.fragments));
+    const publié = [0, 1].flatMap((row) => collectRowCells(byCase, row, merge).flatMap((c) => c.fragments));
     expect(publié.sort()).toEqual(["a", "b", "c", "partagé"]);
   });
 
   it("publie tout, sans fusion du tout", () => {
-    const publié = [0, 1].flatMap((row) => cellsOfRow(byCase, row, undefined).flatMap((c) => c.fragments));
+    const publié = [0, 1].flatMap((row) => collectRowCells(byCase, row, undefined).flatMap((c) => c.fragments));
     expect(publié.sort()).toEqual(["a", "b", "c", "partagé"]);
   });
 });

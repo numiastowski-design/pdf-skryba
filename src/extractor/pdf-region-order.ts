@@ -3,11 +3,11 @@
  *  NOT here: what a region contains (`extractor/pdf-table-render.ts`, `extractor/pdf-image-anchors.ts`), nor the prose
  *  itself, which the caller passes in as a function. */
 
-import { maxOf, minOf } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";
 import { groupByBaseline } from "../layout/baseline-lines";
 import { isInBand } from "../layout/grid-band";
-import { imageFrontier as sharedImageFrontier } from "../layout/image-frontier";
+import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
 import type { PageRegion } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
 
@@ -26,7 +26,7 @@ function nearestTextItem(blank: PdfTextRun, text: readonly PdfTextRun[]): PdfTex
  *  same neighbour `splitAtGutters` gives it. */
 function blankCentresOf(items: readonly PdfTextRun[]): Map<PdfTextRun, number> {
   const blankCentre = new Map<PdfTextRun, number>();
-  for (const line of visualLines(items)) {
+  for (const line of groupVisualLines(items)) {
     const text = line.filter((run) => run.text.trim() !== "");
     if (text.length === 0) continue;
     for (const run of line) {
@@ -57,7 +57,7 @@ function blankCentresOf(items: readonly PdfTextRun[]): Map<PdfTextRun, number> {
  *   text to the left or to the right        → by its half
  *
  * THE ONE EXCEPTION, and it is not a special case of these six: an image whose median would fall BETWEEN two lines it
- * covers passes before the whole block instead of into the middle of it (`imageFrontier`).
+ * covers passes before the whole block instead of into the middle of it (`computeImageFrontier`).
  *
  * The top edge as the frontier sent every label painted on an image behind the whole image. Neither frontier drops a
  * line: the order may be ugly, never lossy.
@@ -84,7 +84,7 @@ export function interleaveRegions(
     return list;
   };
   let above = Number.POSITIVE_INFINITY;
-  for (const band of readingOrder(regions)) {
+  for (const band of computeReadingOrder(regions)) {
     let pending = kept.filter((run) => centerOf(run) < above);
     // ⚠️ PAIRING ONLY APPLIES INSIDE A BAND, and that is half of the rule. Between two stacked bands the vertical sweep
     // is already the right answer — replacing it with "nearest region" would lift a line above an image it follows, for
@@ -100,7 +100,7 @@ export function interleaveRegions(
     if (band.length > 1) {
       const aboveBand = linesAbove(
         pending,
-        maxOf(band, (region) => region.top),
+        computeMaximum(band, (region) => region.top),
       );
       out.push(...prose(pending.filter((run) => aboveBand.has(run))));
       pending = pending.filter((run) => !aboveBand.has(run));
@@ -150,7 +150,7 @@ export function interleaveRegions(
  * then decides nothing.
  *
  * The same rule bites in the cell path, where the case and what the rule refuses to do are written
- * (`pdf-table-render.ts#imageFrontier`). It is repeated here because the two paths must not drift: a line an image covers
+ * (`pdf-table-render.ts#computeImageFrontier`). It is repeated here because the two paths must not drift: a line an image covers
  * is ordered the same way whether its page renders a grid or not.
  *
  * THE TEST IS AN OVERLAP, NOT A THRESHOLD, and it adds no constant: of the lines this region is ordering, take those
@@ -164,15 +164,15 @@ const imageFrontier = (region: PageRegion, mine: readonly PdfTextRun[]): number 
   const box = region.box;
   // A table swallows the lines of its band, so it covers none of its own.
   if (region.consumesBand || box === undefined) return median;
-  const covered = visualLines(mine)
+  const covered = groupVisualLines(mine)
     .flatMap((line) => {
       // A blank item has height 0 and its own baseline: it carries no extent, and it follows its word anyway (see
       // `interleaveRegions`).
       const text = line.filter((run) => run.text.trim() !== "");
       if (text.length === 0) return [];
-      const top = maxOf(text, (run) => run.y + run.height);
-      const bottom = minOf(text, (run) => run.y);
-      return [{ middle: maxOf(text, (run) => run.y + run.height / 2), top, bottom }];
+      const top = computeMaximum(text, (run) => run.y + run.height);
+      const bottom = computeMinimum(text, (run) => run.y);
+      return [{ middle: computeMaximum(text, (run) => run.y + run.height / 2), top, bottom }];
     })
     .filter((line) => line.bottom >= box.bottom && line.top <= box.top);
   return sharedImageFrontier(median, box.top, covered);
@@ -186,7 +186,7 @@ const imageFrontier = (region: PageRegion, mine: readonly PdfTextRun[]): number 
  * right. The bands themselves read top to bottom. A region without an extent
  * (no `box`) has zero height: it never joins a band, so nothing changes for it.
  */
-export const readingOrder = (regions: readonly PageRegion[]): PageRegion[][] => {
+export const computeReadingOrder = (regions: readonly PageRegion[]): PageRegion[][] => {
   const bottomOf = (region: PageRegion): number => region.box?.bottom ?? region.top;
   const sorted = [...regions].sort((a, b) => b.top - a.top || a.xMin - b.xMin);
   const out: PageRegion[][] = [];
@@ -227,7 +227,7 @@ const ownerByLine = (
 ): ((it: PdfTextRun) => PageRegion) => {
   const gutters = guttersOf(regions);
   const owners = new Map<PdfTextRun, PageRegion>();
-  for (const line of visualLines(items)) {
+  for (const line of groupVisualLines(items)) {
     for (const piece of splitAtGutters(line, gutters)) {
       const region = nearestRegion(piece, regions);
       for (const run of piece) owners.set(run, region);
@@ -241,7 +241,7 @@ const ownerByLine = (
  * centre: a space item of height 0 has its centre below its word's, and keyed on centres a line loses its spaces to
  * another line. Space items are kept (no empty-text filter, no superscript reseating).
  */
-export const visualLines = (items: readonly PdfTextRun[]): PdfTextRun[][] => groupByBaseline(items);
+export const groupVisualLines = (items: readonly PdfTextRun[]): PdfTextRun[][] => groupByBaseline(items);
 
 /** The empty x intervals between the band's boxes, left to right. Overlapping boxes leave none. */
 const guttersOf = (regions: readonly PageRegion[]): { left: number; right: number }[] => {
@@ -291,7 +291,8 @@ const splitAtGutters = (
  */
 const linesAbove = (items: readonly PdfTextRun[], top: number): Set<PdfTextRun> => {
   const above = new Set<PdfTextRun>();
-  for (const line of visualLines(items)) if (minOf(line, (run) => run.y) > top) for (const run of line) above.add(run);
+  for (const line of groupVisualLines(items))
+    if (computeMinimum(line, (run) => run.y) > top) for (const run of line) above.add(run);
   return above;
 };
 
@@ -306,8 +307,8 @@ const linesAbove = (items: readonly PdfTextRun[], top: number): Set<PdfTextRun> 
  * image needs no special rule, and a large image is not penalised for having its edge far from its centre.
  */
 const nearestRegion = (line: readonly PdfTextRun[], regions: readonly PageRegion[]): PageRegion => {
-  const x = minOf(line, (run) => run.x);
-  const xEnd = maxOf(line, (run) => run.x + run.width);
+  const x = computeMinimum(line, (run) => run.x);
+  const xEnd = computeMaximum(line, (run) => run.x + run.width);
   const y = (line[0]!.y + line[0]!.height / 2 + (line[line.length - 1]!.y + line[line.length - 1]!.height / 2)) / 2;
   const distance = (region: PageRegion): number => {
     const box = region.box;

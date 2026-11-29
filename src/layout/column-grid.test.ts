@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { columnCuts, findGutters, type GutterItem } from "./gutter";
-import { columnStarts, gridCuts } from "./column-grid";
+import { findColumnCuts, findGutters, type GutterItem } from "./gutter";
+import { findColumnStarts, findGridCuts } from "./column-grid";
 
 const PROSE = "une ligne de prose repliée dans sa colonne";
 const f = (x: number, width: number, text = PROSE): GutterItem => ({ text, x, width });
@@ -11,7 +11,7 @@ const troisColonnes = (): GutterItem[] => [45, 222, 399].flatMap((at) => Array.f
 
 describe("les départs de colonnes sont des bords gauches RÉPÉTÉS", () => {
   it("trois colonnes donnent trois départs, avec leur bord droit médian", () => {
-    expect(columnStarts(troisColonnes()).map((c) => [Math.round(c.at), Math.round(c.right)])).toEqual([
+    expect(findColumnStarts(troisColonnes()).map((c) => [Math.round(c.at), Math.round(c.right)])).toEqual([
       [45, 195],
       [222, 372],
       [399, 549],
@@ -19,9 +19,9 @@ describe("les départs de colonnes sont des bords gauches RÉPÉTÉS", () => {
   });
 
   it("une seule colonne ne donne qu'un départ : il n'y a pas de grille", () => {
-    expect(columnStarts(Array.from({ length: 30 }, () => f(65, 344)))).toHaveLength(1);
+    expect(findColumnStarts(Array.from({ length: 30 }, () => f(65, 344)))).toHaveLength(1);
     expect(
-      gridCuts(
+      findGridCuts(
         Array.from({ length: 30 }, () => f(65, 344)),
         "width",
       ),
@@ -30,7 +30,9 @@ describe("les départs de colonnes sont des bords gauches RÉPÉTÉS", () => {
 
   it("un bord gauche qui ne revient pas assez n'est pas un départ", () => {
     expect(
-      columnStarts([...troisColonnes(), ...Array.from({ length: 3 }, () => f(300, 50))]).map((c) => Math.round(c.at)),
+      findColumnStarts([...troisColonnes(), ...Array.from({ length: 3 }, () => f(300, 50))]).map((c) =>
+        Math.round(c.at),
+      ),
     ).toEqual([45, 222, 399]);
   });
 });
@@ -50,8 +52,8 @@ describe("un fragment égaré referme la gouttière, pas la grille", () => {
   it("🔴 la gouttière disparaît, la grille tient", () => {
     // The control first: without the furniture the gutter sees the page too.
     expect(findGutters(troisColonnes()).length).toBeGreaterThan(0);
-    expect(columnCuts(avecHabillage())).toEqual([]);
-    expect(gridCuts(avecHabillage(), "width").map((c) => Math.round(c))).toEqual([209, 386]);
+    expect(findColumnCuts(avecHabillage())).toEqual([]);
+    expect(findGridCuts(avecHabillage(), "width").map((c) => Math.round(c))).toEqual([209, 386]);
   });
 });
 
@@ -62,7 +64,7 @@ describe("la preuve de la grille : des largeurs égales, ou des caractères en n
       ...Array.from({ length: 12 }, () => f(46, 17, "•")),
       ...Array.from({ length: 13 }, () => f(79, 263)),
     ];
-    expect(gridCuts(inegal, "width")).toEqual([]);
+    expect(findGridCuts(inegal, "width")).toEqual([]);
   });
 
   it("les caractères voient ce que la largeur ne voit pas : trois colonnes égales, une seule remplie", () => {
@@ -71,8 +73,8 @@ describe("la preuve de la grille : des largeurs égales, ou des caractères en n
       ...Array.from({ length: 10 }, () => f(222, 150, "ok")),
       ...Array.from({ length: 10 }, () => f(399, 150)),
     ];
-    expect(gridCuts(presqueVide, "width")).toHaveLength(2);
-    expect(gridCuts(presqueVide, "chars")).toEqual([]);
+    expect(findGridCuts(presqueVide, "width")).toHaveLength(2);
+    expect(findGridCuts(presqueVide, "chars")).toEqual([]);
   });
 
   it("…et la largeur voit ce que les caractères ne voient pas : deux blocs inégaux au texte équilibré", () => {
@@ -80,8 +82,8 @@ describe("la preuve de la grille : des largeurs égales, ou des caractères en n
       ...Array.from({ length: 12 }, () => f(46, 40, "douze caractères")),
       ...Array.from({ length: 12 }, () => f(120, 300, "douze caractères")),
     ];
-    expect(gridCuts(inegal, "chars")).toHaveLength(1);
-    expect(gridCuts(inegal, "width")).toEqual([]);
+    expect(findGridCuts(inegal, "chars")).toHaveLength(1);
+    expect(findGridCuts(inegal, "width")).toEqual([]);
   });
 
   it("des colonnes qui se CHEVAUCHENT ne sont pas une grille : on s'abstient", () => {
@@ -89,7 +91,7 @@ describe("la preuve de la grille : des largeurs égales, ou des caractères en n
       ...Array.from({ length: 10 }, () => f(45, 300)),
       ...Array.from({ length: 10 }, () => f(222, 300)),
     ];
-    expect(gridCuts(chevauche, "width")).toEqual([]);
+    expect(findGridCuts(chevauche, "width")).toEqual([]);
   });
 });
 
@@ -105,14 +107,14 @@ describe("la coupe évite ce qui la traverserait", () => {
       // A piece of text set in the blank 195→260: it crosses the middle (227), not the sides.
       f(205, 40, "note"),
     ];
-    const [cut] = gridCuts(page, "width");
+    const [cut] = findGridCuts(page, "width");
     expect(cut).toBeDefined();
     expect(page.some((it) => it.x < cut! && it.x + it.width > cut!)).toBe(false);
   });
 
   it("…et quand rien ne traverse, elle reste au milieu du blanc", () => {
     expect(
-      gridCuts(
+      findGridCuts(
         [...Array.from({ length: 10 }, () => f(45, 150)), ...Array.from({ length: 10 }, () => f(260, 150))],
         "width",
       ),
@@ -123,7 +125,7 @@ describe("la coupe évite ce qui la traverserait", () => {
     // Median right edge of column 2 at 373, justified lines up to 390, column 3 at 399: a cut on the edge of the
     // long lines would fall inside the column on another page.
     const page: GutterItem[] = [...troisColonnes(), ...Array.from({ length: 3 }, () => f(222, 168))];
-    const [, cut] = gridCuts(page, "width");
+    const [, cut] = findGridCuts(page, "width");
     expect(cut).toBeCloseTo(394.5, 1);
   });
 });

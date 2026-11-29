@@ -14,7 +14,7 @@
  *  WHY THIS FAMILY AND NOT THE OTHERS:
  *  - the `UTF16` variants (which replace the UCS2 ones) carry in their codespace a FOUR-byte range,
  *    `<D800DC00> <DBFFDFFF>`: a character outside the BMP is ONE four-byte code there, where a two-byte split would make
- *    two (`unicodeCodes` splits them; `unicodeCodeForm` names the shape);
+ *    two (`splitUnicodeCodes` splits them; `findUnicodeCodeForm` names the shape);
  *  - the legacy encodings (`90ms-RKSJ-H`, `B5pc-H`, `GBK-EUC-H`, `ETen-B5-H`…) are MIXED-byte and their code says
  *    nothing about the character: the real code → CID table is needed, then CID → Unicode through the `Adobe-XXX-UCS2`
  *    CMap of the collection. That is data to embed, and it is not held.
@@ -42,14 +42,14 @@ const UCS2_PREDEFINED = /^Uni(?:CNS|GB|JIS|KS)-UCS2-(?:HW-)?[HV]$/u;
 const UTF16_PREDEFINED = /^Uni(?:CNS|GB|JIS|KS)-UTF16-[HV]$/u;
 
 /** The shape of this predefined CMap's codes, or `undefined` when we cannot read it. */
-export function unicodeCodeForm(encoding: string): UnicodeCodeForm | undefined {
+export function findUnicodeCodeForm(encoding: string): UnicodeCodeForm | undefined {
   if (UCS2_PREDEFINED.test(encoding)) return "ucs2";
   if (UTF16_PREDEFINED.test(encoding)) return "utf16";
   return undefined;
 }
 
 /** Is the code of this predefined CMap the Unicode code point itself? */
-export const codeIsUnicodeScalar = (encoding: string): boolean => unicodeCodeForm(encoding) !== undefined;
+export const hasUnicodeScalarCodes = (encoding: string): boolean => findUnicodeCodeForm(encoding) !== undefined;
 
 /** THE COLLECTIONS whose code → CID table we hold: Adobe-CNS1 (`./cns-cmap-data.ts`) and Adobe-Japan1
  *  (`./jis-cmap-data.ts`). `-V` shares the horizontal table: a vertical CMap changes the WRITING mode and the vertical
@@ -67,7 +67,7 @@ interface CidRanges {
 
 /** What a held CMap answers: the CID of a code, and the last CID of its collection. */
 export interface CidTable {
-  readonly of: (code: number) => number | undefined;
+  readonly mapCodeToCid: (code: number) => number | undefined;
   readonly highest: number;
 }
 
@@ -118,11 +118,11 @@ function readRanges(collection: string): CidRanges {
  *  O(log n); a code outside every range gives `undefined`.
  *  ⚠️ The `notdefrange` of the resource (`<0000>–<001F>` → CID 1) is NOT held: those are the C0 controls, which are
  *  never published, so they keep the `/DW` fallback. */
-export function cidTableOf(encoding: string): CidTable | undefined {
+export function findCidTable(encoding: string): CidTable | undefined {
   const held = HELD_UCS2.exec(encoding);
   if (held === null) return undefined;
   const ranges = readRanges(held[1]!);
-  return { of: (code) => findCid(ranges, code), highest: ranges.highest };
+  return { mapCodeToCid: (code) => findCid(ranges, code), highest: ranges.highest };
 }
 
 /** The CID of a code: a binary search over the sorted, disjoint ranges; `undefined` outside every range. */
@@ -143,7 +143,7 @@ function findCid({ first, last, cid }: CidRanges, code: number): number | undefi
  *  equals `(high << 16) | low`. A high surrogate at the end of the string, or followed by something other than a low
  *  one, stays a two-byte code: the file is then malformed, and `./font-text.ts` will abstain on this code rather than
  *  invent the missing half. */
-export function unicodeCodes(bytes: Uint8Array, form: UnicodeCodeForm): number[] {
+export function splitUnicodeCodes(bytes: Uint8Array, form: UnicodeCodeForm): number[] {
   const codes: number[] = [];
   for (let position = 0; position + 1 < bytes.length; position += 2) {
     const unit = (bytes[position] as number) * 256 + (bytes[position + 1] as number);
@@ -165,7 +165,7 @@ export function unicodeCodes(bytes: Uint8Array, form: UnicodeCodeForm): number[]
 }
 
 /** The text of a code of this family: the code IS the character, and a four-byte code is a pair. */
-export function textOfUnicodeCode(code: number): string | undefined {
+export function decodeUnicodeCode(code: number): string | undefined {
   if (code > 0xffff) {
     const high = Math.floor(code / 0x10000);
     const low = code % 0x10000;

@@ -1,7 +1,7 @@
 /** `DocumentCache` (`document-cache.ts`): one bounded cache per document, shared by every kind of entry (performance review of 02/11/2026). */
 import { describe, expect, it } from "vitest";
 
-import { DocumentCache, documentCacheOf } from "./document-cache";
+import { DocumentCache, resolveDocumentCache } from "./document-cache";
 
 const A = Symbol("a");
 const B = Symbol("b");
@@ -93,8 +93,8 @@ describe("DocumentCache", () => {
   it("le cache appartient au document : le même document rend le même cache, deux documents n'en partagent pas", () => {
     const one = {};
     const other = {};
-    expect(documentCacheOf(one)).toBe(documentCacheOf(one));
-    expect(documentCacheOf(other)).not.toBe(documentCacheOf(one));
+    expect(resolveDocumentCache(one)).toBe(resolveDocumentCache(one));
+    expect(resolveDocumentCache(other)).not.toBe(resolveDocumentCache(one));
   });
 });
 

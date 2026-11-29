@@ -22,7 +22,7 @@
 
 import { collapseBlanks } from "doc-ir/internal";
 import type { GlyphFragment } from "./glyph-positions";
-import { glyphsOfRun, sortedByBaseline, START_WINDOW } from "./glyph-window";
+import { findRunGlyphs, sortByBaseline, START_WINDOW } from "./glyph-window";
 import type { PdfTextRun } from "./pdf-source";
 
 /** At least four single characters in a row, one space apart: what a run reads of a letter-spaced word. Value from the
@@ -32,7 +32,7 @@ const LETTER_SPACED_PATTERN = /(?:(?<![\p{L}\p{N}])[\p{L}\p{N}’'] ){3,}[\p{L}\
 /** The text with every white space removed. */
 const removeSpaces = (text: string): string => text.replace(/\s+/gu, "");
 
-/** `respacedText` over glyphs sorted by `y` lazily:
+/** `computeRespacedText` over glyphs sorted by `y` lazily:
  `byY` is only called once a run passes the guards, so only a page
  *  with a letter-spaced run pays for the sort, and `respaceLetterSpacedRuns` pays it once per page. */
 const readRespacedText = (run: PdfTextRun, byY: () => readonly GlyphFragment[]): string | undefined => {
@@ -40,7 +40,7 @@ const readRespacedText = (run: PdfTextRun, byY: () => readonly GlyphFragment[]):
   if (run.text.split(/\s+/u).some((token) => [...token].length > 1)) return undefined;
   // Space glyphs stay (word cuts) and the glyph START decides: see `glyph-window.ts` for why this differs from links.
   const glyphText = collapseBlanks(
-    glyphsOfRun(run, byY(), START_WINDOW)
+    findRunGlyphs(run, byY(), START_WINDOW)
       .map((glyph) => glyph.text)
       .join(""),
   );
@@ -55,8 +55,8 @@ const keepOuterBlanks = (original: string, inner: string): string =>
 
 /** The glyphs' text for `run`, or `undefined` when the run is not letter-spaced
  *  or the two readings disagree. */
-export const respacedText = (run: PdfTextRun, glyphs: readonly GlyphFragment[]): string | undefined =>
-  readRespacedText(run, () => sortedByBaseline(glyphs));
+export const computeRespacedText = (run: PdfTextRun, glyphs: readonly GlyphFragment[]): string | undefined =>
+  readRespacedText(run, () => sortByBaseline(glyphs));
 
 /** A page's runs, each letter-spaced one replaced by a copy carrying the
  *  glyphs' text; every other run is the same object. `onRespaced` hears each
@@ -67,7 +67,7 @@ export const respaceLetterSpacedRuns = (
   onRespaced: (copy: PdfTextRun, source: PdfTextRun) => void = () => undefined,
 ): PdfTextRun[] => {
   let sorted: GlyphFragment[] | undefined;
-  const byY = (): GlyphFragment[] => (sorted ??= sortedByBaseline(glyphs));
+  const byY = (): GlyphFragment[] => (sorted ??= sortByBaseline(glyphs));
   return runs.map((run) => {
     const text = readRespacedText(run, byY);
     if (text === undefined) return run;

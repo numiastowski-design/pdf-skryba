@@ -54,10 +54,10 @@ import { extractPdf } from "pdf-skryba";
 const bytes = new Uint8Array(readFileSync("report.pdf"));
 const { doc, pageCount, notices } = await extractPdf(bytes, vision, { ocr: false });
 
-pageCount;             // 12
-doc.blocks[0].kind;    // "tabs" — one tab per page
+pageCount; // 12
+doc.blocks[0].kind; // "tabs" — one tab per page
 doc.blocks[0].tabs[0]; // its blocks: headings, paragraphs, lists, tables, images
-notices;               // every part it could not read, each with a named reason
+notices; // every part it could not read, each with a named reason
 ```
 
 ## Scanned pages: the AI reading is yours
@@ -99,8 +99,8 @@ try {
   await extractPdf(bytes, vision, { ocr: false });
 } catch (error) {
   if (error instanceof Error && error.name === "ReaderError") {
-    error.code;       // "SCANNED_PDF_NEEDS_AI_OCR", "FILE_UNSAFE", "EXTRACT_FAILED"…
-    error.pageCount;  // what it knew before refusing
+    error.code; // "SCANNED_PDF_NEEDS_AI_OCR", "FILE_UNSAFE", "EXTRACT_FAILED"…
+    error.pageCount; // what it knew before refusing
   }
 }
 ```
@@ -116,10 +116,10 @@ import { textConservation } from "pdf-skryba/light";
 const { conservationSource } = await extractPdf(bytes, vision);
 const verdict = textConservation(conservationSource.runs, { blocks: myPublishedTexts });
 
-verdict.decision;      // "ok" | "lost" | "glued" | "abstain"
-verdict.lostLetters;   // how many, and
-verdict.lostPassages;  // where: each passage, with the page it came from
-verdict.pages;         // the pages concerned
+verdict.decision; // "ok" | "lost" | "glued" | "abstain"
+verdict.lostLetters; // how many, and
+verdict.lostPassages; // where: each passage, with the page it came from
+verdict.pages; // the pages concerned
 ```
 
 ## Principles
@@ -154,8 +154,9 @@ Four entries, two of them the minified twins of the others.
 - `pdf-skryba` — the reader, `extractPdf`, called as `extractPdf(bytes, vision, options?)`; and
   `detectLanguage`; with the types of its options and results (`ExtractOptions`, `PdfDocumentFacts`…).
 - `pdf-skryba/light` — loads no reader. The conservation check: `textConservation`, `lostWords`,
-  `placeLostPassages`, `gluedWordEdits`, `cutParagraphEdits`, `noWorse`, `joinNoWorse`, `wordKeysOf`,
-  `conservationKey`. Refusals and ceilings: `ReaderError`, `MAX_PAYLOAD_BYTES`. And the types of the
+  `placeLostPassages`, `gluedWordEdits`, `cutParagraphEdits`, `isGluedRepairNoWorse`,
+  `isParagraphJoinNoWorse`, `wordKeysOf`, `conservationKey` (`noWorse` and `joinNoWorse`, their names before
+  0.11.0, stay as deprecated aliases until 1.0). Refusals and ceilings: `ReaderError`, `MAX_PAYLOAD_BYTES`. And the types of the
   representation (`IRDoc`, `IRBlock`, `TableData`…).
 - `pdf-skryba/min` and `pdf-skryba/light/min` — the same code, minified.
 

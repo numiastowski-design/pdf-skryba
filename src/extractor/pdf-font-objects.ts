@@ -1,6 +1,6 @@
 /** The FONT OBJECTS of a page, read by OUR reader from the font's DICTIONARY (ISO 32000-1 §9.6 simple fonts, §9.6.5
  *  Type 3, §9.7 composite fonts, §9.8 font descriptor): what the rest of the extractor reads of a font, and not one more.
- *  Decides: the weight and the italic of a font (`ourWeightOf`, `ourItalicOf`); nothing of what is done with them.
+ *  Decides: the weight and the italic of a font (`classifyFontWeight`, `classifyItalic`); nothing of what is done with them.
  *  NO FONT PROGRAM IS READ: every field is a dictionary entry. `/BaseFont` gives the name, `/Subtype /Type3` the type,
  *  `/FontMatrix` the matrix, the absence of `/FontFile`, `/FontFile2` and `/FontFile3` in the descriptor says the file is
  *  missing, `/FontWeight`, `/Flags` and `/ItalicAngle` the weight and the italic, with the name as a fallback.
@@ -9,17 +9,17 @@
  *  (`extractor/pdf-font-bridge.ts`). */
 
 import type { PdfObjectsDocument } from "./pdf-objects/document";
-import type { PdfDict, PdfValue } from "./pdf-objects/objects";
+import type { PdfDictionary, PdfValue } from "./pdf-objects/objects";
 import { standardFontOf } from "./pdf-fonts/names";
 
 /** What the extractor reads from a font object, and nothing else. Everything but the weight is optional: describing
- *  less means depending on less (`extractor/font-weight.ts#FontLike`). */
-export interface OurFontObject {
-  /** The weight according to OUR reading (`ourWeightOf`): the descriptor's `/FontWeight` first, then the name (ISO 32000-1
+ *  less means depending on less (`extractor/font-weight.ts#FontWeightSource`). */
+export interface FontFacts {
+  /** The weight according to OUR reading (`classifyFontWeight`): the descriptor's `/FontWeight` first, then the name (ISO 32000-1
    *  Table 122: 100 to 900; without it, the standard leaves the weight to the name). `bold` and `unknown` only, never
    *  "normal" on a mute name: that is not the same thing as "not bold". */
   readonly weight: "bold" | "normal" | "unknown";
-  /** Italic according to OUR reading (`ourItalicOf`): the descriptor's `/Flags` bit 7 or `/ItalicAngle`, then the name
+  /** Italic according to OUR reading (`classifyItalic`): the descriptor's `/Flags` bit 7 or `/ItalicAngle`, then the name
    *  (Italic, Oblique). `undefined` on a mute name without a descriptor: not the same thing as upright. */
   readonly italic?: boolean;
   readonly name?: string;
@@ -37,14 +37,14 @@ const readName = (value: PdfValue | undefined): string | undefined =>
 const FONT_FILE_KEYS = ["FontFile", "FontFile2", "FontFile3"] as const;
 
 /** A font's descriptor, that of its descendant for a Type0 (§9.7.4: it is the one that carries it). */
-function readFontDescriptor(doc: PdfObjectsDocument, font: PdfDict): PdfDict | undefined {
+function readFontDescriptor(doc: PdfObjectsDocument, font: PdfDictionary): PdfDictionary | undefined {
   const descendants = doc.resolve(font.get("DescendantFonts"));
   const descendant = descendants?.kind === "array" ? doc.dictOf(descendants.items[0]) : undefined;
   return doc.dictOf((descendant ?? font).get("FontDescriptor"));
 }
 
 /** §9.6.5: a Type 3's font matrix, six numbers, returned as is. */
-function readFontMatrix(doc: PdfObjectsDocument, font: PdfDict): readonly number[] | undefined {
+function readFontMatrix(doc: PdfObjectsDocument, font: PdfDictionary): readonly number[] | undefined {
   const matrix = doc.resolve(font.get("FontMatrix"));
   if (matrix?.kind !== "array") return undefined;
   const numbers = matrix.items
@@ -57,7 +57,10 @@ function readFontMatrix(doc: PdfObjectsDocument, font: PdfDict): readonly number
  *  600, bold), then the `/BaseFont` name (Bold, Black, Heavy) when the descriptor says nothing. Bit 19 of
  *  `/Flags` (ForceBold) does NOT count: the standard reserves it for rendering small sizes, and forbids using it to
  *  fix the weight (Table 331). A mute name gives "unknown", not "normal". */
-export function ourWeightOf(weightValue: number | undefined, name: string | undefined): "bold" | "normal" | "unknown" {
+export function classifyFontWeight(
+  weightValue: number | undefined,
+  name: string | undefined,
+): "bold" | "normal" | "unknown" {
   if (weightValue !== undefined && Number.isFinite(weightValue) && weightValue >= 100 && weightValue <= 900) {
     return weightValue >= 600 ? "bold" : "normal";
   }
@@ -72,7 +75,7 @@ export function ourWeightOf(weightValue: number | undefined, name: string | unde
  *  the descriptor's `/Flags` bit 7 (value 64, ISO 32000-1 Table 123 « Italic »), its `/ItalicAngle` when not zero
  *  (Table 122), then the `/BaseFont` name (Italic, Oblique). A base font of the standard (Table 9) with none of these is
  *  upright: a fact. Any other mute name stays `undefined`, never « upright ». */
-export function ourItalicOf(
+export function classifyItalic(
   flags: number | undefined,
   italicAngle: number | undefined,
   name: string | undefined,
@@ -85,7 +88,7 @@ export function ourItalicOf(
 }
 
 /** The font object of a font dictionary. */
-export function ourFontObject(doc: PdfObjectsDocument, font: PdfDict): OurFontObject {
+export function readFontFacts(doc: PdfObjectsDocument, font: PdfDictionary): FontFacts {
   const baseFont = readName(doc.resolve(font.get("BaseFont")));
   const isType3 = readName(doc.resolve(font.get("Subtype"))) === "Type3";
   const descriptor = readFontDescriptor(doc, font);
@@ -96,9 +99,9 @@ export function ourFontObject(doc: PdfObjectsDocument, font: PdfDict): OurFontOb
     const value = doc.resolve(descriptor?.get(key));
     return value?.kind === "number" ? value.value : undefined;
   };
-  const italic = ourItalicOf(readDescriptorNumber("Flags"), readDescriptorNumber("ItalicAngle"), baseFont);
+  const italic = classifyItalic(readDescriptorNumber("Flags"), readDescriptorNumber("ItalicAngle"), baseFont);
   return {
-    weight: ourWeightOf(weightValue?.kind === "number" ? weightValue.value : undefined, baseFont),
+    weight: classifyFontWeight(weightValue?.kind === "number" ? weightValue.value : undefined, baseFont),
     ...(italic === undefined ? {} : { italic }),
     ...(baseFont === undefined ? {} : { name: baseFont }),
     missingFile: !isEmbedded,

@@ -2,7 +2,7 @@
  *  `tools/poc/structure-shadow.ts` (deleted, see git history), 6 904 pages out of 6 904 in agreement with pdf.js's `getStructTree()`. */
 import { describe, expect, it } from "vitest";
 
-import { declaredStructureOf } from "./pdf-structure";
+import { readDeclaredStructure } from "./pdf-structure";
 import { openPdfObjects } from "./pdf-objects/document";
 
 /** A one-page PDF (object 3, /StructParents 0) whose structure root is `root`, `/ParentTree` included if `tree`. */
@@ -42,7 +42,7 @@ function pdfWithStructure(
 
 const readPage = (bytes: Uint8Array) => {
   const doc = openPdfObjects(bytes);
-  return declaredStructureOf(doc, doc.pages()[0]!);
+  return readDeclaredStructure(doc, doc.pages()[0]!);
 };
 
 describe("declaredStructureOf: the declared order of a page, and its notes", () => {

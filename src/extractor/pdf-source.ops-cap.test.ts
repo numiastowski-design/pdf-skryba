@@ -19,28 +19,28 @@ vi.mock("./pdf-ops-ours", async (importOriginal) => {
   return {
     ...actual,
     // Same document as production, but a page answers a fake list (a sparse array of that length) when `state.fakeLength` is set.
-    ourOpsOfPage: vi.fn((...args: Parameters<typeof actual.ourOpsOfPage>) => {
-      if (state.fakeLength === undefined) return actual.ourOpsOfPage(...args);
+    readPageOperators: vi.fn((...args: Parameters<typeof actual.readPageOperators>) => {
+      if (state.fakeLength === undefined) return actual.readPageOperators(...args);
       const fake: unknown[] = [];
       fake.length = state.fakeLength;
-      return fake as ReturnType<typeof actual.ourOpsOfPage>;
+      return fake as ReturnType<typeof actual.readPageOperators>;
     }),
   };
 });
 
-import { MAX_CONTENT_OPS } from "./pdf-objects/bounds";
-import { ourOpsOfPage } from "./pdf-ops-ours";
-import { PDF_MAX_OPS_PER_PAGE, readPdfSource } from "./pdf-source";
+import { MAX_CONTENT_OPERATORS } from "./pdf-objects/bounds";
+import { readPageOperators } from "./pdf-ops-ours";
+import { PDF_MAX_OPERATORS_PER_PAGE, readPdfSource } from "./pdf-source";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Any ordinary document does: the ceiling is judged on the fake list, and the witness (c) on a page that keeps its operators
 // when they are asked for. A made-up brochure of two pages.
 const bytes = () => new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/11-Brochure-Deux-Colonnes.pdf")));
 
-describe("PDF_MAX_OPS_PER_PAGE : un flux de contenu gonflé est refusé avant d'être parcouru", () => {
+describe("PDF_MAX_OPERATORS_PER_PAGE : un flux de contenu gonflé est refusé avant d'être parcouru", () => {
   beforeEach(() => {
     state.fakeLength = undefined;
-    vi.mocked(ourOpsOfPage).mockClear();
+    vi.mocked(readPageOperators).mockClear();
   });
 
   it("(a) la constante vaut 1_000_000, et le MÊME nombre que le plafond de notre lecteur", () => {
@@ -49,12 +49,12 @@ describe("PDF_MAX_OPS_PER_PAGE : un flux de contenu gonflé est refusé avant d'
     // not 48 — so the old figure allowed ~340 MB on a runtime that has 512.
     // The two ceilings are deliberately equal so that the two readers refuse the SAME page: it is this
     // equality that the test holds, not only the number.
-    expect(PDF_MAX_OPS_PER_PAGE).toBe(1_000_000);
-    expect(PDF_MAX_OPS_PER_PAGE).toBe(MAX_CONTENT_OPS);
+    expect(PDF_MAX_OPERATORS_PER_PAGE).toBe(1_000_000);
+    expect(PDF_MAX_OPERATORS_PER_PAGE).toBe(MAX_CONTENT_OPERATORS);
   });
 
   it("(b) une page dont la liste d'opérateurs dépasse le plafond est refusée par notre erreur", async () => {
-    state.fakeLength = PDF_MAX_OPS_PER_PAGE + 1;
+    state.fakeLength = PDF_MAX_OPERATORS_PER_PAGE + 1;
     const error = await readPdfSource(bytes(), { wantOps: () => true }).then(
       () => undefined,
       (e: unknown) => e,
@@ -69,7 +69,7 @@ describe("PDF_MAX_OPS_PER_PAGE : un flux de contenu gonflé est refusé avant d'
   });
 
   it("(b ter) exactement au plafond : accepté, la page est lue", async () => {
-    state.fakeLength = PDF_MAX_OPS_PER_PAGE;
+    state.fakeLength = PDF_MAX_OPERATORS_PER_PAGE;
     const source = await readPdfSource(bytes());
     expect(source.pages.length).toBeGreaterThan(0);
   });

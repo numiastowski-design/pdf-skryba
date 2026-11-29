@@ -9,9 +9,9 @@
 
 import { readFileSync } from "node:fs";
 
-import { readContentOps } from "../../src/extractor/pdf-objects/content";
+import { readContentOperators } from "../../src/extractor/pdf-objects/content";
 import { openPdfObjects } from "../../src/extractor/pdf-objects/document";
-import type { PdfDict, PdfValue } from "../../src/extractor/pdf-objects/objects";
+import type { PdfDictionary, PdfValue } from "../../src/extractor/pdf-objects/objects";
 import { readToUnicode } from "../../src/extractor/pdf-fonts/to-unicode";
 
 const file = process.argv[2] as string;
@@ -19,11 +19,11 @@ const doc = openPdfObjects(new Uint8Array(readFileSync(file)));
 const nameOf = (v: PdfValue | undefined): string | undefined => (v?.kind === "name" ? v.value : undefined);
 
 /** The codes a content stream paints, by font name, without following the forms. */
-function paintedCodes(data: Uint8Array, fonts: PdfDict | undefined): Map<string, Set<number>> {
+function paintedCodes(data: Uint8Array, fonts: PdfDictionary | undefined): Map<string, Set<number>> {
   const byFont = new Map<string, Set<number>>();
   let current: string | undefined;
   let perGlyph = 1;
-  for (const { op, operands } of readContentOps(data)) {
+  for (const { operator: op, operands } of readContentOperators(data)) {
     if (op === "Tf") {
       current = nameOf(operands[0]);
       const font = current === undefined ? undefined : doc.dictOf(fonts?.get(current));

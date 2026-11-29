@@ -3,8 +3,8 @@
  *  Not here: the reading order that uses it (`extractor/pdf-bands.ts`), the bordered-table case, which has real edges
  *  (`./geometry.ts`), nor the prose test the cut must pass (`./column-discriminant.ts`). */
 
-import { maxOf, minOf } from "../lib/extent";
-import { bandsCarryProse, type BandFragment } from "./column-discriminant";
+import { computeMaximum, computeMinimum } from "../lib/extent";
+import { hasProseInBands, type BandFragment } from "./column-discriminant";
 
 /**
  * The column cut when no painted line gives it.
@@ -57,7 +57,9 @@ export interface Gutter {
 /** The horizontal extent of a group of fragments, from the left edge of the leftmost to the right edge of the
  *  rightmost. */
 const measureSpan = (items: readonly GutterItem[]): number =>
-  items.length === 0 ? 0 : maxOf(items, (item) => item.x + item.width) - minOf(items, (item) => item.x);
+  items.length === 0
+    ? 0
+    : computeMaximum(items, (item) => item.x + item.width) - computeMinimum(items, (item) => item.x);
 
 /**
  * THE WHITE THAT EVERY LINE OF BOTH COLUMNS LEAVES, inside a white found among the kept fragments. The widest fragments
@@ -154,7 +156,7 @@ const withoutSlivers = (gutters: readonly Gutter[], textItems: readonly GutterIt
 };
 
 /** The gutters, without the first or last one when the band it leaves at the page's edge is narrower than
- *  `MIN_COLUMN_PT`: a margin of numbers or bullets, not a column (see `columnCut`). */
+ *  `MIN_COLUMN_PT`: a margin of numbers or bullets, not a column (see `findColumnCut`). */
 const withoutMarginBands = (gutters: readonly Gutter[], textItems: readonly GutterItem[]): Gutter[] => {
   const centreOf = (item: GutterItem): number => item.x + item.width / 2;
   const kept = [...gutters];
@@ -173,7 +175,7 @@ const withoutMarginBands = (gutters: readonly Gutter[], textItems: readonly Gutt
   return kept;
 };
 
-/** Every cut of a page, in increasing order, where `columnCut` abstains as soon as a page has more than one gutter.
+/** Every cut of a page, in increasing order, where `findColumnCut` abstains as soon as a page has more than one gutter.
  *
  *  Each gutter is judged on its two adjacent bands, never on the two halves of the page. Otherwise a three-column
  *  page with prose in two columns would validate the third by contagion, and the guard that a column of labels is
@@ -181,7 +183,7 @@ const withoutMarginBands = (gutters: readonly Gutter[], textItems: readonly Gutt
  *  `columnPt` from `findGutters` measures everything on one side, which says nothing of a middle column.
  *
  *  Decides nothing of the reading order. */
-export function columnCuts(items: readonly GutterItem[]): number[] {
+export function findColumnCuts(items: readonly GutterItem[]): number[] {
   const textItems = items.filter((item) => item.text.trim().length > 0);
   const gutters = withoutSlivers(findGutters(items), textItems);
   if (gutters.length === 0) return [];
@@ -194,7 +196,7 @@ export function columnCuts(items: readonly GutterItem[]): number[] {
     const leftItems = between.filter((item) => item.x + item.width / 2 < x);
     const rightItems = between.filter((item) => item.x + item.width / 2 >= x);
     if (measureSpan(leftItems) < MIN_COLUMN_PT || measureSpan(rightItems) < MIN_COLUMN_PT) return false;
-    return bandsCarryProse(between, x);
+    return hasProseInBands(between, x);
   });
 }
 
@@ -208,7 +210,7 @@ export function columnCuts(items: readonly GutterItem[]): number[] {
  * setting of this module answers it (gutter width is an inverted discriminant, and the prose guard refuses the
  * bands); it takes a recursive cut by projection profile (XY-cut), horizontal bands before any gutter.
  */
-export function columnCut(items: readonly GutterItem[]): number | undefined {
+export function findColumnCut(items: readonly GutterItem[]): number | undefined {
   const textItems = items.filter((item) => item.text.trim().length > 0);
   // A COLUMN OF NUMBERS IS NOT A COLUMN. The blank between a paragraph number and its text makes a gutter of its own,
   // three on a catalogue page, and the count below would abstain. A band narrower than `MIN_COLUMN_PT` at the page's
@@ -218,13 +220,13 @@ export function columnCut(items: readonly GutterItem[]): number | undefined {
   const singleGutter = gutters.length === 1 ? gutters[0]! : undefined;
   // The width is checked here, not in `findGutters`: dropping a narrow gutter before the count turns a two-gutter
   // grid into a one-gutter page, that is declares a label/value table "two columns". `findGutters` measures,
-  // `columnCut` decides.
+  // `findColumnCut` decides.
   if (singleGutter === undefined || singleGutter.columnPt < MIN_COLUMN_PT) return undefined;
 
   // A column of labels is not a column of text: a "label | value" form read in two bands gives every label, then
   // every value. So both bands must carry prose. The measure takes every fragment of the page, not the ones
   // `findGutters` keeps: hiding the transverse ones serves to find the blank, not to describe what the bands hold.
-  return bandsCarryProse(items, singleGutter.x) ? singleGutter.x : undefined;
+  return hasProseInBands(items, singleGutter.x) ? singleGutter.x : undefined;
 }
 
 /** The abscissas that describe the same cut, within 10 pt, grouped, in increasing order. */
@@ -256,35 +258,35 @@ const findLargestGroup = (groups: readonly number[][]): number[] => {
  * holds for all. Applied to a page without columns it breaks nothing: the banded reading falls back to no partition
  * when a full-width line crosses the cut inside the zone.
  */
-export function documentColumnCut(pages: readonly (readonly GutterItem[])[]): number | undefined {
-  const groups = groupNearbyCuts(pages.map(columnCut).filter((x): x is number => x !== undefined));
+export function findDocumentColumnCut(pages: readonly (readonly GutterItem[])[]): number | undefined {
+  const groups = groupNearbyCuts(pages.map(findColumnCut).filter((x): x is number => x !== undefined));
   if (groups.length === 0) return undefined;
   return pickRepresentative(findLargestGroup(groups));
 }
 
 /**
- * The cuts of a document: the invariant of `documentColumnCut` held on several cuts. The rule (one page founds an
+ * The cuts of a document: the invariant of `findDocumentColumnCut` held on several cuts. The rule (one page founds an
  * abscissa, which then holds for all) applies to each group instead of the largest one only. A page whose own
  * bands the prose guard refuses thus still gets the cuts another page founded.
  */
-export function documentColumnCuts(pages: readonly (readonly GutterItem[])[]): number[] {
-  return documentCutsOf(pages, columnCuts);
+export function findDocumentColumnCuts(pages: readonly (readonly GutterItem[])[]): number[] {
+  return findDocumentCuts(pages, findColumnCuts);
 }
 
 /** The same rule for another producer of cuts than the gutter: what is shared is the decision at document scale,
  *  not the evidence that founds it. */
-export function documentCutsOf(
+export function findDocumentCuts(
   pages: readonly (readonly GutterItem[])[],
   cutsOfPage: (page: readonly GutterItem[]) => readonly number[],
 ): number[] {
-  return documentCutsRanked(pages, cutsOfPage).all;
+  return rankDocumentCuts(pages, cutsOfPage).all;
 }
 
 /** The same cuts, and the one that rules when a single cut is allowed.
  *
  *  The dominant cut is the one most pages found, never `all[0]`: it also serves the `columns` block of a table and
  *  the centred container, so taking the leftmost cut degraded pages whose cuts had not changed. */
-export function documentCutsRanked(
+export function rankDocumentCuts(
   pages: readonly (readonly GutterItem[])[],
   cutsOfPage: (page: readonly GutterItem[]) => readonly number[],
 ): { all: number[]; dominant: number | undefined } {

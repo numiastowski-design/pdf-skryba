@@ -10,10 +10,10 @@ import { join } from "node:path";
 import jpeg from "jpeg-js";
 import { describe, expect, it } from "vitest";
 
-import { ccittImageObjectOf } from "./pdf-ccitt-images";
-import { flateImageObjectOf } from "./pdf-flate-images";
-import { MAX_EMBEDDED_IMAGE_PIXELS, pictureSizeOk } from "./pdf-image-pixels";
-import { jpegImageObjectOf } from "./pdf-jpeg-images";
+import { decodeCcittImageObject } from "./pdf-ccitt-images";
+import { decodeFlateImageObject } from "./pdf-flate-images";
+import { MAX_EMBEDDED_IMAGE_PIXELS, isImageSizeAllowed } from "./pdf-image-pixels";
+import { decodeJpegImageObject } from "./pdf-jpeg-images";
 import { openPdfObjects } from "./pdf-objects/document";
 
 interface PdfObject {
@@ -66,12 +66,12 @@ const BIG = 5100;
 describe("pictureSizeOk : la taille d'une image, avant tout tampon", () => {
   it("accepte une image réelle, refuse zéro, un non-entier, un énorme, et le dépassement du plafond de 25 M", () => {
     expect(MAX_EMBEDDED_IMAGE_PIXELS).toBe(25_000_000);
-    expect(pictureSizeOk(2480, 3508)).toBe(true); // an A4 page at 300 dpi
-    expect(pictureSizeOk(5000, 5000)).toBe(true); // exactly the ceiling
-    expect(pictureSizeOk(5000, 5001)).toBe(false);
-    expect(pictureSizeOk(0, 10)).toBe(false);
-    expect(pictureSizeOk(10.5, 10)).toBe(false);
-    expect(pictureSizeOk(Number.MAX_SAFE_INTEGER, 2)).toBe(false);
+    expect(isImageSizeAllowed(2480, 3508)).toBe(true); // an A4 page at 300 dpi
+    expect(isImageSizeAllowed(5000, 5000)).toBe(true); // exactly the ceiling
+    expect(isImageSizeAllowed(5000, 5001)).toBe(false);
+    expect(isImageSizeAllowed(0, 10)).toBe(false);
+    expect(isImageSizeAllowed(10.5, 10)).toBe(false);
+    expect(isImageSizeAllowed(Number.MAX_SAFE_INTEGER, 2)).toBe(false);
   });
 });
 
@@ -87,12 +87,12 @@ describe("images Flate avec masque doux : taille bornée", () => {
 
   it("🔴 une image déclarée au-delà de 25 M de pixels n'est pas décodée (elle l'était : 100 Mo de RGBA pour 3 Ko de fichier)", () => {
     const { doc, scope } = sceneOf(pdfWithImages([flateOf(BIG), maskOf(1, 1)]));
-    expect(flateImageObjectOf(doc, scope, "Im", KINDS)).toBeUndefined();
+    expect(decodeFlateImageObject(doc, scope, "Im", KINDS)).toBeUndefined();
   });
 
   it("une image sous le plafond est décodée comme avant", () => {
     const { doc, scope } = sceneOf(pdfWithImages([flateOf(64), maskOf(1, 1)]));
-    const image = flateImageObjectOf(doc, scope, "Im", KINDS);
+    const image = decodeFlateImageObject(doc, scope, "Im", KINDS);
     expect([image?.width, image?.height]).toEqual([64, 64]);
   });
 });
@@ -113,13 +113,13 @@ describe("images CCITT : taille bornée", () => {
   it("🔴 une hauteur déclarée de 5 000 000 n'est pas suivie : le tampon ne se dimensionne pas sur le dictionnaire", () => {
     const bytes = pdfWithImages([ccittOf(5_000_000)]);
     const { doc, scope } = sceneOf(bytes);
-    expect(ccittImageObjectOf(doc, scope, "Im", 1)).toBeUndefined();
+    expect(decodeCcittImageObject(doc, scope, "Im", 1)).toBeUndefined();
   });
 
   it("la même image à sa vraie taille (24 x 20) est décodée", () => {
     const bytes = pdfWithImages([ccittOf(20)]);
     const { doc, scope } = sceneOf(bytes);
-    expect(ccittImageObjectOf(doc, scope, "Im", 1)?.height).toBe(20);
+    expect(decodeCcittImageObject(doc, scope, "Im", 1)?.height).toBe(20);
   });
 });
 
@@ -132,11 +132,11 @@ describe("images JPEG : taille bornée", () => {
 
   it("🔴 une image déclarée à 6 000 x 6 000 pour un JPEG de 8 x 8 n'est pas rééchantillonnée à cette taille", () => {
     const { doc, scope } = sceneOf(pdfWithImages([jpegOf(6000, 6000)]));
-    expect(jpegImageObjectOf(doc, scope, "Im", KINDS)).toBeUndefined();
+    expect(decodeJpegImageObject(doc, scope, "Im", KINDS)).toBeUndefined();
   });
 
   it("la même image à sa vraie taille (8 x 8) est lue", () => {
     const { doc, scope } = sceneOf(pdfWithImages([jpegOf(8, 8)]));
-    expect(jpegImageObjectOf(doc, scope, "Im", KINDS)?.width).toBe(8);
+    expect(decodeJpegImageObject(doc, scope, "Im", KINDS)?.width).toBe(8);
   });
 });

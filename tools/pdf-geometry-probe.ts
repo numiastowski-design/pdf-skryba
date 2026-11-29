@@ -28,7 +28,7 @@
 import { readFileSync } from "node:fs";
 
 import { buildGlyphFragments, type GlyphFragment } from "../src/extractor/glyph-positions";
-import { type PdfOp, type PdfPathArg } from "../src/extractor/pdf-ops";
+import { type PdfOperator, type PdfPathOperand } from "../src/extractor/pdf-ops";
 import { readPdfSource } from "../src/extractor/pdf-source";
 import {
   applyMatrix,
@@ -89,7 +89,7 @@ const pct = (v: number): string => `${(v * 100).toFixed(0)}%`;
 /** The painted paths of a page, with their bounding box in page space, and the
  *  straight segments the detector derives from them. One walk for both: the
  *  probe must see exactly what the table detector sees. */
-function walkPaintedPaths(ops: readonly PdfOp[]): { paths: PaintedPath[]; segments: SourcedLine[] } {
+function walkPaintedPaths(ops: readonly PdfOperator[]): { paths: PaintedPath[]; segments: SourcedLine[] } {
   const strokeOps = new Set(["stroke", "closeStroke"]);
   const fillOps = new Set(["fill", "eoFill"]);
   const bothOps = new Set(["fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
@@ -110,7 +110,7 @@ function walkPaintedPaths(ops: readonly PdfOp[]): { paths: PaintedPath[]; segmen
     } else if (op === "setLineWidth") {
       top.lineWidth = (args as number[])[0] ?? top.lineWidth;
     } else if (op === "constructPath") {
-      const { paint: paintOp, subpaths } = args as PdfPathArg;
+      const { paint: paintOp, subpaths } = args as PdfPathOperand;
       const paint: PaintKind | undefined =
         paintOp === undefined
           ? undefined

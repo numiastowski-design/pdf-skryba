@@ -3,9 +3,9 @@
  *  NOT here: the runs of the page flow (`extractor/glyph-runs.ts`), the cell lines (`layout/cell-text.ts`), where the table is found. */
 
 import type { GlyphFragment } from "./glyph-positions";
-import { runsOfGlyphs } from "./glyph-runs";
+import { groupGlyphsIntoRuns } from "./glyph-runs";
 import type { PdfTextRun } from "./pdf-source";
-import { writingDirectionTurned } from "./text-writing-direction";
+import { isWritingDirectionTurned } from "./text-writing-direction";
 
 /**
  * THE DEFECT. Column headers may be printed turned by a quarter, one glyph above the next. A table cell groups glyphs into lines by
@@ -102,13 +102,13 @@ function indexByOrigin(rotated: readonly GlyphFragment[]): Map<string, GlyphFrag
 
 /** `glyphs` with every run of rotated glyphs replaced by one fragment of the word it spells; the same array when nothing is rotated. */
 export function gatherRotatedWords(glyphs: readonly GlyphFragment[]): readonly GlyphFragment[] {
-  const rotated = glyphs.filter((glyph) => writingDirectionTurned(glyph.matrix));
+  const rotated = glyphs.filter((glyph) => isWritingDirectionTurned(glyph.matrix));
   if (rotated.length < 2 || rotated.some((glyph) => glyph.href !== undefined)) return glyphs;
   const byStart = indexByOrigin(rotated);
   const grid = bucketByGridCell(rotated);
   const words = new Map<GlyphFragment, GlyphFragment>();
   const swallowed = new Set<GlyphFragment>();
-  for (const run of runsOfGlyphs(rotated)) {
+  for (const run of groupGlyphsIntoRuns(rotated)) {
     const first = byStart.get(coordinateKeyOf(run.x, run.y));
     if (first === undefined || run.text.length <= first.text.length) continue;
     words.set(first, { ...first, text: run.text });

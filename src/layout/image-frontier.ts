@@ -6,7 +6,7 @@
 /** The vertical position at or below which a line comes AFTER the image. The image's median decides, unless it would
  *  fall BETWEEN two of the `covered` lines (some at or above it, some under it): then the image's top edge decides,
  *  so none of the lines it covers is split from the others. */
-export const imageFrontier = (median: number, top: number, covered: readonly { middle: number }[]): number => {
+export const computeImageFrontier = (median: number, top: number, covered: readonly { middle: number }[]): number => {
   const isSplitByMedian = covered.some((line) => line.middle >= median) && covered.some((line) => line.middle < median);
   return isSplitByMedian ? top : median;
 };

@@ -1,11 +1,11 @@
 /** The operator stream of a page, read from OUR content stream (ISO 32000-1 §7.8.2) and our dictionary, as named
  *  operations in the shape `pdf-ops.ts` describes: the operator names and the argument shapes the walkers read.
  *  Decides: which operator a content operator becomes; that `Tf` names its font by OUR key, `scope + separator + resource
- *  name` (the key `pdf-font-bridge.ts` uses); that a text-showing operator carries OUR glyphs (`glyphsOfString`, the
+ *  name` (the key `pdf-font-bridge.ts` uses); that a text-showing operator carries OUR glyphs (`appendStringGlyphs`, the
  *  reader of `pdf-glyph-source.ts`, with the font state of `q`/`Q`); that `'` and `"` are read as §9.4.3 defines them (a
  *  move to the next line, then the string shown); that a form XObject is inlined between `paintFormXObjectBegin` and `paintFormXObjectEnd`,
  *  with its own resources or those of the form that draws it, to a depth of `MAX_FORM_DEPTH`; that an optional-content
- *  operand is the group `layerConfigOf` reads; that a path is built by `PathBuilder`.
+ *  operand is the group `buildLayerConfig` reads; that a path is built by `PathBuilder`.
  *  🔴 LIMITS, written: (1) the vertical advance is not computed: the glyphs of a vertically written font are only marked
  *  (`vmetric`, see `verticalGlyphs`) and the position reader refuses them; (2) the images are not decoded here:
  *  `paintImageXObject` carries the resource name, and our image readers (`pdf-images.ts` and the decoders) read the picture; (3) a colour in another space than
@@ -13,27 +13,27 @@
  *  NOT here: what the operators mean (`glyph-positions.ts`, `pdf-table-detector.ts`), the fonts (`pdf-font-*.ts`). */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
-import { MAX_CONTENT_OPS } from "./pdf-objects/bounds";
-import { readContentOps, type ContentOp } from "./pdf-objects/content";
-import { partOrAbsent, PdfObjectsRefusal } from "./pdf-objects/refusal";
+import { MAX_CONTENT_OPERATORS } from "./pdf-objects/bounds";
+import { readContentOperators, type ContentOperator } from "./pdf-objects/content";
+import { readOptionalPart, PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { pageContentOf, parsedFormOf } from "./pdf-page-content";
-import { refKey, type PdfDict, type PdfStream, type PdfValue } from "./pdf-objects/objects";
+import { formatReferenceKey, type PdfDictionary, type PdfStream, type PdfValue } from "./pdf-objects/objects";
 import { SCOPE_SEPARATOR } from "./pdf-font-bridge";
-import { cmykHex, greyHex, rgbHex } from "./pdf-colour-ours";
+import { formatCmykHex, formatGreyHex, formatRgbHex } from "./pdf-colour-ours";
 import {
   chargeFormCall,
-  glyphsOfString,
-  newGlyphMemo,
+  appendStringGlyphs,
+  createGlyphMemo,
   MAX_STATE_DEPTH,
-  stateOf,
-  UNKNOWN,
+  buildFontCodeReader,
+  DEFAULT_FONT_CODE_READER,
   type GlyphBudget,
   type GlyphMemo,
-  type OurGlyph,
-  type TextState,
+  type DecodedGlyph,
+  type FontCodeReader,
 } from "./pdf-glyph-source";
-import { PathBuilder, PATH_OPS } from "./pdf-paths-ours";
-import type { PdfOp } from "./pdf-ops";
+import { PathBuilder, PATH_OPERATORS } from "./pdf-paths-ours";
+import type { PdfOperator } from "./pdf-ops";
 import type { Matrix2D } from "../layout/geometry";
 
 /** A form nested deeper than this is not inlined: its operators are not read. Same value as `pdf-font-bridge.ts` and
@@ -88,7 +88,7 @@ interface PageContext {
 
 /** The font a stream shows with: its glyph reader, and whether it writes vertically. */
 interface TextFont {
-  readonly state: TextState;
+  readonly state: FontCodeReader;
   readonly vertical: boolean;
 }
 
@@ -101,21 +101,21 @@ interface FontStack {
 /** A Type0 font written vertically (§9.7.4.2): its encoding is `Identity-V` or a predefined `…-V` CMap. Read from the
  *  dictionary, so it holds even where our glyph reader gives up on the font. Written limit: an embedded CMap whose
  *  `/WMode` is 1 (§9.7.5.3) is NOT seen here. */
-function isVerticalFont(doc: PdfObjectsDocument, dict: PdfDict | undefined): boolean {
+function isVerticalFont(doc: PdfObjectsDocument, dict: PdfDictionary | undefined): boolean {
   if (dict === undefined || readName(doc.resolve(dict.get("Subtype"))) !== "Type0") return false;
   return /-V$/.test(readName(doc.resolve(dict.get("Encoding"))) ?? "");
 }
 
 /** Glyphs of a vertical font are marked: the position reader refuses them (`glyph-positions.ts`, a vertical advance is
  *  not computed), so the page is not read as if the writing were horizontal. */
-const verticalGlyphs = (glyphs: readonly OurGlyph[]): OurGlyph[] =>
-  glyphs.map((glyph) => ({ ...glyph, vmetric: true }) as OurGlyph);
+const verticalGlyphs = (glyphs: readonly DecodedGlyph[]): DecodedGlyph[] =>
+  glyphs.map((glyph) => ({ ...glyph, vmetric: true }) as DecodedGlyph);
 
 /** One content stream being read: a page's or a form's, with its resources, its scope and its saved states. */
 interface StreamFrame {
   /** The bytes of a page's content (tokenized here), or the operators of a form (tokenized once for the document, `parsedFormOf`). */
-  readonly content: Uint8Array | readonly ContentOp[];
-  readonly resources: PdfDict | undefined;
+  readonly content: Uint8Array | readonly ContentOperator[];
+  readonly resources: PdfDictionary | undefined;
   readonly scope: string;
   readonly depth: number;
   readonly text: FontStack;
@@ -126,8 +126,12 @@ interface StreamFrame {
 }
 
 /** The operator stream of one page. A page with no content has no operator. */
-export function ourOpsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry, memo: GlyphMemo = newGlyphMemo()): PdfOp[] {
-  const out: PdfOp[] = [];
+export function readPageOperators(
+  doc: PdfObjectsDocument,
+  page: PdfPageEntry,
+  memo: GlyphMemo = createGlyphMemo(),
+): PdfOperator[] {
+  const out: PdfOperator[] = [];
   const bytes = pageContentOf(doc, page);
   const context: PageContext = { doc, memo, budget: { painted: 0, forms: 0 } };
   emitContentStream(
@@ -137,7 +141,7 @@ export function ourOpsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry, memo: 
       resources: page.resources,
       scope: "",
       depth: 0,
-      text: { font: { state: UNKNOWN, vertical: false }, saved: [] },
+      text: { font: { state: DEFAULT_FONT_CODE_READER, vertical: false }, saved: [] },
       fill: { components: undefined, saved: [] },
     },
     out,
@@ -146,13 +150,13 @@ export function ourOpsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry, memo: 
 }
 
 /** Reads one content stream into `out`, inlining the forms it draws. */
-function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOp[]): void {
+function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOperator[]): void {
   const builder = new PathBuilder();
-  for (const operator of frame.content instanceof Uint8Array ? readContentOps(frame.content) : frame.content) {
+  for (const operator of frame.content instanceof Uint8Array ? readContentOperators(frame.content) : frame.content) {
     // The ceiling holds while the forms unroll, not after: a form drawn many times would otherwise be allocated in full first.
-    if (out.length >= MAX_CONTENT_OPS) throw new PdfObjectsRefusal("content-too-long");
-    if (PATH_OPS.has(operator.op)) {
-      const painted = builder.feed(operator.op, operator.operands);
+    if (out.length >= MAX_CONTENT_OPERATORS) throw new PdfObjectsRefusal("content-too-long");
+    if (PATH_OPERATORS.has(operator.operator)) {
+      const painted = builder.feed(operator.operator, operator.operands);
       if (painted !== undefined) out.push({ op: "constructPath", args: painted });
       continue;
     }
@@ -168,7 +172,7 @@ function emitFillSpaceOperator(
   frame: StreamFrame,
   op: string,
   operands: readonly PdfValue[],
-  out: PdfOp[],
+  out: PdfOperator[],
 ): boolean {
   if (op === "cs") {
     frame.fill.components = countSpaceComponents(context.doc, frame, readName(operands[0]));
@@ -193,19 +197,24 @@ function emitFillSpaceOperator(
 }
 
 /** One operator that is not a path operator. Operators outside the table are dropped: no walker reads them. */
-function emitOperator(context: PageContext, frame: StreamFrame, operator: ContentOp, out: PdfOp[]): void {
-  const { op, operands } = operator;
+function emitOperator(
+  context: PageContext,
+  frame: StreamFrame,
+  contentOperator: ContentOperator,
+  out: PdfOperator[],
+): void {
+  const { operator, operands } = contentOperator;
   const numbers = operands.map(readNumber);
   const allNumbers = numbers.every((value): value is number => value !== undefined);
-  trackSavedFont(frame, op);
-  if (emitMatrixOperator(op, numbers, allNumbers, out)) return;
-  if (emitTextOperator(context, frame, op, operands, out)) return;
-  if (emitMarkedContentOrXObjectOperator(context, frame, op, operands, out)) return;
-  if (op === "gs") {
+  trackSavedFont(frame, operator);
+  if (emitMatrixOperator(operator, numbers, allNumbers, out)) return;
+  if (emitTextOperator(context, frame, operator, operands, out)) return;
+  if (emitMarkedContentOrXObjectOperator(context, frame, operator, operands, out)) return;
+  if (operator === "gs") {
     out.push({ op: "setGState", args: [readExtGStateEntries(context.doc, frame, readName(operands[0]))] });
     return;
   }
-  const colour = readDeviceFillColour(op, numbers, allNumbers);
+  const colour = readDeviceFillColour(operator, numbers, allNumbers);
   if (colour !== undefined) {
     out.push({ op: "setFillRGBColor", args: [colour] });
     return;
@@ -215,11 +224,11 @@ function emitOperator(context: PageContext, frame: StreamFrame, operator: Conten
   // top of this file. Silence would be worse than the limit — the reader of the stream would keep the LAST colour it
   // understood, and a stencil (`/ImageMask`, painted with the fill colour) would be published in a colour the document
   // never asked for. This marker lets `pdf-source.ts` answer « I do not know » and count the picture instead.
-  if (emitFillSpaceOperator(context, frame, op, operands, out)) return;
+  if (emitFillSpaceOperator(context, frame, operator, operands, out)) return;
   // `Object.hasOwn`, never a bare lookup: the operator comes from the FILE, and `toString` or `__proto__` would
   // otherwise find something on `Object.prototype` (the same guard as `./pdf-objects/content.ts#readBareWordValue`).
-  if (!Object.hasOwn(DIRECTLY_MAPPED_OPERATORS, op)) return;
-  const mapped = DIRECTLY_MAPPED_OPERATORS[op];
+  if (!Object.hasOwn(DIRECTLY_MAPPED_OPERATORS, operator)) return;
+  const mapped = DIRECTLY_MAPPED_OPERATORS[operator];
   if (mapped !== undefined) out.push({ op: mapped, args: allNumbers ? numbers : operands.map(toPlainValue) });
 }
 
@@ -253,7 +262,7 @@ function emitMatrixOperator(
   op: string,
   numbers: readonly (number | undefined)[],
   allNumbers: boolean,
-  out: PdfOp[],
+  out: PdfOperator[],
 ): boolean {
   if (!allNumbers || numbers.length !== 6) return false;
   if (op === "cm") {
@@ -272,7 +281,7 @@ function emitDoubleQuoteShowText(
   context: PageContext,
   frame: StreamFrame,
   operands: readonly PdfValue[],
-  out: PdfOp[],
+  out: PdfOperator[],
 ): void {
   const aw = readNumber(operands[0]);
   const ac = readNumber(operands[1]);
@@ -288,7 +297,7 @@ function emitTextOperator(
   frame: StreamFrame,
   op: string,
   operands: readonly PdfValue[],
-  out: PdfOp[],
+  out: PdfOperator[],
 ): boolean {
   switch (op) {
     case "Tf":
@@ -318,7 +327,7 @@ function emitMarkedContentOrXObjectOperator(
   frame: StreamFrame,
   op: string,
   operands: readonly PdfValue[],
-  out: PdfOp[],
+  out: PdfOperator[],
 ): boolean {
   switch (op) {
     case "EMC":
@@ -337,21 +346,34 @@ function emitMarkedContentOrXObjectOperator(
 }
 
 /** `Tf /name size`: the font of this resource becomes the text state's, and the operator names it by our key. */
-function emitSetFont(context: PageContext, frame: StreamFrame, operands: readonly PdfValue[], out: PdfOp[]): void {
+function emitSetFont(
+  context: PageContext,
+  frame: StreamFrame,
+  operands: readonly PdfValue[],
+  out: PdfOperator[],
+): void {
   const name = readName(operands[0]);
   const size = readNumber(operands[1]);
   if (name === undefined || size === undefined) return;
   const fonts = context.doc.dictOf(frame.resources?.get("Font"));
   const dict = context.doc.dictOf(fonts?.get(name));
-  frame.text.font = { state: stateOf(context.doc, dict, context.memo), vertical: isVerticalFont(context.doc, dict) };
+  frame.text.font = {
+    state: buildFontCodeReader(context.doc, dict, context.memo),
+    vertical: isVerticalFont(context.doc, dict),
+  };
   out.push({ op: "setFont", args: [resourceKeyOf(frame.scope, name), size] });
 }
 
 /** `Tj string`: the glyphs of the string, read with the current font. The last operand is the string, as in `'` and `"`. */
-function emitShowText(context: PageContext, frame: StreamFrame, operands: readonly PdfValue[], out: PdfOp[]): void {
+function emitShowText(
+  context: PageContext,
+  frame: StreamFrame,
+  operands: readonly PdfValue[],
+  out: PdfOperator[],
+): void {
   const shown = operands[operands.length - 1];
-  const glyphs: OurGlyph[] = [];
-  if (shown?.kind === "string") glyphsOfString(shown.bytes, frame.text.font.state, glyphs, context.budget);
+  const glyphs: DecodedGlyph[] = [];
+  if (shown?.kind === "string") appendStringGlyphs(shown.bytes, frame.text.font.state, glyphs, context.budget);
   out.push({ op: "showText", args: [frame.text.font.vertical ? verticalGlyphs(glyphs) : glyphs] });
 }
 
@@ -360,7 +382,7 @@ function emitShowSpacedText(
   context: PageContext,
   frame: StreamFrame,
   operands: readonly PdfValue[],
-  out: PdfOp[],
+  out: PdfOperator[],
 ): void {
   const array = operands[0];
   const items: unknown[] = [];
@@ -371,8 +393,8 @@ function emitShowSpacedText(
         continue;
       }
       if (item.kind !== "string") continue;
-      const glyphs: OurGlyph[] = [];
-      glyphsOfString(item.bytes, frame.text.font.state, glyphs, context.budget);
+      const glyphs: DecodedGlyph[] = [];
+      appendStringGlyphs(item.bytes, frame.text.font.state, glyphs, context.budget);
       items.push(...(frame.text.font.vertical ? verticalGlyphs(glyphs) : glyphs));
     }
   }
@@ -380,13 +402,13 @@ function emitShowSpacedText(
 }
 
 /** `BMC /tag` and `BDC /tag properties`. An optional-content group is named by its key in the page's /Properties
- *  (`layerConfigOf` reads it); any other marked content is its tag. */
+ *  (`buildLayerConfig` reads it); any other marked content is its tag. */
 function emitMarkedContent(
   context: PageContext,
   frame: StreamFrame,
   op: string,
   operands: readonly PdfValue[],
-  out: PdfOp[],
+  out: PdfOperator[],
 ): void {
   const tag = readName(operands[0]) ?? "";
   if (op === "BMC") {
@@ -406,18 +428,20 @@ function emitMarkedContent(
   out.push({ op: "beginMarkedContentProps", args: [tag, mcid?.kind === "number" ? mcid.value : null] });
 }
 
-/** A group operand, in the shape `layerConfigOf` reads: an OCG by its key, a membership dictionary by its members. The
- *  key of a group is its reference (`<num>R`, then the generation when it is not 0, `refKey`). */
+/** A group operand, in the shape `buildLayerConfig` reads: an OCG by its key, a membership dictionary by its members. The
+ *  key of a group is its reference (`<num>R`, then the generation when it is not 0, `formatReferenceKey`). */
 function readGroupOperand(doc: PdfObjectsDocument, entry: PdfValue): unknown {
   const group = doc.dictOf(entry);
   if (group === undefined) return null;
   const type = readName(doc.resolve(group.get("Type")));
-  if (type === "OCG") return entry.kind === "ref" ? { type: "OCG", id: refKey(entry) } : null;
+  if (type === "OCG") return entry.kind === "ref" ? { type: "OCG", id: formatReferenceKey(entry) } : null;
   if (type === "OCMD") {
     const policy = readName(doc.resolve(group.get("P")));
     const members = doc.resolve(group.get("OCGs"));
     const ids =
-      members?.kind === "array" ? members.items.flatMap((item) => (item.kind === "ref" ? [refKey(item)] : [])) : [];
+      members?.kind === "array"
+        ? members.items.flatMap((item) => (item.kind === "ref" ? [formatReferenceKey(item)] : []))
+        : [];
     // Written limit, not a guard: `/VE`, the visibility expression of an OCMD (ISO 32000-1 §8.11.2.3), is not read.
     // An OCMD that declares `[/Not ocg1]` without `/P` is judged by the default rule (`AnyOn` over `/OCGs`), the
     // opposite verdict. Reading it needs a bounded recursive reader: the expression is nested and comes from the file.
@@ -427,19 +451,19 @@ function readGroupOperand(doc: PdfObjectsDocument, entry: PdfValue): unknown {
 }
 
 /** The operator that marks a `Do` whose XObject could not be read: it paints nothing. */
-export const UNREADABLE_XOBJECT_OP = "unreadableXObject";
+export const UNREADABLE_XOBJECT_OPERATOR = "unreadableXObject";
 
 /** `Do` of a form (inlined between its begin and end) or of an image (its name only: the picture is decoded downstream). */
-function emitXObject(context: PageContext, frame: StreamFrame, name: string | undefined, out: PdfOp[]): void {
+function emitXObject(context: PageContext, frame: StreamFrame, name: string | undefined, out: PdfOperator[]): void {
   if (name === undefined) return;
   const xobjects = context.doc.dictOf(frame.resources?.get("XObject"));
   const declared = xobjects?.get(name);
   // An XObject we cannot read fails alone. Its `/Subtype` is inside it: it may have been a
   // FORM carrying text (§8.10), so it is never called a lost picture. The page is published without it, and the marker
   // below counts it (`PdfExtractResult.unreadObjectsByPage`).
-  const read = partOrAbsent(() => ({ target: context.doc.resolve(declared) }));
+  const read = readOptionalPart(() => ({ target: context.doc.resolve(declared) }));
   if (read === undefined) {
-    out.push({ op: UNREADABLE_XOBJECT_OP, args: [name] });
+    out.push({ op: UNREADABLE_XOBJECT_OPERATOR, args: [name] });
     return;
   }
   const { target } = read;
@@ -470,7 +494,7 @@ function readFormMatrixValues(doc: PdfObjectsDocument, form: PdfStream): number[
 }
 
 /** One form drawn by `Do`: begin, its own stream inlined, end. */
-function emitForm(context: PageContext, frame: StreamFrame, name: string, form: PdfStream, out: PdfOp[]): void {
+function emitForm(context: PageContext, frame: StreamFrame, name: string, form: PdfStream, out: PdfOperator[]): void {
   const childScope = frame.scope === "" ? `form:${name}` : `${frame.scope}/form:${name}`;
   const resources = context.doc.dictOf(form.dict.get("Resources")) ?? frame.resources;
   chargeFormCall(context.budget);
@@ -545,9 +569,9 @@ function countSpaceComponents(
  *  not match — then the colour stays UNKNOWN rather than being guessed. */
 function convertColourInSpace(components: number | undefined, values: readonly number[]): string | undefined {
   if (components === undefined || values.length !== components) return undefined;
-  if (components === 1) return greyHex(values[0]!);
-  if (components === 3) return rgbHex(values[0]!, values[1]!, values[2]!);
-  return cmykHex(values[0]!, values[1]!, values[2]!, values[3]!);
+  if (components === 1) return formatGreyHex(values[0]!);
+  if (components === 3) return formatRgbHex(values[0]!, values[1]!, values[2]!);
+  return formatCmykHex(values[0]!, values[1]!, values[2]!, values[3]!);
 }
 
 /** The fill colour a device colour operator sets (`g`, `rg`, `k`, §8.6.8), as a `#rrggbb` string. Any other
@@ -560,9 +584,9 @@ function readDeviceFillColour(
 ): string | undefined {
   if (!allNumbers) return undefined;
   const values = numbers as number[];
-  if (op === "g" && values.length === 1) return greyHex(values[0]!);
-  if (op === "rg" && values.length === 3) return rgbHex(values[0]!, values[1]!, values[2]!);
-  if (op === "k" && values.length === 4) return cmykHex(values[0]!, values[1]!, values[2]!, values[3]!);
+  if (op === "g" && values.length === 1) return formatGreyHex(values[0]!);
+  if (op === "rg" && values.length === 3) return formatRgbHex(values[0]!, values[1]!, values[2]!);
+  if (op === "k" && values.length === 4) return formatCmykHex(values[0]!, values[1]!, values[2]!, values[3]!);
   return undefined;
 }
 

@@ -1,11 +1,11 @@
 /**
- * A null entry is no entry (`entryOf`), and the image readers must all say so: a null `/Decode` read as absent by one
+ * A null entry is no entry (`readEntry`), and the image readers must all say so: a null `/Decode` read as absent by one
  * and as a malformed array by another gave one dictionary two verdicts.
  * A free object (a reference to no object) and a null object are the two forms `dict.has` cannot tell from a value.
  */
 import { describe, expect, it } from "vitest";
 
-import { decodeArrayOf, entryOf } from "./pdf-image-pixels";
+import { decodeArrayOf, readEntry } from "./pdf-image-pixels";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfValue } from "./pdf-objects/objects";
 
@@ -27,11 +27,11 @@ describe("entryOf : absent, libre ou nul, c'est la même chose", () => {
       ["Vrai", { kind: "name", value: "DeviceRGB" }],
       ["NulSurPlace", { kind: "null" }],
     ]);
-    expect(entryOf(doc, dict, "Absent")).toBeUndefined();
-    expect(entryOf(doc, dict, "Nul")).toBeUndefined();
-    expect(entryOf(doc, dict, "Libre")).toBeUndefined();
-    expect(entryOf(doc, dict, "NulSurPlace")).toBeUndefined();
-    expect(entryOf(doc, dict, "Vrai")).toEqual({ kind: "name", value: "DeviceRGB" });
+    expect(readEntry(doc, dict, "Absent")).toBeUndefined();
+    expect(readEntry(doc, dict, "Nul")).toBeUndefined();
+    expect(readEntry(doc, dict, "Libre")).toBeUndefined();
+    expect(readEntry(doc, dict, "NulSurPlace")).toBeUndefined();
+    expect(readEntry(doc, dict, "Vrai")).toEqual({ kind: "name", value: "DeviceRGB" });
   });
 });
 

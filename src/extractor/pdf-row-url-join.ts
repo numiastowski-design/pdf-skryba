@@ -12,7 +12,7 @@
  *  not findable.
  *
  *  NOT here: the join of two lines of one cell (`layout/cell-text.ts#wrapSeparator`), that of two lines of a paragraph
- *  (`extractor/pdf-cell-paragraphs.ts#cutAcrossLines`), nor the repair of cut paragraphs of the published page (the
+ *  (`extractor/pdf-cell-paragraphs.ts#isCutAcrossLines`), nor the repair of cut paragraphs of the published page (the
  *  publisher's application, which never touches a table). */
 
 import type { IRBlock } from "doc-ir";

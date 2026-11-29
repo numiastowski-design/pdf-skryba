@@ -4,7 +4,7 @@ import type { ClassifiedLine } from "doc-ir/internal";
 import { CLUSTER_TOLERANCE, clusterPositions } from "./position-clusters";
 import {
   buildGridsFromVectorLines,
-  largestAgreeingExtent,
+  findLargestAgreeingExtent,
   MAX_MERGED_VERTICALS_PER_PAGE,
   type MergedLine,
   mergeCollinear,
@@ -381,20 +381,20 @@ const referenceMerge = (segments: readonly MergedLine[], cutUncrossedGaps = fals
   const positions = clusterPositions(segments.map((s) => s.at));
   const unionOf = (members: readonly MergedLine[], at: number): MergedLine => ({
     at,
-    lo: Math.min(...members.map((m) => m.lo)),
-    hi: Math.max(...members.map((m) => m.hi)),
+    low: Math.min(...members.map((m) => m.low)),
+    high: Math.max(...members.map((m) => m.high)),
     thickness: Math.min(...members.map((m) => m.thickness)),
   });
   const membersAt = (at: number): MergedLine[] => segments.filter((s) => Math.abs(s.at - at) <= CLUSTER_TOLERANCE);
   if (!cutUncrossedGaps) return positions.map((at) => unionOf(membersAt(at), at));
   const runsByPosition = positions.map((at) => {
     const runs: MergedLine[] = [];
-    for (const m of membersAt(at).sort((a, b) => a.lo - b.lo || a.hi - b.hi)) {
+    for (const m of membersAt(at).sort((a, b) => a.low - b.low || a.high - b.high)) {
       const last = runs[runs.length - 1];
-      if (last !== undefined && m.lo <= last.hi + CLUSTER_TOLERANCE) {
-        last.hi = Math.max(last.hi, m.hi);
+      if (last !== undefined && m.low <= last.high + CLUSTER_TOLERANCE) {
+        last.high = Math.max(last.high, m.high);
         last.thickness = Math.min(last.thickness, m.thickness);
-      } else runs.push({ at, lo: m.lo, hi: m.hi, thickness: m.thickness });
+      } else runs.push({ at, low: m.low, high: m.high, thickness: m.thickness });
     }
     return runs;
   });
@@ -403,14 +403,14 @@ const referenceMerge = (segments: readonly MergedLine[], cutUncrossedGaps = fals
       (runs) =>
         runs.length > 0 &&
         Math.abs(runs[0]!.at - a.at) > CLUSTER_TOLERANCE &&
-        runs.some((r) => r.lo <= a.hi + CLUSTER_TOLERANCE && r.hi >= b.lo - CLUSTER_TOLERANCE),
+        runs.some((r) => r.low <= a.high + CLUSTER_TOLERANCE && r.high >= b.low - CLUSTER_TOLERANCE),
     );
   return runsByPosition.flatMap((runs) => {
     const out: MergedLine[] = [];
     for (const r of runs) {
       const last = out[out.length - 1];
       if (last !== undefined && crossed(last, r)) {
-        last.hi = Math.max(last.hi, r.hi);
+        last.high = Math.max(last.high, r.high);
         last.thickness = Math.min(last.thickness, r.thickness);
       } else out.push({ ...r });
     }
@@ -422,13 +422,13 @@ const referenceVote = (lines: readonly MergedLine[]): { extent: MergedLine; memb
   let best: { extent: MergedLine; members: MergedLine[] } | undefined;
   for (const seed of lines) {
     const agreeing = lines.filter(
-      (o) => Math.abs(o.lo - seed.lo) <= CLUSTER_TOLERANCE && Math.abs(o.hi - seed.hi) <= CLUSTER_TOLERANCE,
+      (o) => Math.abs(o.low - seed.low) <= CLUSTER_TOLERANCE && Math.abs(o.high - seed.high) <= CLUSTER_TOLERANCE,
     );
     const better =
       best === undefined ||
       agreeing.length > best.members.length ||
       (agreeing.length === best.members.length &&
-        (seed.hi > best.extent.hi || (seed.hi === best.extent.hi && seed.lo < best.extent.lo)));
+        (seed.high > best.extent.high || (seed.high === best.extent.high && seed.low < best.extent.low)));
     if (better) best = { extent: seed, members: agreeing };
   }
   return best;
@@ -446,7 +446,7 @@ const sequence = (seed: number): (() => number) => {
 /** `columns` abscissae, each painted as `pieces` separate pieces of 10 pt with a 4 pt gap that no other abscissa bridges. */
 const pieceMarks = (columns: number, pieces: number): MergedLine[] =>
   Array.from({ length: columns }, (_, c) =>
-    Array.from({ length: pieces }, (_, p) => ({ at: 20 + c * 10, lo: p * 14, hi: p * 14 + 10, thickness: 0.5 })),
+    Array.from({ length: pieces }, (_, p) => ({ at: 20 + c * 10, low: p * 14, high: p * 14 + 10, thickness: 0.5 })),
   ).flat();
 
 describe("mergeCollinear and largestAgreeingExtent: indexed, and equal to the pre-fix algorithms", () => {
@@ -458,8 +458,8 @@ describe("mergeCollinear and largestAgreeingExtent: indexed, and equal to the pr
         const lo = Math.floor(next() * 40) * 5 + (next() < 0.3 ? next() * 2.5 : 0);
         return {
           at: Math.floor(next() * 12) * 7 + (next() < 0.5 ? next() * 3 : 0),
-          lo,
-          hi: lo + 1 + Math.floor(next() * 12) * 5 + (next() < 0.3 ? next() * 2.5 : 0),
+          low: lo,
+          high: lo + 1 + Math.floor(next() * 12) * 5 + (next() < 0.3 ? next() * 2.5 : 0),
           thickness: next() < 0.3 ? 3 + next() * 20 : next() * 2,
         };
       });
@@ -467,7 +467,7 @@ describe("mergeCollinear and largestAgreeingExtent: indexed, and equal to the pr
         expect(mergeCollinear(marks, cut), `merge seed ${seed} cut ${cut}`).toEqual(referenceMerge(marks, cut));
       }
       const merged = referenceMerge(marks, true);
-      const got = largestAgreeingExtent(merged);
+      const got = findLargestAgreeingExtent(merged);
       const want = referenceVote(merged);
       expect(got?.extent, `vote seed ${seed}`).toEqual(want?.extent);
       expect(
@@ -481,7 +481,7 @@ describe("mergeCollinear and largestAgreeingExtent: indexed, and equal to the pr
     const marks = pieceMarks(40, 500);
     const start = performance.now();
     const merged = mergeCollinear(marks, true);
-    const vote = largestAgreeingExtent(merged.slice(0, 2_000));
+    const vote = findLargestAgreeingExtent(merged.slice(0, 2_000));
     const elapsed = performance.now() - start;
     expect(merged).toHaveLength(20_000);
     expect(vote).toBeDefined();
@@ -505,7 +505,7 @@ describe("mergeCollinear and largestAgreeingExtent: indexed, and equal to the pr
   });
 
   it("stays fast on a dense page of separate pieces (the pre-fix page of 10 000 pieces took 1.9 s)", () => {
-    const verticals = pieceMarks(40, 250).map((m) => [m.at, m.lo, m.hi, m.thickness]);
+    const verticals = pieceMarks(40, 250).map((m) => [m.at, m.low, m.high, m.thickness]);
     const start = performance.now();
     buildGridsFromVectorLines(
       toLines(verticals, [

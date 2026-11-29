@@ -1,6 +1,6 @@
 /** The BOOKMARKS of a PDF (ISO 32000-1 §12.3.3: /Outlines, /First, /Next, /Title), read by OUR reader, and
  *  flattened in reading order with their depth. Decides: the bounds (`OUTLINE_READ_MAX_ENTRIES` nodes,
- *  `OUTLINE_TITLE_MAX_CHARS` characters per title), the normalisation of a title, and the abstention on a structure
+ *  `OUTLINE_TITLE_MAX_CHARACTERS` characters per title), the normalisation of a title, and the abstention on a structure
  *  that cannot be read. A title is a text string decoded by the standard's rules (`./pdf-text-string.ts`), never as
  *  Latin-1, which loses the PDFDocEncoding characters such as the "’" of 0x90.
  *  NOT here: the decoding of a string (`./pdf-text-string.ts`), the use of the titles (the caller compares them with the
@@ -8,8 +8,8 @@
 
 import { decodePdfTextString } from "./pdf-text-string";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
-import type { PdfDict, PdfValue } from "./pdf-objects/objects";
-import { partOrAbsent } from "./pdf-objects/refusal";
+import type { PdfDictionary, PdfValue } from "./pdf-objects/objects";
+import { readOptionalPart } from "./pdf-objects/refusal";
 
 /** One bookmark of the PDF's outline (/Outlines, §12.3.3): its title and its depth (1 = top level). The title is the
  *  document's own text: it stays in memory, only compared with the headings read. */
@@ -25,7 +25,7 @@ export const OUTLINE_READ_MAX_ENTRIES = 2_000;
 /** Characters kept of a bookmark title: one indirect string can be shared by every bookmark, and 2000 copies of a
  *  multi-megabyte title would be gigabytes. A longer title names no line of a page. Starting value to calibrate: the
  *  longest true heading we know is about 240 characters. */
-export const OUTLINE_TITLE_MAX_CHARS = 300;
+export const OUTLINE_TITLE_MAX_CHARACTERS = 300;
 
 /** A node of the bookmark tree: its title if it has one, and its children. */
 export interface OutlineNode {
@@ -37,10 +37,10 @@ export interface OutlineNode {
 const normalizeBookmarkTitle = (raw: string): string =>
   raw
     .trim()
-    .slice(0, 2 * OUTLINE_TITLE_MAX_CHARS)
+    .slice(0, 2 * OUTLINE_TITLE_MAX_CHARACTERS)
     .normalize("NFKC")
     .trim()
-    .slice(0, OUTLINE_TITLE_MAX_CHARS);
+    .slice(0, OUTLINE_TITLE_MAX_CHARACTERS);
 
 /** The tree flattened in reading order. A tree that is too large (or has no title) gives `undefined`: a partial list
  *  would demote real headings. Every node counts, titled or not, so that a hostile tree stays bounded. */
@@ -62,30 +62,30 @@ export function flattenOutline(tree: readonly OutlineNode[] | null | undefined):
 
 /** The bookmark tree of our document, read from the dictionary. A structure we cannot follow gives
  *  `undefined`: no bookmarks, hence no comparison — an ignorance, never a verdict. */
-export function outlineTreeOf(doc: PdfObjectsDocument): OutlineNode[] | undefined {
+export function readOutlineTree(doc: PdfObjectsDocument): OutlineNode[] | undefined {
   const catalog = doc.dictOf(doc.trailer().get("Root"));
   // §12.3.3: the outline is a part that carries no text. A node we cannot read is absent, and the read goes on: its
   // `/Next` and `/First` are inside it, so its children and the siblings after it go too.
-  const root = partOrAbsent(() => doc.dictOf(catalog?.get("Outlines")));
+  const root = readOptionalPart(() => doc.dictOf(catalog?.get("Outlines")));
   if (root === undefined) return undefined;
   // Is a node already seen? A bookmark does not repeat, and a /Next loop must not turn forever.
-  const seen = new Set<PdfDict>();
+  const seen = new Set<PdfDictionary>();
   let count = 0;
   const readSiblings = (first: PdfValue | undefined): OutlineNode[] | undefined => {
     const siblings: OutlineNode[] = [];
-    let node = partOrAbsent(() => doc.dictOf(first));
+    let node = readOptionalPart(() => doc.dictOf(first));
     while (node !== undefined && !seen.has(node)) {
       seen.add(node);
       count += 1;
       // Beyond the bound, the tree will not be flattened: no point building it.
       if (count > OUTLINE_READ_MAX_ENTRIES) return undefined;
       const current = node;
-      const titleValue = partOrAbsent(() => doc.resolve(current.get("Title")));
+      const titleValue = readOptionalPart(() => doc.resolve(current.get("Title")));
       const title = titleValue?.kind === "string" ? decodePdfTextString(titleValue.bytes) : undefined;
       const children = readSiblings(node.get("First"));
       if (children === undefined) return undefined;
       siblings.push({ title, items: children });
-      node = partOrAbsent(() => doc.dictOf(current.get("Next")));
+      node = readOptionalPart(() => doc.dictOf(current.get("Next")));
     }
     return siblings;
   };
@@ -94,6 +94,6 @@ export function outlineTreeOf(doc: PdfObjectsDocument): OutlineNode[] | undefine
 
 /** The bookmarks of a document, flattened (titles and depths), or `undefined` when it has none, has too many,
  *  or our reader cannot follow them. */
-export function outlineOfDocument(doc: PdfObjectsDocument): PdfOutlineEntry[] | undefined {
-  return flattenOutline(outlineTreeOf(doc));
+export function readOutline(doc: PdfObjectsDocument): PdfOutlineEntry[] | undefined {
+  return flattenOutline(readOutlineTree(doc));
 }

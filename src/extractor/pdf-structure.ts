@@ -7,7 +7,7 @@
  *  NOT here: the role of an element beyond `Note` (`./pdf-reading-order.ts`), the geometry of the notes. */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
-import { refKey, type PdfDict, type PdfValue } from "./pdf-objects/objects";
+import { formatReferenceKey, type PdfDictionary, type PdfValue } from "./pdf-objects/objects";
 
 /** The declared order of a page and its notes. */
 export interface DeclaredStructure {
@@ -21,9 +21,9 @@ export interface DeclaredStructure {
 const readName = (value: PdfValue | undefined): string | undefined =>
   value?.kind === "name" ? value.value : undefined;
 
-/** The identifier prefix of a page object: `p` then its `refKey`. */
+/** The identifier prefix of a page object: `p` then its `formatReferenceKey`. */
 const idPrefixOfReference = (reference: { readonly num: number; readonly gen: number }): string =>
-  `p${refKey(reference)}`;
+  `p${formatReferenceKey(reference)}`;
 
 /** The page's identifier prefix. */
 const pageIdPrefixOf = (page: PdfPageEntry): string => idPrefixOfReference(page.ref);
@@ -36,7 +36,7 @@ const STRUCTURE_MAX_DEPTH = 64;
 
 /** What the structure declares for this page, or `undefined` when there is nothing to walk: a page without
  *  `/StructParents`, a document with neither `/StructTreeRoot` nor `/ParentTree`. */
-export function declaredStructureOf(doc: PdfObjectsDocument, page: PdfPageEntry): DeclaredStructure | undefined {
+export function readDeclaredStructure(doc: PdfObjectsDocument, page: PdfPageEntry): DeclaredStructure | undefined {
   if (page.dict.get("StructParents") === undefined) return undefined;
   let byPage = STRUCTURE_BY_DOCUMENT.get(doc);
   if (byPage === undefined) {
@@ -72,7 +72,7 @@ function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, Declare
     return current;
   };
   // An element is visited once: a cyclic structure must not loop forever.
-  const seen = new Set<PdfDict>();
+  const seen = new Set<PdfDictionary>();
   // So is every OBJECT reached by reference, array or dictionary: an array that lists the next array twice would double
   // the walk at each level (2^64 at the depth cap) from a few hundred bytes.
   const seenRefs = new Set<string>();
@@ -86,7 +86,7 @@ function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, Declare
   ): void => {
     if (depth > STRUCTURE_MAX_DEPTH) return;
     if (node?.kind === "ref") {
-      const key = refKey(node);
+      const key = formatReferenceKey(node);
       if (seenRefs.has(key)) return;
       seenRefs.add(key);
     }
@@ -106,7 +106,12 @@ function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, Declare
     visitElement(dict, inheritedPage, inNote, depth);
   };
 
-  const visitElement = (dict: PdfDict, inheritedPage: string | undefined, inNote: boolean, depth: number): void => {
+  const visitElement = (
+    dict: PdfDictionary,
+    inheritedPage: string | undefined,
+    inNote: boolean,
+    depth: number,
+  ): void => {
     const type = readName(doc.resolve(dict.get("Type")));
     // A marked-content reference (MCR, §14.7.4.2) carries its identifier and, maybe, its page.
     if (type === "MCR") {
@@ -136,14 +141,14 @@ function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, Declare
 }
 
 /** The dictionary of a structure node, or `undefined` when the node is neither a dictionary nor a stream. */
-function structureDictOf(value: PdfValue): PdfDict | undefined {
+function structureDictOf(value: PdfValue): PdfDictionary | undefined {
   if (value.kind === "dict") return value.entries;
   if (value.kind === "stream") return value.dict;
   return undefined;
 }
 
 /** The page of an element or a marked-content reference, by its `/Pg`, in the form `pageIdPrefixOf` uses. */
-function readPageIdPrefix(dict: PdfDict): string | undefined {
+function readPageIdPrefix(dict: PdfDictionary): string | undefined {
   const pageReference = dict.get("Pg");
   if (pageReference?.kind !== "ref") return undefined;
   return idPrefixOfReference(pageReference);

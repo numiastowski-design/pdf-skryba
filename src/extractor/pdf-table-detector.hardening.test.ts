@@ -7,7 +7,7 @@ import { GRAPHICS_STATE_MAX_DEPTH, walkPage } from "./pdf-table-detector";
 const rect = (x: number, y: number, w = 80, h = 27) => ({
   op: "constructPath",
   args: {
-    paintOp: 23,
+    paintOperator: 23,
     paint: "fill",
     subpaths: [
       [
@@ -90,7 +90,7 @@ describe("D4 - walkPage on a huge single path does not overflow the call stack",
 
   it("a stroked polyline of 130_000 segments yields 130_000 segments", () => {
     const walk = walkPage(
-      [{ op: "constructPath", args: { paintOp: 20, paint: "stroke", subpaths: [zigzag] } }],
+      [{ op: "constructPath", args: { paintOperator: 20, paint: "stroke", subpaths: [zigzag] } }],
       595,
       842,
     );
@@ -100,7 +100,7 @@ describe("D4 - walkPage on a huge single path does not overflow the call stack",
 
   it("a filled path of 130_001 points yields its segments and one filled box with the right bbox", () => {
     const walk = walkPage(
-      [{ op: "constructPath", args: { paintOp: 23, paint: "fill", subpaths: [zigzag] } }],
+      [{ op: "constructPath", args: { paintOperator: 23, paint: "fill", subpaths: [zigzag] } }],
       595,
       842,
     );

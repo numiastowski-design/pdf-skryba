@@ -1,5 +1,5 @@
 /**
- * The glued-word repair AS THE PACKAGE PUBLISHES IT (`gluedWordEdits`, `noWorse`): a page token is re-split only where
+ * The glued-word repair AS THE PACKAGE PUBLISHES IT (`gluedWordEdits`, `isGluedRepairNoWorse`): a page token is re-split only where
  * the source reading proves the boundaries, and the rule that keeps or undoes a repair refuses a re-check that is worse
  * in any way. Every case names the value a broken repair would give; for most, it is « unchanged ».
  *
@@ -23,7 +23,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   gluedWordEdits,
-  noWorse,
+  isGluedRepairNoWorse,
   textConservation,
   type ConservationRun,
   type ConservationVerdict,
@@ -80,7 +80,7 @@ const repaired = (runs: ConservationRun[], page: PublishedPage) => {
   const before = textConservation([runs], page);
   const out = respaceGluedWords(page, before.respacings);
   const after = textConservation([runs], { blocks: out.blocks });
-  return { ...out, before, after, kept: noWorse(before, after, out.repaired) };
+  return { ...out, before, after, kept: isGluedRepairNoWorse(before, after, out.repaired) };
 };
 
 describe("respaceGluedWords — where the space goes", () => {
@@ -181,7 +181,7 @@ describe("repairGluedWords — check, repair, re-check, and undo when worse", ()
   it("🔴 a repair whose re-check is worse is UNDONE: the original page and verdict are kept", () => {
     // Forged boundaries: the source reads « ab cd », the finding claims « a » + « bcd ». The letters match, so the
     // rule lets it through — and the re-check sees two words the source never had.
-    // Failure value: `noWorse` answering true, which keeps « a bcd ».
+    // Failure value: `isGluedRepairNoWorse` answering true, which keeps « a bcd ».
     const runs = lines("ab cd ef");
     const page = paragraphs("abcd ef");
     const recheck = (blocks: readonly string[]): ConservationVerdict => textConservation([runs], { blocks });
@@ -191,11 +191,11 @@ describe("repairGluedWords — check, repair, re-check, and undo when worse", ()
     const bad = respaceGluedWords(page, forged.respacings);
     expect(bad).toMatchObject({ blocks: ["a bcd ef"], repaired: 1 }); // the bad repair is reachable
 
-    expect(noWorse(forged, recheck(bad.blocks), bad.repaired)).toBe(false);
+    expect(isGluedRepairNoWorse(forged, recheck(bad.blocks), bad.repaired)).toBe(false);
     // The same rule keeps the honest repair of the same page: the refusal above is not a rule that refuses everything.
     const good = respaceGluedWords(page, honest.respacings);
     expect(good.blocks).toEqual(["ab cd ef"]);
-    expect(noWorse(honest, recheck(good.blocks), good.repaired)).toBe(true);
+    expect(isGluedRepairNoWorse(honest, recheck(good.blocks), good.repaired)).toBe(true);
   });
 });
 

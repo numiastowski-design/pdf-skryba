@@ -37,7 +37,7 @@
  */
 
 import type { CellLine } from "../layout/cell-text";
-import { cutAcrossLines } from "../layout/cut-word";
+import { isCutAcrossLines } from "../layout/cut-word";
 import type { Fragment } from "../layout/geometry";
 import { isDeliberateBreak, startsNewItem } from "./pdf-line-breaks";
 import type { Line } from "./pdf-model";
@@ -82,7 +82,7 @@ const asLine = (line: CellLine): Line => ({
   y: line.middle,
   fontSize: line.fontSize,
   text: line.text,
-  runs: [{ text: line.text, bold: false }],
+  runs: [{ text: line.text, isBold: false }],
   left: line.left,
   right: line.right,
   firstWordWidth: line.firstWordWidth,
@@ -186,7 +186,7 @@ export interface CellParagraph {
   /** The FIRST line's middle — what orders the paragraph among its neighbours. */
   middle: number;
   /** Top of the FIRST line and bottom of the LAST: a paragraph covers several visual lines, so
-   *  `pdf-table-render.ts#imageFrontier` needs the whole extent it occupies, not one line's. */
+   *  `pdf-table-render.ts#computeImageFrontier` needs the whole extent it occupies, not one line's. */
   top: number;
   bottom: number;
   /** Its lines' fragments in reading order — see `CellLine.fragments`. Absent when a line has none. */
@@ -197,7 +197,7 @@ export interface CellParagraph {
 
 /**
  * One more logical line added to the paragraph being gathered: a `\n`, which a renderer writes as a line break, unless the
- * paper cut a word across the two (`layout/cut-word.ts#cutAcrossLines`): the upper line ends on a hyphen glued to a
+ * paper cut a word across the two (`layout/cut-word.ts#isCutAcrossLines`): the upper line ends on a hyphen glued to a
  * LETTER, and the lower line starts on a LETTER. Nothing else.
  *
  * WHY NOT THE WRAP SEPARATOR OF `layout/cell-text.ts#wrapSeparator`. It joins on « - » or « _ », and that is right where
@@ -212,7 +212,7 @@ export interface CellParagraph {
  * discriminant separates it from a fabricated number, so the word stays cut rather than risk the figure.
  */
 const continuedWith = (previous: string, line: string): string =>
-  cutAcrossLines(previous, line) ? `${previous}${line}` : `${previous}\n${line}`;
+  isCutAcrossLines(previous, line) ? `${previous}${line}` : `${previous}\n${line}`;
 
 /**
  * THE LINES OF A CELL GROUPED INTO PARAGRAPHS: a real paragraph blank opens a new one, an ORDINARY line spacing becomes a

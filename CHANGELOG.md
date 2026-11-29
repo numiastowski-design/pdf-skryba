@@ -10,6 +10,24 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [Unreleased]
+
+### Deprecated
+
+- Five exported names take the standard vocabulary; each old name stays as a deprecated alias of the same value
+  until 1.0, so a 0.10 caller changes nothing:
+  - `pdf-skryba/light`: `noWorse` → `isGluedRepairNoWorse`, `joinNoWorse` → `isParagraphJoinNoWorse`;
+  - `pdf-skryba/first-party`: `chunk` → `splitIntoChunks`, `PUBLISHED_SCHEME` → `PUBLISHED_LINK_SCHEME_PATTERN`,
+    `ReferenceCycle` → `ReferenceTextRun`, and `noWorse` as above.
+- The property names of the published objects (`ExtractOptions`, `PdfDocumentFacts`, `ReferenceTextRun`…) keep
+  their names until 1.0.
+
+### Changed
+
+- About 200 names inside the reader, reachable from no entry, take the standard vocabulary. What 197 reference PDFs
+  publish is byte-identical to 0.10.2.
+- The type check now covers the development scripts under `tools/`.
+
 ## [0.10.2] - 2026-11-28
 
 ### Fixed

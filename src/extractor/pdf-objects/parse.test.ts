@@ -353,8 +353,8 @@ describe("§7.3.10 indirect object definitions", () => {
     // `nodes` entered the contract on 31/10/2026: the caller needs to know HOW MANY nodes a value
     // holds in order to bound its heap (a string counts for one).
     expect(r).toEqual({
-      num: 12,
-      gen: 0,
+      objectNumber: 12,
+      generationNumber: 0,
       value: { kind: "string", bytes: enc(" Brillig ") },
       end: text.length,
       nodes: 1,
@@ -363,15 +363,15 @@ describe("§7.3.10 indirect object definitions", () => {
   it("a reference may be the value of an object: '5 0 obj 6 0 R endobj'", () => {
     const text = "5 0 obj 6 0 R endobj";
     const r = parseIndirectObject(enc(text), 0, noLength);
-    expect(r.num).toBe(5);
-    expect(r.gen).toBe(0);
+    expect(r.objectNumber).toBe(5);
+    expect(r.generationNumber).toBe(0);
     expect(r.value).toEqual({ kind: "ref", num: 6, gen: 0 });
     expect(r.end).toBe(text.length);
   });
   it("reads a non-zero generation and starts at an offset; end is just past endobj", () => {
     const text = "junk\n7 3 obj<</A 1>>endobj\ntrailing";
     const r = parseIndirectObject(enc(text), 5, noLength);
-    expect([r.num, r.gen]).toEqual([7, 3]);
+    expect([r.objectNumber, r.generationNumber]).toEqual([7, 3]);
     expect(r.end).toBe("junk\n7 3 obj<</A 1>>endobj".length);
   });
   it("accepts a keyword glued to the value: '1 0 obj[1 2]endobj'", () => {
@@ -572,7 +572,7 @@ describe("§7.3.8 streams", () => {
     const bytes = enc(`${first}2 0 obj (x) endobj`);
     const a = parseIndirectObject(bytes, 0, noLength);
     const b = parseIndirectObject(bytes, a.end, noLength);
-    expect([a.num, b.num]).toEqual([1, 2]);
+    expect([a.objectNumber, b.objectNumber]).toEqual([1, 2]);
     expect(b.value).toEqual({ kind: "string", bytes: enc("x") });
   });
 });

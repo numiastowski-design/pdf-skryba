@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { cmykHex } from "../pdf-colour-ours";
+import { formatCmykHex } from "../pdf-colour-ours";
 import { openPdfObjects } from "../pdf-objects/document";
 import { decodeRaw } from "./vendor/jpeg-js-decoder.cjs";
 
@@ -36,7 +36,7 @@ describe("the CMYK JPEG: decoded by the vendored decoder, converted by our polyn
     const raw = decodeRaw(jpegOfFixture(), {});
     const rgb = new Uint8Array(raw.width * raw.height * 3);
     for (let p = 0; p < raw.width * raw.height; p += 1) {
-      const hex = cmykHex(
+      const hex = formatCmykHex(
         raw.data[p * 4]! / 255,
         raw.data[p * 4 + 1]! / 255,
         raw.data[p * 4 + 2]! / 255,

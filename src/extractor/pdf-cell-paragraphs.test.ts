@@ -95,7 +95,7 @@ describe("an ordinary line spacing is a line break, a real blank is a new paragr
   /** What these tests are about: the GROUPING and the ordinate a neighbouring
    *  image is placed against. The paragraph also carries its `top`/`bottom`
    *  extent since lot « 45 »; that extent is asserted where it is used, at
-   *  `pdf-table-render.test.ts#imageFrontier`, not here. */
+   *  `pdf-table-render.test.ts#computeImageFrontier`, not here. */
   const grouped = (lines: readonly CellLine[]): { text: string; middle: number }[] =>
     cellParagraphs(lines).map(({ text, middle }) => ({ text, middle }));
 

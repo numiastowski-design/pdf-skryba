@@ -4,7 +4,7 @@
  *  the reading to `extractor/pdf-bands.ts` and `extractor/pdf-reading-order.ts`.
  *
  *  It is a RECORDER, not a precomputation: a page is not read whole, so the plan is filled BY the one reading that
- *  already happens, slice by slice (the reason is at `pagePlanReader`). It also carries the page's large pictures, and
+ *  already happens, slice by slice (the reason is at `createPagePlanReader`). It also carries the page's large pictures, and
  *  reads none of them.
  *  ⚠️ WRITTEN LIMIT: the plan only knows the pictures the DETECTOR kept. A masked image that never becomes a candidate
  *  is on no plan.
@@ -12,7 +12,7 @@
  *  `extractor/pdf-table-detector.ts`), the band reading itself (`extractor/pdf-bands.ts`), the declared-order rewrite
  *  (`extractor/pdf-reading-order.ts`), nor who carves the slices (`extractor/pdf-region-order.ts`). */
 
-import { maxOf, minOf } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 
 import { readingBands, readingSegments, type ReadSegment } from "./pdf-bands";
 import type { ColumnCut } from "./pdf-column-cut";
@@ -222,7 +222,7 @@ const seatDropCaps = (
 const extentOf = (items: readonly PdfTextRun[]): { top: number | undefined; bottom: number | undefined } =>
   items.length === 0
     ? { top: undefined, bottom: undefined }
-    : { top: maxOf(items, (run) => run.y + run.height), bottom: minOf(items, (run) => run.y) };
+    : { top: computeMaximum(items, (run) => run.y + run.height), bottom: computeMinimum(items, (run) => run.y) };
 
 /** The extent is measured on inked text, never on filler blanks: a filler item (`str: " "`) runs from the end of one
  *  column to the start of the next and, counted, would make every column look full width. */
@@ -230,10 +230,10 @@ const segmentExtent = (lines: readonly (readonly PdfTextRun[])[]): SegmentExtent
   const ink = lines.flat().filter((run) => run.text.trim() !== "");
   if (ink.length === 0) return { top: undefined, bottom: undefined, left: undefined, right: undefined };
   return {
-    top: maxOf(ink, (run) => run.y + run.height),
-    bottom: minOf(ink, (run) => run.y),
-    left: minOf(ink, (run) => run.x),
-    right: maxOf(ink, (run) => run.x + run.width),
+    top: computeMaximum(ink, (run) => run.y + run.height),
+    bottom: computeMinimum(ink, (run) => run.y),
+    left: computeMinimum(ink, (run) => run.x),
+    right: computeMaximum(ink, (run) => run.x + run.width),
   };
 };
 
@@ -265,7 +265,7 @@ const watchedCandidate = (candidate: ImageCandidate, place: WatchedPlace): Image
  * NOT recorded: the image that carved a slice. `interleaveRegions` hands its callback items, never the region nor the
  * bounds it cut at. A slice's extent is OBSERVED on its items instead.
  */
-export const pagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
+export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
   const cuts = cut === undefined ? [] : (cut.all ?? [cut.cut]);
   const bound = cut?.above;
   const slices: PageSlice[] = [];
@@ -337,7 +337,7 @@ export const pagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
 
 /** The plan of a page read in ONE slice — no image crosses it. */
 export const pagePlanOf = (items: readonly PdfTextRun[], cut: ColumnCut | undefined): PagePlan => {
-  const reader = pagePlanReader(cut);
+  const reader = createPagePlanReader(cut);
   reader.bands(items);
   return reader.plan;
 };
