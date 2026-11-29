@@ -120,6 +120,38 @@ export function rethrowSecurityRefusal(error: unknown): void {
   if (isSecurityRefusal(error)) throw error;
 }
 
+/** The PARSER bounds, tripped while one object's own syntax is read: a token, a string, a nesting, a value too large.
+ *  NOT the decoding bounds (`stream-too-large`: a picture that inflates past the ceiling still refuses the document,
+ *  decision of 25/10/2026), nor a chain of references, nor the document's cumulative budget, nor the bounds of a page
+ *  or of the whole file. */
+const PARSER_BOUNDS: ReadonlySet<PdfObjectsRefusalReason> = new Set<PdfObjectsRefusalReason>([
+  "nesting-too-deep",
+  "token-too-long",
+  "string-too-long",
+  "value-too-large",
+]);
+
+/** Whether a refusal is a parser bound (`PARSER_BOUNDS`). */
+const isParserBound = (error: PdfObjectsRefusal): boolean => PARSER_BOUNDS.has(error.reason);
+
+/** ONE IMAGE read alone, once it is known to be one (its `/Subtype /Image` read): any refusal of ours while reading it
+ *  — its decode parameters, colour space, mask, any object it names — gives `undefined`, so that image is skipped and
+ *  counted as not read (`pdf-image-unread`), and the read goes on, a parser bound (`PARSER_BOUNDS`) included.
+ *  🔴 DECISION OF THE OWNER, 29/11/2026: a single image that trips a parser bound (a 200-digit number) no longer refuses
+ *  the whole document for security; only that image is skipped, and the page says so. The bound still stops the reading
+ *  at once: only its consequence changes. A bound tripped outside an image (page content, fonts, cross-reference,
+ *  structure) still refuses the document; so do a decoding bound and the document's budget.
+ *  NOT reached (left refusing, to be decided): a bound in the XObject's OWN object, whose `/Subtype` is then unknown — it
+ *  may be a form carrying text (decision of 24/11/2026) — and an inline image's header, never published nor counted. */
+export function readImagePart<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof PdfObjectsRefusal && (!isSecurityRefusal(error) || isParserBound(error))) return undefined;
+    throw error;
+  }
+}
+
 /** A part of the document that carries no text — the `/Info` dictionary, an outline item, an image XObject, a link
  *  annotation — read ALONE: a refusal of ours that says the part is UNREADABLE (syntax, truncated, stream-decode...)
  *  gives `undefined`, so that part is absent and the read goes on. A refusal for security (`isSecurityRefusal`) and
