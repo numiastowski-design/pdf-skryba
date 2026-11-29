@@ -11,6 +11,27 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [1.0.1] - 2026-11-29
+
+### Fixed
+
+- A page that paints more than 100 000 glyphs kept no text at all (above 1 000 000 the whole document was refused); it
+  now keeps the text of its first 100 000 glyphs and carries the existing `pdf-text-unread` notice with reason
+  `limit`. No glyph past the bound is decoded.
+- Work that a hostile page could make quadratic is now bounded or near-linear, with the same output on real pages:
+  the tie components of the reading order, the images of a table cell, the most frequent line start of a band, and
+  the drop-cap search (above 1 000 candidates in one call — 55 at most measured on 197 real PDFs — no drop cap is
+  lifted or seated).
+- The glued-word repair no longer throws on an empty source-word key; such a token is left as is.
+- Images inside a footnote, a section or a tab are now registered like the others (no such block reaches the
+  published output today).
+- One rule decides « bold from the font » (the name says bold, black or heavy, or the declared weight does); the
+  narrower second rule, called by nothing in production, is removed.
+
+### Removed
+
+- `MAX_SHOWN_GLYPHS_PER_PAGE` and the refusal reason `glyphs-too-many`: the glyph cut above makes them unreachable.
+
 ## [1.0.0] - 2026-11-29
 
 The first stable version. Every published name now follows one vocabulary: functions are verbs, booleans start
@@ -275,6 +296,7 @@ publishing. It is not a release.
 
 [Unreleased]: https://github.com/numiastowski-design/pdf-skryba
 
+[1.0.1]: https://www.npmjs.com/package/pdf-skryba/v/1.0.1
 [1.0.0]: https://www.npmjs.com/package/pdf-skryba/v/1.0.0
 [0.10.2]: https://www.npmjs.com/package/pdf-skryba/v/0.10.2
 [0.10.1]: https://www.npmjs.com/package/pdf-skryba/v/0.10.1
