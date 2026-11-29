@@ -28,7 +28,7 @@ import {
   type SilentCalls,
 } from "./pdf-form-program";
 import { formatReferenceKey, type PdfDictionary, type PdfStream, type PdfValue } from "./pdf-objects/objects";
-import { SCOPE_SEPARATOR } from "./pdf-font-bridge";
+import { childScopeOf, SCOPE_SEPARATOR } from "./pdf-font-bridge";
 import { formatCmykHex, formatGreyHex, formatRgbHex } from "./pdf-colour-ours";
 import {
   chargeFormCall,
@@ -592,7 +592,7 @@ function readFormMatrixValues(doc: PdfObjectsDocument, form: PdfStream): number[
 
 /** One form drawn by `Do`: begin, its own stream inlined, end. */
 function emitForm(context: PageContext, frame: StreamFrame, name: string, form: PdfStream, out: PdfOperator[]): void {
-  const childScope = frame.scope === "" ? `form:${name}` : `${frame.scope}/form:${name}`;
+  const childScope = childScopeOf(frame.scope, name);
   const resources = context.doc.resolveDictionary(form.dictionary.get("Resources")) ?? frame.resources;
   chargeFormCall(context.budget);
   out.push({ operator: "paintFormXObjectBegin", operands: [readFormMatrixValues(context.doc, form), undefined] });

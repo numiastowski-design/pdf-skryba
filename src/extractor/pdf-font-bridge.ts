@@ -35,6 +35,15 @@ const MAX_FORM_DEPTH = 8;
 /** The separator of a "scope + name" key: a character a resource name cannot carry (a NUL byte). */
 export const SCOPE_SEPARATOR = "\u0000";
 
+/** The scope of the form `name` drawn from the scope `scope`: `form:<name>`, then `<scope>/form:<name>`. The name is
+ *  ESCAPED (`\` and `/` each get a `\` before them): a name may carry a `/` (`/a#2Fform:b`, §7.3.5), and the page form
+ *  `a/form:b` would otherwise share the scope of the form `b` drawn by the page form `a` — the `/F1` of one answering
+ *  for the `/F1` of the other (review of formes-1.0.2). */
+export function childScopeOf(scope: string, name: string): string {
+  const escaped = name.replaceAll("\\", "\\\\").replaceAll("/", "\\/");
+  return scope === "" ? `form:${escaped}` : `${scope}/form:${escaped}`;
+}
+
 /** What this walk keeps of an operator: the name a `Tf` sets (`undefined` when it names none). */
 export type FontStep = string | undefined;
 

@@ -5,6 +5,7 @@
  *  (`./pdf-font-objects.ts`), the key's parts (`./pdf-font-bridge.ts`). */
 
 import {
+  childScopeOf,
   collectFontNames,
   fontProgramOf,
   SCOPE_SEPARATOR,
@@ -61,7 +62,7 @@ function createFormResolver(
       // A refusal of our reader on ONE form: it is not walked, and its fonts stay unknown.
       return UNREAD_FORM;
     }
-    const childScope = scope === "" ? `form:${name}` : `${scope}/form:${name}`;
+    const childScope = childScopeOf(scope, name);
     resourcesOf.set(childScope, doc.resolveDictionary(target.dictionary.get("Resources")) ?? parent);
     return { program, scope: childScope };
   };
