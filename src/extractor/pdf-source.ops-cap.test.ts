@@ -1,7 +1,7 @@
 /**
  * Operator-count cap per page (security, review of the PDF slice, 03/10/2026).
  * A content stream can inflate to hundreds of millions of operators: without a
- * bound, the walk saturates Forge's 512 MB or its 900 s, and the retry replays
+ * bound, the walk saturates the publishing app's memory or its time limit, and the retry replays
  * the same bomb. The page read refuses the document BEFORE walking the operators.
  *
  * No giant file: the operator list of the real page is replaced by a fake that only carries a `length` (nothing is allocated).
