@@ -1,5 +1,5 @@
 /**
- * The drop-cap lift is BOUNDED: past `MAX_DROP_CAP_CANDIDATES_PER_PAGE` candidates it abstains for the call (no lift),
+ * The drop-cap lift is BOUNDED: past `MAX_DROP_CAP_CANDIDATES` candidates it abstains for the call (no lift),
  * because each candidate searches every line above it and a hostile page of one-letter runs made that squared in the
  * lines. Below the bound the lift is the old one, kept here ONLY as the oracle.
  */
@@ -14,7 +14,7 @@ import {
   isDropCap,
   isOverhungBy,
   liftDropCaps,
-  MAX_DROP_CAP_CANDIDATES_PER_PAGE,
+  MAX_DROP_CAP_CANDIDATES,
 } from "./pdf-lines";
 
 /** The lift as it stood before the bound. */
@@ -87,12 +87,12 @@ describe("liftDropCaps at the bound and past it", () => {
     Array.from({ length: count }, (_, i) => [item("Z", 0, 400 - i * 0.1, 9)]);
 
   it("at the bound (the cap and bound - 1 fillers) the cap is lifted", () => {
-    const lines = [...paragraph(), ...fillers(MAX_DROP_CAP_CANDIDATES_PER_PAGE - 1)];
+    const lines = [...paragraph(), ...fillers(MAX_DROP_CAP_CANDIDATES - 1)];
     expect(liftDropCaps(lines)[0]!.map((it) => it.text)).toEqual(["C’", "est devenu un ri-"]);
   });
 
   it("🔴 one candidate past the bound, the call abstains: no lift, lines unchanged", () => {
-    const lines = [...paragraph(), ...fillers(MAX_DROP_CAP_CANDIDATES_PER_PAGE)];
+    const lines = [...paragraph(), ...fillers(MAX_DROP_CAP_CANDIDATES)];
     expect(liftDropCaps(lines)).toEqual(lines);
   });
 
