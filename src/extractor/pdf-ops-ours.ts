@@ -132,7 +132,7 @@ export function readPageOperators(
 ): PdfOperator[] {
   const out: PdfOperator[] = [];
   const bytes = pageContentOf(doc, page);
-  const context: PageContext = { doc, memo, budget: { painted: 0, forms: 0 } };
+  const context: PageContext = { doc, memo, budget: { painted: 0, cut: false, forms: 0 } };
   emitContentStream(
     context,
     {
@@ -145,8 +145,13 @@ export function readPageOperators(
     },
     out,
   );
+  if (context.budget.cut) out.push({ operator: GLYPHS_CUT_OPERATOR, operands: [] });
   return out;
 }
+
+/** The operator that closes a page whose glyphs past `MAX_FILTERED_GLYPHS` were cut (`appendStringGlyphs`): it paints
+ *  nothing, and every text-showing operator after the cut carries no glyph. */
+export const GLYPHS_CUT_OPERATOR = "glyphsCut";
 
 /** Reads one content stream into `out`, inlining the forms it draws. */
 function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOperator[]): void {

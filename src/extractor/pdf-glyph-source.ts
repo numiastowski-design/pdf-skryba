@@ -23,6 +23,7 @@ import type { TableBudget } from "./pdf-fonts/table-budget";
 import { findUnicodeCodeForm, splitUnicodeCodes } from "./pdf-fonts/predefined-cmaps";
 import { readFontWidths } from "./pdf-fonts/widths";
 import { GRAPHICS_STATE_MAX_DEPTH } from "./pdf-ops";
+import { MAX_FILTERED_GLYPHS } from "./pdf-hidden-text";
 
 /** A painted glyph, reduced to what the position layer reads. `undefined` text = we abstain. */
 export interface DecodedGlyph {
@@ -44,15 +45,6 @@ export interface DecodedGlyph {
 
 /** §8.10: forms nested deeper are not followed. */
 export const MAX_FORM_DEPTH = 8;
-/** Glyphs ONE page may paint.
- *  🔴 WHY: one object is made per painted byte. `MAX_CONTENT_NODES` cannot see it — a painted string is ONE node whatever
- *  its length, so a `Tj` costs two nodes whether it paints two bytes or sixty-four megabytes. A page whose stream
- *  decompresses to 64 MB of `(AAAA…) Tj` — a bomb of about 70 KB — would make sixty million objects, gigabytes of
- *  memory, while the document budget reads 64 MB.
- *  ARBITRARY threshold: one million, the same order as the operator ceiling, and about a hundred times the characters of
- *  the densest real page we know. */
-export const MAX_SHOWN_GLYPHS_PER_PAGE = 1_000_000;
-
 const readName = (value: PdfValue | undefined): string | undefined =>
   value?.kind === "name" ? value.value : undefined;
 
@@ -207,7 +199,10 @@ function readStringCodes(
 
 /** What a page has already painted and unrolled, so that the ceilings apply to the PAGE and not to one operator. */
 export interface GlyphBudget {
+  /** Glyphs decoded so far on the page; never more than `MAX_FILTERED_GLYPHS`. */
   painted: number;
+  /** Set once a glyph past `MAX_FILTERED_GLYPHS` was met (and not decoded): the page's text is cut. */
+  cut: boolean;
   /** Form XObjects expanded so far (`MAX_FORM_CALLS_PER_PAGE`). */
   forms: number;
 }
@@ -238,11 +233,20 @@ export function appendStringGlyphs(
   into: DecodedGlyph[],
   budget: GlyphBudget,
 ): void {
-  const codes = state.codesOf(bytes);
+  // 🔴 THE PAGE'S GLYPH BOUND, HELD WHERE THE GLYPHS ARE MADE: one object per painted code, and a painted string is ONE
+  // content node whatever its length (a 70 KB bomb of `(AAAA…) Tj` paints sixty million codes). Only the codes the page
+  // may still paint are decoded, plus two: the one that says the page is cut, and the neighbour a surrogate half pairs
+  // with (`MAX_CODE_BYTES` each, so a pair split by the prefix lies past both).
+  const room = MAX_FILTERED_GLYPHS - budget.painted;
+  const prefixLength = (Math.max(room, 0) + 2) * MAX_CODE_BYTES;
+  const codes = state.codesOf(bytes.length > prefixLength ? bytes.subarray(0, prefixLength) : bytes);
 
   for (const [index, code] of codes.entries()) {
+    if (budget.painted >= MAX_FILTERED_GLYPHS) {
+      budget.cut = true;
+      return;
+    }
     budget.painted += 1;
-    if (budget.painted > MAX_SHOWN_GLYPHS_PER_PAGE) throw new PdfObjectsRefusal("glyphs-too-many");
     let unicode = state.text(code);
     if (unicode === "") {
       const ownHalf = state.declared(code);
@@ -260,6 +264,10 @@ export function appendStringGlyphs(
     });
   }
 }
+
+/** The widest code a font reads: four bytes, a UTF-16 surrogate pair (`splitUnicodeCodes`); every other form reads one
+ *  or two. */
+const MAX_CODE_BYTES = 4;
 
 /** A text operator of a page: the glyphs it paints, in stream order. */
 export type ShownGlyphs = readonly DecodedGlyph[];
@@ -404,7 +412,7 @@ export function openGlyphSource(bytes: Uint8Array): GlyphSource {
       if (page === undefined) throw new PdfObjectsRefusal("page-missing");
       const into: ShownGlyphs[] = [];
       walkContentStream(
-        { doc, into, memo, budget: { painted: 0, forms: 0 } },
+        { doc, into, memo, budget: { painted: 0, cut: false, forms: 0 } },
         readContentOperators(pageContentOf(doc, page)),
         page.resources,
         0,

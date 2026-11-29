@@ -259,7 +259,7 @@ describe("classifyTextUnreadReason: the error is classified, then dropped", () =
     ["a vertical font", () => new GlyphBuilderAbstention("vertical-writing"), "unsupported"],
     ["an uncovered text operator", () => new GlyphBuilderAbstention("text-operator"), "unsupported"],
     ["a damaged object", () => new PdfObjectsRefusal("syntax"), "damaged"],
-    ["a glyph budget of the object reader", () => new PdfObjectsRefusal("glyphs-too-many"), "limit"],
+    ["a form budget of the object reader", () => new PdfObjectsRefusal("forms-too-many"), "limit"],
     ["anything native", () => new TypeError("x"), "unexpected"],
     ["a thrown string", () => "x", "unexpected"],
   ] as [string, () => unknown, PdfTextUnreadReason][])("%s", (_name, make, reason) => {

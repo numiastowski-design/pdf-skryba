@@ -21,7 +21,7 @@ import { formatReferenceKey, type PdfDictionary } from "./pdf-objects/objects";
 import { resolveDocumentCache } from "./document-cache";
 import { decodeFlateImageObject } from "./pdf-flate-images";
 import { decodeJpegImageObject } from "./pdf-jpeg-images";
-import { readPageOperators, UNREADABLE_XOBJECT_OPERATOR } from "./pdf-ops-ours";
+import { GLYPHS_CUT_OPERATOR, readPageOperators, UNREADABLE_XOBJECT_OPERATOR } from "./pdf-ops-ours";
 import {
   filterGlyphs,
   GlyphBuilderAbstention,
@@ -34,7 +34,7 @@ import {
   type SymbolFontOf,
 } from "./glyph-positions";
 import { groupGlyphsIntoRuns } from "./glyph-runs";
-import { opsWithinGlyphBound, shouldDropModeHidden, MAX_FILTERED_GLYPHS } from "./pdf-hidden-text";
+import { shouldDropModeHidden } from "./pdf-hidden-text";
 import { hasReadableText, linesFromItems } from "./pdf-lines";
 import { openGlyphSource, type GlyphMemo } from "./pdf-glyph-source";
 import { readPageFontFacts } from "./pdf-symbol-page";
@@ -169,7 +169,7 @@ export interface PdfSourcePage {
    *  `pdf.ts` turns it into a `pdf-text-unread` notice of reason `font`. Never set beside `glyphsUnavailableReason`. */
   hasUnreadFont?: true;
   /** Set when the page painted more glyphs than `MAX_FILTERED_GLYPHS`: its text is that of its first glyphs in paint
-   *  order, the rest was cut (`pdf-hidden-text.ts#opsWithinGlyphBound`). `pdf.ts` turns it into a `pdf-text-unread`
+   *  order, the rest was never decoded (`pdf-glyph-source.ts#appendStringGlyphs`). `pdf.ts` turns it into a `pdf-text-unread`
    *  notice of reason `limit`. Never set beside `glyphsUnavailableReason`. */
   hasCutText?: true;
   /** How many XObjects of the page could not be read (their `/Subtype` with them, so a picture or a form): published
@@ -824,7 +824,9 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const pageObjectId = pageObjectIdOf(entry);
   const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = entry.visibleBox;
 
-  const { glyphs, hide, fontUnread, cut, glyphsUnavailable } = readPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf);
+  const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf);
+  // The operator reader closes a cut page with its marker: the operators past the cut already carry no glyph.
+  const cut = glyphsUnavailable === undefined && ops.at(-1)?.operator === GLYPHS_CUT_OPERATOR;
   const sameFont = createSameFontTest(fonts);
   const runs =
     glyphsUnavailable === undefined
@@ -866,7 +868,6 @@ function readPageGlyphs(
   glyphs: GlyphFragment[];
   hide: HidePolicy | undefined;
   fontUnread: boolean;
-  cut: boolean;
   glyphsUnavailable: PdfTextUnreadReason | undefined;
 } {
   try {
@@ -878,7 +879,6 @@ function readPageGlyphs(
       glyphs: [],
       hide: undefined,
       fontUnread: false,
-      cut: false,
       glyphsUnavailable: classifyTextUnreadReason(error),
     };
   }
@@ -916,15 +916,13 @@ function buildPageGlyphs(
   ctx: ReadContext,
   fontScaleOf: FontScaleOf,
   symbolFontOf: SymbolFontOf,
-): { glyphs: GlyphFragment[]; hide: HidePolicy | undefined; fontUnread: boolean; cut: boolean } {
-  // Cut before building: a hostile page must not allocate the glyph objects of what is cut.
-  const bounded = opsWithinGlyphBound(ops, MAX_FILTERED_GLYPHS);
-  const { candidate, namesLayer } = scanHiddenCandidates(bounded.ops);
+): { glyphs: GlyphFragment[]; hide: HidePolicy | undefined; fontUnread: boolean } {
+  const { candidate, namesLayer } = scanHiddenCandidates(ops);
   const isLayerVisible = candidate ? createLayerVisibility(ctx, namesLayer) : undefined;
-  const all = readGlyphs(bounded.ops, isLayerVisible, fontScaleOf, symbolFontOf);
+  const all = readGlyphs(ops, isLayerVisible, fontScaleOf, symbolFontOf);
   const hide: HidePolicy | undefined =
     isLayerVisible === undefined ? undefined : { isLayerVisible, shouldDropModeHidden: shouldDropModeHidden(all) };
-  return { glyphs: filterGlyphs(all, hide), hide, fontUnread: isUnreadFontKept(all, hide), cut: bounded.cut };
+  return { glyphs: filterGlyphs(all, hide), hide, fontUnread: isUnreadFontKept(all, hide) };
 }
 
 /** The pictures of a page the caller asked for: those we decode, and the names painted (an unpainted name is not a failure). */
