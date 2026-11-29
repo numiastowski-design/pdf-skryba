@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DocumentNotice } from "doc-ir";
 import type { PdfTextUnreadReason as PdfLightReason } from "../lib/pdf-light";
-import type { VisionPort } from "doc-ir";
+import type { PageTextReader } from "doc-ir";
 
 const CLIENT_MARKER = "uniqclientmarkerfromthefont";
 
@@ -238,8 +238,8 @@ describe("pdf-text-unread, reason `font`: a font that cannot be read loses its w
   }, 60_000);
 
   it("a page whose only text is in that font, read by the AI, leaves the notice; without the AI it stays", async () => {
-    const vision: VisionPort = {
-      analyzeDocument: () => Promise.resolve([{ text: "Read by the model", confidence: 0.99 }]),
+    const vision: PageTextReader = {
+      readPages: () => Promise.resolve([{ text: "Read by the model", confidence: 0.99 }]),
     };
     const bytes = await twoFonts(3, [2], "failing-table", "shown", false);
     expect(unreadOf((await extractPdfWithVision(bytes, vision, { canUseOcr: true })).notices)).toEqual([]);

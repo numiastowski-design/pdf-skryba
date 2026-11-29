@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { ReaderError, type VisionResult } from "doc-ir";
+import { ReaderError, type PageText } from "doc-ir";
 import { extractPdf } from "./pdf";
-import { FakeVisionPort } from "./pdf-fake-vision.test.support";
+import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
 import { extractPdfWithVision } from "./pdf-scanned";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -103,8 +103,8 @@ describe("pdf — the table caps are the limits it is given", () => {
     const scanned = await PDFDocument.load(readFileSync(join(here, "../../fixtures/pdf/05c-Scan-Illisible.pdf")));
     const [scanPage] = await doc.copyPages(scanned, [0]);
     doc.addPage(scanPage);
-    const vision = new (class extends FakeVisionPort {
-      override async analyzeDocument(): Promise<VisionResult[]> {
+    const vision = new (class extends FakePageTextReader {
+      override async readPages(): Promise<PageText[]> {
         return [{ text: "read", confidence: 0.95 }];
       }
     })();

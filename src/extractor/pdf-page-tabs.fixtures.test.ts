@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock, IRTab } from "doc-ir";
 import { extractPdf } from "./pdf";
-import { FakeVisionPort } from "./pdf-fake-vision.test.support";
+import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
 import { extractPdfWithVision } from "./pdf-scanned";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -85,7 +85,7 @@ describe("deliberate removals are kept per page (30-Bulletin-Fusion-Et-Couleur)"
 
 describe("05d-Dossier-Mixte — a scanned page not read has its own tab, holding the page image", () => {
   it("AI off: tab 1 has the text, tabs 2 and 3 are one image each", async () => {
-    const vision = new FakeVisionPort();
+    const vision = new FakePageTextReader();
     const { document } = await extractPdfWithVision(fixture(MIXED), vision, { canUseOcr: false });
     const tabs = tabsOf(document.blocks);
     expect(tabs.map((t) => t.pageNumber)).toEqual([1, 2, 3]);
@@ -96,8 +96,8 @@ describe("05d-Dossier-Mixte — a scanned page not read has its own tab, holding
   });
 
   it("AI on: the text read lands in the tab of its page, numbering unchanged", async () => {
-    const vision = new FakeVisionPort();
-    vision.analyzeDocument = async (doc) =>
+    const vision = new FakePageTextReader();
+    vision.readPages = async (doc) =>
       Array.from({ length: (await PDFDocument.load(doc.bytes)).getPageCount() }, (_, i) => ({
         text: `ocr page ${i}`,
         confidence: 0.95,
@@ -117,8 +117,8 @@ describe("a blank page with the AI on — today's behaviour, frozen", () => {
     const [first] = await out.copyPages(source, [0]);
     out.addPage(first);
     out.addPage();
-    const vision = new FakeVisionPort();
-    vision.analyzeDocument = async () => [{ text: "", confidence: 0.95 }];
+    const vision = new FakePageTextReader();
+    vision.readPages = async () => [{ text: "", confidence: 0.95 }];
     await expect(extractPdfWithVision(await out.save(), vision)).rejects.toMatchObject({ code: "OCR_LOW_CONFIDENCE" });
   });
 });

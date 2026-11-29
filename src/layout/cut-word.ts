@@ -55,7 +55,7 @@
  */
 
 import type { IRBlock } from "doc-ir";
-import { mapBlockChildren, mapInlines, walkInlines } from "doc-ir/internal";
+import { labelLanguageOf, mapBlockChildren, mapInlines, walkInlines, type LabelLanguage } from "doc-ir/internal";
 import type { PageLanguage } from "doc-ir";
 import { detectLanguage } from "doc-ir/language";
 import { buildLegalCutTest } from "./hyphenation";
@@ -250,13 +250,14 @@ export const joinCutParagraphs = (blocks: readonly IRBlock[]): IRBlock[] => {
  *  document on an English page kept 123 hyphens wrongly against 36 on a French page. The detector is local and
  *  deterministic (`doc-ir/language`). A language without a table gets NONE: the hyphen stays unless the document
  *  writes the whole word, ugly and visible rather than a wrong table deciding. A document too short or too mixed to
- *  tell keeps the page's language. */
+ *  tell keeps the page's language, a BCP 47 tag folded to the tables this library carries (`labelLanguageOf`:
+ *  French for `fr`, English for any other tag). */
 export const selectHyphenationLanguage = (
   pages: readonly IRBlock[][],
   pageLanguage: PageLanguage | undefined,
-): PageLanguage | undefined => {
+): LabelLanguage | undefined => {
   const detected = detectLanguage({ blocks: pages.flat() });
-  if (detected === undefined) return pageLanguage;
+  if (detected === undefined) return pageLanguage === undefined ? undefined : labelLanguageOf(pageLanguage);
   return detected === "fr" || detected === "en" ? detected : undefined;
 };
 
@@ -287,7 +288,7 @@ const collectVocabularies = (pages: readonly IRBlock[][]): { words: Set<string>;
 /** EVERY CUT MARK OF A DOCUMENT, RESOLVED: the hyphen goes when the document writes the joined word elsewhere (any
  *  case), or when the cut is a legal hyphenation point of the page's language and nothing refuses it (see the header);
  *  else it comes back. The vocabularies are read from every inline of every page, marked words left out. */
-export const resolveCutHyphens = (pages: readonly IRBlock[][], language?: PageLanguage): IRBlock[][] => {
+export const resolveCutHyphens = (pages: readonly IRBlock[][], language?: LabelLanguage): IRBlock[][] => {
   const { words, hyphenated } = collectVocabularies(pages);
   const isLegalCut = language === undefined ? undefined : buildLegalCutTest(language);
   const shouldJoin = (left: string, right: string): boolean => {

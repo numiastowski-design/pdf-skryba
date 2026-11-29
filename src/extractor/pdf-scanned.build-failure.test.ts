@@ -5,14 +5,14 @@
 
 import { describe, expect, it } from "vitest";
 
-import { FakeVisionPort } from "./pdf-fake-vision.test.support";
+import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
 import { ocrScannedPages } from "./pdf-scanned";
 
 describe("ocrScannedPages — batch build failure", () => {
-  it("rejects without calling the vision port when the bytes are not a PDF", async () => {
-    const vision = new FakeVisionPort();
+  it("rejects without calling the page text reader when the bytes are not a PDF", async () => {
+    const vision = new FakePageTextReader();
     let calls = 0;
-    vision.analyzeDocument = async () => {
+    vision.readPages = async () => {
       calls++;
       return [];
     };

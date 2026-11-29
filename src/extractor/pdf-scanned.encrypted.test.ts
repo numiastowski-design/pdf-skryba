@@ -1,6 +1,6 @@
 /**
  * A scanned PDF protected by an OWNER password only (empty user password: common for « non printable » scans) opens in
- * our reader, so it reaches the AI reading. The batch PDF sent to the vision port must then be READABLE: pdf-lib refuses to load
+ * our reader, so it reaches the AI reading. The batch PDF sent to the page text reader must then be READABLE: pdf-lib refuses to load
  * such a file without a password, and loading it with `ignoreEncryption` copies the pages still encrypted into an
  * unencrypted document (the AI would be paid for noise).
  */
@@ -8,7 +8,7 @@
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { FakeVisionPort } from "./pdf-fake-vision.test.support";
+import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
 import { ocrScannedPages } from "./pdf-scanned";
 
 async function ownerOnlyProtectedPdf(): Promise<Uint8Array> {
@@ -28,11 +28,11 @@ describe("ocrScannedPages — a PDF protected by an owner password only", () => 
   // (the page text), so in production it never gets here. Called directly, the guard in front of pdf-lib refuses it too: it
   // cannot look into streams it cannot decrypt, and pdf-lib would inflate them. The readable batch of an owner-only file written
   // with RC4 is not covered here: no generator of such a file exists in the repository.
-  it("refuses a file whose streams our reader cannot decrypt, and does not call the vision port", async () => {
+  it("refuses a file whose streams our reader cannot decrypt, and does not call the page text reader", async () => {
     const bytes = await ownerOnlyProtectedPdf();
     let calls = 0;
-    const vision = new FakeVisionPort();
-    vision.analyzeDocument = async () => {
+    const vision = new FakePageTextReader();
+    vision.readPages = async () => {
       calls += 1;
       return [{ text: "ok", confidence: 1 }] as never;
     };

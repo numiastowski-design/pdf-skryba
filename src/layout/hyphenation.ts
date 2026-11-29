@@ -5,7 +5,7 @@
  *  official ones of each table's header, not calibrated here.
  *  Not here: whether a hyphen IS a layout cut, which needs the junction and the document (`./cut-word.ts`). */
 
-import type { PageLanguage } from "doc-ir";
+import type { LabelLanguage } from "doc-ir/internal";
 import { EXCEPTIONS as EN_EXCEPTIONS, PATTERNS as EN_PATTERNS } from "./hyphenation-en";
 import { EXCEPTIONS as FR_EXCEPTIONS, PATTERNS as FR_PATTERNS } from "./hyphenation-fr";
 
@@ -54,13 +54,13 @@ const parseTable = (tokens: string, exceptionTokens: string, leftMin: number, ri
 };
 
 /** The official typesetting minima are each table's own (their file headers), never tuned here. */
-const TABLES: Record<PageLanguage, () => HyphenationTable> = {
+const TABLES: Record<LabelLanguage, () => HyphenationTable> = {
   fr: () => parseTable(FR_PATTERNS, FR_EXCEPTIONS, 2, 2),
   en: () => parseTable(EN_PATTERNS, EN_EXCEPTIONS, 2, 3),
 };
-const tableCache = new Map<PageLanguage, HyphenationTable>();
+const tableCache = new Map<LabelLanguage, HyphenationTable>();
 /** The table of a language, parsed on first use. */
-const loadTable = (language: PageLanguage): HyphenationTable => {
+const loadTable = (language: LabelLanguage): HyphenationTable => {
   const cached = tableCache.get(language);
   if (cached !== undefined) return cached;
   const table = TABLES[language]();
@@ -96,7 +96,7 @@ const findLegalCuts = (table: HyphenationTable, word: string): Set<number> => {
 
 /** Whether « left-right » is a legal hyphenation point of the joined word, under the language's official minima.
  *  Case is the sentence's, not the word's: the pieces are lowered before the table is read. */
-export const buildLegalCutTest = (language: PageLanguage): ((left: string, right: string) => boolean) => {
+export const buildLegalCutTest = (language: LabelLanguage): ((left: string, right: string) => boolean) => {
   const table = loadTable(language);
   return (left, right) =>
     left.length >= table.leftMin &&

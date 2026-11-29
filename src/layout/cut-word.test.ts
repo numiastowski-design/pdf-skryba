@@ -171,6 +171,19 @@ describe("hyphenationLanguageOf — the DOCUMENT's language, not the page's (10/
   it("a document too short to tell keeps the page's language, as before", () => {
     expect(selectHyphenationLanguage([[para("Budget 2026")]], "fr")).toBe("fr");
   });
+
+  it("🔴 a page language is a BCP 47 tag: fr-FR and fr_CA fold to the French table, any other tag to English", () => {
+    expect(selectHyphenationLanguage([[para("Budget 2026")]], "fr-FR")).toBe("fr");
+    expect(selectHyphenationLanguage([[para("Budget 2026")]], "fr_CA")).toBe("fr");
+    expect(selectHyphenationLanguage([[para("Budget 2026")]], "en-GB")).toBe("en");
+  });
+
+  it("🔴 a short document on a fr-FR page has its cut words judged by the French table", () => {
+    const pages = [[para(`la promo${CUT_MARK}tion.`)]];
+    expect(texts(resolveCutHyphens(pages, selectHyphenationLanguage(pages, "fr-FR")).flat())).toEqual([
+      "la promotion.",
+    ]);
+  });
 });
 
 describe("joinCutParagraphs — a word the paper cut never ends a paragraph (10/11/2026)", () => {

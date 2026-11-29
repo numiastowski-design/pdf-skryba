@@ -11,6 +11,32 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [2.0.0] - 2026-11-29
+
+Moves to `doc-ir` 0.4.0, whose types state facts of the document and name no consumer. Every change below breaks the
+published surface; no deprecated alias is kept.
+
+### Changed (breaking)
+
+- Dependency `doc-ir`: `^0.2.0` → `^0.4.0`.
+- `PageLanguage` (`pdf-skryba/light`, `ExtractOptions.pageLanguage`): `"fr" | "en"` → `string`, a BCP 47 language tag
+  (RFC 5646). It is folded by its primary subtag, case ignored: French labels and the French hyphenation table for
+  `fr` (`fr-FR`, `fr_CA`…), English for any other tag. `"fr"` and `"en"` give the same output as before.
+- `VisionPort` → `PageTextReader`, `VisionResult` → `PageText` (`pdf-skryba/light`). The port's method
+  `analyzeDocument(doc, opts?)` → `readPages(pdf, opts?)`: same arguments, one `{ text, confidence }` per page.
+  `extractPdf(bytes, vision, options?)` keeps its signature and takes a `PageTextReader`.
+- `PageText` has no `altSummary` nor `structuredTables`: the reader never read them.
+- The representation re-exported by `pdf-skryba/light` (`IRBlock`, `ImageRef`, `Inline`…) follows `doc-ir` 0.4.0:
+  `ImageRef.payloadRef` is removed; a `columns` block has no `layout` field (and `ColumnsLayout` is gone); a chart
+  drawing is written in the words of ECMA-376 (`plot`, `barDirection`, `grouping`) instead of `type`; `Inline.href` is
+  an external href as the file declares it, or `#<name>`. This reader writes none of these fields, so its output is
+  unchanged.
+
+### Unchanged
+
+- Links: a link annotation keeps its href only for `http`, `https` and `mailto`, any case; any other scheme (`drive:`,
+  `#…`, `javascript:`…) gives no link and keeps the words.
+
 ## [1.0.2] - 2026-11-29
 
 ### Fixed
@@ -317,6 +343,7 @@ publishing. It is not a release.
 
 [Unreleased]: https://github.com/numiastowski-design/pdf-skryba
 
+[2.0.0]: https://www.npmjs.com/package/pdf-skryba/v/2.0.0
 [1.0.2]: https://www.npmjs.com/package/pdf-skryba/v/1.0.2
 [1.0.1]: https://www.npmjs.com/package/pdf-skryba/v/1.0.1
 [1.0.0]: https://www.npmjs.com/package/pdf-skryba/v/1.0.0

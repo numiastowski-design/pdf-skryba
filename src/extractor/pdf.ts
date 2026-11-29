@@ -17,7 +17,7 @@
  * (none on a WHOLE scan, whose operators are not named, `pdf-open.ts`; a page without text in a document that has text
  * publishes its images, `pdf-page-stages.ts`) — its index is also reported in `scannedPageIndices`. This extractor never
  * calls a vision reader itself and never fails on an all-scanned document; `pdf-scanned.ts` is the integration point that
- * OCRs flagged pages (via `VisionPort`) and merges the result in page order, using `pages` (not a pre-flattened `IRDoc`)
+ * OCRs flagged pages (via `PageTextReader`) and merges the result in page order, using `pages` (not a pre-flattened `IRDoc`)
  * so a mixed digital/scanned PDF keeps its page order. An empty result on its own is not `EXTRACT_FAILED`: an empty
  * document is an empty page announced, not a failure, and an *unreadable* scan is a vision-layer failure.
  */

@@ -10,7 +10,8 @@ import type { ReaderLimits } from "doc-ir";
 export interface ExtractOptions {
   /** The languages the AI reading of a scanned page may use, when the caller knows them. */
   languages?: string[];
-  /** The one language the page's labels are written in. */
+  /** The language of the page's labels, a BCP 47 tag (RFC 5646): French for `fr` (`fr-FR`, `fr_CA`…), English for any
+   *  other. It also picks the hyphenation table when the document's own language cannot be told. */
   pageLanguage?: PageLanguage;
   /** `false` forbids the AI reading of a scanned page outright. */
   canUseOcr?: boolean;
