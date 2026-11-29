@@ -567,19 +567,17 @@ function readObjectBody(bytes: Uint8Array, header: ObjectHeader, resolveLength: 
   };
 }
 
-/** How far a failed parse read, by the refusal it threw: what the caller charges the document for a parse that failed
- *  (`document.ts#objectAtOffset`). Only for a refusal of THIS parse, not one `resolveLength` passed through. */
-const SCANNED = new WeakMap<object, number>();
-
-/** The bytes a failed `parseIndirectObject` read before its refusal, `undefined` for any other error. */
-export function scannedBytesOf(error: unknown): number | undefined {
-  return typeof error === "object" && error !== null ? SCANNED.get(error) : undefined;
-}
-
 /** Reads `N G obj <value> endobj` (or a stream) at `offset`. A refusal raised while reading the body carries the object number;
- *  a refusal raised by `resolveLength` passes through unchanged. A refusal of this parse says how far it read
- *  (`scannedBytesOf`). */
-export function parseIndirectObject(bytes: Uint8Array, offset: number, resolveLength: ResolveLength): ParsedObject {
+ *  a refusal raised by `resolveLength` passes through unchanged.
+ *  A parse that FAILS gives `failedScan` the bytes IT read before failing — its own, never those of the `/Length`
+ *  object `resolveLength` read elsewhere (that read is charged by its own parse): what the caller charges the document
+ *  for a failed parse (`document.ts#objectAtOffset`), whether the refusal is its own or one passed through. */
+export function parseIndirectObject(
+  bytes: Uint8Array,
+  offset: number,
+  resolveLength: ResolveLength,
+  failedScan: (count: number) => void = () => undefined,
+): ParsedObject {
   checkOffset(bytes, offset);
   let callbackError: unknown;
   const guardedResolveLength: ResolveLength = (ref) => {
@@ -602,13 +600,15 @@ export function parseIndirectObject(bytes: Uint8Array, offset: number, resolveLe
     objectNumber = header.objectNumber;
     return readObjectBody(bytes, header, guardedResolveLength);
   } catch (error) {
-    if (!(error instanceof PdfObjectsRefusal) || error === callbackError) throw error;
-    const refusal =
-      error.objectNumber === undefined && objectNumber !== undefined
-        ? new PdfObjectsRefusal(error.reason, objectNumber)
-        : error;
-    SCANNED.set(refusal, Math.min(furthestRead, bytes.length) - offset + 1);
-    throw refusal;
+    if (!(error instanceof PdfObjectsRefusal)) throw error;
+    const scanned = Math.min(furthestRead, bytes.length) - offset + 1;
+    // Restored BEFORE the charge: the caller's charge may itself refuse, and the mark must not leak out of this parse.
+    furthestRead = outer;
+    failedScan(scanned);
+    if (error === callbackError) throw error;
+    throw error.objectNumber === undefined && objectNumber !== undefined
+      ? new PdfObjectsRefusal(error.reason, objectNumber)
+      : error;
   } finally {
     furthestRead = outer;
   }

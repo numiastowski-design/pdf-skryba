@@ -50,7 +50,7 @@ function createFormResolver(
     const read = readResourcePart(() => {
       const target = doc.resolve(xobjects?.get(name));
       const subtype = target?.kind === "stream" ? doc.resolve(target.dictionary.get("Subtype")) : undefined;
-      return { target, isForm: (subtype as { value?: string } | undefined)?.value === "Form" };
+      return { target, isForm: subtype?.kind === "name" && subtype.value === "Form" };
     });
     if (read === undefined) return UNREAD_FORM;
     const { target } = read;

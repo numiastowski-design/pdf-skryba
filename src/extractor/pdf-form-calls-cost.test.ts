@@ -55,7 +55,7 @@ import { openGlyphSource } from "./pdf-glyph-source";
 import { openPdfObjects } from "./pdf-objects/document";
 import { readPageOperators, UNREADABLE_XOBJECT_OPERATOR } from "./pdf-ops-ours";
 import { readPageFontFacts } from "./pdf-symbol-page";
-import { parseIndirectObject, scannedBytesOf } from "./pdf-objects/parse";
+import { parseIndirectObject } from "./pdf-objects/parse";
 
 /** A one-page PDF whose page draws the form `/F` `calls` times; the form has no resources of its own. */
 function pdfDrawingForm(calls: number, formBody: string): Uint8Array {
@@ -227,19 +227,96 @@ describe("an object that does not parse is parsed once per document, not at each
   }
 });
 
-describe("a parse that fails is charged for what it read", () => {
-  it("the bytes read up to the refusal, not nothing", () => {
+/** A one-page PDF whose page draws `/X1` … `/Xn`, object 4+i being `objects[i - 1]`, then `tail` (written last, before
+ *  the table). */
+function pdfOfObjects(objects: readonly string[], tail = ""): Uint8Array {
+  const names = objects.map((_, i) => `/X${i + 1}`);
+  const content = names.map((name) => `${name} Do`).join(" ");
+  const xobjects = names.map((name, i) => `${name} ${i + 5} 0 R`).join(" ");
+  const all = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+    `<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << ${xobjects} >> >> >>`,
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ...objects,
+  ];
+  let file = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  all.forEach((object, i) => {
+    offsets.push(file.length);
+    file += `${i + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  file += tail;
+  const xrefAt = file.length;
+  let table = `xref\n0 ${all.length + 1}\n0000000000 65535 f\r\n`;
+  for (const offset of offsets) table += `${String(offset).padStart(10, "0")} 00000 n\r\n`;
+  return Uint8Array.from(
+    Buffer.from(
+      `${file}${table}trailer\n<< /Size ${all.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`,
+      "latin1",
+    ),
+  );
+}
+
+/** The reason a page's operator reading is refused for, `undefined` when it reads. */
+function operatorRefusalOf(bytes: Uint8Array): string | undefined {
+  const doc = openPdfObjects(bytes);
+  try {
+    readPageOperators(doc, doc.readPages()[0]!);
+    return undefined;
+  } catch (error) {
+    return (error as { reason?: string }).reason;
+  }
+}
+
+const FORM = "/Type /XObject /Subtype /Form /BBox [0 0 10 10]";
+
+describe("a parse that fails is charged for what IT read, once (counter-review of formes-1.0.2)", () => {
+  it("the bytes a failed parse read, up to its refusal", () => {
     const bytes = pdfDrawingBroken(`<< /A (${"a".repeat(100_000)}) /B 1${"0".repeat(200)} >>`);
     const offset = Buffer.from(bytes).indexOf("5 0 obj");
-    let error: unknown;
-    try {
-      parseIndirectObject(bytes, offset, () => undefined);
-    } catch (caught) {
-      error = caught;
-    }
-    expect(error).toMatchObject({ reason: "token-too-long", objectNumber: 5 });
+    let scanned = 0;
+    expect(() =>
+      parseIndirectObject(
+        bytes,
+        offset,
+        () => undefined,
+        (count) => {
+          scanned += count;
+        },
+      ),
+    ).toThrow(expect.objectContaining({ reason: "token-too-long", objectNumber: 5 }));
     // The string and the head of the long token; never past the end of the object.
-    expect(scannedBytesOf(error)).toBeGreaterThan(100_000);
-    expect(scannedBytesOf(error)).toBeLessThan(100_300);
+    expect(scanned).toBeGreaterThan(100_000);
+    expect(scanned).toBeLessThan(100_300);
+  });
+
+  it("failed parses are charged to the document: their scans alone exhaust its budget", () => {
+    // 210 objects each opening a string that never closes: each read scans a megabyte (`MAX_STRING_BYTES`) of the
+    // padding after them and is refused (`string-too-long`, an unread part). 210 MB charged > MAX_DOCUMENT_BYTES.
+    const objects = Array.from({ length: 210 }, () => "<< /A (");
+    expect(operatorRefusalOf(pdfOfObjects(objects, `%${"a".repeat(1_100_000)}\n`))).toBe("document-too-large");
+  });
+
+  it("a /Length object that fails is charged once, not once per stream that names it", () => {
+    // 250 forms whose `/Length` is object 255: a megabyte string then a 201-digit token. Charged 250 times, it was
+    // `document-too-large`; charged once, the 250 forms are unread parts.
+    const lengthObject = `<< /A (${"a".repeat(1_000_000)}) /B 1${"0".repeat(200)} >>`;
+    const forms = Array.from({ length: 250 }, () => `<< ${FORM} /Length 255 0 R >>\nstream\nq Q\nendstream`);
+    const bytes = pdfOfObjects([...forms, lengthObject]);
+    const doc = openPdfObjects(bytes);
+    const ops = readPageOperators(doc, doc.readPages()[0]!);
+    expect(ops.filter((op) => op.operator === UNREADABLE_XOBJECT_OPERATOR)).toHaveLength(251);
+  });
+
+  it("a /Length that names no object is a fixed failure, remembered: one parse for 200 calls", () => {
+    // `/Length 99 0 R`, absent from the table: `length-unresolved`, the same at every read, unlike the guard against a
+    // `/Length` that points back at an object being read.
+    const form = `<< ${FORM} /A (${"a".repeat(1_000_000)}) /Length 99 0 R >>\nstream\nq Q\nendstream`;
+    const doc = openPdfObjects(pdfDrawingBroken(form));
+    counted.failedParses = 0;
+    const ops = readPageOperators(doc, doc.readPages()[0]!);
+    expect(ops.filter((op) => op.operator === UNREADABLE_XOBJECT_OPERATOR)).toHaveLength(200);
+    expect(counted.failedParses).toBe(1);
   });
 });
