@@ -185,16 +185,27 @@ export const isOverhungBy = (cap: PositionedItem, ink: LineInk | undefined): boo
   ink.y < cap.y + cap.fontSize &&
   ink.left > cap.x;
 
-/** Each drop cap moved to the head of the highest line it overhangs; a line emptied by the move disappears. */
-const liftDropCaps = <T extends PositionedItem>(lines: T[][]): T[][] => {
+/** The most drop-cap candidates (items of a drop cap's shape, `isDropCap`) one call of `liftDropCaps` searches for: past
+ *  it the call ABSTAINS, no cap is lifted. Each candidate searches every line above it, so without a bound a hostile page
+ *  of one-letter runs costs the square of its lines. Starting value to calibrate, between two populations: the real
+ *  pages, at most 55 candidates in one call (`sd-5832532` page 2; p99 25, on the 197 reference PDFs, first 15 pages,
+ *  29/11/2026), and the hostile page, one candidate per line, tens of thousands. */
+export const MAX_DROP_CAP_CANDIDATES_PER_PAGE = 1_000;
+
+/** Each drop cap moved to the head of the highest line it overhangs; a line emptied by the move disappears. Past
+ *  `MAX_DROP_CAP_CANDIDATES_PER_PAGE` candidates, no cap moves (the lines come back as given, empty ones left out). */
+export const liftDropCaps = <T extends PositionedItem>(lines: T[][]): T[][] => {
   const out = lines.map((line) => [...line]);
   // The ink of each line, read ONCE and again only for the two lines a lift changes: the search then costs O(1) per
   // line, not a pass over its items.
   const inks = out.map(inkOfLine);
+  let candidates = 0;
   for (const [lineIndex, line] of out.entries()) {
     for (const cap of [...line]) {
       if (!isDropCap(cap, out[lineIndex]!)) continue;
-      const target = inks.slice(0, lineIndex).findIndex((ink) => isOverhungBy(cap, ink));
+      candidates += 1;
+      if (candidates > MAX_DROP_CAP_CANDIDATES_PER_PAGE) return lines.map((kept) => [...kept]).filter(isNotEmpty);
+      const target = firstOverhungLine(inks, lineIndex, cap);
       if (target < 0) continue;
       out[lineIndex] = out[lineIndex]!.filter((item) => item !== cap);
       out[target]!.unshift(cap);
@@ -202,8 +213,16 @@ const liftDropCaps = <T extends PositionedItem>(lines: T[][]): T[][] => {
       inks[target] = inkOfLine(out[target]!);
     }
   }
-  return out.filter((line) => line.length > 0);
+  return out.filter(isNotEmpty);
 };
+
+/** The first of the lines before `end` that `cap` overhangs, or -1 (a loop: no copy of the prefix per candidate). */
+const firstOverhungLine = (inks: readonly (LineInk | undefined)[], end: number, cap: PositionedItem): number => {
+  for (let index = 0; index < end; index++) if (isOverhungBy(cap, inks[index])) return index;
+  return -1;
+};
+
+const isNotEmpty = (line: readonly unknown[]): boolean => line.length > 0;
 
 /** The items of a line without the whitespace-only ones at its start and its end (all of them when none holds a letter). */
 const trimBlankEnds = (group: readonly PositionedItem[]): readonly PositionedItem[] => {

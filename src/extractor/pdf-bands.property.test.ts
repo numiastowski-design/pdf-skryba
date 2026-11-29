@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 
 import { findMode } from "../layout/mode";
 import { SAME_LINE_PT } from "../layout/tolerances";
-import { mostFrequentStart } from "./pdf-bands";
+import { bandedSplit, mostFrequentStart } from "./pdf-bands";
+import type { PositionedItem } from "./pdf-model";
 
 /** The scan as it stood before the buckets (cost squared in the distinct starts). */
 const oracle = (starts: readonly number[]): number | undefined => {
@@ -53,16 +54,15 @@ describe("mostFrequentStart — the buckets give the scan's edge", () => {
   });
 });
 
-describe("mostFrequentStart — a zone whose every line starts elsewhere", () => {
-  it("🔴 100 000 distinct line starts are counted in well under a second", () => {
-    // Measured on the start counting alone: the line grouping before it (`pdf-lines.ts#liftDropCaps`) has a cost of
-    // its own on such a page, which this test must not hide nor be hidden by.
-    const starts = Array.from({ length: 100_000 }, (_, i) => 2 * i);
-    starts.push(0);
+describe("bandedSplit — a zone whose every line starts elsewhere", () => {
+  it("🔴 20 000 two-column lines with 20 000 distinct left starts are split in well under a second", () => {
+    const item = (text: string, x: number, y: number): PositionedItem => ({ text, x, y, width: 1, fontSize: 10 });
+    const n = 20_000;
+    const items = Array.from({ length: n }, (_, i) => [item(`l${String(i)}`, 2 * i, n - i), item("r", 1e6, n - i)]);
     const started = performance.now();
-    const edge = mostFrequentStart(starts);
+    const split = bandedSplit(items.flat(), 5e5);
     const elapsed = performance.now() - started;
-    expect(edge).toBe(0);
+    expect(split?.left).toHaveLength(n);
     expect(elapsed).toBeLessThan(1_000);
   });
 });
