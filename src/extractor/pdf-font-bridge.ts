@@ -45,8 +45,9 @@ export type ResolvedForm = { readonly scope: string } & (
   | { readonly program: FormProgram<FontStep> } // its program, compiled once per document (`fontProgramOf`)
 );
 
-/** What a resolver answers for a `Do` it tried to read and could not: nothing is walked, and the `Do` is tried again at
- *  its next call, never taken for silent (a failed read costs the document's budget each time). */
+/** What a resolver answers for a `Do` it tried to read and could not: nothing is walked, and the `Do` is visited again
+ *  at its next call, never taken for silent. Visiting it again is cheap: an object whose read failed is read once per
+ *  document, its refusal remembered and charged once (`pdf-objects/document.ts#objectOf`). */
 export const UNREAD_FORM = Symbol("form not read");
 
 /** Resolves the name of a form called from the scope `scope` (the page has the scope `""`).

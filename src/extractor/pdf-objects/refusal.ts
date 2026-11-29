@@ -134,9 +134,11 @@ const PARSER_BOUNDS: ReadonlySet<PdfObjectsRefusalReason> = new Set<PdfObjectsRe
 /** Whether a refusal is a parser bound (`PARSER_BOUNDS`). */
 const isParserBound = (error: PdfObjectsRefusal): boolean => PARSER_BOUNDS.has(error.reason);
 
-/** ONE IMAGE read alone, once it is known to be one (its `/Subtype /Image` read): any refusal of ours while reading it
- *  — its decode parameters, colour space, mask, any object it names — gives `undefined`, so that image is skipped and
- *  counted as not read (`pdf-image-unread`), and the read goes on, a parser bound (`PARSER_BOUNDS`) included.
+/** ONE IMAGE read alone, from the object the caller names as one — the read of that object itself included, so a
+ *  caller may wrap it before its `/Subtype` is read (the reader of the published bytes does) — then its decode
+ *  parameters, colour space, mask, any object it names: any refusal of ours gives `undefined`, so that image is skipped
+ *  and counted as not read (`pdf-image-unread`), and the read goes on, a parser bound (`PARSER_BOUNDS`) included. A
+ *  bound in the object itself, before its kind is known, is also covered where a `Do` reaches it (`readResourcePart`).
  *  🔴 DECISION OF THE OWNER, 29/11/2026: a single image that trips a parser bound (a 200-digit number) no longer refuses
  *  the whole document for security; only that image is skipped, and the page says so. The bound still stops the reading
  *  at once: only its consequence changes. A bound tripped outside an image (page content, fonts, cross-reference,

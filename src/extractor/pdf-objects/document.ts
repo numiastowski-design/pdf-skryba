@@ -21,8 +21,8 @@ import {
   MAX_REFERENCE_HOPS,
 } from "./bounds";
 import type { PdfDictionary, PdfReference, PdfStream, PdfValue } from "./objects";
-import { parseIndirectObject } from "./parse";
-import { PdfObjectsRefusal } from "./refusal";
+import { parseIndirectObject, scannedBytesOf } from "./parse";
+import { PdfObjectsRefusal, type PdfObjectsRefusalReason } from "./refusal";
 import {
   decodeStream,
   decodeToImageFilter,
@@ -30,7 +30,7 @@ import {
   readObjectStream,
   type ObjectStreamMembers,
 } from "./streams";
-import { readXref, type Xref } from "./xref";
+import { readXref, type Xref, type XrefEntry } from "./xref";
 
 /** One page of the tree, with what it inherited already applied. */
 export interface PdfPageEntry {
@@ -433,6 +433,13 @@ function createStreamReaders(
   return { readStreamBytes, readRawStreamBytes, readImageStream };
 }
 
+/** The refusals of a read that depend on what else is being read at that moment (the `reading` guard of a nested read):
+ *  the same object, read later from elsewhere, may read. Never remembered as the object's failure (`objectOf`). */
+const CONTEXT_REFUSALS: ReadonlySet<PdfObjectsRefusalReason> = new Set<PdfObjectsRefusalReason>([
+  "length-unresolved",
+  "ref-hops",
+]);
+
 /** A fresh cumulative budget: each call adds to what was spent, and past `MAX_DOCUMENT_BYTES` it refuses. */
 function createDocumentBudget(): (count: number) => void {
   let spent = 0;
@@ -464,6 +471,8 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
   const spend = createDocumentBudget();
   const xref: Xref = readXref(bytes, spend);
   const objects = new Map<number, PdfValue | undefined>();
+  /** The objects whose read failed, and the refusal each threw (`objectOf`). */
+  const failed = new Map<number, PdfObjectsRefusal>();
   const containers = new Map<number, ObjectStreamMembers>();
   /** Objects whose reading is under way, so a `/Length` that points back at one is refused, never followed. */
   const reading = new Set<number>();
@@ -508,7 +517,15 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
 
   function objectAtOffset(objectNumber: number, offset: number, generation: number): PdfValue {
     if (offset >= bytes.length) throw new PdfObjectsRefusal("xref-stale", objectNumber);
-    const parsed = parseIndirectObject(bytes, offset, resolveLength);
+    let parsed;
+    try {
+      parsed = parseIndirectObject(bytes, offset, resolveLength);
+    } catch (error) {
+      // A parse that FAILED read bytes too: they are charged, once, since `objectOf` remembers the failure.
+      const scanned = scannedBytesOf(error);
+      if (scanned !== undefined) spend(scanned);
+      throw error;
+    }
     // The bytes read AND the nodes retained: two source bytes can retain one node, and the node is what weighs.
     spend(parsed.end - offset + parsed.nodes * HEAP_BYTES_PER_NODE);
     // THE CHECK that no byte scan makes: the table promised this object, GENERATION included — §7.3.10 makes the
@@ -544,11 +561,28 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     return member.value;
   }
 
-  /** One object by number, read once. `undefined` when the table does not place it. */
+  /** One object by number, read once — and a read that FAILED, failed once: the same refusal is thrown again without
+   *  reading again. Since an unreadable XObject is skipped instead of refusing the document (decisions of 24/11 and
+   *  29/11/2026), a page drawing it two hundred times parsed it two hundred times, uncharged (12 s for a 1 MB object).
+   *  Keyed by number: the table gives each number one entry, its generation included. NOT remembered: a refusal that
+   *  depends on what else is being read at that moment (`length-unresolved`, `ref-hops`, raised by the `reading` guard
+   *  of a nested read), nor anything that is not a refusal of ours. */
   function objectOf(objectNumber: number): PdfValue | undefined {
     if (objects.has(objectNumber)) return objects.get(objectNumber);
+    const failure = failed.get(objectNumber);
+    if (failure !== undefined) throw failure;
     const entry = xref.entries.get(objectNumber);
     if (entry === undefined) return undefined;
+    try {
+      return readObject(objectNumber, entry);
+    } catch (error) {
+      if (error instanceof PdfObjectsRefusal && !CONTEXT_REFUSALS.has(error.reason)) failed.set(objectNumber, error);
+      throw error;
+    }
+  }
+
+  /** The reading of one object the table places, guarded against cycles and a descent too deep. */
+  function readObject(objectNumber: number, entry: XrefEntry): PdfValue {
     if (reading.has(objectNumber)) throw new PdfObjectsRefusal("length-unresolved", objectNumber);
     // §7.3.8.2: an indirect `/Length` goes back down into `objectOf`, and that descent is RECURSIVE. Without this
     // count, a thousand streams each of whose `/Length` points at the next would overflow the CALL STACK — a

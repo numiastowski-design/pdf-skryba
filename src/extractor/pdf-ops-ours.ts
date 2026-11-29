@@ -540,6 +540,19 @@ function readGroupOperand(doc: PdfObjectsDocument, entry: PdfValue): unknown {
 /** The operator that marks a `Do` whose XObject could not be read: it paints nothing. */
 export const UNREADABLE_XOBJECT_OPERATOR = "unreadableXObject";
 
+/** The object an XObject entry names, its `/Subtype`, and whether it is a stencil mask (`/ImageMask true`, §8.9.6.2: it is
+ *  painted with the fill colour, so it gets its own operation name). */
+function readXObjectKind(
+  doc: PdfObjectsDocument,
+  declared: PdfValue | undefined,
+): { readonly target: PdfValue | undefined; readonly subtype: string | undefined; readonly stencil: boolean } {
+  const target = doc.resolve(declared);
+  if (target?.kind !== "stream") return { target, subtype: undefined, stencil: false };
+  const subtype = readName(doc.resolve(target.dictionary.get("Subtype")));
+  const mask = subtype === "Image" ? doc.resolve(target.dictionary.get("ImageMask")) : undefined;
+  return { target, subtype, stencil: mask?.kind === "bool" && mask.value };
+}
+
 /** `Do` of a form (inlined between its begin and end) or of an image (its name only: the picture is decoded downstream). */
 function emitXObject(context: PageContext, frame: StreamFrame, name: string | undefined, out: PdfOperator[]): void {
   if (name === undefined) return;
@@ -547,19 +560,16 @@ function emitXObject(context: PageContext, frame: StreamFrame, name: string | un
   const declared = xobjects?.get(name);
   // An XObject we cannot read fails alone. Its `/Subtype` is inside it: it may have been a
   // FORM carrying text (§8.10), so it is never called a lost picture. The page is published without it, and the marker
-  // below counts it (`PdfExtractResult.unreadObjectsByPage`).
-  const read = readResourcePart(() => ({ target: context.doc.resolve(declared) }));
+  // below counts it (`PdfExtractResult.unreadObjectsByPage`). What says its kind — `/Subtype`, and `/ImageMask` for an
+  // image — is read with it: an indirect one that does not read leaves the XObject unread too (29/11/2026).
+  const read = readResourcePart(() => readXObjectKind(context.doc, declared));
   if (read === undefined) {
     out.push({ operator: UNREADABLE_XOBJECT_OPERATOR, operands: [name] });
     return;
   }
-  const { target } = read;
+  const { target, subtype, stencil } = read;
   if (target?.kind !== "stream") return;
-  const subtype = readName(context.doc.resolve(target.dictionary.get("Subtype")));
   if (subtype === "Image") {
-    // A stencil mask (`/ImageMask true`, §8.9.6.2) is painted with the fill colour, so it gets its own operation name.
-    const mask = context.doc.resolve(target.dictionary.get("ImageMask"));
-    const stencil = mask?.kind === "bool" && mask.value;
     // The resources the `Do` runs in travel with the name: an image of a form is found in the form's resources, not the page's.
     out.push({ operator: stencil ? "paintImageMaskXObject" : "paintImageXObject", operands: [name, frame.resources] });
     return;

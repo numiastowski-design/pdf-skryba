@@ -338,8 +338,8 @@ function selectFontState(
 }
 
 /** A `Do` of a Form XObject: its own stream, walked one level deeper. Anything else is ignored. True when the `Do` did
- *  something: walked a form, or tried to read an XObject that failed — a failed read is tried again at each `Do`, as
- *  it always was (it costs the document's budget each time). */
+ *  something: walked a form, or tried to read an XObject that failed — never taken for silent, it is visited again at
+ *  each `Do`, cheaply: the failed read is remembered and charged once (`pdf-objects/document.ts#objectOf`). */
 function walkForm(
   pageWalk: PageWalk,
   name: string,
@@ -351,10 +351,17 @@ function walkForm(
   const { resources, xobjects } = scope;
   // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
   // `UNREADABLE_XOBJECT_OPERATOR`).
-  const read = readResourcePart(() => ({ target: doc.resolve(xobjects?.get(name)) }));
+  // Its `/Subtype` with it: an indirect `/Subtype` that does not read leaves the XObject unread too (29/11/2026).
+  const read = readResourcePart(() => {
+    const target = doc.resolve(xobjects?.get(name));
+    return {
+      target,
+      subtype: target?.kind === "stream" ? readName(doc.resolve(target.dictionary.get("Subtype"))) : "",
+    };
+  });
   if (read === undefined) return true;
   const { target } = read;
-  if (target?.kind !== "stream" || readName(doc.resolve(target.dictionary.get("Subtype"))) !== "Form") return false;
+  if (target?.kind !== "stream" || read.subtype !== "Form") return false;
   // §8.10.1: the form carries its own resources, or the page's when it declares none.
   const own = doc.resolveDictionary(target.dictionary.get("Resources")) ?? resources;
   chargeFormCall(pageWalk.budget);

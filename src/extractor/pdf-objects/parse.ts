@@ -78,9 +78,15 @@ const refuse = (reason: ConstructorParameters<typeof PdfObjectsRefusal>[0]): nev
   throw new PdfObjectsRefusal(reason);
 };
 
+/** The furthest position read by the indirect object being parsed (`parseIndirectObject`): how far a failed parse went,
+ *  so that the document is charged for it. Every byte this file reads goes through `byteAt`. */
+let furthestRead = 0;
+
 /** The byte at `position`, or `EOF` past the end. */
-const byteAt = (bytes: Uint8Array, position: number): number =>
-  position < bytes.length ? (bytes[position] ?? EOF) : EOF;
+const byteAt = (bytes: Uint8Array, position: number): number => {
+  if (position > furthestRead) furthestRead = position;
+  return position < bytes.length ? (bytes[position] ?? EOF) : EOF;
+};
 
 /** §7.2.2 Table 1. */
 const isWhiteSpace = (byte: number): boolean =>
@@ -561,33 +567,49 @@ function readObjectBody(bytes: Uint8Array, header: ObjectHeader, resolveLength: 
   };
 }
 
+/** How far a failed parse read, by the refusal it threw: what the caller charges the document for a parse that failed
+ *  (`document.ts#objectAtOffset`). Only for a refusal of THIS parse, not one `resolveLength` passed through. */
+const SCANNED = new WeakMap<object, number>();
+
+/** The bytes a failed `parseIndirectObject` read before its refusal, `undefined` for any other error. */
+export function scannedBytesOf(error: unknown): number | undefined {
+  return typeof error === "object" && error !== null ? SCANNED.get(error) : undefined;
+}
+
 /** Reads `N G obj <value> endobj` (or a stream) at `offset`. A refusal raised while reading the body carries the object number;
- *  a refusal raised by `resolveLength` passes through unchanged. */
+ *  a refusal raised by `resolveLength` passes through unchanged. A refusal of this parse says how far it read
+ *  (`scannedBytesOf`). */
 export function parseIndirectObject(bytes: Uint8Array, offset: number, resolveLength: ResolveLength): ParsedObject {
   checkOffset(bytes, offset);
   let callbackError: unknown;
   const guardedResolveLength: ResolveLength = (ref) => {
+    // The length's own object is read elsewhere in the file: the high-water mark of THIS parse is put back after it.
+    const mark = furthestRead;
     try {
       return resolveLength(ref);
     } catch (error) {
       callbackError = error;
       throw error;
+    } finally {
+      furthestRead = mark;
     }
   };
+  const outer = furthestRead;
+  furthestRead = offset;
   let objectNumber: number | undefined;
   try {
     const header = readObjectHeader(bytes, offset);
     objectNumber = header.objectNumber;
     return readObjectBody(bytes, header, guardedResolveLength);
   } catch (error) {
-    if (
-      error instanceof PdfObjectsRefusal &&
-      error.objectNumber === undefined &&
-      error !== callbackError &&
-      objectNumber !== undefined
-    ) {
-      throw new PdfObjectsRefusal(error.reason, objectNumber);
-    }
-    throw error;
+    if (!(error instanceof PdfObjectsRefusal) || error === callbackError) throw error;
+    const refusal =
+      error.objectNumber === undefined && objectNumber !== undefined
+        ? new PdfObjectsRefusal(error.reason, objectNumber)
+        : error;
+    SCANNED.set(refusal, Math.min(furthestRead, bytes.length) - offset + 1);
+    throw refusal;
+  } finally {
+    furthestRead = outer;
   }
 }

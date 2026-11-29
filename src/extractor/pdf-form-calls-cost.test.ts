@@ -5,7 +5,7 @@
  *  Two counters: the operators of a tokenized form read by the readers, and the tokenizer passes over a form. */
 import { describe, expect, it, vi } from "vitest";
 
-const counted = vi.hoisted(() => ({ reads: 0, tokenized: 0, staleReads: 0 }));
+const counted = vi.hoisted(() => ({ reads: 0, tokenized: 0, staleReads: 0, failedParses: 0 }));
 vi.mock("./pdf-page-content", async (importActual) => {
   const actual = await importActual<typeof import("./pdf-page-content")>();
   return {
@@ -36,8 +36,15 @@ vi.mock("./pdf-objects/parse", async (importActual) => {
   return {
     ...actual,
     // The reads that land on object 1 once the document is open are the stale reads of object 6.
+    // A parse that throws is counted too: the failed reads of one object.
     parseIndirectObject: (...args: Parameters<typeof actual.parseIndirectObject>) => {
-      const parsed = actual.parseIndirectObject(...args);
+      let parsed;
+      try {
+        parsed = actual.parseIndirectObject(...args);
+      } catch (error) {
+        counted.failedParses += 1;
+        throw error;
+      }
       if (parsed.objectNumber === 1) counted.staleReads += 1;
       return parsed;
     },
@@ -48,6 +55,7 @@ import { openGlyphSource } from "./pdf-glyph-source";
 import { openPdfObjects } from "./pdf-objects/document";
 import { readPageOperators, UNREADABLE_XOBJECT_OPERATOR } from "./pdf-ops-ours";
 import { readPageFontFacts } from "./pdf-symbol-page";
+import { parseIndirectObject, scannedBytesOf } from "./pdf-objects/parse";
 
 /** A one-page PDF whose page draws the form `/F` `calls` times; the form has no resources of its own. */
 function pdfDrawingForm(calls: number, formBody: string): Uint8Array {
@@ -139,8 +147,9 @@ describe("a form too big for the document's cache is tokenized once, not once pe
   });
 });
 
-describe("a `Do` whose read FAILED is not taken for silent: it is read again at each call, as it was", () => {
-  // Each failed read costs the document's budget again; skipping it would let through a document that budget refused.
+describe("a `Do` whose read FAILED is still visited at each call, but the object is read once for the document", () => {
+  // The operator reader marks each call unreadable; the read itself fails once, is charged once, and is remembered
+  // (`document.ts#objectOf`).
   const stale = pdfDrawingForm(3, "/U Do");
 
   it("by the operator reader, which marks each one", () => {
@@ -149,14 +158,14 @@ describe("a `Do` whose read FAILED is not taken for silent: it is read again at 
     counted.staleReads = 0;
     const ops = readPageOperators(doc, doc.readPages()[0]!);
     expect(ops.filter((op) => op.operator === UNREADABLE_XOBJECT_OPERATOR)).toHaveLength(3);
-    expect(counted.staleReads).toBe(3);
+    expect(counted.staleReads).toBe(1);
   });
 
   it("by the glyph reader, which ignores it", () => {
     const source = openGlyphSource(stale);
     counted.staleReads = 0;
     source.glyphsOfPage(0);
-    expect(counted.staleReads).toBe(3);
+    expect(counted.staleReads).toBe(1);
   });
 
   it("by the font walk, which ignores it", () => {
@@ -164,6 +173,73 @@ describe("a `Do` whose read FAILED is not taken for silent: it is read again at 
     doc.readPages();
     counted.staleReads = 0;
     readPageFontFacts(doc, doc.readPages()[0]!);
-    expect(counted.staleReads).toBe(3);
+    expect(counted.staleReads).toBe(1);
+  });
+});
+
+/** A one-page PDF whose page draws `/X` 200 times, `/X` being object 5 written as `body`, which does not parse. */
+function pdfDrawingBroken(body: string): Uint8Array {
+  const content = "/X Do ".repeat(200);
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+    "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /X 5 0 R >> >> >>",
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    body,
+  ];
+  let file = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((object, i) => {
+    offsets.push(file.length);
+    file += `${i + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefAt = file.length;
+  let table = `xref\n0 ${objects.length + 1}\n0000000000 65535 f\r\n`;
+  for (const offset of offsets) table += `${String(offset).padStart(10, "0")} 00000 n\r\n`;
+  return Uint8Array.from(
+    Buffer.from(
+      `${file}${table}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF\n`,
+      "latin1",
+    ),
+  );
+}
+
+describe("an object that does not parse is parsed once per document, not at each `Do` (review of formes-1.0.2)", () => {
+  // A string of 100 000 bytes, then a 201-digit token: the parse scans the string and is refused (`token-too-long`, a
+  // parser bound skipped as an unread part since 29/11/2026). And a merely damaged one (`syntax`).
+  for (const [what, body] of [
+    ["a parser bound", `<< /A (${"a".repeat(100_000)}) /B 1${"0".repeat(200)} >>`],
+    ["a syntax error", `<< /A (${"a".repeat(100_000)}) /B ] >>`],
+  ] as const) {
+    it(`${what}: one failed parse for 200 calls, in each reader`, () => {
+      const bytes = pdfDrawingBroken(body);
+      const doc = openPdfObjects(bytes);
+      const page = doc.readPages()[0]!;
+      counted.failedParses = 0;
+      const ops = readPageOperators(doc, page);
+      expect(ops.filter((op) => op.operator === UNREADABLE_XOBJECT_OPERATOR)).toHaveLength(200);
+      openGlyphSource(bytes).glyphsOfPage(0);
+      readPageFontFacts(doc, page);
+      // Unguarded, 200 failed parses per reader: one for the operator reader and the font walk (one document), one for
+      // the glyph reader (its own document).
+      expect(counted.failedParses).toBe(2);
+    });
+  }
+});
+
+describe("a parse that fails is charged for what it read", () => {
+  it("the bytes read up to the refusal, not nothing", () => {
+    const bytes = pdfDrawingBroken(`<< /A (${"a".repeat(100_000)}) /B 1${"0".repeat(200)} >>`);
+    const offset = Buffer.from(bytes).indexOf("5 0 obj");
+    let error: unknown;
+    try {
+      parseIndirectObject(bytes, offset, () => undefined);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toMatchObject({ reason: "token-too-long", objectNumber: 5 });
+    // The string and the head of the long token; never past the end of the object.
+    expect(scannedBytesOf(error)).toBeGreaterThan(100_000);
+    expect(scannedBytesOf(error)).toBeLessThan(100_300);
   });
 });

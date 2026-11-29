@@ -134,6 +134,25 @@ describe("an XObject whose OWN dictionary trips a parser bound is an unread part
   });
 });
 
+describe("an XObject whose indirect /Subtype trips a parser bound is an unread part too (review of formes-1.0.2)", () => {
+  // `/Subtype 8 0 R`, object 8 holding the 200-digit number: what says the XObject's kind is read with it.
+  it("published without it, the notice present, the rest unchanged", async () => {
+    const data = Buffer.from(deflateSync(Buffer.alloc(64 * 64 * 3, 60)));
+    const second = Buffer.concat([
+      text(
+        `<< /Type /XObject /Subtype 8 0 R /Width 64 /Height 64 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter /FlateDecode /Length ${data.length} >>\nstream\n`,
+      ),
+      data,
+      text("\nendstream"),
+    ]);
+    const intact = await extractPdf(pdfWithTwoImages(""));
+    const result = await extractPdf(pdfWithTwoImages("", "", second));
+    expect(result.images ?? []).toHaveLength(1);
+    expect(publishedWords(result.pages)).toEqual(publishedWords(intact.pages));
+    expect(result.notices).toContainEqual({ kind: "pdf-part-unread", count: 1, pages: [{ from: 1, to: 1 }], more: 0 });
+  });
+});
+
 describe("what the decisions of 29/11/2026 leave refusing", () => {
   // 🔴 LIMIT, decided 29/11/2026: an inline image is never published nor counted (`BI` maps to no operator), and skipping a
   // header that did not parse means finding its `EI` by scanning binary data, where a stray ` EI ` would turn pixels into

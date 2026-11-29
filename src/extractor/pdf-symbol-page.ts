@@ -31,7 +31,8 @@ export function readPageFontFacts(doc: PdfObjectsDocument, page: PdfPageEntry): 
 
 /** Resolves a form called from a scope, and records the resources of the form's own scope in `resourcesOf`. It answers
  *  `undefined` only for a `Do` that does nothing every time (not a stream, not a form), so the walk may skip it for the
- *  page (`silentScopeOf`); a read that failed is `UNREAD_FORM`, tried again at each call as it always was. */
+ *  page (`silentScopeOf`); a read that failed is `UNREAD_FORM`, visited again at each call, cheaply: the failed read
+ *  is remembered and charged once (`pdf-objects/document.ts#objectOf`). */
 function createFormResolver(
   doc: PdfObjectsDocument,
   resourcesOf: Map<string, PdfDictionary | undefined>,
@@ -44,12 +45,15 @@ function createFormResolver(
     const xobjects = xobjectsOf(scope);
     // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
     // `UNREADABLE_XOBJECT_OPERATOR`).
-    const read = readResourcePart(() => ({ target: doc.resolve(xobjects?.get(name)) }));
+    // Its `/Subtype` with it: an indirect `/Subtype` that does not read leaves the XObject unread too (29/11/2026).
+    const read = readResourcePart(() => {
+      const target = doc.resolve(xobjects?.get(name));
+      const subtype = target?.kind === "stream" ? doc.resolve(target.dictionary.get("Subtype")) : undefined;
+      return { target, isForm: (subtype as { value?: string } | undefined)?.value === "Form" };
+    });
     if (read === undefined) return UNREAD_FORM;
     const { target } = read;
-    if (target?.kind !== "stream") return undefined;
-    if ((doc.resolve(target.dictionary.get("Subtype")) as { value?: string } | undefined)?.value !== "Form")
-      return undefined;
+    if (target?.kind !== "stream" || !read.isForm) return undefined;
     let program: FormProgram<FontStep>;
     try {
       program = fontProgramOf(doc, target);
