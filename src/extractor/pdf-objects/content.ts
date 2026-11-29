@@ -12,17 +12,17 @@
 import {
   MAX_CONTENT_NODES,
   MAX_CONTENT_OPERANDS,
-  MAX_CONTENT_OPS,
+  MAX_CONTENT_OPERATORS,
   MAX_INLINE_IMAGE_ENTRIES,
   MAX_TOKEN_BYTES,
 } from "./bounds";
-import type { PdfDict, PdfValue } from "./objects";
+import type { PdfDictionary, PdfValue } from "./objects";
 import { parseContentValue } from "./parse";
 import { PdfObjectsRefusal } from "./refusal";
 
-export interface ContentOp {
+export interface ContentOperator {
   /** The operator's own letters (`Tj`, `cm`, `BI`), as the stream writes them. */
-  readonly op: string;
+  readonly operator: string;
   readonly operands: readonly PdfValue[];
 }
 
@@ -83,7 +83,7 @@ interface Keyword {
  *  so binary bytes reaching this path cost a named refusal instead of one multi-megabyte « operator ». */
 // TRIED AND LEFT: reading one to three bytes by hand instead of the `Buffer` copy per keyword. The copy costs a fraction
 // of a microsecond per operator, at most about a millisecond on a real page, nothing that decides a reading; it would
-// only matter for a page near `MAX_CONTENT_OPS`, which is refused anyway.
+// only matter for a page near `MAX_CONTENT_OPERATORS`, which is refused anyway.
 function readKeyword(data: Uint8Array, from: number): Keyword | undefined {
   let position = from;
   while (position < data.length && !isWhiteSpace(data[position] as number) && !isDelimiter(data[position] as number)) {
@@ -123,7 +123,7 @@ function readInlineEntry(data: Uint8Array, position: number, entries: Map<string
 function readInlineImageDict(
   data: Uint8Array,
   from: number,
-): { readonly entries: PdfDict; readonly dataStart: number; readonly nodes: number } {
+): { readonly entries: PdfDictionary; readonly dataStart: number; readonly nodes: number } {
   const entries = new Map<string, PdfValue>();
   let nodes = 0;
   let position = from;
@@ -148,7 +148,7 @@ function readInlineImageDict(
 }
 
 /** Where the binary data of an inline image ends: the offset just past its `EI`. */
-function findInlineDataEnd(data: Uint8Array, dataStart: number, entries: PdfDict): number {
+function findInlineDataEnd(data: Uint8Array, dataStart: number, entries: PdfDictionary): number {
   const declared = entries.get("L") ?? entries.get("Length");
   if (declared?.kind === "number" && Number.isInteger(declared.value) && declared.value >= 0)
     return findDeclaredInlineDataEnd(data, dataStart + declared.value);
@@ -193,15 +193,20 @@ function readOperand(data: Uint8Array, position: number, operands: PdfValue[]): 
 
 /** One operator, with the operands read so far — or, for `BI`, the inline image read whole (§8.9.7). Returns
  *  where to go on, and the nodes the operator makes us RETAIN beyond itself (an inline image's dictionary). */
-function readOperator(data: Uint8Array, keyword: Keyword, operands: readonly PdfValue[], ops: ContentOp[]): ReadExtent {
-  if (ops.length >= MAX_CONTENT_OPS) throw new PdfObjectsRefusal("content-too-long");
+function readOperator(
+  data: Uint8Array,
+  keyword: Keyword,
+  operands: readonly PdfValue[],
+  ops: ContentOperator[],
+): ReadExtent {
+  if (ops.length >= MAX_CONTENT_OPERATORS) throw new PdfObjectsRefusal("content-too-long");
   if (keyword.text !== "BI") {
-    ops.push({ op: keyword.text, operands });
+    ops.push({ operator: keyword.text, operands });
     return { end: keyword.end, nodes: 0 };
   }
   const { entries, dataStart, nodes } = readInlineImageDict(data, keyword.end);
   const end = findInlineDataEnd(data, dataStart, entries);
-  ops.push({ op: "BI", operands: [{ kind: "dict", entries }] });
+  ops.push({ operator: "BI", operands: [{ kind: "dict", entries }] });
   return { end, nodes };
 }
 
@@ -223,13 +228,16 @@ function readBareWordValue(text: string): PdfValue | undefined {
 }
 
 /** Every operator of one content stream, in the order it is written. */
-export function readContentOps(data: Uint8Array): readonly ContentOp[] {
+export function readContentOperators(data: Uint8Array): readonly ContentOperator[] {
   return tokenizeContent(data).ops;
 }
 
 /** The operators of a content stream, and the NODES they retain (operands included): what a cache that keeps them has to price. */
-export function tokenizeContent(data: Uint8Array): { readonly ops: readonly ContentOp[]; readonly nodes: number } {
-  const ops: ContentOp[] = [];
+export function tokenizeContent(data: Uint8Array): {
+  readonly ops: readonly ContentOperator[];
+  readonly nodes: number;
+} {
+  const ops: ContentOperator[] = [];
   let operands: PdfValue[] = [];
   let position = 0;
   // What we RETAIN, and not what we read: see `MAX_CONTENT_NODES`.

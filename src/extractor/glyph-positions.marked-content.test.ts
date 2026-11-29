@@ -1,13 +1,13 @@
 /** The marked-content stack read by every glyph: O(1) per glyph, however deep the stack (hostile PDF: a million BDC without EMC). */
 import { describe, expect, it } from "vitest";
 
-import { MarkedContentStack, buildGlyphFragments, type NamedOp } from "./glyph-positions";
+import { MarkedContentStack, buildGlyphFragments, type NamedOperator } from "./glyph-positions";
 
 describe("MarkedContentStack", () => {
   it("an empty stack has no mcid and is not in an artifact", () => {
     const s = new MarkedContentStack();
     expect(s.innermostMcid).toBeUndefined();
-    expect(s.inArtifact).toBe(false);
+    expect(s.isInArtifact).toBe(false);
   });
 
   it("the innermost DEFINED mcid wins: a BMC without mcid inside a tagged section keeps the outer one", () => {
@@ -29,11 +29,11 @@ describe("MarkedContentStack", () => {
     s.push(1, false);
     s.push(undefined, true);
     s.push(undefined, false);
-    expect(s.inArtifact).toBe(true);
+    expect(s.isInArtifact).toBe(true);
     s.pop();
-    expect(s.inArtifact).toBe(true);
+    expect(s.isInArtifact).toBe(true);
     s.pop();
-    expect(s.inArtifact).toBe(false);
+    expect(s.isInArtifact).toBe(false);
     expect(s.innermostMcid).toBe(1);
   });
 
@@ -43,7 +43,7 @@ describe("MarkedContentStack", () => {
     s.push(2, true);
     s.pop();
     s.pop();
-    expect(s.inArtifact).toBe(false);
+    expect(s.isInArtifact).toBe(false);
     expect(s.innermostMcid).toBeUndefined();
   });
 
@@ -51,7 +51,7 @@ describe("MarkedContentStack", () => {
     const s = new MarkedContentStack();
     for (let i = 0; i < 200_000; i++) s.push(i === 0 ? 9 : undefined, i === 1);
     expect(s.innermostMcid).toBe(9);
-    expect(s.inArtifact).toBe(true);
+    expect(s.isInArtifact).toBe(true);
   });
 });
 
@@ -67,7 +67,7 @@ describe("readGlyphs with nested marked content", () => {
   };
   // Each call at its own x, so that the overpaint merge keeps the three glyphs.
   let x = 0;
-  const show = (): NamedOp[] => [
+  const show = (): NamedOperator[] => [
     { op: "beginText", args: null },
     { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: (x += 50), f: 0 } },
     { op: "setFont", args: ["f1", 10] },
@@ -75,7 +75,7 @@ describe("readGlyphs with nested marked content", () => {
     { op: "endText", args: null },
   ];
   it("tags each glyph with the innermost mcid and the artifact flag of its place in the stack", () => {
-    const ops: NamedOp[] = [
+    const ops: NamedOperator[] = [
       { op: "beginMarkedContentProps", args: ["P", 4] },
       { op: "beginMarkedContent", args: [{ name: "Artifact" }] },
       ...show(),

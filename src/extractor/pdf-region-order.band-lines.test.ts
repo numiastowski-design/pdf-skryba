@@ -18,7 +18,7 @@ const labels = (blocks: IRBlock[]): string[] =>
   blocks.map((b) =>
     b.kind === "paragraph" ? b.inlines[0]!.text : b.kind === "image" ? `image:${b.ref.sha256}` : b.kind,
   );
-/** An image region as `pdf-image-anchors.ts#imageRegion` makes it: its `bottom` IS its `top` (an image consumes no band), the real extent is the `box`. */
+/** An image region as `pdf-image-anchors.ts#createImageRegion` makes it: its `bottom` IS its `top` (an image consumes no band), the real extent is the `box`. */
 const boxed = (id: string, xMin: number, xMax: number, top: number, bottom: number): PageRegion => ({
   top,
   bottom: top,

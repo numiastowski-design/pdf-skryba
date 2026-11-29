@@ -34,19 +34,19 @@
 
 import { describe, expect, it } from "vitest";
 
-import { buildGlyphFragments, type NamedOp } from "./glyph-positions";
+import { buildGlyphFragments, type NamedOperator } from "./glyph-positions";
 
 /** The report card's CTM, deduced from the measurements and verified by arithmetic:
  *  763 × 0.12 + 28.31 = 119.87 and −90 × 0.12 + 810.9 = 800.10, i.e. exactly
  *  the coordinates that pdf.js's `getTextContent` returned for the first glyph. 28.3 and
  *  810.9 are moreover the left margin and the top edge measured on the page. */
-const CTM: NamedOp = { op: "transform", args: { a: 0.12, b: 0, c: 0, d: 0.12, e: 28.31, f: 810.9 } };
+const CTM: NamedOperator = { op: "transform", args: { a: 0.12, b: 0, c: 0, d: 0.12, e: 28.31, f: 810.9 } };
 
-/** A matrix ALREADY UNWRAPPED — since 14/09/2026, `decodeOps` returns
+/** A matrix ALREADY UNWRAPPED — since 14/09/2026, `decodeOperators` returns
  *  an ordinary `Matrix2D` and this module never sees the four encodings
  *  of the former pdf.js (removed on 01/11/2026) anymore. Those are pinned in `pdf-ops.test.ts`, which is now the
  *  only place in the repository where they are written. */
-const identityTextMatrix: NamedOp = { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } };
+const identityTextMatrix: NamedOperator = { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } };
 
 const glyph = (unicode: string, width: number, isSpace = false): Record<string, unknown> => ({
   originalCharCode: unicode.charCodeAt(0),
@@ -59,7 +59,7 @@ const glyph = (unicode: string, width: number, isSpace = false): Record<string, 
 });
 
 describe("buildGlyphFragments — one Td per glyph, the shape of the real document", () => {
-  const ops: NamedOp[] = [
+  const ops: NamedOperator[] = [
     CTM,
     { op: "beginText", args: null },
     identityTextMatrix,
@@ -139,7 +139,7 @@ describe("buildGlyphFragments — TJ and its kerning", () => {
   // Covered from this lot on although the measured document does not emit it: it is
   // the most common text operator, every other producer uses it, and
   // the kerning it carries enters the computation of the advance.
-  const withKerning = (kern: number): NamedOp[] => [
+  const withKerning = (kern: number): NamedOperator[] => [
     { op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
     { op: "beginText", args: null },
     identityTextMatrix,
@@ -169,7 +169,7 @@ describe("buildGlyphFragments — T* and TL, the other way to move down one line
   // `T*` and never `Td` — the exact opposite of the real document. As long as `T*`
   // threw, the oracle had no subject in the repository and the central
   // property was exercised on nothing.
-  const lines = (leading: number): NamedOp[] => [
+  const lines = (leading: number): NamedOperator[] => [
     { op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
     { op: "beginText", args: null },
     { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 100, f: 700 } },
@@ -213,7 +213,7 @@ describe("buildGlyphFragments — T* and TL, the other way to move down one line
  * ignored its value would give (noted per test).
  */
 describe("buildGlyphFragments — the text state: Tc, Tw, Tz, TD, q/Q", () => {
-  const at = (...body: NamedOp[]): NamedOp[] => [
+  const at = (...body: NamedOperator[]): NamedOperator[] => [
     { op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
     { op: "beginText", args: null },
     { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 100, f: 700 } },
@@ -231,7 +231,7 @@ describe("buildGlyphFragments — the text state: Tc, Tw, Tz, TD, q/Q", () => {
   });
 
   it("Tw applies to an isSpace glyph only, as pdf.js did — never to a space not marked as one", () => {
-    const run = (spaceIsSpace: boolean): NamedOp[] =>
+    const run = (spaceIsSpace: boolean): NamedOperator[] =>
       at(
         { op: "setWordSpacing", args: [3] },
         { op: "showText", args: [[glyph("A", 500), glyph(" ", 250, spaceIsSpace), glyph("B", 500)]] },
@@ -354,7 +354,7 @@ describe("buildGlyphFragments — rotated text", () => {
 });
 
 describe("buildGlyphFragments — failure is loud and NAMES the operator", () => {
-  const withOp = (op: string, args: unknown[]): NamedOp[] => [
+  const withOp = (op: string, args: unknown[]): NamedOperator[] => [
     { op: "beginText", args: null },
     identityTextMatrix,
     { op: "setFont", args: ["f1", 10] },
@@ -372,7 +372,7 @@ describe("buildGlyphFragments — failure is loud and NAMES the operator", () =>
   });
 
   it("names vertical writing instead of computing an advance that runs down the page", () => {
-    const ops: NamedOp[] = [
+    const ops: NamedOperator[] = [
       { op: "beginText", args: null },
       identityTextMatrix,
       { op: "setFont", args: ["f1", 10] },
@@ -409,7 +409,7 @@ describe("buildGlyphFragments — spaces are marked, not dropped", () => {
 
 describe("the text rendering mode — fake bold", () => {
   /** A minimal run: a font, a text matrix, a glyph. */
-  const cycle = (mode: number | undefined, x = 100): NamedOp[] => [
+  const cycle = (mode: number | undefined, x = 100): NamedOperator[] => [
     { op: "beginText", args: [] },
     ...(mode === undefined ? [] : [{ op: "setTextRenderingMode", args: [mode] }]),
     { op: "setFont", args: ["F1", 10] },
@@ -484,7 +484,7 @@ describe("buildGlyphFragments — ligature presentation forms, decomposed unlike
    * need.
    */
   const glyph = (unicode: string, width: number): Record<string, unknown> => ({ unicode, width, isSpace: false });
-  const oneGlyph = (unicode: string): NamedOp[] => [
+  const oneGlyph = (unicode: string): NamedOperator[] => [
     { op: "beginText", args: null },
     { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
     { op: "setFont", args: ["F1", 10] },
@@ -513,8 +513,11 @@ describe("buildGlyphFragments — ligature presentation forms, decomposed unlike
 
 describe("buildGlyphFragments — what a text run needs from each glyph", () => {
   const g = (unicode: string, width = 500): Record<string, unknown> => ({ unicode, width, isSpace: false });
-  const at = (x: number, y: number): NamedOp => ({ op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: x, f: y } });
-  const show = (...glyphs: Record<string, unknown>[]): NamedOp => ({ op: "showText", args: [glyphs] });
+  const at = (x: number, y: number): NamedOperator => ({
+    op: "setTextMatrix",
+    args: { a: 1, b: 0, c: 0, d: 1, e: x, f: y },
+  });
+  const show = (...glyphs: Record<string, unknown>[]): NamedOperator => ({ op: "showText", args: [glyphs] });
 
   it("carries the `Tf` font name, and `q`/`Q` restore it", () => {
     const frags = buildGlyphFragments([
@@ -584,7 +587,7 @@ describe("buildGlyphFragments — what a text run needs from each glyph", () => 
 
   it("a Type 3 font advances by its own font matrix, not by 1/1000 (fixture 26 declares eight of them)", () => {
     // Glyph width 500 in a 1/1024 glyph space: advance = 500 / 1024 × 10 pt.
-    const ops: NamedOp[] = [at(0, 0), { op: "setFont", args: ["t3", 10] }, show(g("a", 500), g("b", 500))];
+    const ops: NamedOperator[] = [at(0, 0), { op: "setFont", args: ["t3", 10] }, show(g("a", 500), g("b", 500))];
     const frags = buildGlyphFragments(ops, undefined, (font) => (font === "t3" ? 1 / 1024 : undefined));
     expect(frags[0]!.width).toBeCloseTo((500 / 1024) * 10, 9);
     expect(frags[1]!.x).toBeCloseTo((500 / 1024) * 10, 9);

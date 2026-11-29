@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
   flattenOutline,
   OUTLINE_READ_MAX_ENTRIES,
-  OUTLINE_TITLE_MAX_CHARS,
-  outlineOfDocument,
+  OUTLINE_TITLE_MAX_CHARACTERS,
+  readOutline,
   type OutlineNode,
 } from "./pdf-outline";
 import { openPdfObjects } from "./pdf-objects/document";
@@ -52,7 +52,7 @@ describe("flattenOutline: the bounds and the normalisation of the former reading
 
   it("cuts each title to the allowed length", () => {
     const entries = flattenOutline([{ title: "x".repeat(1_000_000), items: [] }]);
-    expect(entries![0]!.title).toHaveLength(OUTLINE_TITLE_MAX_CHARS);
+    expect(entries![0]!.title).toHaveLength(OUTLINE_TITLE_MAX_CHARACTERS);
   });
 
   it("normalises and trims BEFORE cutting", () => {
@@ -60,7 +60,7 @@ describe("flattenOutline: the bounds and the normalisation of the former reading
       { title: "é".repeat(400), items: [] },
       { title: `${" ".repeat(500)}Real title${" ".repeat(500)}`, items: [] },
     ]);
-    expect(entries![0]!.title).toBe("é".repeat(OUTLINE_TITLE_MAX_CHARS));
+    expect(entries![0]!.title).toBe("é".repeat(OUTLINE_TITLE_MAX_CHARACTERS));
     expect(entries![1]!.title).toBe("Real title");
   });
 
@@ -85,7 +85,7 @@ describe("outlineOfDocument: read from our dictionary", () => {
 
   it("flattens in reading order, with the depth", () => {
     const doc = openPdfObjects(pdfWith(outline));
-    expect(outlineOfDocument(doc)).toStrictEqual([
+    expect(readOutline(doc)).toStrictEqual([
       { title: "A", depth: 1 },
       { title: "A1", depth: 2 },
       { title: "A2", depth: 2 },
@@ -97,7 +97,7 @@ describe("outlineOfDocument: read from our dictionary", () => {
     const doc = openPdfObjects(
       pdfWith({ 1: "<< /Type /Catalog /Pages 2 0 R >>", 2: "<< /Type /Pages /Kids [] /Count 0 >>" }),
     );
-    expect(outlineOfDocument(doc)).toBeUndefined();
+    expect(readOutline(doc)).toBeUndefined();
   });
 
   it("🔴 decodes the title per the standard: « D\\x90ACCUEIL » becomes « D’ACCUEIL », not a control character", () => {
@@ -109,7 +109,7 @@ describe("outlineOfDocument: read from our dictionary", () => {
         4: "<< /Title (D\x90ACCUEIL) /Parent 3 0 R >>",
       }),
     );
-    expect(outlineOfDocument(doc)?.[0]?.title).toBe("D’ACCUEIL");
+    expect(readOutline(doc)?.[0]?.title).toBe("D’ACCUEIL");
   });
 
   it("abstains on a /Next loop instead of looping forever", () => {
@@ -121,7 +121,7 @@ describe("outlineOfDocument: read from our dictionary", () => {
         4: "<< /Title (A) /Parent 3 0 R /Next 4 0 R >>",
       }),
     );
-    expect(outlineOfDocument(doc)).toStrictEqual([{ title: "A", depth: 1 }]);
+    expect(readOutline(doc)).toStrictEqual([{ title: "A", depth: 1 }]);
   });
 
   it("drops an outline larger than the bound, read from the dictionary", () => {
@@ -136,6 +136,6 @@ describe("outlineOfDocument: read from our dictionary", () => {
       const next = i + 1 < n ? ` /Next ${5 + i} 0 R` : "";
       objects[4 + i] = `<< /Title (T${i}) /Parent 3 0 R${next} >>`;
     }
-    expect(outlineOfDocument(openPdfObjects(pdfWith(objects)))).toBeUndefined();
+    expect(readOutline(openPdfObjects(pdfWith(objects)))).toBeUndefined();
   });
 });

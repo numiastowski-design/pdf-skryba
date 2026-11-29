@@ -8,11 +8,11 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { cidTableOf, codeIsUnicodeScalar, unicodeCodeForm } from "./predefined-cmaps";
+import { findCidTable, hasUnicodeScalarCodes, findUnicodeCodeForm } from "./predefined-cmaps";
 
 describe("unicodeCodeForm: la FORME des codes, qui décide du découpage", () => {
   it("les UCS2 sont à deux octets fixes", () => {
-    expect(["UniCNS-UCS2-H", "UniJIS-UCS2-V", "UniGB-UCS2-H", "UniKS-UCS2-H"].map(unicodeCodeForm)).toEqual([
+    expect(["UniCNS-UCS2-H", "UniJIS-UCS2-V", "UniGB-UCS2-H", "UniKS-UCS2-H"].map(findUnicodeCodeForm)).toEqual([
       "ucs2",
       "ucs2",
       "ucs2",
@@ -21,13 +21,13 @@ describe("unicodeCodeForm: la FORME des codes, qui décide du découpage", () =>
   });
 
   it("la variante demi-largeur du japonais aussi : son code reste de l'Unicode", () => {
-    expect(["UniJIS-UCS2-HW-H", "UniJIS-UCS2-HW-V"].map(unicodeCodeForm)).toEqual(["ucs2", "ucs2"]);
+    expect(["UniJIS-UCS2-HW-H", "UniJIS-UCS2-HW-V"].map(findUnicodeCodeForm)).toEqual(["ucs2", "ucs2"]);
   });
 
   it("🔴 les UTF16 sont à longueur VARIABLE : deux octets, quatre pour une paire de substitution", () => {
     // Their code space says so: `<0000> <D7FF>`, `<D800DC00> <DBFFDFFF>`, `<E000> <FFFF>`.
     // A character outside the BMP is therefore ONE four-byte code there, and that is all that distinguishes them from UCS2.
-    expect(["UniCNS-UTF16-H", "UniJIS-UTF16-V", "UniGB-UTF16-H", "UniKS-UTF16-H"].map(unicodeCodeForm)).toEqual([
+    expect(["UniCNS-UTF16-H", "UniJIS-UTF16-V", "UniGB-UTF16-H", "UniKS-UTF16-H"].map(findUnicodeCodeForm)).toEqual([
       "utf16",
       "utf16",
       "utf16",
@@ -36,7 +36,7 @@ describe("unicodeCodeForm: la FORME des codes, qui décide du découpage", () =>
   });
 
   it("et rien d'autre n'a de forme : les héritées demandent une vraie table", () => {
-    expect(["90ms-RKSJ-H", "B5pc-H", "GBK-EUC-H", "Identity-H", "UniCNS-UTF8-H"].map(unicodeCodeForm)).toEqual([
+    expect(["90ms-RKSJ-H", "B5pc-H", "GBK-EUC-H", "Identity-H", "UniCNS-UTF8-H"].map(findUnicodeCodeForm)).toEqual([
       undefined,
       undefined,
       undefined,
@@ -48,7 +48,7 @@ describe("unicodeCodeForm: la FORME des codes, qui décide du découpage", () =>
 
 describe("codeIsUnicodeScalar: les CMaps dont le code EST le caractère", () => {
   it("accepte les quatre collections en UCS2, horizontales", () => {
-    expect(["UniCNS-UCS2-H", "UniGB-UCS2-H", "UniJIS-UCS2-H", "UniKS-UCS2-H"].map(codeIsUnicodeScalar)).toEqual([
+    expect(["UniCNS-UCS2-H", "UniGB-UCS2-H", "UniJIS-UCS2-H", "UniKS-UCS2-H"].map(hasUnicodeScalarCodes)).toEqual([
       true,
       true,
       true,
@@ -57,18 +57,22 @@ describe("codeIsUnicodeScalar: les CMaps dont le code EST le caractère", () => 
   });
 
   it("accepte leurs variantes VERTICALES : l'écriture change, le code non", () => {
-    expect(["UniCNS-UCS2-V", "UniJIS-UCS2-V"].map(codeIsUnicodeScalar)).toEqual([true, true]);
+    expect(["UniCNS-UCS2-V", "UniJIS-UCS2-V"].map(hasUnicodeScalarCodes)).toEqual([true, true]);
   });
 
   it("accepte les UTF16, dont le code est de l'UTF-16 et donc aussi de l'Unicode", () => {
     // ⚠️ This case claimed the OPPOSITE until the evening of 31/10/2026, and it was a limit of OUR splitting, not
     // of the format: their code space carries a FOUR-byte range (`<D800DC00> <DBFFDFFF>`), which we did not
-    // know how to read. We read it now (`unicodeCodeForm` returns "utf16"), so the limit is gone.
-    expect(["UniCNS-UTF16-H", "UniJIS-UTF16-H", "UniGB-UTF16-V"].map(codeIsUnicodeScalar)).toEqual([true, true, true]);
+    // know how to read. We read it now (`findUnicodeCodeForm` returns "utf16"), so the limit is gone.
+    expect(["UniCNS-UTF16-H", "UniJIS-UTF16-H", "UniGB-UTF16-V"].map(hasUnicodeScalarCodes)).toEqual([
+      true,
+      true,
+      true,
+    ]);
   });
 
   it("refuse les encodages hérités, qui demandent une vraie table de correspondance", () => {
-    expect(["90ms-RKSJ-H", "B5pc-H", "GBK-EUC-H", "ETen-B5-H", "Identity-H"].map(codeIsUnicodeScalar)).toEqual([
+    expect(["90ms-RKSJ-H", "B5pc-H", "GBK-EUC-H", "ETen-B5-H", "Identity-H"].map(hasUnicodeScalarCodes)).toEqual([
       false,
       false,
       false,
@@ -79,7 +83,7 @@ describe("codeIsUnicodeScalar: les CMaps dont le code EST le caractère", () => 
 
   it("refuse un nom qui RESSEMBLE sans en être un", () => {
     expect(
-      ["UniCNS-UCS2", "UniCNS-UCS2-X", "XUniCNS-UCS2-H", "UniXXX-UCS2-H", "UniCNS-UTF8-H"].map(codeIsUnicodeScalar),
+      ["UniCNS-UCS2", "UniCNS-UCS2-X", "XUniCNS-UCS2-H", "UniXXX-UCS2-H", "UniCNS-UTF8-H"].map(hasUnicodeScalarCodes),
     ).toEqual([false, false, false, false, false]);
   });
 });
@@ -89,32 +93,32 @@ describe("codeIsUnicodeScalar: les CMaps dont le code EST le caractère", () => 
 describe("cidTableOf : le CID vient de la table d'Adobe, et de la bonne", () => {
   it("les latins ont les mêmes CID dans les deux collections, l'idéogramme NON", () => {
     // 一 (U+4E00) is the discriminant: its CID differs between Adobe-CNS1 and Adobe-Japan1.
-    expect([0x41, 0x61, 0x30, 0x20, 0x4e00].map((code) => cidTableOf("UniCNS-UCS2-H")!.of(code))).toEqual([
+    expect([0x41, 0x61, 0x30, 0x20, 0x4e00].map((code) => findCidTable("UniCNS-UCS2-H")!.mapCodeToCid(code))).toEqual([
       34, 66, 17, 1, 595,
     ]);
-    expect([0x41, 0x61, 0x30, 0x20, 0x4e00].map((code) => cidTableOf("UniJIS-UCS2-H")!.of(code))).toEqual([
+    expect([0x41, 0x61, 0x30, 0x20, 0x4e00].map((code) => findCidTable("UniJIS-UCS2-H")!.mapCodeToCid(code))).toEqual([
       34, 66, 17, 1, 1200,
     ]);
   });
 
   it("la variante verticale partage la table horizontale : une CMap verticale change l'écriture, pas le CID", () => {
-    expect(cidTableOf("UniCNS-UCS2-V")!.of(0x41)).toBe(34);
+    expect(findCidTable("UniCNS-UCS2-V")!.mapCodeToCid(0x41)).toBe(34);
   });
 
   it("une collection dont nous n'avons PAS la table s'abstient, et le dit", () => {
-    expect(cidTableOf("UniKS-UCS2-H")).toBeUndefined();
-    expect(cidTableOf("UniCNS-UCS2-H")).toBeTypeOf("object");
+    expect(findCidTable("UniKS-UCS2-H")).toBeUndefined();
+    expect(findCidTable("UniCNS-UCS2-H")).toBeTypeOf("object");
   });
 
   it("dit le dernier CID de sa collection : au-delà, aucun code ne peut rien demander", () => {
     // What these two CMaps reach, not the size of the Adobe collections: a `UCS2` CMap covers only part of one.
-    expect(cidTableOf("UniCNS-UCS2-H")!.highest).toBe(18_845);
-    expect(cidTableOf("UniJIS-UCS2-H")!.highest).toBe(15_442);
+    expect(findCidTable("UniCNS-UCS2-H")!.highest).toBe(18_845);
+    expect(findCidTable("UniJIS-UCS2-H")!.highest).toBe(15_442);
   });
 
   it("hors de toute plage, aucune invention : les contrôles C0 et les demi-paires sont sans CID", () => {
     // The resource's `notdefrange` (<0000>–<001F> → CID 1) is not embedded: these codes are never published.
-    expect(cidTableOf("UniCNS-UCS2-H")!.of(0x0001)).toBeUndefined();
-    expect(cidTableOf("UniCNS-UCS2-H")!.of(0xd800)).toBeUndefined();
+    expect(findCidTable("UniCNS-UCS2-H")!.mapCodeToCid(0x0001)).toBeUndefined();
+    expect(findCidTable("UniCNS-UCS2-H")!.mapCodeToCid(0xd800)).toBeUndefined();
   });
 });

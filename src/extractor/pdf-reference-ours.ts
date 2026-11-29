@@ -1,4 +1,4 @@
-/** The SECOND READING of a page's text (`PdfReferenceCycle`), built from our own glyph geometry: one cycle per
+/** The SECOND READING of a page's text (`PdfReferenceTextRun`), built from our own glyph geometry: one cycle per
  *  text-showing operator, its letters in paint order, its vertical centre.
  *  Decides: what a cycle holds (the letters of ONE operator, hidden ones left out, in the order the glyphs were painted),
  *  its vertical centre (the mean of `y + height / 2` over its glyphs), its marked-content identifier (`<page>_mc<n>`, the
@@ -9,7 +9,7 @@
  *  NOT here: the note marks (`pdf-source.ts`, from the structure tree), the choice of which page is read this way. */
 
 import type { GlyphFragment } from "./glyph-positions";
-import type { PdfReferenceCycle } from "./pdf-source";
+import type { PdfReferenceTextRun } from "./pdf-source";
 
 /** How far from zero the `b` and `c` of a glyph's matrix may be for the glyph to count as upright (no rotation, no
  *  shear). Anything beyond is a rotated cycle. */
@@ -17,15 +17,15 @@ const UPRIGHT_EPSILON = 1e-9;
 
 /** The reference cycles of a page, from its glyphs in paint order. `pageObjId` is the page's object identifier
  *  (`p<num>R<gen>`), the prefix of its marked-content identifiers. */
-export function referenceOfGlyphs(
+export function buildReferenceTextRuns(
   glyphs: readonly GlyphFragment[],
-  pageObjId: string | undefined,
-): PdfReferenceCycle[] {
-  const cycles: PdfReferenceCycle[] = [];
+  pageObjectId: string | undefined,
+): PdfReferenceTextRun[] {
+  const cycles: PdfReferenceTextRun[] = [];
   let group: GlyphFragment[] = [];
   const closeGroup = (): void => {
     if (group.length === 0) return;
-    cycles.push(buildCycle(group, pageObjId), ...copyOverpaintedCycles(group, pageObjId));
+    cycles.push(buildCycle(group, pageObjectId), ...copyOverpaintedCycles(group, pageObjectId));
     group = [];
   };
   for (const glyph of glyphs) {
@@ -42,8 +42,8 @@ export function referenceOfGlyphs(
  *  others are what the table stage records as deliberate removals, so the reference must still hold them, or the
  *  control counts the removal against letters that were never there. One extra cycle per further painting of each
  *  stretch of equally over-painted glyphs. */
-function copyOverpaintedCycles(group: readonly GlyphFragment[], pageObjId: string | undefined): PdfReferenceCycle[] {
-  const copies: PdfReferenceCycle[] = [];
+function copyOverpaintedCycles(group: readonly GlyphFragment[], pageObjId: string | undefined): PdfReferenceTextRun[] {
+  const copies: PdfReferenceTextRun[] = [];
   let start = 0;
   while (start < group.length) {
     const paintCount = group[start]!.paintCount;
@@ -59,7 +59,7 @@ function copyOverpaintedCycles(group: readonly GlyphFragment[], pageObjId: strin
 }
 
 /** The reference cycle of one group of glyphs, all painted by one operator. */
-function buildCycle(group: readonly GlyphFragment[], pageObjId: string | undefined): PdfReferenceCycle {
+function buildCycle(group: readonly GlyphFragment[], pageObjId: string | undefined): PdfReferenceTextRun {
   const first = group[0]!;
   const middle = group.reduce((sum, glyph) => sum + glyph.y + glyph.height / 2, 0) / group.length;
   const isRotated = group.some(

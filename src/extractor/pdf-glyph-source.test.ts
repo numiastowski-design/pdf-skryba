@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { MAX_SHOWN_GLYPHS_PER_PAGE, openOurGlyphs } from "./pdf-glyph-source";
+import { MAX_SHOWN_GLYPHS_PER_PAGE, openGlyphSource } from "./pdf-glyph-source";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 
 const enc = (s: string): Uint8Array => Uint8Array.from(Buffer.from(s, "latin1"));
@@ -58,7 +58,7 @@ function refusalOf(fn: () => unknown): PdfObjectsRefusal {
 
 describe("openOurGlyphs: the three fields the position layer reads", () => {
   it("returns one array per text operator, in stream order", () => {
-    const source = openOurGlyphs(onePage("BT /F1 12 Tf (Hi) Tj (there) Tj ET"));
+    const source = openGlyphSource(onePage("BT /F1 12 Tf (Hi) Tj (there) Tj ET"));
     const ops = source.glyphsOfPage(0);
     expect(ops.length).toBe(2);
     expect(ops[0]?.map((g) => g.unicode).join("")).toBe("Hi");
@@ -66,12 +66,12 @@ describe("openOurGlyphs: the three fields the position layer reads", () => {
   });
 
   it("marks isSpace on code 32 of a ONE-byte font, and on it alone (§9.3.3)", () => {
-    const glyphs = openOurGlyphs(onePage("BT /F1 12 Tf (a b) Tj ET")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(onePage("BT /F1 12 Tf (a b) Tj ET")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.isSpace)).toEqual([false, true, false]);
   });
 
   it("gives the advance of each code from the standard font's metrics", () => {
-    const glyphs = openOurGlyphs(onePage("BT /F1 12 Tf (A) Tj ET")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(onePage("BT /F1 12 Tf (A) Tj ET")).glyphsOfPage(0)[0];
     // Helvetica, "A": 667 thousandths of an em (Adobe AFM).
     expect(glyphs?.[0]?.width).toBe(667);
   });
@@ -88,11 +88,11 @@ describe("openOurGlyphs: the three fields the position layer reads", () => {
       "<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /DescendantFonts [6 0 R] >>",
       "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /DW 500 >>",
     ]);
-    expect(openOurGlyphs(bytes).glyphsOfPage(0)[0]?.[0]?.unicode).toBeUndefined();
+    expect(openGlyphSource(bytes).glyphsOfPage(0)[0]?.[0]?.unicode).toBeUndefined();
   });
 
   it("keeps the font across q/Q, because it is in the graphics state (Table 52)", () => {
-    const ops = openOurGlyphs(onePage("/F1 12 Tf q Q BT (Hi) Tj ET")).glyphsOfPage(0);
+    const ops = openGlyphSource(onePage("/F1 12 Tf q Q BT (Hi) Tj ET")).glyphsOfPage(0);
     expect(ops[0]?.map((g) => g.unicode).join("")).toBe("Hi");
   });
 });
@@ -109,12 +109,12 @@ describe("openOurGlyphs: the DEFAULT font is the one pdf.js used", () => {
     ]);
 
   it("reads the text instead of losing it, when the page declares no font under that name", () => {
-    const glyphs = openOurGlyphs(undeclared("(Chiens)")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(undeclared("(Chiens)")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.unicode).join("")).toBe("Chiens");
   });
 
   it("marks these glyphs as coming from the DEFAULT, so that they can be counted", () => {
-    const glyphs = openOurGlyphs(undeclared("(A)")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(undeclared("(A)")).glyphsOfPage(0)[0];
     expect(glyphs?.[0]?.read).toBe("default-font");
   });
 
@@ -123,22 +123,22 @@ describe("openOurGlyphs: the DEFAULT font is the one pdf.js used", () => {
     // `Oslash` ("Ø") in StandardEncoding. pdf.js took Helvetica + WinAnsiEncoding as its fallback font
     // (`fallbackFontDict`, checked in the installed bundle on 31/10/2026); we keep that choice, and this test pins it:
     // changing it will require a decision, instead of discovering it on a document.
-    const glyphs = openOurGlyphs(undeclared("<E9>")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(undeclared("<E9>")).glyphsOfPage(0)[0];
     expect(glyphs?.[0]?.unicode).toBe("é");
   });
 
   it("and it is a SIMPLE font: one byte per code, never two", () => {
-    const glyphs = openOurGlyphs(undeclared("<4142>")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(undeclared("<4142>")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.unicode)).toEqual(["A", "B"]);
   });
 
   it("also gives Helvetica's advance, so that the line does not shift", () => {
-    const glyphs = openOurGlyphs(undeclared("(A)")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(undeclared("(A)")).glyphsOfPage(0)[0];
     expect(glyphs?.[0]?.width).toBe(667);
   });
 
   it("a DECLARED font is never marked as coming from the default", () => {
-    const glyphs = openOurGlyphs(onePage("BT /F1 12 Tf (A) Tj ET")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(onePage("BT /F1 12 Tf (A) Tj ET")).glyphsOfPage(0)[0];
     expect(glyphs?.[0]?.read).toBe("ours");
   });
 });
@@ -175,35 +175,35 @@ end`;
 
   it("returns the emoji on the FIRST of the two glyphs", () => {
     // D83D DC00 spells U+1F400.
-    const glyphs = openOurGlyphs(emojiDoc("D83DDC00")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(emojiDoc("D83DDC00")).glyphsOfPage(0)[0];
     expect(glyphs?.[0]?.unicode).toBe("\u{1F400}");
   });
 
   it("and publishes NOTHING on the second, which is only the low half", () => {
-    const glyphs = openOurGlyphs(emojiDoc("D83DDC00")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(emojiDoc("D83DDC00")).glyphsOfPage(0)[0];
     expect(glyphs?.[1]?.unicode).toBe("");
   });
 
   it("keeps BOTH glyphs, with their advances: the geometry does not move", () => {
-    const glyphs = openOurGlyphs(emojiDoc("D83DDC00")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(emojiDoc("D83DDC00")).glyphsOfPage(0)[0];
     expect(glyphs?.length).toBe(2);
     expect(glyphs?.map((g) => g.width)).toEqual([1000, 1000]);
   });
 
   it("does NOT pair a high half-pair followed by something else", () => {
     // D83D then 0041 ("A"): the high half stays isolated, hence abstention, and the "A" is published.
-    const glyphs = openOurGlyphs(emojiDoc("D83D0041")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(emojiDoc("D83D0041")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.unicode)).toEqual(["", "A"]);
   });
 
   it("nor pairs a LOW half-pair that comes first", () => {
-    const glyphs = openOurGlyphs(emojiDoc("DC00D83D")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(emojiDoc("DC00D83D")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.unicode)).toEqual(["", ""]);
   });
 
   it("pairs TWO emojis in a row, without mixing their halves", () => {
     // D83D DC00 then D83D DC01: U+1F400 and U+1F401.
-    const glyphs = openOurGlyphs(emojiDoc("D83DDC00D83DDC01")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(emojiDoc("D83DDC00D83DDC01")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.unicode)).toEqual(["\u{1F400}", "", "\u{1F401}", ""]);
   });
 
@@ -221,7 +221,7 @@ end`;
         "/CIDInit /ProcSet findresource begin\nbegincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n1 beginbfrange\n<0000> <ffff> <0000>\nendbfrange\nendcmap\nend",
       ),
     ]);
-    const ops = openOurGlyphs(bytes).glyphsOfPage(0);
+    const ops = openGlyphSource(bytes).glyphsOfPage(0);
     expect(ops.map((glyphs) => glyphs.map((g) => g.unicode))).toEqual([[""], [""]]);
   });
 });
@@ -244,7 +244,7 @@ describe("openOurGlyphs: a PREDEFINED CMap we cannot read, and we SAY so", () =>
     // `UniXXX-UCS2-[HV]` CMap needs no table: its code space is `0x0000–0xD7FF & 0xE000–0xFFFF`, so
     // the code is the character (checked in `adobe-type-tools/cmap-resources`, see `./pdf-fonts/predefined-cmaps.ts`).
     // These are the two safedocs that lost their English body: 1,050 words expected, 72 read.
-    const glyphs = openOurGlyphs(predefined("UniCNS-UCS2-H")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(predefined("UniCNS-UCS2-H")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.unicode)).toEqual(["A", "B"]);
     expect(glyphs?.map((g) => g.read)).toEqual(["ours", "ours"]);
   });
@@ -254,11 +254,11 @@ describe("openOurGlyphs: a PREDEFINED CMap we cannot read, and we SAY so", () =>
     // was undefined and all the letters landed on one point.
     // The fixture needs a `/W`: with `/DW 1000` alone, the table and the fallback both give 1000 and the test proves
     // nothing. "A" and "B" are CIDs 34 and 35 of Adobe-CNS1.
-    const glyphs = openOurGlyphs(predefined("UniCNS-UCS2-H", " /W [34 [600 700]]")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(predefined("UniCNS-UCS2-H", " /W [34 [600 700]]")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.width)).toEqual([600, 700]);
     // Without a table (the Korean collection is not embedded), `/DW` answers.
     expect(
-      openOurGlyphs(predefined("UniKS-UCS2-H", " /W [34 [600 700]]"))
+      openGlyphSource(predefined("UniKS-UCS2-H", " /W [34 [600 700]]"))
         .glyphsOfPage(0)[0]
         ?.map((g) => g.width),
     ).toEqual([1000, 1000]);
@@ -267,7 +267,7 @@ describe("openOurGlyphs: a PREDEFINED CMap we cannot read, and we SAY so", () =>
   it("a predefined CMap whose table we do NOT have keeps the `/DW` fallback, never nothing", () => {
     // ISO 32000-1 §9.7.4.3 makes `/DW` the default width of every unlisted CID: evenly spaced letters, ugly and
     // visible, where `undefined` put them all on one point.
-    const glyphs = openOurGlyphs(predefined("UniKS-UCS2-H")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(predefined("UniKS-UCS2-H")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.width)).toEqual([1000, 1000]);
   });
 
@@ -283,7 +283,7 @@ describe("openOurGlyphs: a PREDEFINED CMap we cannot read, and we SAY so", () =>
         "/CIDInit /ProcSet findresource begin\nbegincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n1 beginbfchar\n<0041> <005A>\nendbfchar\nendcmap\nend",
       ),
     ]);
-    expect(openOurGlyphs(bytes).glyphsOfPage(0)[0]?.[0]?.unicode).toBe("Z");
+    expect(openGlyphSource(bytes).glyphsOfPage(0)[0]?.[0]?.unicode).toBe("Z");
   });
 
   it('🔴 an INHERITED encoding returns `read: "not-ours"` instead of abstaining — it is IGNORANCE, not a verdict', () => {
@@ -293,12 +293,12 @@ describe("openOurGlyphs: a PREDEFINED CMap we cannot read, and we SAY so", () =>
     // The full `check` said so: 1,050 words expected, 72 read.
     // `90ms-RKSJ-H` is MIXED-byte and its code says nothing about the character: it needs Adobe's table, which we
     // do not embed (`pdf-fonts/predefined-cmaps.ts`). The glyph therefore stays unread (`not-ours`): neither text nor advance (formerly left to pdf.js, removed on 01/11/2026).
-    const glyphs = openOurGlyphs(predefined("90ms-RKSJ-H")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(predefined("90ms-RKSJ-H")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.read)).toEqual(["not-ours", "not-ours"]);
   });
 
   it("claims neither text nor advance for these glyphs", () => {
-    const glyph = openOurGlyphs(predefined("90ms-RKSJ-H")).glyphsOfPage(0)[0]?.[0];
+    const glyph = openGlyphSource(predefined("90ms-RKSJ-H")).glyphsOfPage(0)[0]?.[0];
     expect(glyph?.unicode).toBeUndefined();
     expect(glyph?.width).toBeUndefined();
   });
@@ -315,7 +315,7 @@ describe("openOurGlyphs: a PREDEFINED CMap we cannot read, and we SAY so", () =>
       "<< /Type /Font /Subtype /Type0 /BaseFont /MSungStd-Light /Encoding /UniCNS-UTF16-H /DescendantFonts [6 0 R] >>",
       "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /MSungStd-Light /DW 1000 >>",
     ]);
-    const glyphs = openOurGlyphs(bytes).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(bytes).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.unicode)).toEqual(["A", "\u{1F400}", "B"]);
     expect(glyphs?.map((g) => g.read)).toEqual(["ours", "ours", "ours"]);
   });
@@ -330,24 +330,24 @@ describe("openOurGlyphs: a PREDEFINED CMap we cannot read, and we SAY so", () =>
       "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /MSungStd-Light /DW 1000 >>",
     ]);
     expect(
-      openOurGlyphs(bytes)
+      openGlyphSource(bytes)
         .glyphsOfPage(0)[0]
         ?.map((g) => g.unicode),
     ).toEqual(["", "A"]);
   });
 
   it("and the Japanese half-width variant reads like a UCS2 one", () => {
-    const glyphs = openOurGlyphs(predefined("UniJIS-UCS2-HW-H")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(predefined("UniJIS-UCS2-HW-H")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.unicode)).toEqual(["A", "B"]);
   });
 
   it("an Identity-H one stays ours too", () => {
-    const glyphs = openOurGlyphs(predefined("Identity-H")).glyphsOfPage(0)[0];
+    const glyphs = openGlyphSource(predefined("Identity-H")).glyphsOfPage(0)[0];
     expect(glyphs?.map((g) => g.read)).toEqual(["ours", "ours"]);
   });
 
   it("a simple font stays ours too", () => {
-    expect(openOurGlyphs(onePage("BT /F1 12 Tf (A) Tj ET")).glyphsOfPage(0)[0]?.[0]?.read).toBe("ours");
+    expect(openGlyphSource(onePage("BT /F1 12 Tf (A) Tj ET")).glyphsOfPage(0)[0]?.[0]?.read).toBe("ours");
   });
 });
 
@@ -367,11 +367,11 @@ describe("openOurGlyphs: PAGE BY PAGE, not the whole document (security review o
 
   it("tells how many pages there are without reading a single one of them", () => {
     // 🔴 This is the guard seen biting: if opening read the pages, the second would make it fail.
-    expect(openOurGlyphs(twoPagesSecondBroken()).pageCount).toBe(2);
+    expect(openGlyphSource(twoPagesSecondBroken()).pageCount).toBe(2);
   });
 
   it("reads the first page even when the second is unreadable", () => {
-    const source = openOurGlyphs(twoPagesSecondBroken());
+    const source = openGlyphSource(twoPagesSecondBroken());
     expect(
       source
         .glyphsOfPage(0)[0]
@@ -382,7 +382,7 @@ describe("openOurGlyphs: PAGE BY PAGE, not the whole document (security review o
   });
 
   it("refuses a page index that does not exist, inventing nothing", () => {
-    expect(refusalOf(() => openOurGlyphs(onePage("BT ET")).glyphsOfPage(7)).reason).toBe("page-missing");
+    expect(refusalOf(() => openGlyphSource(onePage("BT ET")).glyphsOfPage(7)).reason).toBe("page-missing");
   });
 });
 
@@ -392,7 +392,7 @@ describe("openOurGlyphs: the glyph cap of a page", () => {
     // see it — a painted string is ONE node whatever its length, so a `Tj` costs two
     // nodes whether it paints two bytes or sixty-four megabytes.
     const painted = "A".repeat(MAX_SHOWN_GLYPHS_PER_PAGE + 1);
-    expect(refusalOf(() => openOurGlyphs(onePage(`BT /F1 12 Tf (${painted}) Tj ET`)).glyphsOfPage(0)).reason).toBe(
+    expect(refusalOf(() => openGlyphSource(onePage(`BT /F1 12 Tf (${painted}) Tj ET`)).glyphsOfPage(0)).reason).toBe(
       "glyphs-too-many",
     );
   });
@@ -400,7 +400,7 @@ describe("openOurGlyphs: the glyph cap of a page", () => {
   it("counts the glyphs of ALL the page's operators, not of one", () => {
     const run = "A".repeat(Math.ceil(MAX_SHOWN_GLYPHS_PER_PAGE / 2) + 1);
     const content = `BT /F1 12 Tf (${run}) Tj (${run}) Tj ET`;
-    expect(refusalOf(() => openOurGlyphs(onePage(content)).glyphsOfPage(0)).reason).toBe("glyphs-too-many");
+    expect(refusalOf(() => openGlyphSource(onePage(content)).glyphsOfPage(0)).reason).toBe("glyphs-too-many");
   });
 });
 
@@ -438,7 +438,7 @@ end`;
     bodies[2] = `<< /Type /Page /Parent 2 0 R /Resources << /Font << ${names.join(" ")} >> >> /Contents 4 0 R >>`;
     bodies[3] = stream(content);
 
-    const ops = openOurGlyphs(buildPdf(bodies)).glyphsOfPage(0);
+    const ops = openGlyphSource(buildPdf(bodies)).glyphsOfPage(0);
     // Each font does render the text of the shared CMap: `<41>` paints "B".
     expect(ops.length).toBe(fonts);
     expect(ops.every((glyphs) => glyphs[0]?.unicode === "B")).toBe(true);

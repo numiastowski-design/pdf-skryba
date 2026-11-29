@@ -28,9 +28,9 @@ import { extractPdf } from "./pdf";
 import { agreedTargets, publishedWords } from "./pdf-document-fuzz.test.support";
 import { expectRefusalOfOurs, OutcomeTally, PDF_FUZZ_SEED } from "./pdf-fuzz-outcome.test.support";
 import type { PdfImageData } from "./pdf-images";
-import { OUTLINE_READ_MAX_ENTRIES, OUTLINE_TITLE_MAX_CHARS } from "./pdf-outline";
+import { OUTLINE_READ_MAX_ENTRIES, OUTLINE_TITLE_MAX_CHARACTERS } from "./pdf-outline";
 import { openPdfObjects } from "./pdf-objects/document";
-import type { PdfDict, PdfValue } from "./pdf-objects/objects";
+import type { PdfDictionary, PdfValue } from "./pdf-objects/objects";
 import { appendObjects, asBuilt, type WrittenObject } from "./pdf-objects/pdf-rewriter.test.support";
 import { Choices, drawsArb, modelOf, writeValue } from "./pdf-objects/pdf-syntax-writer.test.support";
 import { chainDict, encodeChain, STREAM_FILTERS, type FilterStep } from "./pdf-objects/stream-encoders.test.support";
@@ -75,7 +75,7 @@ function longData(length: number, seed: number): Uint8Array {
 interface Seed {
   readonly bytes: Uint8Array;
   readonly words: readonly string[];
-  readonly trailer: PdfDict;
+  readonly trailer: PdfDictionary;
   readonly images: readonly { readonly num: number; readonly gen: number }[];
 }
 
@@ -111,7 +111,7 @@ beforeAll(async () => {
 const objectBytes = (num: number, gen: number, body: Uint8Array): Uint8Array =>
   concat([latin1(`${num} ${gen} obj\n`), body, latin1("\nendobj")]);
 
-const dictBytes = (entries: PdfDict, choices: Choices): Uint8Array =>
+const dictBytes = (entries: PdfDictionary, choices: Choices): Uint8Array =>
   writeValue(modelOf({ kind: "dict", entries }), choices);
 
 const num = (value: number): PdfValue => ({ kind: "number", value });
@@ -408,7 +408,7 @@ const OUTLINE_KEYS = ["First", "Last", "Next", "Prev", "Parent"] as const;
  *  (a link) or of the catalogue (an outline, layers). */
 function structureObjects(bytes: Uint8Array, structure: Structure, next: number, choices: Choices): WrittenObject[] {
   const doc = openPdfObjects(bytes);
-  const write = (n: number, gen: number, entries: PdfDict): WrittenObject => ({
+  const write = (n: number, gen: number, entries: PdfDictionary): WrittenObject => ({
     num: n,
     gen,
     bytes: objectBytes(n, gen, dictBytes(entries, choices)),
@@ -523,7 +523,7 @@ async function structureTrial(structure: Structure, draws: number[], seen: { lin
   seen.outline += 1;
   expect(outline.length).toBeLessThanOrEqual(OUTLINE_READ_MAX_ENTRIES);
   outline.forEach((entry) => {
-    expect(entry.title.length).toBeLessThanOrEqual(OUTLINE_TITLE_MAX_CHARS);
+    expect(entry.title.length).toBeLessThanOrEqual(OUTLINE_TITLE_MAX_CHARACTERS);
     expect(Number.isInteger(entry.depth) && entry.depth >= 1).toBe(true);
     // Not checked: a depth one more than the entry before. An item without a title is left out and its children keep
     // their depth (`pdf-outline.ts#flattenOutline`): the first entry may sit at depth 2 (observed 24/11/2026).

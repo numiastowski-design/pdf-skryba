@@ -1,6 +1,6 @@
 /** The lists a PDF never declares, found in the markers and the hanging indent of its lines.
  *  Not here: how a list becomes document blocks, nor paragraph grouping, both in `extractor/pdf-paragraphs.ts`. */
-import { maxOf } from "../lib/extent";
+import { computeMaximum } from "../lib/extent";
 import { SAME_LINE_PT } from "./tolerances";
 
 /**
@@ -15,8 +15,8 @@ import { SAME_LINE_PT } from "./tolerances";
  *
  * BULLETS: A LIST ONLY IN THE SIMPLE CASE. A bullet is what this reader reads worst (a symbol-font letter, a dash glued
  * to its word, a vector disc, a wrapped line taken for an item), and the list is what lets the marker be REMOVED, so a
- * misread marker would make a false list. `listRuns` therefore publishes no run of bullets or dashes: such a run stays
- * paragraphs, the marker kept in the text (nothing removed, nothing lost). Only `bulletRuns` publishes a bulleted list,
+ * misread marker would make a false list. `findListRuns` therefore publishes no run of bullets or dashes: such a run stays
+ * paragraphs, the marker kept in the text (nothing removed, nothing lost). Only `findBulletRuns` publishes a bulleted list,
  * under its own conditions. Measured on 51 French and English PDFs: 84 lists, 318 items, 0 invented list.
  */
 
@@ -125,7 +125,7 @@ export interface Marker {
  * It reads the text and nothing else: a marker the text cannot name is a written limit here, not a parameter (see
  * above).
  */
-export function markerOf(text: string): Marker | undefined {
+export function readMarker(text: string): Marker | undefined {
   const numbered = NUMBERED.exec(text);
   if (numbered !== null) return { kind: "ordered", length: numbered[0].length, value: Number(numbered[1]) };
   for (const [pattern, kind] of [
@@ -142,16 +142,16 @@ export function markerOf(text: string): Marker | undefined {
 
 export interface ListCandidate {
   /** Indented against the document's body: the necessary condition. */
-  indented: boolean;
+  isIndented: boolean;
   marker: Marker | undefined;
   /** The block's left edge, its marker INCLUDED: the lowest left of its lines. */
   left?: number;
-  /** Where a numbered block's text starts (`itemTextLeft`). Absent: no reading,
+  /** Where a numbered block's text starts (`findItemTextLeft`). Absent: no reading,
    *  or two readings that disagree. */
   textLeft?: number;
-  /** Present on a paragraph block: where it sits on the page (`blockReading`). */
+  /** Present on a paragraph block: where it sits on the page (`readBlockLayout`). */
   geometry?: BlockGeometry;
-  /** Present when the block opens on a real bullet character of its own (`blockReading`). */
+  /** Present when the block opens on a real bullet character of its own (`readBlockLayout`). */
   bullet?: BulletLead;
 }
 
@@ -160,7 +160,7 @@ interface ListRun {
   start: number;
   /** Inclusive. */
   end: number;
-  ordered: boolean;
+  isOrdered: boolean;
 }
 
 /**
@@ -175,7 +175,7 @@ interface ListRun {
  * 144, 312 and 318 pt). With the markers actually read, the level changes NOTHING over 39 French and English PDFs. A
  * guard that guards nothing is mechanism, so it is not here: to reopen with the page that needs it.
  */
-export function listRuns(candidates: readonly ListCandidate[]): ListRun[] {
+export function findListRuns(candidates: readonly ListCandidate[]): ListRun[] {
   const runs: ListRun[] = [];
   let start: number | undefined;
 
@@ -185,18 +185,18 @@ export function listRuns(candidates: readonly ListCandidate[]): ListRun[] {
     const marked = runCandidates.filter((candidate) => candidate.marker !== undefined);
     const countOfKind = (kind: MarkerKind): number =>
       marked.filter((candidate) => candidate.marker?.kind === kind).length;
-    // A run of bullets or dashes is no list here (see the header; the simple bulleted case goes through `bulletRuns`).
+    // A run of bullets or dashes is no list here (see the header; the simple bulleted case goes through `findBulletRuns`).
     // The majority decides, as for `ordered`, and a tie falls on the side of ABSTENTION.
     const isBulleted = countOfKind("bullet") * 2 >= marked.length;
     if (runCandidates.length >= MIN_ITEMS && marked.length * 2 >= runCandidates.length && !isBulleted) {
       const ordered = countOfKind("ordered") * 2 > marked.length;
-      runs.push({ start, end, ordered });
+      runs.push({ start, end, isOrdered: ordered });
     }
     start = undefined;
   };
 
   for (const [index, candidate] of candidates.entries()) {
-    if (candidate.indented) {
+    if (candidate.isIndented) {
       start ??= index;
       continue;
     }
@@ -210,7 +210,7 @@ export function listRuns(candidates: readonly ListCandidate[]): ListRun[] {
  * THE SIMPLE BULLETED RUN. A run of consecutive paragraph blocks is a bulleted list when ALL of these hold:
  *   - at least `MIN_ITEMS` items, each opening on a real bullet character
  *     (• ▪ ◦ ‣ ●) that is a run of its own: not a dash, not a symbol-font letter
- *     (« x »), not glued to its text (`blockReading`);
+ *     (« x »), not glued to its text (`readBlockLayout`);
  *   - the markers are at one x, the item texts at one x right of the marker, and
  *     every wrapped line of an item is at the item-text x, never back at the
  *     marker x (each within `BULLET_RUN_MAX_DRIFT_PT`);
@@ -236,7 +236,7 @@ const BULLET_TAIL_MAX_GAP_SLACK_PT = 1;
 const BULLET_LEAD_CHARS = new Set(["•", "▪", "◦", "‣", "●"]);
 const ANY_BULLET_LEAD = /[•▪◦‣●]/u;
 
-/** The pieces of a line `blockReading` needs: its text, left edge, baseline (decreasing down the page) and its first two items. */
+/** The pieces of a line `readBlockLayout` needs: its text, left edge, baseline (decreasing down the page) and its first two items. */
 export interface BlockLine {
   text: string;
   left: number;
@@ -259,11 +259,11 @@ export interface BulletLead {
   /** The left edge of every line after the first. */
   continuationLefts: number[];
   /** Another bullet character after the first one, anywhere in the block. */
-  secondBullet: boolean;
+  hasSecondBullet: boolean;
 }
 
 /** What the simple-bullet rule reads of a block's lines: where the block sits, and its bullet if it opens on a real one of its own. */
-export function blockReading(lines: readonly BlockLine[]): { geometry?: BlockGeometry; bullet?: BulletLead } {
+export function readBlockLayout(lines: readonly BlockLine[]): { geometry?: BlockGeometry; bullet?: BulletLead } {
   const firstLine = lines[0];
   if (firstLine === undefined) return {};
   const lastLine = lines[lines.length - 1]!;
@@ -272,7 +272,7 @@ export function blockReading(lines: readonly BlockLine[]): { geometry?: BlockGeo
     firstLeft: firstLine.left,
     firstY: firstLine.y,
     lastY: lastLine.y,
-    ...(pitches.length > 0 ? { pitch: maxOf(pitches, (pitch) => pitch) } : {}),
+    ...(pitches.length > 0 ? { pitch: computeMaximum(pitches, (pitch) => pitch) } : {}),
   };
   const leadText = firstLine.lead?.text.trim();
   if (
@@ -293,7 +293,7 @@ export function blockReading(lines: readonly BlockLine[]): { geometry?: BlockGeo
       markerLeft: firstLine.left,
       textLeft: firstLine.lead.nextLeft,
       continuationLefts: lines.slice(1).map((line) => line.left),
-      secondBullet: ANY_BULLET_LEAD.test(textAfterLead),
+      hasSecondBullet: ANY_BULLET_LEAD.test(textAfterLead),
     },
   };
 }
@@ -309,7 +309,7 @@ export interface BulletRun {
 const isNear = (a: number, b: number): boolean => Math.abs(a - b) <= BULLET_RUN_MAX_DRIFT_PT;
 
 /** The simple bulleted runs among consecutive blocks: see the rule above. */
-export function bulletRuns(candidates: readonly ListCandidate[]): BulletRun[] {
+export function findBulletRuns(candidates: readonly ListCandidate[]): BulletRun[] {
   const runs: BulletRun[] = [];
   let index = 0;
   while (index < candidates.length) {
@@ -328,7 +328,7 @@ export function bulletRuns(candidates: readonly ListCandidate[]): BulletRun[] {
 
 /** The largest value of a list, or `undefined` for an empty one. */
 const largestOf = (values: readonly number[]): number | undefined =>
-  values.length > 0 ? maxOf(values, (value) => value) : undefined;
+  values.length > 0 ? computeMaximum(values, (value) => value) : undefined;
 
 /** Are the items' markers at one x, their texts at one x right of the marker, every wrapped line at the text's x, and
  *  no second bullet inside an item? */
@@ -338,7 +338,7 @@ const isSimpleBulletRun = (items: readonly BulletLead[], markerLeft: number, tex
     (item) =>
       isNear(item.markerLeft, markerLeft) &&
       isNear(item.textLeft, textLeft) &&
-      !item.secondBullet &&
+      !item.hasSecondBullet &&
       item.continuationLefts.every((left) => isNear(left, textLeft)),
   );
 
@@ -391,7 +391,7 @@ const ITEM_ALIGN_TOLERANCE_PT = SAME_LINE_PT;
  * line, and the left of the second line (a hanging indent). Both present, they must agree, or this abstains; one
  * present, it stands alone. Abstaining means no block can continue the item.
  */
-export function itemTextLeft(readings: {
+export function findItemTextLeft(readings: {
   afterMarker?: number | undefined;
   secondLine?: number | undefined;
 }): number | undefined {
@@ -422,7 +422,7 @@ export type OrderedPiece = { kind: "paragraph"; index: number } | { kind: "list"
  * paragraphs 0.0 pt from the text of the bullet before them). Nothing tells the two apart, so only blocks already in
  * the run are candidates.
  */
-export function orderedPieces(candidates: readonly ListCandidate[], start: number, end: number): OrderedPiece[] {
+export function collectOrderedPieces(candidates: readonly ListCandidate[], start: number, end: number): OrderedPiece[] {
   const pieces: OrderedPiece[] = [];
   let items: number[][] = [];
   let numbers: number[] = [];

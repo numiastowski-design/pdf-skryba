@@ -36,13 +36,13 @@ import {
   type FontScaleOf,
   type GlyphFragment,
   type HidePolicy,
-  type NamedOp,
+  type NamedOperator,
   type SymbolFontOf,
 } from "./glyph-positions";
-import { dropsModeHidden } from "./pdf-hidden-text";
+import { shouldDropModeHidden } from "./pdf-hidden-text";
 import { WORD_GAP_EM } from "../layout/word-gap";
 import type { PdfTextRun } from "./pdf-source";
-import { writingDirectionTurned } from "./text-writing-direction";
+import { isWritingDirectionTurned } from "./text-writing-direction";
 
 /** A baseline shift (text rise removed) above this × the size closes the run. */
 const BASELINE_SHIFT_EM = 0.25;
@@ -59,7 +59,7 @@ const SAME_RELATIVE = 1e-3;
 export interface GlyphRunOptions {
   /** The page's object id (`p<num>R<gen>`): a marked-content id is `<pageObjId>_mc<n>`. Without it a run
    *  has no `markedContentId`. */
-  pageObjId?: string | undefined;
+  pageObjectId?: string | undefined;
   /** The page's view box `[x0, y0, x1, y1]` (`page.view`); glyphs outside it make no run. Without it nothing is cut. */
   view?: readonly [number, number, number, number] | undefined;
   /** The Unicode normalisation (NFKC in `pdf-source.ts`). Without it the text stays as the glyphs gave it (ligatures already decomposed). */
@@ -145,7 +145,7 @@ function findCutBefore(
   const across = acrossFromLastInk(run, base);
   // Font and size are read BEFORE the line change, so a smaller superscript raised 0.33 em is a cut, not a new line:
   // `hasEOL` is read downstream to join runs, and a superscript must not end its line. The blank run
-  // is kept off a line change in `runsOfGlyphs` instead, by the baselines.
+  // is kept off a line change in `groupGlyphsIntoRuns` instead, by the baselines.
   if (
     !sameFont(glyph.font, previous.font) ||
     glyph.section !== previous.section ||
@@ -243,7 +243,7 @@ const isOutsideView = (glyph: GlyphFragment, view: GlyphRunOptions["view"]): boo
 
 /** The glyphs in paint order → text runs. `glyphs` must be what a viewer shows (hidden ones already left out) and
  *  already merged for overpaint (`buildGlyphFragments`): an header painted four times is one run. */
-export function runsOfGlyphs(glyphs: readonly GlyphFragment[], options: GlyphRunOptions = {}): PdfTextRun[] {
+export function groupGlyphsIntoRuns(glyphs: readonly GlyphFragment[], options: GlyphRunOptions = {}): PdfTextRun[] {
   const runs: PdfTextRun[] = [];
   let open: OpenRun | undefined;
   // The blanks seen since the last letter run, to be written if a letter run follows on the same line.
@@ -337,7 +337,7 @@ const isShearedItalic = (m: { b: number; c: number; d: number }): boolean =>
 function buildTextRun(
   open: Pick<OpenRun, "first" | "lastInk" | "axis" | "size" | "text" | "lastInkBase">,
   hasEOL: boolean,
-  { pageObjId, normalize }: GlyphRunOptions,
+  { pageObjectId, normalize }: GlyphRunOptions,
 ): PdfTextRun {
   const { first, lastInk, axis } = open;
   const firstBase = baselineOriginOf(first);
@@ -354,24 +354,25 @@ function buildTextRun(
     // Resolved by `pdf-source.ts#resolveRunWeights`, once the font objects exist.
     weight: "unknown",
     italic: isShearedItalic(first.matrix),
-    rotated: writingDirectionTurned(first.matrix),
+    rotated: isWritingDirectionTurned(first.matrix),
     hasEOL,
     dir: "ltr",
-    markedContentId: first.mcid !== undefined && pageObjId !== undefined ? `${pageObjId}_mc${first.mcid}` : undefined,
+    markedContentId:
+      first.mcid !== undefined && pageObjectId !== undefined ? `${pageObjectId}_mc${first.mcid}` : undefined,
     artifact: first.artifact === true,
   };
 }
 
 /** The runs of ONE page's operators, hidden glyphs left out (a layer switched off is shown: no configuration here).
- *  What `pdf-source.ts` does with glyphs it already built is `runsOfGlyphs`; this is the whole path from operators, for
+ *  What `pdf-source.ts` does with glyphs it already built is `groupGlyphsIntoRuns`; this is the whole path from operators, for
  *  tests and probes. */
-export function glyphRuns(
-  ops: readonly NamedOp[],
+export function readRunsFromOperators(
+  ops: readonly NamedOperator[],
   options: GlyphRunOptions & { hide?: HidePolicy; fontScaleOf?: FontScaleOf; symbolFontOf?: SymbolFontOf } = {},
 ): PdfTextRun[] {
   const hide: HidePolicy = options.hide ?? {
     isLayerVisible: () => true,
-    dropModeHidden: dropsModeHidden(readGlyphs(ops, () => true, options.fontScaleOf, options.symbolFontOf)),
+    shouldDropModeHidden: shouldDropModeHidden(readGlyphs(ops, () => true, options.fontScaleOf, options.symbolFontOf)),
   };
-  return runsOfGlyphs(buildGlyphFragments(ops, hide, options.fontScaleOf, options.symbolFontOf), options);
+  return groupGlyphsIntoRuns(buildGlyphFragments(ops, hide, options.fontScaleOf, options.symbolFontOf), options);
 }

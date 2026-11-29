@@ -11,7 +11,7 @@
  * A matrix may arrive under FOUR encodings: six flat numbers, a `Float32Array`, an object with numeric keys, and either
  * of these forms WRAPPED in a one-element array. **The reading is INDEXED, never based on `.length`**: a `Float32Array`
  * has one, an object with numeric keys does not. We check what we need — six numbers at indices 0 to 5 — rather than
- * the type of the container. After `decodeOps`, `transform` and `setTextMatrix` carry an ordinary `Matrix2D`.
+ * the type of the container. After `decodeOperators`, `transform` and `setTextMatrix` carry an ordinary `Matrix2D`.
  *
  * WHAT IS DELIBERATELY NOT NORMALISED: the other arguments are already ordinary arrays and pass through as they are.
  * Normalising them too would require specifying every operator. We decode what is TRICKY, not everything that exists.
@@ -26,7 +26,7 @@ import type { Matrix2D } from "../layout/geometry";
  * `args` is a `Matrix2D` for `transform` and `setTextMatrix`, and the raw
  * argument for everything else — see "what is not normalised".
  */
-export interface PdfOp {
+export interface PdfOperator {
   op: string;
   args: unknown;
 }
@@ -44,9 +44,9 @@ interface PathPoint {
 
 /** `constructPath`, unfolded: the paint operation, the sub-paths already
  *  decoded, and the bounding box when the path carries one. */
-export interface PdfPathArg {
+export interface PdfPathOperand {
   /** The raw code of the paint operation. */
-  paintOp: number;
+  paintOperator: number;
   /** That same code, NAMED (`"stroke"`, `"fill"`, `"eoFillStroke"`…). Absent
    *  when no code table was provided, or when the code is not
    *  in it — a CLIPPING path alone is never painted, and that is not an
@@ -154,7 +154,7 @@ export class HiddenLayerStack {
   }
 
   /** True inside at least one switched-off layer. */
-  get hidden(): boolean {
+  get isHidden(): boolean {
     return this.hiddenCount > 0;
   }
 }
@@ -180,18 +180,18 @@ const createMatrix = (numbers: readonly number[]): Matrix2D => ({
  * paths and images that do not concern us, and giving them a name
  * would make a consumer throw that only throws on what looks like text.
  */
-export function decodeOps(
+export function decodeOperators(
   opList: { fnArray: ArrayLike<number>; argsArray: ArrayLike<unknown> },
   OPS: Record<string, number>,
-): PdfOp[] {
+): PdfOperator[] {
   const nameByCode = new Map<number, string>(Object.entries(OPS).map(([name, code]) => [code, name]));
-  const decoded: PdfOp[] = [];
+  const decoded: PdfOperator[] = [];
   for (let index = 0; index < opList.fnArray.length; index++) {
     const name = nameByCode.get(opList.fnArray[index]!);
     if (name === undefined) continue;
     const rawArgs = opList.argsArray[index];
     if (MATRIX_OPERATORS.has(name)) decoded.push({ op: name, args: readMatrixOperand(rawArgs) });
-    else if (name === "constructPath") decoded.push({ op: name, args: readPathArg(rawArgs, OPS) });
+    else if (name === "constructPath") decoded.push({ op: name, args: readPathOperand(rawArgs, OPS) });
     else decoded.push({ op: name, args: rawArgs });
   }
   return decoded;
@@ -250,7 +250,7 @@ export function decodePathSubpaths(packed: ArrayLike<number>): { x: number; y: n
  * empty path would be indistinguishable from a path without segments, and the detector
  * would conclude "no border" instead of "I do not know".
  */
-export function readPathArg(args: unknown, OPS?: Record<string, number>): PdfPathArg {
+export function readPathOperand(args: unknown, OPS?: Record<string, number>): PdfPathOperand {
   if (!Array.isArray(args) || args.length < 2) {
     throw new ReaderError("EXTRACT_FAILED", "constructPath: unrecognized argument shape");
   }
@@ -268,7 +268,7 @@ export function readPathArg(args: unknown, OPS?: Record<string, number>): PdfPat
   // colour dots are detected from it.
   const box = readNumbersAt(minMax, 4);
   return {
-    paintOp,
+    paintOperator: paintOp,
     ...(paint !== undefined ? { paint } : {}),
     subpaths,
     ...(box === undefined ? {} : { minMax: box }),

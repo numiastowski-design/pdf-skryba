@@ -4,7 +4,7 @@
  * 7.5.6 (incremental updates) — https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf.
  * Tests only, written before any product code. The contract fixed here:
  *   readXref(bytes) -> { entries: Map<number, XrefEntry>, trailer: PdfDict }
- *   XrefEntry = { kind: "offset", offset, gen } | { kind: "compressed", container, index }
+ *   XrefEntry = { kind: "offset", offset, generationNumber } | { kind: "compressed", container, index }
  * NEWEST WINS, per object and per trailer key (7.5.6: an update's section is read first, its `Prev` after).
  * A FREE entry (`f`) is absent from `entries` — including when it frees an object an older section placed.
  * Every failure is a PdfObjectsRefusal, nothing else (no TypeError, no RangeError).
@@ -49,8 +49,8 @@ describe("readXref: one classic table (7.5.4)", () => {
 
   it("reads every in-use entry, by object number", () => {
     const { entries } = readXref(bytes);
-    expect(entries.get(1)).toEqual({ kind: "offset", offset: 17, gen: 0 });
-    expect(entries.get(2)).toEqual({ kind: "offset", offset: 81, gen: 0 });
+    expect(entries.get(1)).toEqual({ kind: "offset", offset: 17, generationNumber: 0 });
+    expect(entries.get(2)).toEqual({ kind: "offset", offset: 81, generationNumber: 0 });
   });
 
   it("leaves the free entry out", () => {
@@ -66,14 +66,14 @@ describe("readXref: one classic table (7.5.4)", () => {
   it("takes the LAST startxref of the file (7.5.5: an update appends its own)", () => {
     // A stale `startxref` sits BEFORE the real one, pointing nowhere: reading the first would refuse `xref-offset`.
     const stale = fileWithTable("1 0 obj\n<< >>\nendobj\n", table, "startxref\n999999\n%%EOF\n");
-    expect(readXref(stale).entries.get(1)).toEqual({ kind: "offset", offset: 17, gen: 0 });
+    expect(readXref(stale).entries.get(1)).toEqual({ kind: "offset", offset: 17, generationNumber: 0 });
   });
 
   it("reads several subsections of one table", () => {
     const twoRanges = `xref\n0 1\n${entry(0, 65_535, "f")}4 2\n${entry(40, 0, "n")}${entry(60, 3, "n")}trailer\n<< /Size 6 >>\n`;
     const { entries } = readXref(fileWithTable("", twoRanges));
-    expect(entries.get(4)).toEqual({ kind: "offset", offset: 40, gen: 0 });
-    expect(entries.get(5)).toEqual({ kind: "offset", offset: 60, gen: 3 });
+    expect(entries.get(4)).toEqual({ kind: "offset", offset: 40, generationNumber: 0 });
+    expect(entries.get(5)).toEqual({ kind: "offset", offset: 60, generationNumber: 3 });
     expect(entries.size).toBe(2);
   });
 });
@@ -92,12 +92,12 @@ describe("readXref: incremental update (7.5.6)", () => {
   it("prefers the update's offset for an object both sections place", () => {
     const update = `xref\n0 1\n${entry(0, 65_535, "f")}1 1\n${entry(500, 0, "n")}trailer\n<< /Size 3 /Root 1 0 R /Prev @PREV@ >>\n`;
     const { entries } = readXref(updatedFile(update));
-    expect(entries.get(1)).toEqual({ kind: "offset", offset: 500, gen: 0 });
+    expect(entries.get(1)).toEqual({ kind: "offset", offset: 500, generationNumber: 0 });
   });
 
   it("keeps an object only the older section places", () => {
     const update = `xref\n0 1\n${entry(0, 65_535, "f")}1 1\n${entry(500, 0, "n")}trailer\n<< /Size 3 /Root 1 0 R /Prev @PREV@ >>\n`;
-    expect(readXref(updatedFile(update)).entries.get(2)).toEqual({ kind: "offset", offset: 30, gen: 0 });
+    expect(readXref(updatedFile(update)).entries.get(2)).toEqual({ kind: "offset", offset: 30, generationNumber: 0 });
   });
 
   it("drops an object the update FREES, even though the older section places it", () => {

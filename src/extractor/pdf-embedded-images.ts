@@ -16,19 +16,19 @@ import { inflateSync } from "node:zlib";
 
 import { encodePngDeflate } from "doc-ir/internal";
 import { unfilterPngRows } from "doc-ir/internal";
-import { imageFilterOf, openPdfObjects, singleFilterOf, type PdfObjectsDocument } from "./pdf-objects/document";
+import { readImageFilter, openPdfObjects, readSingleFilter, type PdfObjectsDocument } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
-import type { PdfDict, PdfStream, PdfValue } from "./pdf-objects/objects";
+import type { PdfDictionary, PdfStream, PdfValue } from "./pdf-objects/objects";
 import {
-  componentsOfSpace,
-  entryOf,
+  countColourSpaceComponents,
+  readEntry,
   MAX_EMBEDDED_IMAGE_PIXELS,
-  nameOf,
-  numberOf,
-  pictureSizeOk,
+  readName,
+  readNumber,
+  isImageSizeAllowed,
 } from "./pdf-image-pixels";
 import { MAX_DOCUMENT_BYTES } from "./pdf-objects/bounds";
-import { documentCacheOf, type DocumentCache } from "./document-cache";
+import { resolveDocumentCache, type DocumentCache } from "./document-cache";
 
 const EMBEDDED_IMAGE_KEY = Symbol("embedded picture");
 const SOFT_MASK_KEY = Symbol("soft mask");
@@ -48,7 +48,7 @@ export type EmbeddedImageReader = (ref: string) => EmbeddedImage | undefined;
 
 /** The colour channels of a picture we read here: grey (1) or RGB (3, ICC-based included). CMYK is left to the caller. */
 function readColourChannels(doc: PdfObjectsDocument, space: PdfValue | undefined): 1 | 3 | undefined {
-  const count = componentsOfSpace(doc, doc.resolve(space));
+  const count = countColourSpaceComponents(doc, doc.resolve(space));
   return count === 1 || count === 3 ? count : undefined;
 }
 
@@ -63,8 +63,8 @@ function decodeFlatePixels(
 ): Uint8Array | undefined {
   const { width, height, channels } = shape;
   if (
-    singleFilterOf(doc, stream.dict) !== "FlateDecode" ||
-    numberOf(doc.resolve(stream.dict.get("BitsPerComponent"))) !== 8
+    readSingleFilter(doc, stream.dict) !== "FlateDecode" ||
+    readNumber(doc.resolve(stream.dict.get("BitsPerComponent"))) !== 8
   )
     return undefined;
   const contents = readRawStreamBytes(doc, stream);
@@ -72,15 +72,15 @@ function decodeFlatePixels(
   // The ceiling comes from the DECLARED size: the exact length the later checks accept, so anything
   // longer is refused by zlib itself instead of being inflated first (like `png-decode.ts`).
   const decodeParms = doc.resolve(stream.dict.get("DecodeParms"));
-  const decodeParmsDict: PdfDict | undefined = decodeParms?.kind === "dict" ? decodeParms.entries : undefined;
-  const readParmNumber = (key: string): number | undefined => numberOf(doc.resolve(decodeParmsDict?.get(key)));
+  const decodeParmsDict: PdfDictionary | undefined = decodeParms?.kind === "dict" ? decodeParms.entries : undefined;
+  const readParmNumber = (key: string): number | undefined => readNumber(doc.resolve(decodeParmsDict?.get(key)));
   const declaredPredictor = decodeParmsDict === undefined ? 1 : (readParmNumber("Predictor") ?? 1);
   // A PNG predictor (10 and above) prefixes each row with its filter-type byte.
   const expectedLength = declaredPredictor >= 10 ? height * (width * channels + 1) : width * height * channels;
   // 🔴 SECURITY BOUNDS: the width x height test (`MAX_EMBEDDED_IMAGE_PIXELS`, the same size judgement as every other
   // picture reader), and the running total of what this reader has inflated (`MAX_DOCUMENT_BYTES`).
   if (
-    !pictureSizeOk(width, height) ||
+    !isImageSizeAllowed(width, height) ||
     !Number.isSafeInteger(expectedLength) ||
     expectedLength <= 0 ||
     spent.bytes + expectedLength > MAX_DOCUMENT_BYTES
@@ -127,7 +127,7 @@ function inflateWithinBudget(
  *  reader of its numbers. */
 interface DecodeParmsReading {
   readonly decodeParms: PdfValue | undefined;
-  readonly decodeParmsDict: PdfDict | undefined;
+  readonly decodeParmsDict: PdfDictionary | undefined;
   readonly readParmNumber: (key: string) => number | undefined;
 }
 
@@ -163,8 +163,8 @@ function readSoftMaskAlpha(
   const { width, height } = size;
   if (mask?.kind !== "stream") return undefined;
   if (
-    numberOf(doc.resolve(mask.dict.get("Width"))) !== width ||
-    numberOf(doc.resolve(mask.dict.get("Height"))) !== height
+    readNumber(doc.resolve(mask.dict.get("Width"))) !== width ||
+    readNumber(doc.resolve(mask.dict.get("Height"))) !== height
   )
     return undefined;
   if (readColourChannels(doc, mask.dict.get("ColorSpace")) !== 1) return undefined;
@@ -184,7 +184,7 @@ export async function openEmbeddedImages(source: Uint8Array | PdfObjectsDocument
   // bytes it reads from the file (`rawStreamBytes`), so sharing the document's budget with the first pass costs it
   // little: a budget of its own was considered and left (it would add a second kind of document view).
   const doc = source instanceof Uint8Array ? openPdfObjects(source) : source;
-  const cache = documentCacheOf(doc);
+  const cache = resolveDocumentCache(doc);
   // A JPEG we pass through is a VIEW of the file when it is not encrypted (a decrypted one is a copy): it holds no
   // memory of its own, so the cache does not price it, and a scan of large JPEGs does not push out the pages and forms
   // that do cost memory.
@@ -217,24 +217,24 @@ export async function openEmbeddedImages(source: Uint8Array | PdfObjectsDocument
     }
     if (stream?.kind !== "stream") return undefined;
     const dict = stream.dict;
-    if (nameOf(doc.resolve(dict.get("Subtype"))) !== "Image") return undefined;
+    if (readName(doc.resolve(dict.get("Subtype"))) !== "Image") return undefined;
     // Read by its value, not its presence: `/ImageMask false` is legal and is no stencil.
-    const imageMask = entryOf(doc, dict, "ImageMask");
+    const imageMask = readEntry(doc, dict, "ImageMask");
     if (imageMask?.kind === "bool" && imageMask.value) return undefined;
     // `/Decode` by its value too: a dead reference is not a decode array.
-    if (entryOf(doc, dict, "Decode") !== undefined) return undefined;
-    const width = numberOf(doc.resolve(dict.get("Width")));
-    const height = numberOf(doc.resolve(dict.get("Height")));
+    if (readEntry(doc, dict, "Decode") !== undefined) return undefined;
+    const width = readNumber(doc.resolve(dict.get("Width")));
+    const height = readNumber(doc.resolve(dict.get("Height")));
     const channels = readColourChannels(doc, dict.get("ColorSpace"));
     if (width === undefined || height === undefined || channels === undefined) return undefined;
-    if (numberOf(doc.resolve(dict.get("BitsPerComponent"))) !== 8) return undefined;
+    if (readNumber(doc.resolve(dict.get("BitsPerComponent"))) !== 8) return undefined;
     // By its value too: producers write `/SMask null`, and read as a mask it would cost an unmasked picture its
     // byte-for-byte path.
-    const softMask = entryOf(doc, dict, "SMask");
+    const softMask = readEntry(doc, dict, "SMask");
 
-    // `imageFilterOf`: a JPEG compressed again (`/Filter [/FlateDecode /DCTDecode]`) is published byte for byte too,
+    // `readImageFilter`: a JPEG compressed again (`/Filter [/FlateDecode /DCTDecode]`) is published byte for byte too,
     // once the Flate is undone — the bytes delivered are then the JPEG the document really carries.
-    if (imageFilterOf(doc, dict) === "DCTDecode") {
+    if (readImageFilter(doc, dict) === "DCTDecode") {
       if (softMask !== undefined) return undefined;
       return readJpegAsIs(doc, stream, { width, height }, isEncrypted);
     }
@@ -267,7 +267,7 @@ function readJpegAsIs(
   // reader decodes (`pdf-images.ts`).
   if (!(raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff)) return undefined;
   // A view only under the DCT filter alone: a chain (`[/FlateDecode /DCTDecode]`) inflated these bytes just now.
-  const isViewOfFile = !isEncrypted && singleFilterOf(doc, stream.dict) === "DCTDecode";
+  const isViewOfFile = !isEncrypted && readSingleFilter(doc, stream.dict) === "DCTDecode";
   return {
     bytes: raw,
     mimeType: "image/jpeg",

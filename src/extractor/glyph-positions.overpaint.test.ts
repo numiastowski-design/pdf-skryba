@@ -26,7 +26,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { buildGlyphFragments, type NamedOp } from "./glyph-positions";
+import { buildGlyphFragments, type NamedOperator } from "./glyph-positions";
 
 const glyph = (unicode: string, width = 500): Record<string, unknown> => ({
   originalCharCode: unicode.charCodeAt(0),
@@ -38,16 +38,16 @@ const glyph = (unicode: string, width = 500): Record<string, unknown> => ({
   isInFont: true,
 });
 
-/** Matrix ALREADY UNPACKED: since 14/09/2026, `decodeOps` returns an
+/** Matrix ALREADY UNPACKED: since 14/09/2026, `decodeOperators` returns an
  *  ordinary `Matrix2D`. The four raw encodings that pdf.js emitted (removed since) are pinned
  *  in `pdf-ops.test.ts`, the only place in the repository where they are written. */
-const identityTextMatrix: NamedOp = { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } };
+const identityTextMatrix: NamedOperator = { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } };
 
 /** Paints `text` at abscissa `x0`, `times` times in a row — exactly what
  *  a bulletin's generator does for a merged header: one pass per
  *  covered sub-column, all at the same place. */
-const overpaint = (text: string, x0: number, times: number): NamedOp[] => {
-  const ops: NamedOp[] = [
+const overpaint = (text: string, x0: number, times: number): NamedOperator[] => {
+  const ops: NamedOperator[] = [
     { op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
     { op: "beginText", args: null },
     identityTextMatrix,
@@ -78,7 +78,7 @@ describe("buildGlyphFragments — a mark painted several times stays ONE mark", 
   });
 
   it("does NOT merge two different characters at the same point", () => {
-    const ops: NamedOp[] = [
+    const ops: NamedOperator[] = [
       { op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
       { op: "beginText", args: null },
       { op: "setFont", args: ["f1", 10] },
@@ -92,7 +92,7 @@ describe("buildGlyphFragments — a mark painted several times stays ONE mark", 
   });
 
   it("does NOT merge the same character at distinct points", () => {
-    const ops: NamedOp[] = [
+    const ops: NamedOperator[] = [
       { op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
       { op: "beginText", args: null },
       { op: "setFont", args: ["f1", 10] },

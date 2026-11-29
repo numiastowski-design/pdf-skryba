@@ -4,10 +4,10 @@
  *  in the repository, no service called. Run: npx vitest run --project=main src/layout/hyphenation.test.ts */
 import { describe, expect, it } from "vitest";
 
-import { legalCutOf } from "./hyphenation";
+import { buildLegalCutTest } from "./hyphenation";
 
 describe("legalCutOf — French (hyph-fr, MIT)", () => {
-  const legal = legalCutOf("fr");
+  const legal = buildLegalCutTest("fr");
   it("🔴 « promo-tion » is a legal French cut: the newspaper's hyphen is the layout's", () => {
     expect(legal("promo", "tion")).toBe(true);
   });
@@ -26,7 +26,7 @@ describe("legalCutOf — French (hyph-fr, MIT)", () => {
 });
 
 describe("legalCutOf — American English (ushyphmax)", () => {
-  const legal = legalCutOf("en");
+  const legal = buildLegalCutTest("en");
   it("🔴 « ad-dress » is the legal English cut of « address »", () => {
     expect(legal("ad", "dress")).toBe(true);
   });

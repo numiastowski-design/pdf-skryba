@@ -5,7 +5,7 @@
  *  returned and not kept; what is dropped is recomputed next time, never refused. An `undefined` value costs nothing.
  *  Why one cache and not one per reader: one cache per reader multiplies the worst case by the number of readers, and a
  *  pool shared between separate caches counted bytes the garbage collector had already taken and let one kind starve the
- *  others. The cache belongs to the DOCUMENT (`documentCacheOf`), so it lives and dies with it.
+ *  others. The cache belongs to the DOCUMENT (`resolveDocumentCache`), so it lives and dies with it.
  *  NOT here: what the values are or how big (the caller says), the work that makes them. */
 
 import { MAX_DECODED_STREAM_BYTES } from "./pdf-objects/bounds";
@@ -76,7 +76,7 @@ export class DocumentCache {
 const CACHES = new WeakMap<object, DocumentCache>();
 
 /** The cache of a document (any object that stands for it). */
-export function documentCacheOf(document: object): DocumentCache {
+export function resolveDocumentCache(document: object): DocumentCache {
   let cache = CACHES.get(document);
   if (cache === undefined) {
     cache = new DocumentCache();

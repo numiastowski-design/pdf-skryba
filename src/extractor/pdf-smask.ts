@@ -1,23 +1,23 @@
 /** The soft mask (`/SMask`, ISO 32000-1 §11.6.5.3) of an image XObject: its alpha at the picture's size.
  *  Decides: a soft mask is ours when it is a one-component grey image whose samples we read — Flate or uncoded, an 8-bit
- *  DCT image, or a 1-bit CCITT image — each with a `/Decode` array we read (`maskSupported`); its alpha is the mask
- *  sample at the nearest position, with no centring (`alphaOf`), the resampling of the reference decoder, kept for
+ *  DCT image, or a 1-bit CCITT image — each with a `/Decode` array we read (`isMaskSupported`); its alpha is the mask
+ *  sample at the nearest position, with no centring (`resampleSoftMaskAlpha`), the resampling of the reference decoder, kept for
  *  byte-identical output. A 1-bit CCITT mask is decoded by our port of PDFium's decoder; its `/Decode [1 0]` inverts it.
  *  NOT here: the picture (`pdf-jpeg-images.ts`, `pdf-flate-images.ts`), the pixel conversions (`pdf-image-pixels.ts`). */
 
 import { decodeCcittFax } from "./codecs/ccitt-fax";
-import { singleFilterOf } from "./pdf-objects/document";
+import { readSingleFilter } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfStream, PdfValue } from "./pdf-objects/objects";
 import {
-  componentsOfSpace,
+  countColourSpaceComponents,
   decodeArrayOf,
   decodeSample,
-  jpegFrameOf,
-  numberOf,
-  pictureSizeOk,
-  rgbOf,
+  readJpegFrame,
+  readNumber,
+  isImageSizeAllowed,
+  decodeJpegRgb,
   unpackSamples,
 } from "./pdf-image-pixels";
 
@@ -37,13 +37,13 @@ const STREAM_READER_FILTERS: ReadonlySet<string> = new Set([
  *  (`decodeArrayOf`).
  *  The colour space is read by its component count, not its name: a grey mask declared `ICCBased` with `N 1` is a grey
  *  mask, and refusing it would take its picture down with it. A chain of two filters or more gives `undefined` from
- *  `singleFilterOf`, like "no filter at all": the reader decodes the chain or refuses it, and a refusal is read as a
+ *  `readSingleFilter`, like "no filter at all": the reader decodes the chain or refuses it, and a refusal is read as a
  *  mask we cannot decode. */
-export function maskSupported(doc: PdfObjectsDocument, mask: { dict: ReadonlyMap<string, PdfValue> }): boolean {
-  if (componentsOfSpace(doc, doc.resolve(mask.dict.get("ColorSpace"))) !== 1) return false;
+export function isMaskSupported(doc: PdfObjectsDocument, mask: { dict: ReadonlyMap<string, PdfValue> }): boolean {
+  if (countColourSpaceComponents(doc, doc.resolve(mask.dict.get("ColorSpace"))) !== 1) return false;
   if (decodeArrayOf(doc, mask.dict, 1) === null) return false;
-  const bitsPerComponent = numberOf(doc.resolve(mask.dict.get("BitsPerComponent")));
-  const filter = singleFilterOf(doc, mask.dict);
+  const bitsPerComponent = readNumber(doc.resolve(mask.dict.get("BitsPerComponent")));
+  const filter = readSingleFilter(doc, mask.dict);
   if (filter === "CCITTFaxDecode") return bitsPerComponent === 1;
   if (filter === "DCTDecode") return bitsPerComponent === 8;
   return (
@@ -67,12 +67,12 @@ function decodeCcittMaskSamples(
     return value?.kind === "bool" && value.value;
   };
   const image = decodeCcittFax(doc.rawStreamBytes(mask), {
-    K: numberOf(readParm("K")) ?? 0,
+    K: readNumber(readParm("K")) ?? 0,
     EndOfLine: readFlag("EndOfLine"),
     EncodedByteAlign: readFlag("EncodedByteAlign"),
     BlackIs1: readFlag("BlackIs1"),
-    columns: numberOf(readParm("Columns")) ?? 1728,
-    rows: numberOf(readParm("Rows")) ?? maskHeight,
+    Columns: readNumber(readParm("Columns")) ?? 1728,
+    Rows: readNumber(readParm("Rows")) ?? maskHeight,
   });
   if (image === undefined || image.rows === 0) return undefined;
   const isInverted = decodeArrayOf(doc, mask.dict, 1)?.[0]?.[0] === 1;
@@ -95,8 +95,8 @@ function decodeDctMaskSamples(
   maskHeight: number,
 ): Uint8Array | undefined {
   const raw = doc.rawStreamBytes(mask);
-  if (jpegFrameOf(raw)?.components !== 1) return undefined;
-  const grey = rgbOf(raw, { width: maskWidth, height: maskHeight });
+  if (readJpegFrame(raw)?.components !== 1) return undefined;
+  const grey = decodeJpegRgb(raw, { width: maskWidth, height: maskHeight });
   if (grey === undefined || grey.width !== maskWidth || grey.height !== maskHeight) return undefined;
   const samples = new Uint8Array(maskWidth * maskHeight);
   for (let i = 0; i < maskWidth * maskHeight; i += 1) samples[i] = grey.data[i * 3]!;
@@ -110,7 +110,7 @@ function unpackMaskSamples(
   maskWidth: number,
   maskHeight: number,
 ): Uint8Array | undefined {
-  const bitsPerComponent = numberOf(doc.resolve(mask.dict.get("BitsPerComponent"))) ?? 8;
+  const bitsPerComponent = readNumber(doc.resolve(mask.dict.get("BitsPerComponent"))) ?? 8;
   const values = unpackSamples(doc.streamBytes(mask), maskWidth, maskHeight, 1, bitsPerComponent);
   if (values === undefined) return undefined;
   return bitsPerComponent === 8
@@ -142,22 +142,22 @@ function readMaskSamples(
 /** The alpha of a soft mask at the picture's size: each picture pixel takes the mask sample at
  *  `floor(x · maskWidth / width)`, `floor(y · maskHeight / height)` — nearest, no centring, the resampling of the
  *  reference decoder. `undefined` when the mask cannot be read. */
-export function alphaOf(
+export function resampleSoftMaskAlpha(
   doc: PdfObjectsDocument,
   mask: PdfStream,
   width: number,
   height: number,
 ): Uint8Array | undefined {
-  const maskWidth = numberOf(doc.resolve(mask.dict.get("Width")));
-  const maskHeight = numberOf(doc.resolve(mask.dict.get("Height")));
+  const maskWidth = readNumber(doc.resolve(mask.dict.get("Width")));
+  const maskHeight = readNumber(doc.resolve(mask.dict.get("Height")));
   if (
     maskWidth === undefined ||
     maskHeight === undefined ||
-    !pictureSizeOk(maskWidth, maskHeight) ||
-    !pictureSizeOk(width, height)
+    !isImageSizeAllowed(maskWidth, maskHeight) ||
+    !isImageSizeAllowed(width, height)
   )
     return undefined;
-  const filter = singleFilterOf(doc, mask.dict);
+  const filter = readSingleFilter(doc, mask.dict);
   const samples = readMaskSamples(doc, mask, filter, { maskWidth, maskHeight });
   if (samples === undefined || samples.length < maskWidth * maskHeight) return undefined;
   const decoded = applyMaskDecode(doc, mask, filter, samples, maskWidth * maskHeight);

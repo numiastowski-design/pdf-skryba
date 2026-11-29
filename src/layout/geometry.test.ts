@@ -4,7 +4,7 @@ import {
   buildGridFromAlignedRows,
   buildGridFromVectorLines,
   buildGridsFromVectorLines,
-  withoutImageFrames,
+  removeImageFrames,
   classifyLineSegment,
   findCellsByIntersection,
   clusterPositions,
@@ -16,7 +16,7 @@ import {
   hasWeakTabularitySignal,
   identifyAlignedTableLines,
   looksLikeTextColumns,
-  verticalRhythm,
+  measureVerticalRhythm,
   type ClassifiedLine,
   type Fragment,
   type TableGrid,
@@ -309,18 +309,18 @@ describe("withoutImageFrames", () => {
   it("safedocs 0000754 p1: the capture frames add two columns; without them the table has its 2", () => {
     const lines = [...table, ...frame(upper), ...frame(lower)];
     expect(buildGridsFromVectorLines(lines)[0]!.colBoundaries).toHaveLength(5);
-    expect(buildGridsFromVectorLines(withoutImageFrames(lines, [upper, lower]))[0]!.colBoundaries).toEqual([
+    expect(buildGridsFromVectorLines(removeImageFrames(lines, [upper, lower]))[0]!.colBoundaries).toEqual([
       29.07, 204.3, 600.27,
     ]);
   });
 
   it("removes the four sides of a frame, and nothing else", () => {
-    expect(withoutImageFrames([...table, ...frame(upper)], [upper])).toEqual(table);
+    expect(removeImageFrames([...table, ...frame(upper)], [upper])).toEqual(table);
   });
 
   it("three sides are not a frame: nothing is removed", () => {
     const threeSides = frame(upper).slice(0, 3);
-    expect(withoutImageFrames(threeSides, [upper])).toEqual(threeSides);
+    expect(removeImageFrames(threeSides, [upper])).toEqual(threeSides);
   });
 
   it("a real cell border around an image overhangs it: kept even on all four sides", () => {
@@ -330,12 +330,12 @@ describe("withoutImageFrames", () => {
         ? { ...l, yMin: l.yMin - 30, yMax: l.yMax + 30 }
         : { ...l, xMin: l.xMin - 30, xMax: l.xMax + 30 },
     );
-    expect(withoutImageFrames(cell, [upper])).toEqual(cell);
+    expect(removeImageFrames(cell, [upper])).toEqual(cell);
   });
 
   it("a rectangle 3 pt away is not a frame", () => {
     const loose = frame(upper, 3);
-    expect(withoutImageFrames(loose, [upper])).toEqual(loose);
+    expect(removeImageFrames(loose, [upper])).toEqual(loose);
   });
 });
 
@@ -656,7 +656,7 @@ describe("detectColumnGutter (point 13, étage 1 — la page est-elle en bandes 
 describe("verticalRhythm / hasRepeatedSecondRhythm (point 13, étage 2 — la preuve positive de tableau)", () => {
   it("de la prose a UN rythme : le second écart n'est pas répété", () => {
     const lines = twoBandPage({ gaps: uniform(20, 12), leftText: "prose de gauche", rightText: "prose de droite" });
-    const rhythm = verticalRhythm(lines);
+    const rhythm = measureVerticalRhythm(lines);
     expect(rhythm?.mode).toBe(12);
     expect(rhythm?.secondCount).toBe(0);
     expect(hasRepeatedSecondRhythm(lines)).toBe(false);
@@ -666,7 +666,7 @@ describe("verticalRhythm / hasRepeatedSecondRhythm (point 13, étage 2 — la pr
     // Four rows of three lines, 20 pt apart.
     const gaps = [12, 12, 20, 12, 12, 20, 12, 12, 20, 12, 12];
     const lines = twoBandPage({ gaps, leftText: "cellule de gauche", rightText: "cellule de droite" });
-    const rhythm = verticalRhythm(lines);
+    const rhythm = measureVerticalRhythm(lines);
     expect(rhythm?.mode).toBe(12);
     expect(rhythm?.second).toBe(20);
     expect(rhythm?.secondCount).toBe(3);
@@ -679,7 +679,7 @@ describe("verticalRhythm / hasRepeatedSecondRhythm (point 13, étage 2 — la pr
       leftText: "gauche",
       rightText: "droite",
     });
-    expect(verticalRhythm(lines)?.secondCount).toBe(2);
+    expect(measureVerticalRhythm(lines)?.secondCount).toBe(2);
     expect(hasRepeatedSecondRhythm(lines)).toBe(false);
   });
 });

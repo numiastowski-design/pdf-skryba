@@ -40,7 +40,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { buildGlyphFragments, type GlyphFragment, type NamedOp } from "./glyph-positions";
+import { buildGlyphFragments, type GlyphFragment, type NamedOperator } from "./glyph-positions";
 import { readPdfSource } from "./pdf-source";
 
 interface TextItem {
@@ -53,7 +53,7 @@ interface TextItem {
  *  label/value invoice (15), whose columns are tight. */
 const FIXTURES = ["fixtures/pdf/05a-Rapport-Annuel-Digital.pdf", "fixtures/pdf/15-Facture-Libelle-Valeur.pdf"];
 
-async function readPage(path: string, pageIndex: number): Promise<{ ops: NamedOp[]; items: TextItem[] }> {
+async function readPage(path: string, pageIndex: number): Promise<{ ops: NamedOperator[]; items: TextItem[] }> {
   // Goes through the BOUNDARY since 14/09/2026. The oracle compares the
   // glyph reconstruction to the text of the page's runs; it must therefore READ
   // as production reads, otherwise it validates a configuration that is not

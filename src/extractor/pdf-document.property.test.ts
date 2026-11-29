@@ -6,7 +6,7 @@
  * (`pdf-document-fuzz.test.support.ts`); damaged inside its own bytes, the file's length kept: bytes overwritten, a run
  * filled, its body replaced by `null`, its stream data overwritten.
  * Properties: THE SAME WORDS as the intact file (decision of 24/11/2026: a part that carries no text fails alone,
- * `pdf-objects/refusal.ts#partOrAbsent`), or a refusal FOR SECURITY, a bound that bit (decision of 25/10/2026: a trapped
+ * `pdf-objects/refusal.ts#readOptionalPart`), or a refusal FOR SECURITY, a bound that bit (decision of 25/10/2026: a trapped
  * file is refused as a whole, `isSecurityRefusal`); never a refusal for a merely unreadable part. And the published words
  * are pieces of the read words (the layout invents nothing). The damage keeps every cross-reference offset true, so it
  * never reaches the structure (a structure refusal stays allowed where it does: the `/Encrypt` dictionary of lot 7).

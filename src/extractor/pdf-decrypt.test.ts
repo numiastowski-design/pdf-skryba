@@ -7,7 +7,7 @@ import { PDFDocument, PDFName, PDFRawStream } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "doc-ir";
 import { extractPdf } from "./pdf";
-import { standardOutcome } from "./pdf-decrypt";
+import { evaluateStandardSecurity } from "./pdf-decrypt";
 import { openDecryptorFor, readStandardSecurity } from "./pdf-decrypt-pdflib";
 import { encryptedPdf, passwordProtectedPdf } from "./pdf-password-protected.test.support";
 
@@ -68,13 +68,13 @@ describe("déchiffrement standard d'un PDF", () => {
     if (typeof security === "string") return;
 
     // As it stands the empty password fits, or the next assertion would say nothing.
-    expect(standardOutcome(security).kind).toBe("decryptor");
+    expect(evaluateStandardSecurity(security).kind).toBe("decryptor");
 
     const u = Uint8Array.from(security.u);
     u[0] = u[0]! ^ 0xff; // one byte is enough to invalidate the empty password
-    expect(standardOutcome({ ...security, u }).kind).toBe("password-protected");
+    expect(evaluateStandardSecurity({ ...security, u }).kind).toBe("password-protected");
     // `/R` 3 is handled: a wrong `/U` still concludes "password-protected".
-    expect(standardOutcome({ ...security, v: 2, r: 3, u }).kind).toBe("password-protected");
+    expect(evaluateStandardSecurity({ ...security, v: 2, r: 3, u }).kind).toBe("password-protected");
   });
 
   it("an unhandled `/R` is unsupported BEFORE any password verdict, even with a wrong `/U`", async () => {
@@ -82,8 +82,8 @@ describe("déchiffrement standard d'un PDF", () => {
     if (typeof security === "string") throw new Error("fixture must be encrypted");
     const u = Uint8Array.from(security.u);
     u[0] = u[0]! ^ 0xff;
-    expect(standardOutcome({ ...security, v: 2, r: 5, u }).kind).toBe("unsupported");
-    expect(standardOutcome({ ...security, v: 2, r: 1, u }).kind).toBe("unsupported");
+    expect(evaluateStandardSecurity({ ...security, v: 2, r: 5, u }).kind).toBe("unsupported");
+    expect(evaluateStandardSecurity({ ...security, v: 2, r: 1, u }).kind).toBe("unsupported");
   });
 
   /** A WHOLE FILE, not a made-up object. `/U` is written in hexadecimal in the bytes of the PDF (`/U <e270…>`), so

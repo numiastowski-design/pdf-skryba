@@ -3,8 +3,8 @@
  *  what each band becomes (`extractor/pdf-image-anchors.ts` for the container, `extractor/pdf-paragraphs.ts` for the
  *  paragraphs). */
 
-import { maxOf, minOf } from "../lib/extent";
-import { modeOf } from "../layout/mode";
+import { computeMaximum, computeMinimum } from "../lib/extent";
+import { findMode } from "../layout/mode";
 import type { PositionedItem } from "./pdf-model";
 import { groupItemsIntoLines } from "./pdf-lines";
 import { SAME_LINE_PT } from "../layout/tolerances";
@@ -96,7 +96,7 @@ export const MAX_BAND_ZONES_PER_PAGE = 64;
  *
  * Starting value to calibrate, between two populations (words per fragment of the POORER side of the cut, zones of 4
  * lines and more): table rows read as a zone 1.0 to 1.1, real column zones under a headline 1.9 to 5.7. The 4 words per
- * fragment of `layout/column-discriminant.ts#bandsCarryProse` answers another question (a label column against prose)
+ * fragment of `layout/column-discriminant.ts#hasProseInBands` answers another question (a label column against prose)
  * and would refuse real zones. Words per LINE was tried and discarded: a real narrow column can carry fewer words a line
  * than a table row.
  */
@@ -149,13 +149,13 @@ const sideWithoutBlankEnds = <T extends PositionedItem>(group: readonly T[], isO
 
 /** A column's text edge: the most frequent line start, seen at least twice; `undefined` when no start repeats. */
 const columnEdge = <T extends PositionedItem>(segments: readonly T[][]): number | undefined => {
-  const starts = segments.map((segment) => minOf(segment, (item) => item.x));
+  const starts = segments.map((segment) => computeMinimum(segment, (item) => item.x));
   const counts = new Map<number, number>();
   for (const x of starts) {
     const key = [...counts.keys()].find((known) => Math.abs(known - x) <= SAME_LINE_PT) ?? x;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  const edge = modeOf(counts, "smallest");
+  const edge = findMode(counts, "smallest");
   return edge !== undefined && counts.get(edge)! >= 2 ? edge : undefined;
 };
 
@@ -208,8 +208,8 @@ export const bandedSplit = <T extends PositionedItem>(
       : { lines: eligible, straddling: banded.length };
   const zoneLines = run.lines;
   if (zoneLines.length === 0 || (standsAlone && !standsAloneAsZone(zoneLines, run.straddling, [cut]))) return undefined;
-  const top = maxOf(zoneLines, (group) => group[0]!.y);
-  const bottom = minOf(zoneLines, (group) => group[0]!.y);
+  const top = computeMaximum(zoneLines, (group) => group[0]!.y);
+  const bottom = computeMinimum(zoneLines, (group) => group[0]!.y);
 
   const inZone = (group: readonly T[]): boolean => group[0]!.y >= bottom && group[0]!.y <= top;
   if (groups.some((group) => spansCut(group) && inZone(group))) return undefined;
@@ -273,7 +273,7 @@ export const bandedSplit = <T extends PositionedItem>(
  * `undefined`: no straddling line, or a crossing line inside the zone. The caller then reads the page as before: a
  * whole page in one block rather than a partition by guess.
  */
-export const bandedSplitN = <T extends PositionedItem>(
+export const splitIntoBands = <T extends PositionedItem>(
   pageItems: readonly T[],
   cuts: readonly number[],
   bound?: number,
@@ -296,8 +296,8 @@ export const bandedSplitN = <T extends PositionedItem>(
       : { lines: eligible, straddling: banded.length };
   const zoneLines = run.lines;
   if (zoneLines.length === 0 || (standsAlone && !standsAloneAsZone(zoneLines, run.straddling, cuts))) return undefined;
-  const top = maxOf(zoneLines, (group) => group[0]!.y);
-  const bottom = minOf(zoneLines, (group) => group[0]!.y);
+  const top = computeMaximum(zoneLines, (group) => group[0]!.y);
+  const bottom = computeMinimum(zoneLines, (group) => group[0]!.y);
   const inZone = (group: readonly T[]): boolean => group[0]!.y >= bottom && group[0]!.y <= top;
   if (groups.some((group) => crosses(group) && inZone(group))) return undefined;
 
@@ -364,7 +364,7 @@ const readBands = <T extends PositionedItem>(
     zonesLeft.count -= 1;
     return readBands(part.flat(), cuts, { bound: undefined, inBand: false, standsAlone: true, zonesLeft });
   };
-  // From two cuts on, the page is cut at once (`bandedSplitN`); with one cut, `bandedSplit` keeps its own path
+  // From two cuts on, the page is cut at once (`splitIntoBands`); with one cut, `bandedSplit` keeps its own path
   // (bounds, column edges, lines pulled out of the zone).
   // A cut that nothing crosses splits the page first, over its whole height: a sidebar running down the page beside
   // a headline that spans the other cuts. Cut at once, the page took that headline for the bound of its zone and
@@ -373,7 +373,7 @@ const readBands = <T extends PositionedItem>(
   const clean =
     bound === undefined && cuts.length > 1 ? cuts.find((cut) => !crossedByAnyLine(pageItems, cut)) : undefined;
   if (cuts.length > 1 && clean === undefined) {
-    const whole = bandedSplitN(pageItems, cuts, bound, standsAlone);
+    const whole = splitIntoBands(pageItems, cuts, bound, standsAlone);
     if (whole !== undefined) {
       return [
         ...remainder(whole.above),

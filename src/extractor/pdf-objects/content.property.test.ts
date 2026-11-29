@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 
-import { tokenizeContent, type ContentOp } from "./content";
+import { tokenizeContent, type ContentOperator } from "./content";
 import { openPdfObjects } from "./document";
 import {
   Choices,
@@ -142,8 +142,8 @@ const fillerArb = fc.oneof(
 );
 
 /** The operators of a stream read by the reader, written back with the test writer. */
-function rewritten(ops: readonly ContentOp[], choices: Choices): Uint8Array {
-  const models: OpModel[] = ops.map((op) => ({ kind: "op", op: op.op, operands: op.operands.map(modelOf) }));
+function rewritten(ops: readonly ContentOperator[], choices: Choices): Uint8Array {
+  const models: OpModel[] = ops.map((op) => ({ kind: "op", op: op.operator, operands: op.operands.map(modelOf) }));
   return writeContent(models, choices).bytes;
 }
 
@@ -201,7 +201,7 @@ function tokenizeOrRefuse(data: Uint8Array): ReturnType<typeof tokenizeContent> 
 describe("tokenizeContent - real page streams", () => {
   it("the seeds read, without an inline image (the separator scan relies on it)", () => {
     expect(SEEDS.length).toBeGreaterThanOrEqual(4);
-    for (const seed of SEEDS) expect(tokenizeContent(seed).ops.some((op) => op.op === "BI")).toBe(false);
+    for (const seed of SEEDS) expect(tokenizeContent(seed).ops.some((op) => op.operator === "BI")).toBe(false);
   });
 
   it("a white space widened or a comment inserted outside a string changes nothing (7.2.2, 7.2.3)", () => {

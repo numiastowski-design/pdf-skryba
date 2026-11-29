@@ -1,9 +1,9 @@
 /** The operator stream read from our document (`pdf-ops-ours.ts`). The expected names and arguments are the ones pdf.js's
  *  operator list gave for the same content (before its removal): `q`→save, `cm`→transform, `Tf`→setFont with OUR font key, a form inlined
- *  between its begin and end, a group operand as `layerConfigOf` reads it. */
+ *  between its begin and end, a group operand as `buildLayerConfig` reads it. */
 import { describe, expect, it } from "vitest";
 
-import { ourOpsOfPage } from "./pdf-ops-ours";
+import { readPageOperators } from "./pdf-ops-ours";
 import { openPdfObjects } from "./pdf-objects/document";
 
 /** A PDF with one page, its content, a font, an optional-content group and a form that has its own font. */
@@ -41,7 +41,7 @@ function pdfWithForm(): Uint8Array {
 
 describe("ourOpsOfPage: the page's operator stream, read from our document", () => {
   const doc = openPdfObjects(pdfWithForm());
-  const ops = ourOpsOfPage(doc, doc.pages()[0]!);
+  const ops = readPageOperators(doc, doc.pages()[0]!);
   const names = ops.map((o) => o.op);
 
   it("gives the operators pdf.js gave, in order, form included", () => {
@@ -110,7 +110,7 @@ function pdfWithContent(content: string): Uint8Array {
 describe("ourOpsOfPage: the show arguments carry our glyphs", () => {
   it("TJ: the glyphs of each string, and the kerning between them, in order", () => {
     const doc = openPdfObjects(pdfWithContent("BT /F1 12 Tf [(A) -100 (B)] TJ ET"));
-    const shown = ourOpsOfPage(doc, doc.pages()[0]!).find((o) => o.op === "showSpacedText")!;
+    const shown = readPageOperators(doc, doc.pages()[0]!).find((o) => o.op === "showSpacedText")!;
     const items = (shown.args as unknown[][])[0]!;
     expect(items).toHaveLength(3);
     expect((items[0] as { unicode: string }).unicode).toBe("A");
@@ -120,7 +120,7 @@ describe("ourOpsOfPage: the show arguments carry our glyphs", () => {
 
   it("': a line end, then the show", () => {
     const doc = openPdfObjects(pdfWithContent("BT /F1 12 Tf 14 TL (C) ' ET"));
-    expect(ourOpsOfPage(doc, doc.pages()[0]!).map((o) => o.op)).toEqual([
+    expect(readPageOperators(doc, doc.pages()[0]!).map((o) => o.op)).toEqual([
       "beginText",
       "setFont",
       "setLeading",
@@ -132,7 +132,7 @@ describe("ourOpsOfPage: the show arguments carry our glyphs", () => {
 
   it("sh: the shading is stated (paintShading), it hosts the white text laid after it", () => {
     const doc = openPdfObjects(pdfWithContent("/Sh1 sh BT /F1 12 Tf (E) Tj ET"));
-    expect(ourOpsOfPage(doc, doc.pages()[0]!).map((o) => o.op)).toEqual([
+    expect(readPageOperators(doc, doc.pages()[0]!).map((o) => o.op)).toEqual([
       "paintShading",
       "beginText",
       "setFont",
@@ -143,7 +143,7 @@ describe("ourOpsOfPage: the show arguments carry our glyphs", () => {
 
   it("Q restores the font from before the q (§8.4.1)", () => {
     const doc = openPdfObjects(pdfWithContent("BT /F1 12 Tf q /F1 9 Tf Q (D) Tj ET"));
-    const shown = ourOpsOfPage(doc, doc.pages()[0]!).find((o) => o.op === "showText")!;
+    const shown = readPageOperators(doc, doc.pages()[0]!).find((o) => o.op === "showText")!;
     expect(((shown.args as unknown[][])[0]![0] as { unicode: string }).unicode).toBe("D");
   });
 });
@@ -179,7 +179,7 @@ function pdfWithVerticalFont(content: string): Uint8Array {
 describe("ourOpsOfPage: vertical writing is not read as horizontal", () => {
   it("a glyph of an Identity-V font carries the vertical mark, a horizontal glyph does not", () => {
     const doc = openPdfObjects(pdfWithVerticalFont("BT /F1 12 Tf (AB) Tj ET BT /F2 12 Tf (C) Tj ET"));
-    const shows = ourOpsOfPage(doc, doc.pages()[0]!).filter((o) => o.op === "showText");
+    const shows = readPageOperators(doc, doc.pages()[0]!).filter((o) => o.op === "showText");
     const vertical = (shows[0]!.args as unknown[][])[0]!;
     const horizontal = (shows[1]!.args as unknown[][])[0]!;
     expect(vertical.every((g) => (g as { vmetric?: unknown }).vmetric === true)).toBe(true);
@@ -194,7 +194,7 @@ describe("ourOpsOfPage: an operator named after Object.prototype is not mapped",
   it("`toString`, `__proto__`, `constructor`, `valueOf` give no operator, and every op name stays a string", () => {
     // `pdfWithVerticalFont` is only a convenient one-page document here: the content holds no text.
     const doc = openPdfObjects(pdfWithVerticalFont("q toString __proto__ constructor valueOf Q"));
-    const ops = ourOpsOfPage(doc, doc.pages()[0]!);
+    const ops = readPageOperators(doc, doc.pages()[0]!);
     expect(ops.every((op) => typeof op.op === "string")).toBe(true);
     expect(ops.map((op) => op.op)).toEqual(["save", "restore"]);
   });

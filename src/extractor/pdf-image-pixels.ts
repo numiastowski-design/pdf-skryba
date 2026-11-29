@@ -3,19 +3,19 @@
  *  this reader was measured against:
  *  - a DeviceRGB or DeviceGray JPEG (or an ICCBased with N = 3 or 1) goes through jpeg-js's `decode` (`rgbOf`);
  *  - a DeviceCMYK JPEG goes through the vendored decoder and our DeviceCMYK conversion (`cmykToRgb`);
- *  - a `/Decode` array (§8.9.5.2) is applied sample by sample (`withDecode`, `decodeSample`).
+ *  - a `/Decode` array (§8.9.5.2) is applied sample by sample (`applyDecode`, `decodeSample`).
  *  NOT here: the soft mask (`pdf-smask.ts`), the image XObject (`pdf-jpeg-images.ts`), the colour formulas
  *  (`pdf-colour-ours.ts`). */
 
-import { cmykBytes } from "./pdf-colour-ours";
+import { convertCmykToRgb } from "./pdf-colour-ours";
 import { decodeRaw } from "./codecs/vendor/jpeg-js-decoder.cjs";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
-import { refKey, type PdfDict, type PdfValue } from "./pdf-objects/objects";
+import { formatReferenceKey, type PdfDictionary, type PdfValue } from "./pdf-objects/objects";
 
-export const nameOf = (value: PdfValue | undefined): string | undefined =>
+export const readName = (value: PdfValue | undefined): string | undefined =>
   value?.kind === "name" ? value.value : undefined;
-export const numberOf = (value: PdfValue | undefined): number | undefined =>
+export const readNumber = (value: PdfValue | undefined): number | undefined =>
   value?.kind === "number" ? value.value : undefined;
 
 /** 🔴 THE VALUE A DICTIONARY REALLY CARRIES for a key, which `dict.has` does NOT tell. `parse.ts` drops an entry
@@ -23,14 +23,14 @@ export const numberOf = (value: PdfValue | undefined): number | undefined =>
  *  is free or null (§7.3.10: a reference to a free object is the null object), which an incremental update produces.
  *  Read by presence, such an entry would refuse a readable picture and the counter would blame « mask », the wrong
  *  place to look. Absent, free, or null: all three answer `undefined`. */
-export const entryOf = (doc: PdfObjectsDocument, dict: PdfDict, key: string): PdfValue | undefined => {
+export const readEntry = (doc: PdfObjectsDocument, dict: PdfDictionary, key: string): PdfValue | undefined => {
   const value = doc.resolve(dict.get(key));
   return value === undefined || value.kind === "null" ? undefined : value;
 };
 
 /** Declared-size cap (width x height) above which a picture is refused BEFORE any buffer is sized from it. Starting
  *  value to calibrate. The largest buffer held is this cap x 4 channels.
- *  🔴 SECURITY BOUND: every reader asks `pictureSizeOk` before it sizes a buffer from the dictionary's `Width` and
+ *  🔴 SECURITY BOUND: every reader asks `isImageSizeAllowed` before it sizes a buffer from the dictionary's `Width` and
  *  `Height`; without it, a few kilobytes declaring a huge picture would allocate gigabytes. */
 export const MAX_EMBEDDED_IMAGE_PIXELS = 25_000_000;
 
@@ -38,7 +38,7 @@ export const MAX_EMBEDDED_IMAGE_PIXELS = 25_000_000;
  *  memory of a small runtime. Starting value to calibrate. The resolution limit passed beside it is the pixel ceiling
  *  above, not the decoder's default.
  *  Defence in depth, NOT SEEN BITING and written rather than disguised: no cheap test tells this limit apart from the
- *  decoder's own; what tests hold is `pictureSizeOk` on the dictionary and on the frame header, upstream of the
+ *  decoder's own; what tests hold is `isImageSizeAllowed` on the dictionary and on the frame header, upstream of the
  *  decoder. */
 export const MAX_JPEG_DECODE_MEMORY_MB = 256;
 
@@ -48,7 +48,7 @@ const JPEG_DECODE_OPTIONS = {
 };
 
 /** Whether a declared picture size may be allocated: two positive integers whose product is within the ceiling. */
-export function pictureSizeOk(width: number, height: number): boolean {
+export function isImageSizeAllowed(width: number, height: number): boolean {
   return (
     Number.isSafeInteger(width) &&
     Number.isSafeInteger(height) &&
@@ -60,7 +60,7 @@ export function pictureSizeOk(width: number, height: number): boolean {
 
 /** The component count and size a JPEG declares in its frame header (SOF), or `undefined` when none is found before
  *  the scan. */
-export function jpegFrameOf(raw: Uint8Array): { components: number; width: number; height: number } | undefined {
+export function readJpegFrame(raw: Uint8Array): { components: number; width: number; height: number } | undefined {
   // SOF0..SOF15 except DHT (C4), JPG (C8), DAC (CC): a frame header is FF Cn, length, precision, height, width, Nf.
   let offset = 2;
   while (offset + 4 <= raw.length) {
@@ -88,19 +88,19 @@ function isStartOfFrameMarker(marker: number): boolean {
 
 /** The components the colour space declares (§8.6.4, §8.6.5.5): 4 for DeviceCMYK, 3 for DeviceRGB and ICCBased N = 3,
  *  1 for DeviceGray and ICCBased N = 1. `undefined` for any other space (not decoded here). */
-export function componentsOfSpace(doc: PdfObjectsDocument, space: PdfValue | undefined): number | undefined {
-  const family = nameOf(space);
+export function countColourSpaceComponents(doc: PdfObjectsDocument, space: PdfValue | undefined): number | undefined {
+  const family = readName(space);
   if (family === "DeviceCMYK") return 4;
   if (family === "DeviceRGB") return 3;
   if (family === "DeviceGray") return 1;
   const spaceArray = space?.kind === "array" ? space.items : undefined;
-  if (spaceArray === undefined || nameOf(doc.resolve(spaceArray[0])) !== "ICCBased") return undefined;
-  const iccComponents = numberOf(doc.resolve(doc.dictOf(spaceArray[1])?.get("N")));
+  if (spaceArray === undefined || readName(doc.resolve(spaceArray[0])) !== "ICCBased") return undefined;
+  const iccComponents = readNumber(doc.resolve(doc.dictOf(spaceArray[1])?.get("N")));
   return iccComponents === 3 || iccComponents === 1 ? iccComponents : undefined;
 }
 
 /** A RGB or grey JPEG through jpeg-js, as RGB bytes. */
-export function rgbOf(
+export function decodeJpegRgb(
   raw: Uint8Array,
   drawn?: { width: number; height: number },
 ): { width: number; height: number; data: Uint8Array } | undefined {
@@ -155,12 +155,12 @@ export function decodeArrayOf(
   dict: ReadonlyMap<string, PdfValue>,
   components: number,
 ): (readonly [number, number])[] | undefined | null {
-  // `entryOf`, not `resolve`: a null `/Decode` is an absent one. Read otherwise it counts as a malformed array and
+  // `readEntry`, not `resolve`: a null `/Decode` is an absent one. Read otherwise it counts as a malformed array and
   // refuses an image the Flate path decodes: one dictionary, two verdicts.
-  const array = entryOf(doc, dict, "Decode");
+  const array = readEntry(doc, dict, "Decode");
   if (array === undefined) return undefined;
   if (array.kind !== "array" || array.items.length !== components * 2) return null;
-  const numbers = array.items.map((item) => numberOf(doc.resolve(item)));
+  const numbers = array.items.map((item) => readNumber(doc.resolve(item)));
   if (numbers.some((value) => value === undefined)) return null;
   const pairs: [number, number][] = [];
   for (let component = 0; component < components; component += 1)
@@ -175,7 +175,7 @@ export function decodeSample(x: number, pair: readonly [number, number]): number
 }
 
 /** An RGB or grey image's pixels under its `/Decode`, when it has one. */
-export function withDecode(
+export function applyDecode(
   image: { width: number; height: number; data: Uint8Array } | undefined,
   decodes: readonly (readonly [number, number])[] | undefined | null,
 ): { width: number; height: number; data: Uint8Array } | undefined {
@@ -223,7 +223,7 @@ export function cmykToRgb(
       y = decodeSample(y, decodes[2]!);
     }
     const decodedK = decodes !== undefined ? decodeSample(k, decodes[3]!) : k;
-    const [red, green, blue] = cmykBytes(c / 255, m / 255, y / 255, decodedK / 255);
+    const [red, green, blue] = convertCmykToRgb(c / 255, m / 255, y / 255, decodedK / 255);
     data[pixel * 3] = Math.min(255, Math.max(0, Math.round(red)));
     data[pixel * 3 + 1] = Math.min(255, Math.max(0, Math.round(green)));
     data[pixel * 3 + 2] = Math.min(255, Math.max(0, Math.round(blue)));
@@ -231,9 +231,9 @@ export function cmykToRgb(
   return { width: decoded.width, height: decoded.height, data };
 }
 
-/** The `refKey` name of an indirect value, or `undefined` for a direct one. */
-export function objectRefOf(declared: PdfValue | undefined): string | undefined {
-  return declared?.kind === "ref" ? refKey(declared) : undefined;
+/** The `formatReferenceKey` name of an indirect value, or `undefined` for a direct one. */
+export function readObjectReferenceKey(declared: PdfValue | undefined): string | undefined {
+  return declared?.kind === "ref" ? formatReferenceKey(declared) : undefined;
 }
 
 /** The bytes of an `/Indexed` lookup table (§8.6.6.3): a string's, or a stream's decoded; `undefined` for anything else
@@ -253,15 +253,15 @@ function readLookupTable(doc: PdfObjectsDocument, table: PdfValue | undefined): 
 /** An `/Indexed` colour space (§8.6.6.3): its base's component count (1 or 3), its highest index (`hival`), and its
  *  lookup table (the bytes of the string or the stream). `undefined` when the space is not indexed or its base or table
  *  is one we do not read. */
-export function indexedOf(
+export function readIndexedColourSpace(
   doc: PdfObjectsDocument,
   space: PdfValue | undefined,
 ): { base: number; hival: number; lookup: Uint8Array } | undefined {
   if (space?.kind !== "array" || space.items.length !== 4) return undefined;
-  if (nameOf(doc.resolve(space.items[0])) !== "Indexed") return undefined;
-  const base = componentsOfSpace(doc, doc.resolve(space.items[1]));
+  if (readName(doc.resolve(space.items[0])) !== "Indexed") return undefined;
+  const base = countColourSpaceComponents(doc, doc.resolve(space.items[1]));
   if (base !== 1 && base !== 3) return undefined;
-  const hival = numberOf(doc.resolve(space.items[2]));
+  const hival = readNumber(doc.resolve(space.items[2]));
   if (hival === undefined || hival < 0 || hival > 255) return undefined;
   const lookup = readLookupTable(doc, doc.resolve(space.items[3]));
   if (lookup === undefined) return undefined;
@@ -276,19 +276,20 @@ export function unpackSamples(
   width: number,
   height: number,
   components: number,
-  bpc: number,
+  bitsPerComponent: number,
 ): Uint8Array | undefined {
-  if (bpc !== 1 && bpc !== 2 && bpc !== 4 && bpc !== 8) return undefined;
-  const rowBytes = Math.ceil((width * components * bpc) / 8);
+  if (bitsPerComponent !== 1 && bitsPerComponent !== 2 && bitsPerComponent !== 4 && bitsPerComponent !== 8)
+    return undefined;
+  const rowBytes = Math.ceil((width * components * bitsPerComponent) / 8);
   if (bytes.length < rowBytes * height) return undefined;
   const samplesPerRow = width * components;
   const samples = new Uint8Array(samplesPerRow * height);
-  const sampleMask = (1 << bpc) - 1;
+  const sampleMask = (1 << bitsPerComponent) - 1;
   for (let y = 0; y < height; y += 1) {
     for (let i = 0; i < samplesPerRow; i += 1) {
-      const bitOffset = i * bpc;
+      const bitOffset = i * bitsPerComponent;
       const packedByte = bytes[y * rowBytes + (bitOffset >> 3)]!;
-      samples[y * samplesPerRow + i] = (packedByte >> (8 - bpc - (bitOffset & 7))) & sampleMask;
+      samples[y * samplesPerRow + i] = (packedByte >> (8 - bitsPerComponent - (bitOffset & 7))) & sampleMask;
     }
   }
   return samples;
@@ -297,5 +298,5 @@ export function unpackSamples(
 /** Where a picture is painted: the resource dictionary that names it (the page's, or that of the form XObject that
  *  paints it, §7.8.3). */
 export interface PictureScope {
-  readonly resources: PdfDict | undefined;
+  readonly resources: PdfDictionary | undefined;
 }

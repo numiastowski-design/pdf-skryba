@@ -6,9 +6,9 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { PdfDict, PdfStream, PdfValue } from "../pdf-objects/objects";
+import type { PdfDictionary, PdfStream, PdfValue } from "../pdf-objects/objects";
 import { PdfObjectsRefusal } from "../pdf-objects/refusal";
-import { fontText, type FontReader } from "./font-text";
+import { readFontText, type FontReader } from "./font-text";
 
 const name = (value: string): PdfValue => ({ kind: "name", value });
 const number = (value: number): PdfValue => ({ kind: "number", value });
@@ -35,11 +35,11 @@ const reader: FontReader = {
   streamBytes: () => Uint8Array.from(Buffer.from(CMAP, "latin1")),
 };
 
-const fontOf = (entries: Record<string, PdfValue>): PdfDict => new Map(Object.entries(entries));
+const fontOf = (entries: Record<string, PdfValue>): PdfDictionary => new Map(Object.entries(entries));
 
 describe("fontText: the order of §9.10.2", () => {
   it("takes `/ToUnicode` before anything", () => {
-    const text = fontText(
+    const text = readFontText(
       reader,
       fontOf({ Subtype: name("TrueType"), Encoding: name("WinAnsiEncoding"), ToUnicode: stream(CMAP) }),
     );
@@ -47,7 +47,7 @@ describe("fontText: the order of §9.10.2", () => {
   });
 
   it("falls back on the encoding's name when `/ToUnicode` says nothing of this code", () => {
-    const text = fontText(
+    const text = readFontText(
       reader,
       fontOf({ Subtype: name("TrueType"), Encoding: name("WinAnsiEncoding"), ToUnicode: stream(CMAP) }),
     );
@@ -55,12 +55,12 @@ describe("fontText: the order of §9.10.2", () => {
   });
 
   it("reads the encoding when there is no `/ToUnicode`", () => {
-    const text = fontText(reader, fontOf({ Subtype: name("Type1"), Encoding: name("WinAnsiEncoding") }));
+    const text = readFontText(reader, fontOf({ Subtype: name("Type1"), Encoding: name("WinAnsiEncoding") }));
     expect([text(0x41), text(0xe9)]).toEqual(["A", "é"]);
   });
 
   it("reads an `/Encoding` dictionary: its base AND its `/Differences` (Table 114)", () => {
-    const text = fontText(
+    const text = readFontText(
       reader,
       fontOf({
         Subtype: name("Type1"),
@@ -74,12 +74,12 @@ describe("fontText: the order of §9.10.2", () => {
   });
 
   it("ABSTAINS on a composite font without `/ToUnicode`: its codes are glyph numbers", () => {
-    const text = fontText(reader, fontOf({ Subtype: name("Type0"), Encoding: name("Identity-H") }));
+    const text = readFontText(reader, fontOf({ Subtype: name("Type0"), Encoding: name("Identity-H") }));
     expect(text(0x41)).toBeUndefined();
   });
 
   it("answers for a composite font THAT has a `/ToUnicode`", () => {
-    const text = fontText(
+    const text = readFontText(
       reader,
       fontOf({ Subtype: name("Type0"), Encoding: name("Identity-H"), ToUnicode: stream(CMAP) }),
     );
@@ -87,12 +87,15 @@ describe("fontText: the order of §9.10.2", () => {
   });
 
   it("ABSTAINS on a SYMBOLIC font without a declared encoding", () => {
-    const text = fontText(reader, fontOf({ Subtype: name("TrueType"), FontDescriptor: dict({ Flags: number(4) }) }));
+    const text = readFontText(
+      reader,
+      fontOf({ Subtype: name("TrueType"), FontDescriptor: dict({ Flags: number(4) }) }),
+    );
     expect(text(0x41)).toBeUndefined();
   });
 
   it("reads the standard encoding of a NON-symbolic font without `/Encoding` (9.6.6.2)", () => {
-    const text = fontText(reader, fontOf({ Subtype: name("Type1"), FontDescriptor: dict({ Flags: number(32) }) }));
+    const text = readFontText(reader, fontOf({ Subtype: name("Type1"), FontDescriptor: dict({ Flags: number(32) }) }));
     expect(text(0x41)).toBe("A");
   });
 });
@@ -117,25 +120,25 @@ describe("fontText: the encoding declared by the program of a Type1 font", () =>
   });
 
   /** A symbolic Type1 font with an embedded program and no `/Encoding` of its own: exactly the Computer Modern case. */
-  const symbolicType1 = (extra: Record<string, PdfValue> = {}): PdfDict =>
+  const symbolicType1 = (extra: Record<string, PdfValue> = {}): PdfDictionary =>
     fontOf({ Subtype: name("Type1"), FontDescriptor: dict({ Flags: number(4), FontFile: stream(PROGRAM) }), ...extra });
 
   it("reads the text of a code that ONLY the program names", () => {
-    expect(fontText(readerOf(PROGRAM), symbolicType1())(19)).toBe("Z");
+    expect(readFontText(readerOf(PROGRAM), symbolicType1())(19)).toBe("Z");
   });
 
   it("does not touch the program when the font DECLARES its encoding: the declaration wins", () => {
     // WinAnsi names no code 19: had the program won, this would read "Z".
-    expect(fontText(readerOf(PROGRAM), symbolicType1({ Encoding: name("WinAnsiEncoding") }))(19)).toBeUndefined();
+    expect(readFontText(readerOf(PROGRAM), symbolicType1({ Encoding: name("WinAnsiEncoding") }))(19)).toBeUndefined();
   });
 
   it("still abstains when the program declares no encoding", () => {
-    expect(fontText(readerOf("%!PS-AdobeFont-1.0\ncurrentfile eexec"), symbolicType1())(19)).toBeUndefined();
+    expect(readFontText(readerOf("%!PS-AdobeFont-1.0\ncurrentfile eexec"), symbolicType1())(19)).toBeUndefined();
   });
 
   it("still abstains when the descriptor carries no program", () => {
     const font = fontOf({ Subtype: name("Type1"), FontDescriptor: dict({ Flags: number(4) }) });
-    expect(fontText(readerOf(PROGRAM), font)(19)).toBeUndefined();
+    expect(readFontText(readerOf(PROGRAM), font)(19)).toBeUndefined();
   });
 });
 
@@ -161,13 +164,13 @@ describe("the two catch-alls of the font text, narrowed to our refusals", () => 
 
   it("a `/ToUnicode` our reader refuses says nothing, and the encoding still answers (unchanged)", () => {
     expect(
-      fontText(
+      readFontText(
         failing(() => new PdfObjectsRefusal("to-unicode")),
         withToUnicode,
       )(0x41),
     ).toBe("A");
     expect(
-      fontText(
+      readFontText(
         failing(() => new PdfObjectsRefusal("stream-decode")),
         withToUnicode,
       )(0x41),
@@ -176,7 +179,7 @@ describe("the two catch-alls of the font text, narrowed to our refusals", () => 
 
   it("🔴 an unexpected error reading `/ToUnicode` is not turned into the encoding's letters: it leaves the font", () => {
     expect(() =>
-      fontText(
+      readFontText(
         failing(() => new TypeError("boom")),
         withToUnicode,
       ),
@@ -185,7 +188,7 @@ describe("the two catch-alls of the font text, narrowed to our refusals", () => 
 
   it("a Type 1 program our reader refuses leaves the encoding undeclared, as today", () => {
     expect(() =>
-      fontText(
+      readFontText(
         failing(() => new PdfObjectsRefusal("stream-decode")),
         type1WithProgram,
       ),
@@ -194,7 +197,7 @@ describe("the two catch-alls of the font text, narrowed to our refusals", () => 
 
   it("🔴 an unexpected error reading a Type 1 program does not fall back on the standard encoding: it leaves the font", () => {
     expect(() =>
-      fontText(
+      readFontText(
         failing(() => new RangeError("boom")),
         type1WithProgram,
       ),

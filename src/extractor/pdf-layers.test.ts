@@ -2,7 +2,7 @@
  *  same file (`tools/poc/layers-shadow.ts` (deleted, see git history), 1/11/2026: ten groups, three hidden, zero disagreements). */
 import { describe, expect, it } from "vitest";
 
-import { layerConfigOf, type LayerGroup } from "./pdf-layers";
+import { buildLayerConfig, type LayerGroup } from "./pdf-layers";
 import { openPdfObjects } from "./pdf-objects/document";
 
 /** A one-page PDF whose catalog names four groups: A on, B off (in /OFF), C hidden by its usage, D on. */
@@ -44,7 +44,7 @@ const ocmd = (ids: string[], policy?: string): LayerGroup => ({
 });
 
 describe("layerConfigOf: the layers of the display, read from our dictionary", () => {
-  const config = layerConfigOf(openPdfObjects(layeredPdf()));
+  const config = buildLayerConfig(openPdfObjects(layeredPdf()));
 
   it("a group follows /BaseState, /ON and /OFF; a group whose view is OFF is hidden", () => {
     expect(config.isVisible(ocg("4R"))).toBe(true); // A, ON by default
@@ -76,7 +76,7 @@ describe("layerConfigOf: without /OCProperties, everything is shown", () => {
   it("returns true for any group, even one hidden elsewhere", () => {
     // Same length, so the cross-reference offsets stay right: the key is renamed, the layers are still in the file.
     const text = Buffer.from(layeredPdf()).toString("latin1").replace("/OCProperties", "/XCProperties");
-    const config = layerConfigOf(openPdfObjects(Uint8Array.from(Buffer.from(text, "latin1"))));
+    const config = buildLayerConfig(openPdfObjects(Uint8Array.from(Buffer.from(text, "latin1"))));
     expect(config.isVisible(ocg("5R"))).toBe(true);
   });
 });

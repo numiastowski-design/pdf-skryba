@@ -4,7 +4,7 @@
  *  hyphenated form elsewhere, which says the hyphen is the word's own). Otherwise the hyphen stays. */
 import { describe, expect, it } from "vitest";
 
-import { CUT_MARK, hyphenationLanguageOf, joinCutParagraphs, resolveCutHyphens } from "./cut-word";
+import { CUT_MARK, selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "./cut-word";
 import type { IRBlock } from "doc-ir";
 
 const para = (text: string): IRBlock => ({ kind: "paragraph", inlines: [{ text }] });
@@ -161,15 +161,15 @@ describe("hyphenationLanguageOf — the DOCUMENT's language, not the page's (10/
     "Der Stadtrat hat den Haushalt für das nächste Jahr beschlossen. Die Abgeordneten haben über die Schulen, die Straßen und die Parks gesprochen, und sie haben den Text mit einer großen Mehrheit angenommen. Der Bürgermeister hat den Bürgern für ihre Teilnahme an den öffentlichen Sitzungen gedankt und eine neue Befragung vor dem Ende des Sommers versprochen.";
 
   it("🔴 a French document on an English page is judged with the French table", () => {
-    expect(hyphenationLanguageOf([[para(FR)]], "en")).toBe("fr");
+    expect(selectHyphenationLanguage([[para(FR)]], "en")).toBe("fr");
   });
 
   it("🔴 a document in a language without a table gets no table: the hyphen stays rather than a wrong table deciding", () => {
-    expect(hyphenationLanguageOf([[para(DE)]], "en")).toBeUndefined();
+    expect(selectHyphenationLanguage([[para(DE)]], "en")).toBeUndefined();
   });
 
   it("a document too short to tell keeps the page's language, as before", () => {
-    expect(hyphenationLanguageOf([[para("Budget 2026")]], "fr")).toBe("fr");
+    expect(selectHyphenationLanguage([[para("Budget 2026")]], "fr")).toBe("fr");
   });
 });
 

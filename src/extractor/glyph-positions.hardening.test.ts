@@ -1,7 +1,7 @@
 /** Defects of the glyph builder found by the high review: unbounded save stack, ignored form XObject boundaries. */
 import { describe, expect, it } from "vitest";
 
-import { GRAPHICS_STATE_MAX_DEPTH, buildGlyphFragments, type NamedOp } from "./glyph-positions";
+import { GRAPHICS_STATE_MAX_DEPTH, buildGlyphFragments, type NamedOperator } from "./glyph-positions";
 
 const glyph = (unicode: string, width = 500): Record<string, unknown> => ({
   originalCharCode: unicode.charCodeAt(0),
@@ -12,21 +12,27 @@ const glyph = (unicode: string, width = 500): Record<string, unknown> => ({
   isSpace: false,
   isInFont: true,
 });
-const translate = (e: number, f: number): NamedOp => ({ op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e, f } });
-const save: NamedOp = { op: "save", args: null };
-const restore: NamedOp = { op: "restore", args: null };
-const begin = (matrix: ArrayLike<number> | null): NamedOp => ({ op: "paintFormXObjectBegin", args: [matrix, null] });
-const end: NamedOp = { op: "paintFormXObjectEnd", args: null };
+const translate = (e: number, f: number): NamedOperator => ({
+  op: "transform",
+  args: { a: 1, b: 0, c: 0, d: 1, e, f },
+});
+const save: NamedOperator = { op: "save", args: null };
+const restore: NamedOperator = { op: "restore", args: null };
+const begin = (matrix: ArrayLike<number> | null): NamedOperator => ({
+  op: "paintFormXObjectBegin",
+  args: [matrix, null],
+});
+const end: NamedOperator = { op: "paintFormXObjectEnd", args: null };
 
 /** One glyph "A" drawn at the origin of the current matrix. */
-const drawA: NamedOp[] = [
+const drawA: NamedOperator[] = [
   { op: "beginText", args: null },
   { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
   { op: "setFont", args: ["f1", 10] },
   { op: "showText", args: [[glyph("A")]] },
   { op: "endText", args: null },
 ];
-const positions = (ops: NamedOp[]) => buildGlyphFragments(ops).map((f) => [f.x, f.y]);
+const positions = (ops: NamedOperator[]) => buildGlyphFragments(ops).map((f) => [f.x, f.y]);
 
 describe("D5 - the save stack is bounded, the surplus stays paired", () => {
   it("exports GRAPHICS_STATE_MAX_DEPTH = 256", () => {

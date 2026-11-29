@@ -1,13 +1,13 @@
 /**
  * The text runs of a page built from OUR glyphs, not from pdf.js's former `getTextContent()` (the design of PDF text from
  * glyphs, option decided on 13/10/2026). Each case is a rule of that design, fed as named operators, the shape
- * `decodeOps` gives.
+ * `decodeOperators` gives.
  */
 
 import { describe, expect, it } from "vitest";
 
-import type { NamedOp } from "./glyph-positions";
-import { glyphRuns } from "./glyph-runs";
+import type { NamedOperator } from "./glyph-positions";
+import { readRunsFromOperators } from "./glyph-runs";
 
 const glyph = (unicode: string, width: number, isSpace = false): Record<string, unknown> => ({
   originalCharCode: unicode.charCodeAt(0),
@@ -19,16 +19,19 @@ const glyph = (unicode: string, width: number, isSpace = false): Record<string, 
   isInFont: true,
 });
 
-const show = (text: string, width = 500): NamedOp => ({
+const show = (text: string, width = 500): NamedOperator => ({
   op: "showText",
   args: [[...text].map((c) => glyph(c, width, c === " "))],
 });
-const font = (name: string, size = 10): NamedOp => ({ op: "setFont", args: [name, size] });
-const at = (x: number, y: number): NamedOp => ({ op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: x, f: y } });
-const BT: NamedOp = { op: "beginText", args: null };
-const ET: NamedOp = { op: "endText", args: null };
+const font = (name: string, size = 10): NamedOperator => ({ op: "setFont", args: [name, size] });
+const at = (x: number, y: number): NamedOperator => ({
+  op: "setTextMatrix",
+  args: { a: 1, b: 0, c: 0, d: 1, e: x, f: y },
+});
+const BT: NamedOperator = { op: "beginText", args: null };
+const ET: NamedOperator = { op: "endText", args: null };
 
-const textsOf = (ops: NamedOp[]): string[] => glyphRuns([BT, ...ops, ET]).map((r) => r.text);
+const textsOf = (ops: NamedOperator[]): string[] => readRunsFromOperators([BT, ...ops, ET]).map((r) => r.text);
 
 describe("glyphRuns — where a run closes", () => {
   it("one font, glyphs side by side: one run", () => {
@@ -36,7 +39,7 @@ describe("glyphRuns — where a run closes", () => {
   });
 
   it("a font change closes the run, and the next run starts exactly where the last glyph's advance ends (« é » + « lectrique », fixture 48)", () => {
-    const runs = glyphRuns([BT, font("f2"), at(100, 700), show("é"), font("f1"), show("lectrique"), ET]);
+    const runs = readRunsFromOperators([BT, font("f2"), at(100, 700), show("é"), font("f1"), show("lectrique"), ET]);
     expect(runs.map((r) => r.text)).toEqual(["é", "lectrique"]);
     expect(runs.map((r) => r.fontId)).toEqual(["f2", "f1"]);
     expect(runs[1]!.x).toBeCloseTo(runs[0]!.x + runs[0]!.width, 6);
@@ -73,7 +76,7 @@ describe("glyphRuns — where a run closes", () => {
   });
 
   it("a marked-content boundary closes the run, and each run carries its own marked content", () => {
-    const runs = glyphRuns([
+    const runs = readRunsFromOperators([
       BT,
       font("f1"),
       at(100, 700),
@@ -172,7 +175,7 @@ describe("glyphRuns — where a run gets a space", () => {
 
 describe("glyphRuns — what a run carries", () => {
   it("origin, size and width come from the glyphs; the font is the `Tf` name", () => {
-    const [run] = glyphRuns([BT, font("g_d0_f1", 10), at(100, 700), show("abcd"), ET]);
+    const [run] = readRunsFromOperators([BT, font("g_d0_f1", 10), at(100, 700), show("abcd"), ET]);
     expect(run).toMatchObject({
       text: "abcd",
       x: 100,
@@ -207,18 +210,26 @@ describe("glyphRuns — what a run carries", () => {
 describe("SYNTHETIC italic: a shear of the text matrix (05/11/2026)", () => {
   // A caption written in the same font as the rest and slanted by the text matrix: an italic the PDF declares by its
   // geometry, not by its font. A rotation (b ≠ 0) is not one.
-  const sheared = (x: number, y: number, c: number, b = 0): NamedOp => ({
+  const sheared = (x: number, y: number, c: number, b = 0): NamedOperator => ({
     op: "setTextMatrix",
     args: { a: 1, b, c, d: 1, e: x, f: y },
   });
 
   it("🔴 a sheared fragment is italic, an upright one is not", () => {
-    const runs = glyphRuns([BT, font("F5", 8), at(10, 100), show("dont"), sheared(40, 100, 0.19), show("Adieu"), ET]);
+    const runs = readRunsFromOperators([
+      BT,
+      font("F5", 8),
+      at(10, 100),
+      show("dont"),
+      sheared(40, 100, 0.19),
+      show("Adieu"),
+      ET,
+    ]);
     expect(runs.map((r) => `${r.text}:${String(r.italic)}`)).toEqual(["dont:false", "Adieu:true"]);
   });
 
   it("a rotation is not an italic", () => {
-    const runs = glyphRuns([
+    const runs = readRunsFromOperators([
       BT,
       font("F5", 8),
       { op: "setTextMatrix", args: { a: 0, b: 1, c: -1, d: 0, e: 10, f: 100 } },

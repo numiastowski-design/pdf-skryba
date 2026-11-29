@@ -37,7 +37,7 @@ export {
   subpathsToSegments,
   translateMatrix,
 } from "doc-ir/internal";
-export { buildGridFromVectorLines, buildGridsFromVectorLines, withoutImageFrames } from "./vector-grid";
+export { buildGridFromVectorLines, buildGridsFromVectorLines, removeImageFrames } from "./vector-grid";
 export { findCellsByIntersection, isBoxesInVoidsRegion } from "./intersection-cells";
 export {
   buildGridFromAlignedRows,
@@ -46,10 +46,10 @@ export {
   identifyAlignedTableLines,
 } from "./aligned-grid";
 export { assignFragmentsToCells, groupFragmentsIntoRowBands, groupFragmentsIntoVisualLines } from "./fragment-cells";
-export { dominantTextSize } from "./text-size";
+export { findDominantTextSize } from "./text-size";
 export {
   detectColumnGutter,
   hasRepeatedSecondRhythm,
   looksLikeTextColumns,
-  verticalRhythm,
+  measureVerticalRhythm,
 } from "./column-discriminant";

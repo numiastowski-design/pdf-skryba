@@ -16,7 +16,7 @@
 
 import type { PdfObjectsDocument } from "./document";
 import { openPdfObjects } from "./document";
-import type { PdfDict, PdfValue } from "./objects";
+import type { PdfDictionary, PdfValue } from "./objects";
 import { parseIndirectObject } from "./parse";
 import { flateEncode, pngPredict } from "./stream-encoders.test.support";
 import { type Choices, modelOf, writeValue } from "./pdf-syntax-writer.test.support";
@@ -47,7 +47,7 @@ export interface SourceObject {
 export interface Source {
   readonly objects: readonly SourceObject[];
   /** The trailer keys a rewritten file carries: `Root`, `Info`, `ID` (§7.5.5 Table 15). */
-  readonly trailer: PdfDict;
+  readonly trailer: PdfDictionary;
 }
 
 const isStructureStream = (value: PdfValue): boolean => {
@@ -71,7 +71,7 @@ export function sourceOf(bytes: Uint8Array): Source {
       if (isStructureStream(parsed.value)) continue;
       objects.push({
         num,
-        gen: entry.gen,
+        gen: entry.generationNumber,
         raw: bytes.slice(entry.offset, parsed.end),
         value: parsed.value.kind === "stream" ? undefined : parsed.value,
       });
@@ -101,7 +101,7 @@ function normalized(doc: PdfObjectsDocument, value: PdfValue | undefined): unkno
 
 export interface Graph {
   readonly objects: ReadonlyMap<number, unknown>;
-  readonly trailer: PdfDict;
+  readonly trailer: PdfDictionary;
   readonly pages: readonly unknown[];
 }
 
@@ -112,7 +112,7 @@ export function graphOf(bytes: Uint8Array): Graph {
   const xref = readXref(bytes);
   const objects = new Map<number, unknown>();
   for (const [num, entry] of [...xref.entries].sort(([a], [b]) => a - b)) {
-    const value = doc.resolve({ kind: "ref", num, gen: entry.kind === "offset" ? entry.gen : 0 });
+    const value = doc.resolve({ kind: "ref", num, gen: entry.kind === "offset" ? entry.generationNumber : 0 });
     if (value !== undefined && isStructureStream(value)) continue;
     objects.set(num, normalized(doc, value));
   }

@@ -49,7 +49,7 @@ const BODIES = {
   // Text rendering mode 3: neither filled nor stroked.
   "invisible-mode": "BT 3 Tr /FX 12 Tf 40 600 Td (QXZJ) Tj ET",
   // EVERY glyph of the page in mode 3, readable words and unreadable ones alike: the reader keeps such a page's text
-  // (`pdf-hidden-text.ts#dropsModeHidden`, the rule written for an OCR layer). No picture under it: not a scan.
+  // (`pdf-hidden-text.ts#shouldDropModeHidden`, the rule written for an OCR layer). No picture under it: not a scan.
   "all-invisible": "BT 3 Tr /FH 12 Tf 40 700 Td (Scanned words) Tj /FX 12 Tf 0 -40 Td (QXZJ) Tj ET",
   // The same unreadable font painted once invisible, once visible.
   "invisible-and-visible": "BT 3 Tr /FX 12 Tf 40 600 Td (QX) Tj 0 Tr 0 -40 Td (ZJ) Tj ET",

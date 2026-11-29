@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { jpegImageObjectOf } from "./pdf-jpeg-images";
+import { decodeJpegImageObject } from "./pdf-jpeg-images";
 import { openPdfObjects } from "./pdf-objects/document";
 
 const RGB_24 = 3;
@@ -16,7 +16,7 @@ const FILE = new Uint8Array(readFileSync(join(__dirname, "../../fixtures/pdf/dig
 describe("jpegImageObjectOf: a CMYK JPEG image read by our decoder", () => {
   it("gives the RGB pixels pdf.js gave (measured 1/11/2026), at the image's size, in 24-bit format", () => {
     const doc = openPdfObjects(FILE);
-    const image = jpegImageObjectOf(doc, doc.pages()[0]!, "Im1", KINDS)!;
+    const image = decodeJpegImageObject(doc, doc.pages()[0]!, "Im1", KINDS)!;
     expect([image.width, image.height, image.kind, image.data.length]).toEqual([64, 48, RGB_24, 64 * 48 * 3]);
     expect(createHash("sha256").update(image.data).digest("hex")).toBe(RGB_SHA256);
   });
@@ -24,7 +24,7 @@ describe("jpegImageObjectOf: a CMYK JPEG image read by our decoder", () => {
   it("an image that is not a CMYK JPEG is not decoded here", () => {
     const ccitt = new Uint8Array(readFileSync(join(__dirname, "../../fixtures/pdf/60-Image-CCITT-Groupe4.pdf")));
     const doc = openPdfObjects(ccitt);
-    expect(jpegImageObjectOf(doc, doc.pages()[0]!, "Im1", KINDS)).toBeUndefined();
+    expect(decodeJpegImageObject(doc, doc.pages()[0]!, "Im1", KINDS)).toBeUndefined();
   });
 });
 
@@ -33,7 +33,7 @@ const RGB_GRAY_FILE = new Uint8Array(readFileSync(join(__dirname, "../../fixture
 describe("jpegImageObjectOf: the RGB and grey JPEGs", () => {
   it("the grey one gives exactly the bytes pdf.js gave (forceRGB)", () => {
     const doc = openPdfObjects(RGB_GRAY_FILE);
-    const image = jpegImageObjectOf(doc, doc.pages()[0]!, "Im2", KINDS)!;
+    const image = decodeJpegImageObject(doc, doc.pages()[0]!, "Im2", KINDS)!;
     expect([image.width, image.height, image.kind]).toEqual([64, 48, RGB_24]);
     expect(createHash("sha256").update(image.data).digest("hex")).toBe(
       "33d60156e7bfa766719ffa3a9b940512f62904fcb30bc53ca99664d416f09678",
@@ -42,7 +42,7 @@ describe("jpegImageObjectOf: the RGB and grey JPEGs", () => {
 
   it("the RGB one gives exactly the bytes pdf.js gave (forceRGB): pdf.js's YCbCr constants and rounding", () => {
     const doc = openPdfObjects(RGB_GRAY_FILE);
-    const image = jpegImageObjectOf(doc, doc.pages()[0]!, "Im1", KINDS)!;
+    const image = decodeJpegImageObject(doc, doc.pages()[0]!, "Im1", KINDS)!;
     expect(createHash("sha256").update(image.data).digest("hex")).toBe(
       "686f322e506e14970afa96958021a44c5575a906127aa439639b5feb87fdbb7b",
     );
@@ -71,7 +71,7 @@ describe("jpegImageObjectOf: the refused cases are not decoded here", () => {
     const smask = await fixtureWithImage((dict, ctx) => dict.set(PDFName.of("SMask"), ctx.obj(1)));
     for (const file of [smask]) {
       const doc = openPdfObjects(file);
-      expect(jpegImageObjectOf(doc, doc.pages()[0]!, "Im1", KINDS)).toBeUndefined();
+      expect(decodeJpegImageObject(doc, doc.pages()[0]!, "Im1", KINDS)).toBeUndefined();
     }
   });
 });
@@ -81,7 +81,7 @@ const YCCK_FILE = new Uint8Array(readFileSync(join(__dirname, "../../fixtures/pd
 describe("jpegImageObjectOf: a YCCK JPEG (transform 2, four components)", () => {
   it("gives exactly the RGB bytes pdf.js gave (forceRGB), after pdf.js's YCCK -> CMYK conversion", () => {
     const doc = openPdfObjects(YCCK_FILE);
-    const image = jpegImageObjectOf(doc, doc.pages()[0]!, "Im1", KINDS)!;
+    const image = decodeJpegImageObject(doc, doc.pages()[0]!, "Im1", KINDS)!;
     expect([image.width, image.height, image.kind]).toEqual([64, 48, RGB_24]);
     expect(createHash("sha256").update(image.data).digest("hex")).toBe(
       "e4ba8ebba36222a0c94814375dab4fba59aec57ed23f933e2acc33834899b0b9",
@@ -99,7 +99,7 @@ describe("jpegImageObjectOf: a /Decode, applied as pdf.js applied it (sample dec
     ["GrayDecode", "2f88d8f029a657c8"],
   ])("%s gives the bytes pdf.js gave", (name, prefix) => {
     const doc = openPdfObjects(DECODE_FILE);
-    const image = jpegImageObjectOf(doc, doc.pages()[0]!, name, KINDS)!;
+    const image = decodeJpegImageObject(doc, doc.pages()[0]!, name, KINDS)!;
     expect(createHash("sha256").update(image.data).digest("hex").slice(0, 16)).toBe(prefix);
   });
 });
@@ -126,14 +126,14 @@ describe("jpegImageObjectOf: a JPEG in an encrypted PDF (decrypted stream, filte
     );
     clearPdf.addPage([200, 200]).node.normalizedEntries().XObject.set(PDFName.of("Im1"), ref);
     const clearDoc = openPdfObjects(await clearPdf.save());
-    const clear = jpegImageObjectOf(clearDoc, clearDoc.pages()[0]!, "Im1", KINDS)!;
+    const clear = decodeJpegImageObject(clearDoc, clearDoc.pages()[0]!, "Im1", KINDS)!;
     expect([clear.width, clear.height, clear.data.length]).toEqual([64, 48, 64 * 48 * 3]);
 
     const file = new Uint8Array(readFileSync(join(__dirname, "../../fixtures/pdf/59-Document-Chiffre-RC4.pdf")));
     // The stream is NOT the JPEG in the file as written: an unencrypted fixture would make this test say nothing.
     expect(Buffer.from(file).includes(Buffer.from(jpeg.subarray(0, 64)))).toBe(false);
     const doc = openPdfObjects(file);
-    const image = jpegImageObjectOf(doc, doc.pages()[0]!, "Im1", KINDS)!;
+    const image = decodeJpegImageObject(doc, doc.pages()[0]!, "Im1", KINDS)!;
     expect([image.width, image.height]).toEqual([64, 48]);
     expect(createHash("sha256").update(image.data).digest("hex")).toBe(
       createHash("sha256").update(clear.data).digest("hex"),
@@ -146,7 +146,7 @@ describe("jpegImageObjectOf: a size that differs from the JPEG's: resampled to t
   // (measured 1/11/2026, byte-identical to ours).
   it("SizeMismatch gives the bytes pdf.js gave", () => {
     const doc = openPdfObjects(DECODE_FILE);
-    const image = jpegImageObjectOf(doc, doc.pages()[0]!, "SizeMismatch", KINDS)!;
+    const image = decodeJpegImageObject(doc, doc.pages()[0]!, "SizeMismatch", KINDS)!;
     expect([image.width, image.height]).toEqual([10, 10]);
     expect(createHash("sha256").update(image.data).digest("hex").slice(0, 16)).toBe("3bb50ebc62f0a7b0");
   });
@@ -157,7 +157,7 @@ describe("jpegImageObjectOf: a CMYK JPEG whose size differs, resampled as pdf.js
   it("gives the RGB bytes pdf.js gave", () => {
     const file = new Uint8Array(readFileSync(join(__dirname, "../../fixtures/pdf/digital-cmyk-size-jpeg.pdf")));
     const doc = openPdfObjects(file);
-    const image = jpegImageObjectOf(doc, doc.pages()[0]!, "Im1", KINDS)!;
+    const image = decodeJpegImageObject(doc, doc.pages()[0]!, "Im1", KINDS)!;
     expect([image.width, image.height]).toEqual([10, 10]);
     expect(createHash("sha256").update(image.data).digest("hex").slice(0, 16)).toBe("ec45c9c367c5e427");
   });
@@ -172,7 +172,7 @@ describe("jpegImageObjectOf: the bytes the object may hold", () => {
     // alone before decoding (far less than what is held once the byte-for-byte path abstains). A ceiling is held
     // by excess.
     const doc = openPdfObjects(FILE);
-    const image = jpegImageObjectOf(doc, doc.pages()[0]!, "Im1", KINDS)!;
+    const image = decodeJpegImageObject(doc, doc.pages()[0]!, "Im1", KINDS)!;
     const pixels = image.width * image.height * RGB_24;
     const declared = image.heldBytes!;
     expect(declared).toBeGreaterThan(pixels);

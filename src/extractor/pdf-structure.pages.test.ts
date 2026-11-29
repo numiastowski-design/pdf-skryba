@@ -1,10 +1,10 @@
 /** The structure tree is walked ONCE per document, not once per page (performance review of 02/11/2026, finding 1).
- *  `declaredStructureOf` used to walk the whole tree from `/StructTreeRoot` for each page and keep only that page's elements: pages
+ *  `readDeclaredStructure` used to walk the whole tree from `/StructTreeRoot` for each page and keep only that page's elements: pages
  *  times elements visits (9 million for 300 pages and 30 000 elements). */
 import { describe, expect, it } from "vitest";
 
 import { openPdfObjects } from "./pdf-objects/document";
-import { declaredStructureOf } from "./pdf-structure";
+import { readDeclaredStructure } from "./pdf-structure";
 
 /** A document of `pages` pages, each with `/StructParents` and ONE structure element (`/Pg` its page, MCIDs 0 and 1), under one root. */
 function pdfOfTaggedPages(pages: number): Uint8Array {
@@ -41,8 +41,8 @@ describe("declaredStructureOf : l'arbre de structure est parcouru une fois par d
   it("chaque page reçoit ses contenus, dans l'ordre de l'arbre", () => {
     const doc = openPdfObjects(pdfOfTaggedPages(PAGES));
     const pages = doc.pages();
-    expect(declaredStructureOf(doc, pages[0]!)?.declaredOrder).toEqual(["p5R_mc0", "p5R_mc1"]);
-    expect(declaredStructureOf(doc, pages[PAGES - 1]!)?.declaredOrder).toEqual([
+    expect(readDeclaredStructure(doc, pages[0]!)?.declaredOrder).toEqual(["p5R_mc0", "p5R_mc1"]);
+    expect(readDeclaredStructure(doc, pages[PAGES - 1]!)?.declaredOrder).toEqual([
       `p${5 + PAGES - 1}R_mc0`,
       `p${5 + PAGES - 1}R_mc1`,
     ]);
@@ -55,7 +55,7 @@ describe("declaredStructureOf : l'arbre de structure est parcouru une fois par d
       ...doc,
       resolve: (value: Parameters<typeof doc.resolve>[0]) => ((resolves += 1), doc.resolve(value)),
     };
-    for (const page of doc.pages()) declaredStructureOf(counting, page);
+    for (const page of doc.pages()) readDeclaredStructure(counting, page);
     expect(resolves, "un parcours par page ferait des dizaines de milliers de résolutions").toBeLessThan(PAGES * 40);
   });
 });

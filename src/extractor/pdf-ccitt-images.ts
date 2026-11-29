@@ -7,12 +7,12 @@
  *  NOT here: where the image is placed (`pdf-source.ts`), the decoder's bits (`codecs/ccitt-fax.ts`), the PNG (`png.ts`). */
 
 import { decodeCcittFax } from "./codecs/ccitt-fax";
-import { singleFilterOf, type PdfObjectsDocument } from "./pdf-objects/document";
-import { objectRefOf, pictureSizeOk, type PictureScope } from "./pdf-image-pixels";
+import { readSingleFilter, type PdfObjectsDocument } from "./pdf-objects/document";
+import { readObjectReferenceKey, isImageSizeAllowed, type PictureScope } from "./pdf-image-pixels";
 import type { PdfStream, PdfValue } from "./pdf-objects/objects";
-import { partOrAbsent } from "./pdf-objects/refusal";
+import { readOptionalPart } from "./pdf-objects/refusal";
 
-/** The object the image reader reads: `kind` is one of the image reader's pixel kinds (`ImageKindLike`). */
+/** The object the image reader reads: `kind` is one of the image reader's pixel kinds (`ImageKinds`). */
 export interface DecodedImageObject {
   /** The object number of the image (`<num>R`, or `<num>R<gen>` with its generation number): a block picture is read by
    *  it (`imageRef`). */
@@ -45,7 +45,7 @@ function readCcittStream(doc: PdfObjectsDocument, declared: PdfValue | undefined
   const dict = stream.dict;
   if (nameOf(doc.resolve(dict.get("Subtype"))) !== "Image") return undefined;
   if (isTrue(doc.resolve(dict.get("ImageMask")))) return undefined;
-  if (singleFilterOf(doc, dict) !== "CCITTFaxDecode") return undefined;
+  if (readSingleFilter(doc, dict) !== "CCITTFaxDecode") return undefined;
   return stream;
 }
 
@@ -69,11 +69,11 @@ function repackRows(
 }
 
 /** The CCITT image `name` of the page, as an object the image reader takes, or `undefined` when it is not one we decode. */
-export function ccittImageObjectOf(
+export function decodeCcittImageObject(
   doc: PdfObjectsDocument,
   scope: PictureScope,
   name: string,
-  grey1Kind: number,
+  greyOneBitKind: number,
 ): DecodedImageObject | undefined {
   const declared = doc.dictOf(scope.resources?.get("XObject"))?.get(name);
   const stream = readCcittStream(doc, declared);
@@ -84,13 +84,13 @@ export function ccittImageObjectOf(
   const height = numberOf(doc.resolve(dict.get("Height")));
   // 🔴 SECURITY BOUND: the buffers of `repackRows` are sized from these two numbers, so they are bounded BEFORE
   // anything is read.
-  if (width === undefined || height === undefined || !pictureSizeOk(width, height)) return undefined;
+  if (width === undefined || height === undefined || !isImageSizeAllowed(width, height)) return undefined;
   const decodeParms = doc.dictOf(doc.resolve(dict.get("DecodeParms")));
   const readParm = (key: string): PdfValue | undefined => doc.resolve(decodeParms?.get(key));
 
   // Decrypted when the file is encrypted (§7.6.2), NOT decoded: a CCITT stream is pixels, and `streamBytes` refuses to
   // decode it (`streams.ts`). A refusal of ours (a holder we cannot name) leaves the image unread here.
-  const raw = partOrAbsent(() => doc.rawStreamBytes(stream));
+  const raw = readOptionalPart(() => doc.rawStreamBytes(stream));
   if (raw === undefined) return undefined;
   // §7.4.6 Table 11: a missing K is 0 (Group 3, one-dimensional), missing Columns are 1728.
   const image = decodeCcittFax(raw, {
@@ -98,13 +98,13 @@ export function ccittImageObjectOf(
     EndOfLine: isTrue(readParm("EndOfLine")),
     EncodedByteAlign: isTrue(readParm("EncodedByteAlign")),
     BlackIs1: isTrue(readParm("BlackIs1")),
-    columns: numberOf(readParm("Columns")) ?? 1728,
-    rows: numberOf(readParm("Rows")) ?? height,
+    Columns: numberOf(readParm("Columns")) ?? 1728,
+    Rows: numberOf(readParm("Rows")) ?? height,
   });
   if (image === undefined) return undefined;
 
   const data = repackRows(image, width, height, hasInvertedDecode(doc, dict));
-  return { ref: objectRefOf(declared), width, height, kind: grey1Kind, data };
+  return { ref: readObjectReferenceKey(declared), width, height, kind: greyOneBitKind, data };
 }
 
 /** `/Decode [1 0]`: the samples are inverted (§8.9.5.2). Any other array, or none, keeps them. */

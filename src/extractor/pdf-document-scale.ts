@@ -5,20 +5,20 @@
 
 import type { PaintedBox } from "../layout/hidden-repaints";
 import { detectColumnGutter } from "../layout/geometry";
-import { documentColumnCut, documentColumnCuts, documentCutsRanked } from "../layout/gutter";
-import { gridCuts } from "../layout/column-grid";
+import { findDocumentColumnCut, findDocumentColumnCuts, rankDocumentCuts } from "../layout/gutter";
+import { findGridCuts } from "../layout/column-grid";
 import {
-  bodySizeOf,
+  findBodySize,
   DEFAULT_HEADING_SIZE_RATIO,
   MAX_LEVEL,
-  sizeClasses,
+  classifySizes,
   type HeadingLevel,
 } from "../layout/heading-sizes";
 import { isInBand, type GridBand } from "../layout/grid-band";
-import { quarterPoint } from "../layout/mode";
+import { roundToQuarterPoint } from "../layout/mode";
 import { detectPageFurniture, detectRepeatedHeadBlocks } from "../layout/page-furniture";
 import { groupItemsIntoLines } from "./pdf-lines";
-import { minOf } from "../lib/extent";
+import { computeMinimum } from "../lib/extent";
 import { toFragment } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
 import { SAME_LINE_PT } from "../layout/tolerances";
@@ -67,7 +67,7 @@ const gridOfDocument = (
   pages: readonly (readonly PdfTextRun[])[],
   evidence: Exclude<ColumnEvidence, "gutter">,
 ): DocumentCuts => {
-  const { all, dominant } = documentCutsRanked(pages, (page) => gridCuts(page, evidence));
+  const { all, dominant } = rankDocumentCuts(pages, (page) => findGridCuts(page, evidence));
   return { cut: dominant, all };
 };
 
@@ -79,7 +79,7 @@ const documentGutters = (
 ): DocumentCuts => {
   const pages = items.map((rawItems) => rawItems.filter((run) => !furniture.has(run)));
   if (evidence !== "gutter") return gridOfDocument(pages, evidence);
-  return { cut: documentColumnCut(pages), all: documentColumnCuts(pages) };
+  return { cut: findDocumentColumnCut(pages), all: findDocumentColumnCuts(pages) };
 };
 
 /**
@@ -123,7 +123,7 @@ const lettersBySizeOf = (items: readonly PdfTextRun[]): Map<number, number> => {
   for (const run of items) {
     if (run.rotated || run.text.trim().length === 0) continue;
     const letters = letterCount(run.text);
-    const size = quarterPoint(run.fontSize);
+    const size = roundToQuarterPoint(run.fontSize);
     charsBySize.set(size, (charsBySize.get(size) ?? 0) + letters);
   }
   return charsBySize;
@@ -162,7 +162,7 @@ const pageBodySizesOf = (items: readonly (readonly PdfTextRun[])[]): Set<number>
   const sizes = new Set<number>();
   for (const rawItems of items) {
     const letters = lettersBySizeOf(rawItems);
-    const body = bodySizeOf(letters);
+    const body = findBodySize(letters);
     if (body !== undefined && (letters.get(body) ?? 0) >= MIN_PAGE_BODY_LETTERS) sizes.add(body);
   }
   return sizes;
@@ -174,7 +174,7 @@ export const scaleOfPage = (
   scale: Pick<DocumentScale, "headingLevelOf" | "isBodySize" | "pageBodySizes">,
 ): PageScale => {
   const charsBySize = lettersBySizeOf(items);
-  const body = bodySizeOf(charsBySize);
+  const body = findBodySize(charsBySize);
   if (body === undefined || (charsBySize.get(body) ?? 0) < MIN_PAGE_BODY_LETTERS)
     return { ...scale, isSmallSize: () => false };
   const ratio = DEFAULT_HEADING_SIZE_RATIO;
@@ -201,12 +201,12 @@ export const scaleOfPage = (
     .sort((a, b) => b - a);
   const levels = rankedLevels(titles, scale.headingLevelOf, ratio);
   return {
-    headingLevelOf: (size) => levels.get(quarterPoint(size)),
+    headingLevelOf: (size) => levels.get(roundToQuarterPoint(size)),
     isBodySize: (size) => {
-      const quarter = quarterPoint(size);
+      const quarter = roundToQuarterPoint(size);
       return quarter < body * ratio && quarter * ratio > body;
     },
-    isSmallSize: (size) => quarterPoint(size) * ratio <= body,
+    isSmallSize: (size) => roundToQuarterPoint(size) * ratio <= body,
   };
 };
 
@@ -281,7 +281,7 @@ export const decideDocumentScale = (
   const pageLines = linesByPage.map((lines) =>
     lines.map((line) => ({
       y: line[0]!.y,
-      x: minOf(line, (run) => run.x),
+      x: computeMinimum(line, (run) => run.x),
       size: line[0]!.fontSize,
       text: line.map((run) => run.text).join(""),
     })),
@@ -318,7 +318,7 @@ export const decideDocumentScale = (
       if (furniture.has(run) || straddlesGutter.has(run)) continue;
       const characters = run.text.replace(/\s/g, "").length;
       if (characters === 0 || !(run.fontSize > 0)) continue;
-      const size = quarterPoint(run.fontSize);
+      const size = roundToQuarterPoint(run.fontSize);
       charsBySizeAll.set(size, (charsBySizeAll.get(size) ?? 0) + characters);
       const middle = run.y + run.fontSize / 2;
       if (isInBand(middle, bands)) continue;
@@ -336,14 +336,14 @@ export const decideDocumentScale = (
   // crumbs (two legal notices in a footer), and the body computed on them is wrong. No constant: the body measured
   // outside the tables is compared with the body measured on all the text, and when they differ the headings
   // abstain. Tried then dropped: a minimum count of lines, since a body of two lines at the real body size is valid.
-  const proseClasses = sizeClasses(charsBySize, undefined, { pageCount: items.length, lettersBySize, pagesBySize });
+  const proseClasses = classifySizes(charsBySize, undefined, { pageCount: items.length, lettersBySize, pagesBySize });
   const proseIsRepresentative =
-    proseClasses.bodySize !== undefined && proseClasses.bodySize === bodySizeOf(charsBySizeAll);
+    proseClasses.bodySize !== undefined && proseClasses.bodySize === findBodySize(charsBySizeAll);
   const classes = proseIsRepresentative
     ? proseClasses
     : { body: new Set<number>(), levels: new Map<number, HeadingLevel>() };
-  const headingLevelOf = (size: number): HeadingLevel | undefined => classes.levels.get(quarterPoint(size));
-  const isBodySize = (size: number): boolean => classes.body.has(quarterPoint(size));
+  const headingLevelOf = (size: number): HeadingLevel | undefined => classes.levels.get(roundToQuarterPoint(size));
+  const isBodySize = (size: number): boolean => classes.body.has(roundToQuarterPoint(size));
 
   // THE BODY TEXT AREA, measured on the whole DOCUMENT: the margins hold for every page, and a page carrying only a
   // centred title would otherwise define its area as that title. No constant: the leftmost and rightmost edges of the

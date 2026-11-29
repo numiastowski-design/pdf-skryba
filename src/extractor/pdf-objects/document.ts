@@ -11,16 +11,16 @@
  *  NOT here: the cross-reference section itself (`xref.ts`), decoding (`streams.ts`), the lexer (`parse.ts`), the
  *  standard security handler (`extractor/pdf-decrypt.ts`), content streams and fonts. */
 
-import { standardOutcome, type StandardSecurity } from "../pdf-decrypt";
+import { evaluateStandardSecurity, type StandardSecurity } from "../pdf-decrypt";
 import {
-  HEAP_PER_NODE,
+  HEAP_BYTES_PER_NODE,
   MAX_DOCUMENT_BYTES,
   MAX_OBJECT_STREAM_CACHE,
   MAX_PAGE_TREE_DEPTH,
   MAX_PAGES,
-  MAX_REF_HOPS,
+  MAX_REFERENCE_HOPS,
 } from "./bounds";
-import type { PdfDict, PdfRef, PdfStream, PdfValue } from "./objects";
+import type { PdfDictionary, PdfReference, PdfStream, PdfValue } from "./objects";
 import { parseIndirectObject } from "./parse";
 import { PdfObjectsRefusal } from "./refusal";
 import {
@@ -34,22 +34,22 @@ import { readXref, type Xref } from "./xref";
 
 /** One page of the tree, with what it inherited already applied. */
 export interface PdfPageEntry {
-  readonly ref: PdfRef;
-  readonly dict: PdfDict;
+  readonly ref: PdfReference;
+  readonly dict: PdfDictionary;
   /** `[x0, y0, x1, y1]`: the CropBox clipped to the MediaBox, corners normalised. */
   readonly view: readonly [number, number, number, number];
   /** A quarter turn in [0, 360); 0 when the file's value is not a multiple of 90. */
   readonly rotate: number;
-  readonly resources: PdfDict | undefined;
+  readonly resources: PdfDictionary | undefined;
 }
 
 export interface PdfObjectsDocument {
   /** The merged trailer of the chain (§7.5.6). */
-  trailer(): PdfDict;
+  trailer(): PdfDictionary;
   /** Follows references until a direct value; a direct value is returned as it is. */
   resolve(value: PdfValue | undefined): PdfValue | undefined;
   /** The dictionary of a dictionary or of a stream, references followed; `undefined` for anything else. */
-  dictOf(value: PdfValue | undefined): PdfDict | undefined;
+  dictOf(value: PdfValue | undefined): PdfDictionary | undefined;
   /** The decoded bytes of a stream, decrypted first when the document is encrypted (`streams.ts`). */
   streamBytes(stream: PdfStream): Uint8Array;
   /** The stream's bytes as the file holds them, decrypted when the document is encrypted, and NOT decoded: for a stream
@@ -67,7 +67,7 @@ export interface PdfObjectsDocument {
 /** What the page-tree walk needs of the document: nothing but two lookups. */
 interface ObjectLookups {
   resolve(value: PdfValue | undefined): PdfValue | undefined;
-  dictOf(value: PdfValue | undefined): PdfDict | undefined;
+  dictOf(value: PdfValue | undefined): PdfDictionary | undefined;
 }
 
 type Rectangle = readonly [number, number, number, number];
@@ -90,7 +90,7 @@ function intersectRectangles(one: Rectangle, other: Rectangle): Rectangle | unde
 }
 
 /** A rectangle of four numbers, references followed; `undefined` when the entry is absent or is not one. */
-function readRectangle(lookups: ObjectLookups, dict: PdfDict, key: string): Rectangle | undefined {
+function readRectangle(lookups: ObjectLookups, dict: PdfDictionary, key: string): Rectangle | undefined {
   const array = lookups.resolve(dict.get(key));
   if (array?.kind !== "array" || array.items.length !== 4) return undefined;
   const numbers = array.items.map((item) => {
@@ -103,7 +103,7 @@ function readRectangle(lookups: ObjectLookups, dict: PdfDict, key: string): Rect
 
 /** The inheritable attributes of §7.7.3.4 Table 30, as the walk carries them down the tree. */
 interface InheritedAttributes {
-  readonly resources: PdfDict | undefined;
+  readonly resources: PdfDictionary | undefined;
   readonly mediaBox: Rectangle | undefined;
   readonly cropBox: Rectangle | undefined;
   readonly rotate: number;
@@ -119,7 +119,7 @@ const NO_INHERITED_ATTRIBUTES: InheritedAttributes = {
 /** The attributes of one node: its own where it declares them, its parent's otherwise (§7.7.3.4). */
 function readInheritedAttributes(
   lookups: ObjectLookups,
-  dict: PdfDict,
+  dict: PdfDictionary,
   parent: InheritedAttributes,
 ): InheritedAttributes {
   const rotate = lookups.resolve(dict.get("Rotate"));
@@ -137,7 +137,7 @@ function normalizeRotate(rotate: number): number {
   return ((rotate % 360) + 360) % 360;
 }
 
-function createPageEntry(ref: PdfRef, dict: PdfDict, inherited: InheritedAttributes): PdfPageEntry {
+function createPageEntry(ref: PdfReference, dict: PdfDictionary, inherited: InheritedAttributes): PdfPageEntry {
   const { mediaBox, cropBox } = inherited;
   // MediaBox is required (Table 30): a page whose size nothing declares cannot be laid out, and we invent no size.
   if (mediaBox === undefined) throw new PdfObjectsRefusal("page-box", ref.num);
@@ -146,8 +146,8 @@ function createPageEntry(ref: PdfRef, dict: PdfDict, inherited: InheritedAttribu
 }
 
 interface PageTreeNode {
-  readonly ref: PdfRef;
-  readonly dict: PdfDict;
+  readonly ref: PdfReference;
+  readonly dict: PdfDictionary;
   readonly inherited: InheritedAttributes;
   readonly depth: number;
 }
@@ -181,7 +181,7 @@ function pushKids(
 
 /** §7.7.3: the leaves of the page tree, in order. An explicit stack, so depth is a counter checked before each
  *  descent and never the call stack; a node seen twice is a loop and refuses the document. */
-function walkPageTree(lookups: ObjectLookups, trailer: PdfDict): readonly PdfPageEntry[] {
+function walkPageTree(lookups: ObjectLookups, trailer: PdfDictionary): readonly PdfPageEntry[] {
   const catalog = lookups.dictOf(trailer.get("Root"));
   const treeRef = catalog?.get("Pages");
   const tree = lookups.dictOf(treeRef);
@@ -219,7 +219,7 @@ function walkPageTree(lookups: ObjectLookups, trailer: PdfDict): readonly PdfPag
 
 /** §7.6: what the trailer says about encryption, as the plain data `pdf-decrypt.ts` takes; `undefined` when the
  *  document is in the clear. */
-function readStandardSecurity(lookups: ObjectLookups, trailer: PdfDict): StandardSecurity | undefined {
+function readStandardSecurity(lookups: ObjectLookups, trailer: PdfDictionary): StandardSecurity | undefined {
   const encrypt = lookups.dictOf(trailer.get("Encrypt"));
   if (encrypt === undefined) return undefined;
   const filter = lookups.resolve(encrypt.get("Filter"));
@@ -260,7 +260,7 @@ interface Decryptor {
 function decodeOwnedStream(
   bytes: Uint8Array,
   stream: PdfStream,
-  owner: PdfRef | undefined,
+  owner: PdfReference | undefined,
   decryptor: Decryptor | undefined,
 ): Uint8Array {
   if (decryptor === undefined) return decodeStream(bytes, stream);
@@ -305,7 +305,7 @@ function decryptStrings(value: PdfValue, objectNumber: number, generation: numbe
 
 /** The entries of a dictionary, each value with its strings decrypted (`decryptStrings`), in the same order. */
 function decryptEntries(
-  entries: PdfDict,
+  entries: PdfDictionary,
   objectNumber: number,
   generation: number,
   decryptor: Decryptor,
@@ -330,7 +330,7 @@ export function remember<K, V>(cache: Map<K, V>, key: K, value: V, max: number):
 /** The decryptor read ONCE, its refusal KEPT: without keeping it, the second call would find no decryptor, take the
  *  clear-document path and decode ciphertext as if it were plain — plausible-looking wrong bytes, the one thing this
  *  module promises never to produce. */
-function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDict): () => Decryptor | undefined {
+function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): () => Decryptor | undefined {
   let hasRead = false;
   let decryptor: Decryptor | undefined;
   let refusal: unknown;
@@ -351,10 +351,10 @@ function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDict): () => Decry
 
 /** The decryptor of an encrypted document. A user password we do not have, or an algorithm `pdf-decrypt.ts` does not
  *  implement, is a REFUSAL: we never half-read a document. */
-function readDecryptor(lookups: ObjectLookups, trailer: PdfDict): Decryptor | undefined {
+function readDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): Decryptor | undefined {
   const security = readStandardSecurity(lookups, trailer);
   if (security === undefined) return undefined;
-  const outcome = standardOutcome(security);
+  const outcome = evaluateStandardSecurity(security);
   if (outcome.kind !== "decryptor") throw new PdfObjectsRefusal("encrypted");
   return outcome.decryptor;
 }
@@ -376,7 +376,7 @@ interface StreamReaders {
 function createStreamReaders(
   bytes: Uint8Array,
   spend: (count: number) => void,
-  owners: ReadonlyMap<number, PdfRef>,
+  owners: ReadonlyMap<number, PdfReference>,
   decryptor: () => Decryptor | undefined,
 ): StreamReaders {
   function streamBytes(stream: PdfStream): Uint8Array {
@@ -431,7 +431,7 @@ function createDocumentBudget(): (count: number) => void {
   };
 }
 
-/** A value with its references followed through `objectOf`, at most `MAX_REF_HOPS` of them. */
+/** A value with its references followed through `objectOf`, at most `MAX_REFERENCE_HOPS` of them. */
 function followReferences(
   value: PdfValue | undefined,
   objectOf: (objectNumber: number) => PdfValue | undefined,
@@ -440,7 +440,7 @@ function followReferences(
   let hops = 0;
   while (current?.kind === "ref") {
     hops += 1;
-    if (hops > MAX_REF_HOPS) throw new PdfObjectsRefusal("ref-hops", current.num);
+    if (hops > MAX_REFERENCE_HOPS) throw new PdfObjectsRefusal("ref-hops", current.num);
     current = objectOf(current.num);
   }
   return current;
@@ -458,13 +458,13 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
   const reading = new Set<number>();
   /** Which object a stream came from, by the offset of its first data byte: §7.6.2 decrypts a stream with the
    *  object number AND generation number of the object that holds it, and a `PdfStream` does not carry them. */
-  const owners = new Map<number, PdfRef>();
+  const owners = new Map<number, PdfReference>();
 
   function resolve(value: PdfValue | undefined): PdfValue | undefined {
     return followReferences(value, objectOf);
   }
 
-  function dictOf(value: PdfValue | undefined): PdfDict | undefined {
+  function dictOf(value: PdfValue | undefined): PdfDictionary | undefined {
     const resolved = resolve(value);
     if (resolved?.kind === "dict") return resolved.entries;
     return resolved?.kind === "stream" ? resolved.dict : undefined;
@@ -478,7 +478,7 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
   const { streamBytes, rawStreamBytes, imageStreamOf } = createStreamReaders(bytes, spend, owners, decryptor);
 
   /** §7.3.8.2: the integer a `/Length` reference names, or `undefined` when it cannot be had. */
-  function resolveLength(ref: PdfRef): number | undefined {
+  function resolveLength(ref: PdfReference): number | undefined {
     const value = objectOf(ref.num);
     return value?.kind === "number" && Number.isInteger(value.value) && value.value >= 0 ? value.value : undefined;
   }
@@ -499,20 +499,20 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     if (offset >= bytes.length) throw new PdfObjectsRefusal("xref-stale", objectNumber);
     const parsed = parseIndirectObject(bytes, offset, resolveLength);
     // The bytes read AND the nodes retained: two source bytes can retain one node, and the node is what weighs.
-    spend(parsed.end - offset + parsed.nodes * HEAP_PER_NODE);
+    spend(parsed.end - offset + parsed.nodes * HEAP_BYTES_PER_NODE);
     // THE CHECK that no byte scan makes: the table promised this object, GENERATION included — §7.3.10 makes the
     // generation number half of an object's identity, and an incremental update that bumps it while the old object
     // still sits at the offset is exactly how a table goes stale.
-    if (parsed.num !== objectNumber || parsed.gen !== generation)
+    if (parsed.objectNumber !== objectNumber || parsed.generationNumber !== generation)
       throw new PdfObjectsRefusal("xref-stale", objectNumber);
     if (parsed.value.kind === "stream")
-      owners.set(parsed.value.start, { kind: "ref", num: parsed.num, gen: parsed.gen });
+      owners.set(parsed.value.start, { kind: "ref", num: parsed.objectNumber, gen: parsed.generationNumber });
     // The `/Encrypt` dictionary is read to BUILD the decryptor, and its own strings are in the clear.
     if (objectNumber === encryptObjectNumber) return parsed.value;
     const activeDecryptor = decryptor();
     return activeDecryptor === undefined
       ? parsed.value
-      : decryptStrings(parsed.value, parsed.num, parsed.gen, activeDecryptor);
+      : decryptStrings(parsed.value, parsed.objectNumber, parsed.generationNumber, activeDecryptor);
   }
 
   function objectInContainer(objectNumber: number, containerNumber: number): PdfValue {
@@ -520,12 +520,12 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     // READING A MEMBER IS WORK, and it is counted: an object stream may name the SAME member thousands of times, each
     // one parsed then kept apart — two thousand pairs pointing at a one-megabyte dictionary fit in twenty kilobytes.
     spend(members.extentOf(objectNumber));
-    const member = members.valueOf(objectNumber);
+    const member = members.readMemberValue(objectNumber);
     // The table said this container holds the object and it does not: the table is stale.
     if (member === undefined) throw new PdfObjectsRefusal("xref-stale", objectNumber);
     // The nodes too, as on the uncompressed path: the compressed path is the one a hostile input builds for a few
     // kilobytes.
-    spend(member.nodes * HEAP_PER_NODE);
+    spend(member.nodes * HEAP_BYTES_PER_NODE);
     return member.value;
   }
 
@@ -537,13 +537,13 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     if (reading.has(objectNumber)) throw new PdfObjectsRefusal("length-unresolved", objectNumber);
     // §7.3.8.2: an indirect `/Length` goes back down into `objectOf`, and that descent is RECURSIVE. Without this
     // count, a thousand streams each of whose `/Length` points at the next would overflow the CALL STACK — a
-    // `RangeError`, not a refusal. `MAX_REF_HOPS` in `resolve` counts only its own hops, and `reading` only cycles.
-    if (reading.size >= MAX_REF_HOPS) throw new PdfObjectsRefusal("ref-hops", objectNumber);
+    // `RangeError`, not a refusal. `MAX_REFERENCE_HOPS` in `resolve` counts only its own hops, and `reading` only cycles.
+    if (reading.size >= MAX_REFERENCE_HOPS) throw new PdfObjectsRefusal("ref-hops", objectNumber);
     reading.add(objectNumber);
     try {
       const value =
         entry.kind === "offset"
-          ? objectAtOffset(objectNumber, entry.offset, entry.gen)
+          ? objectAtOffset(objectNumber, entry.offset, entry.generationNumber)
           : objectInContainer(objectNumber, entry.container);
       objects.set(objectNumber, value);
       return value;
@@ -563,7 +563,7 @@ const readName = (value: PdfValue | undefined): string | undefined =>
   value?.kind === "name" ? value.value : undefined;
 
 /** The one filter of a stream, as a name: `/Filter /X`, or `/Filter [/X]` (a one-element array, the same thing). */
-export function singleFilterOf(doc: PdfObjectsDocument, dict: ReadonlyMap<string, PdfValue>): string | undefined {
+export function readSingleFilter(doc: PdfObjectsDocument, dict: ReadonlyMap<string, PdfValue>): string | undefined {
   const filter = doc.resolve(dict.get("Filter"));
   if (filter?.kind === "array") return filter.items.length === 1 ? readName(doc.resolve(filter.items[0])) : undefined;
   return readName(filter);
@@ -571,9 +571,9 @@ export function singleFilterOf(doc: PdfObjectsDocument, dict: ReadonlyMap<string
 
 /** The IMAGE filter of a picture: alone, or the LAST of a chain whose other filters the stream reader undoes itself
  *  (`imageStreamOf`). `undefined` when the picture carries no image filter at all — then its bytes are samples, and
- *  `streamBytes` reads them. What an image decoder must ask instead of `singleFilterOf`, which answers `undefined` for
+ *  `streamBytes` reads them. What an image decoder must ask instead of `readSingleFilter`, which answers `undefined` for
  *  a chain of two and would leave a Flate-wrapped JPEG unread. */
-export function imageFilterOf(doc: PdfObjectsDocument, dict: ReadonlyMap<string, PdfValue>): string | undefined {
+export function readImageFilter(doc: PdfObjectsDocument, dict: ReadonlyMap<string, PdfValue>): string | undefined {
   const filter = doc.resolve(dict.get("Filter"));
   const last = filter?.kind === "array" ? readName(doc.resolve(filter.items.at(-1))) : readName(filter);
   return last !== undefined && IMAGE_FILTERS.has(last) ? last : undefined;

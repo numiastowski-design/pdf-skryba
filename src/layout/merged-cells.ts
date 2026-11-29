@@ -1,6 +1,6 @@
 /**
  * Which cells of a table are merged, read from the gaps in the separators, and how many top rows are the header
- * (`headerRowCount`, the rows that carry `<th>`).
+ * (`countHeaderRows`, the rows that carry `<th>`).
  * Not here: the grid itself (`./geometry.ts`), the cell text (`./cell-text.ts`), nor the map built from spans that are
  * already known (`buildMergeMap`).
  *
@@ -23,7 +23,7 @@
  */
 
 import type { ClassifiedLine, MergeMap, TableGrid } from "doc-ir/internal";
-import { unionLength } from "./intervals";
+import { measureUnionLength } from "./intervals";
 import { buildMergeMap } from "doc-ir/internal";
 import { splitByOrientation } from "doc-ir/internal";
 import { MIN_COVERAGE, SAME_POSITION_PT } from "./tolerances";
@@ -61,7 +61,7 @@ export function detectColumnSpans(lines: readonly ClassifiedLine[], grid: TableG
       if (height <= 0) return false;
       // The UNION of the overlaps, never their SUM: a document that REPAINTS its strokes would count two stacked
       // segments twice, and a separator covering half a band would pass the threshold, so that no merge is detected.
-      const coveredLength = unionLength(
+      const coveredLength = measureUnionLength(
         verticals
           .filter((vertical) => Math.abs(vertical.x - position) <= SAME_POSITION_TOLERANCE)
           .map((vertical) => [Math.max(vertical.yMin, bottom), Math.min(vertical.yMax, top)] as const)
@@ -138,7 +138,7 @@ function detectRowMerges(lines: readonly ClassifiedLine[], grid: TableGrid): boo
         rowMerges.push(false);
         continue;
       }
-      const coveredLength = unionLength(
+      const coveredLength = measureUnionLength(
         strokesAtBoundary
           .map((horizontal) => [Math.max(horizontal.xMin, left), Math.min(horizontal.xMax, right)] as const)
           .filter(([low, high]) => high > low),
@@ -158,6 +158,6 @@ function detectRowMerges(lines: readonly ClassifiedLine[], grid: TableGrid): boo
  *
  * With no vertical merge the value is 1: the first row is the header.
  */
-export function headerRowCount(merge: MergeMap | undefined): number {
+export function countHeaderRows(merge: MergeMap | undefined): number {
   return Math.max(1, ...(merge?.cells ?? []).filter((cell) => cell.row === 0).map((cell) => cell.rowspan));
 }

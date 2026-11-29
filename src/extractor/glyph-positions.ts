@@ -5,7 +5,7 @@
  *  other text, sees the same letters as the rest of the pipeline.
  *  Decides: that a glyph whose text is a CONTROL character is not published at all, and that a control inside a glyph's
  *  text is removed (`withoutControls`); and that reading the glyphs (`readGlyphs`) is SEPARATE from leaving the hidden
- *  ones out and merging overpaint (`filteredGlyphs`), `buildGlyphFragments` being the two in a row: a caller that
+ *  ones out and merging overpaint (`filterGlyphs`), `buildGlyphFragments` being the two in a row: a caller that
  *  decides its hide policy FROM the glyphs filters them instead of walking the operators a second time.
  *  NOT here: decoding the operators themselves (`extractor/pdf-ops-ours.ts`, `extractor/pdf-ops.ts`), nor what the
  *  positions prove (`layout/**`, `extractor/pdf.ts`).
@@ -62,10 +62,16 @@
  */
 
 import { ReaderError } from "doc-ir";
-import { maxOf, minOf } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import { symbolFontText } from "doc-ir/internal";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX, translateMatrix, type Matrix2D } from "../layout/geometry";
-import { GRAPHICS_STATE_MAX_DEPTH, GraphicsStateStack, HiddenLayerStack, readFormMatrix, type PdfOp } from "./pdf-ops";
+import {
+  GRAPHICS_STATE_MAX_DEPTH,
+  GraphicsStateStack,
+  HiddenLayerStack,
+  readFormMatrix,
+  type PdfOperator,
+} from "./pdf-ops";
 import { dropDoubleDraws } from "./glyph-double-draw";
 import { composeAccents } from "./glyph-accents";
 
@@ -73,10 +79,10 @@ export { GRAPHICS_STATE_MAX_DEPTH };
 
 /** An operation of the stream, already named and UNFOLDED — see `./pdf-ops`, the only file to know the encoding of the
  *  arguments. Alias kept for the callers; the type lives behind the boundary. */
-export type NamedOp = PdfOp;
+export type NamedOperator = PdfOperator;
 
 /** What the glyph builder REFUSES to guess, as a closed tag set where it throws: the caller classifies the abstention by
- *  its class and tag (`pdf-source.ts#textUnreadReasonOf`), never by reading its message, which it drops. */
+ *  its class and tag (`pdf-source.ts#classifyTextUnreadReason`), never by reading its message, which it drops. */
 export type GlyphAbstentionTag = "vertical-writing" | "text-operator";
 
 export class GlyphBuilderAbstention extends ReaderError {
@@ -140,7 +146,7 @@ export interface GlyphFragment {
    * a drop cap or a title effect, not bold.
    */
   stroked: boolean;
-  /** The link this glyph's words are tied to (`pdf-links.ts#linkTieOfPage`), set on a copy by `pdf.ts`; what a table
+  /** The link this glyph's words are tied to (`pdf-links.ts#buildPageLinkTie`), set on a copy by `pdf.ts`; what a table
    *  cell, built from glyphs, reads. Absent on a glyph without a link. */
   href?: string;
   /**
@@ -169,8 +175,8 @@ export interface GlyphFragment {
   /** Is any open marked-content level an `/Artifact`? */
   artifact?: boolean;
   /** Set ONLY by `readGlyphs`, on the stand-in of a glyph whose font could not be read (`read: "not-ours"`): its
-   *  text is empty, `filteredGlyphs` never publishes it. It is placed and marked like any other glyph so that ONE filter
-   *  says whether that glyph would have been published (`unreadFontKept`). */
+   *  text is empty, `filterGlyphs` never publishes it. It is placed and marked like any other glyph so that ONE filter
+   *  says whether that glyph would have been published (`isUnreadFontKept`). */
   unreadFont?: true;
 }
 
@@ -188,7 +194,7 @@ interface GlyphLike {
   isSpace?: boolean;
   /** Set on a glyph of a VERTICAL font only (`pdf-ops-ours.ts`). */
   vmetric?: unknown;
-  /** Who read the glyph (`pdf-glyph-source.ts#OurGlyph.read`): `"not-ours"` for a font we could not read. */
+  /** Who read the glyph (`pdf-glyph-source.ts#DecodedGlyph.read`): `"not-ours"` for a font we could not read. */
   read?: unknown;
 }
 
@@ -293,9 +299,9 @@ const CLIP_ONLY_MODE = 7;
  *  unpainted stencil is published. */
 export const INVISIBLE_TEXT_MODES: ReadonlySet<number> = new Set([3]);
 
-/** Is a glyph a viewer does not show left out? A hidden layer always; a mode 3 glyph only when `dropModeHidden`. */
-export const isGlyphDropped = (hidden: GlyphFragment["hidden"], dropModeHidden: boolean): boolean =>
-  hidden === "layer" || hidden === "paint" || (hidden === "mode" && dropModeHidden);
+/** Is a glyph a viewer does not show left out? A hidden layer always; a mode 3 glyph only when `shouldDropModeHidden`. */
+export const isGlyphDropped = (hidden: GlyphFragment["hidden"], shouldDropModeHidden: boolean): boolean =>
+  hidden === "layer" || hidden === "paint" || (hidden === "mode" && shouldDropModeHidden);
 
 /** How `buildGlyphFragments` treats glyphs a viewer does not show ("nothing invisible is published"). */
 export interface HidePolicy {
@@ -303,7 +309,7 @@ export interface HidePolicy {
   isLayerVisible: (group: unknown) => boolean;
   /** Drop mode 3 glyphs. False on a page whose every glyph is invisible: that is an OCR layer over a scan, which
    *  stays published (the `ocrLayer` verdict of `pdf-table-detector.ts`). */
-  dropModeHidden: boolean;
+  shouldDropModeHidden: boolean;
 }
 
 /** Text rendering modes that FILL THEN STROKE — fake bold. Mode 1
@@ -315,7 +321,7 @@ const STROKED_TEXT_MODES = new Set([2, 6]);
  *  colours, paths and images, which do not concern us. */
 const looksLikeTextOperator = (op: string): boolean => /text|font|leading|charspac|wordspac|hscale/i.test(op);
 
-/** `transform` and `setTextMatrix` ALREADY arrive as a `Matrix2D` (`pdf-ops-ours.ts`, `pdf-ops.ts#decodeOps`). This
+/** `transform` and `setTextMatrix` ALREADY arrive as a `Matrix2D` (`pdf-ops-ours.ts`, `pdf-ops.ts#decodeOperators`). This
  *  module only knows ordinary matrices; if it receives anything else, it throws rather than build on an invented
  *  geometry. */
 const readMatrixOperand = (args: unknown, op: string): Matrix2D => {
@@ -349,24 +355,24 @@ const readNumberOperand = (args: unknown, index: number): number => {
  * table published on invented coordinates.
  */
 export function buildGlyphFragments(
-  ops: readonly NamedOp[],
+  ops: readonly NamedOperator[],
   hide?: HidePolicy,
   fontScaleOf?: FontScaleOf,
   symbolFontOf?: SymbolFontOf,
 ): GlyphFragment[] {
-  return filteredGlyphs(readGlyphs(ops, hide?.isLayerVisible, fontScaleOf, symbolFontOf), hide);
+  return filterGlyphs(readGlyphs(ops, hide?.isLayerVisible, fontScaleOf, symbolFontOf), hide);
 }
 
 /** The second half of `buildGlyphFragments`: the glyphs `readGlyphs` gave, the hidden ones left out, overpaint merged. A caller that has already
  *  read the glyphs (to decide the hide policy from them) passes them here instead of walking the operators a second time. */
-export function filteredGlyphs(all: GlyphFragment[], hide?: HidePolicy): GlyphFragment[] {
+export function filterGlyphs(all: GlyphFragment[], hide?: HidePolicy): GlyphFragment[] {
   const readable = hasVisibleText(all);
   const kept: GlyphFragment[] = [];
   // `unpainted` is a marker for the filter only: it is taken out of the published glyph. `hidden` too — and it is
   // stripped on BOTH paths, since a size mark is set whether or not the page has a hiding policy.
   // eslint-disable-next-line sonarjs/no-unused-vars -- rest-destructure to omit a key from the published glyph
   for (const { hidden, unpainted: _unpainted, ...glyph } of all) {
-    // The stand-in of an unreadable font's glyph is never published: it only feeds `unreadFontKept`.
+    // The stand-in of an unreadable font's glyph is never published: it only feeds `isUnreadFontKept`.
     if (glyph.unreadFont === true || isFilteredOut(hidden, readable, hide)) continue;
     kept.push(glyph);
   }
@@ -376,7 +382,7 @@ export function filteredGlyphs(all: GlyphFragment[], hide?: HidePolicy): GlyphFr
 /** Would a glyph of a font we could not read have been PUBLISHED, its font readable? The one filter of the published
  *  text (`isFilteredOut`, the same page-level `readable`) decides, on the stand-ins `readGlyphs` places (nothing
  *  invisible in the source is published nor expected, so an invisible glyph of such a font is no missing word). */
-export function unreadFontKept(all: readonly GlyphFragment[], hide?: HidePolicy): boolean {
+export function isUnreadFontKept(all: readonly GlyphFragment[], hide?: HidePolicy): boolean {
   const readable = hasVisibleText(all);
   return all.some((glyph) => glyph.unreadFont === true && !isFilteredOut(glyph.hidden, readable, hide));
 }
@@ -394,7 +400,9 @@ const hasVisibleText = (all: readonly GlyphFragment[]): boolean =>
 /** Is a glyph with this mark left out of the published text? `size` and `clip` hold without a hiding policy:
  *  neither a size nor an empty clip shows in an operator, so no pre-scan can announce them. */
 const isFilteredOut = (hidden: GlyphFragment["hidden"], readable: boolean, hide: HidePolicy | undefined): boolean =>
-  hidden === "size" || hidden === "clip" ? readable : hide !== undefined && isGlyphDropped(hidden, hide.dropModeHidden);
+  hidden === "size" || hidden === "clip"
+    ? readable
+    : hide !== undefined && isGlyphDropped(hidden, hide.shouldDropModeHidden);
 
 /** The open marked-content levels of a page: their `/MCID`s and which are an `/Artifact`. Both answers a glyph needs are kept
  *  up to date on push and pop, so that reading them is O(1) however deep the stack (a hostile page opens a million `BDC`
@@ -421,7 +429,7 @@ export class MarkedContentStack {
     return this.mcids[this.mcids.length - 1];
   }
 
-  get inArtifact(): boolean {
+  get isInArtifact(): boolean {
     return this.artifactDepth > 0;
   }
 }
@@ -603,10 +611,10 @@ function rememberShelterBox(points: readonly { x: number; y: number }[], walk: G
   const { ctm } = walk.stack.current;
   const placed = points.map((point) => applyMatrix(ctm, point.x, point.y));
   walk.shelterBoxes.push({
-    xMin: minOf(placed, (point) => point.x),
-    xMax: maxOf(placed, (point) => point.x),
-    yMin: minOf(placed, (point) => point.y),
-    yMax: maxOf(placed, (point) => point.y),
+    xMin: computeMinimum(placed, (point) => point.x),
+    xMax: computeMaximum(placed, (point) => point.x),
+    yMin: computeMinimum(placed, (point) => point.y),
+    yMax: computeMaximum(placed, (point) => point.y),
   });
 }
 
@@ -783,7 +791,7 @@ function readGlyphMark(
 ): Pick<GlyphFragment, "hidden" | "unpainted"> {
   if (height < MIN_VISIBLE_HEIGHT) return SIZE_MARK;
   if (isLayerVisible === undefined) return NO_MARK;
-  return readHiddenMark(walk.layers.hidden, textRenderMode, isWhiteOnBarePageAt(walk, origin.x, origin.y));
+  return readHiddenMark(walk.layers.isHidden, textRenderMode, isWhiteOnBarePageAt(walk, origin.x, origin.y));
 }
 
 function readHiddenMark(
@@ -836,7 +844,7 @@ const withoutControls = (text: string): string => text.replace(CONTROL_CHARACTER
 
 /** What a shown glyph places: its text without controls, or — for a glyph of a font we could not read
  *  (`read: "not-ours"`) — a stand-in with no text, placed and marked like the others so the filter of the
- *  published text can judge it (`unreadFontKept`); `undefined` for a glyph that places nothing (no text, or only
+ *  published text can judge it (`isUnreadFontKept`); `undefined` for a glyph that places nothing (no text, or only
  *  invented control characters). */
 function readPlacedText(shown: GlyphLike, inSymbolFont: boolean): { text: string; unreadFont?: true } | undefined {
   const unicode = readGlyphUnicode(shown.unicode, inSymbolFont);
@@ -878,7 +886,7 @@ function showGlyphs(
   const fontScale = readFontScale(walk, fontName);
   const inSymbolFont = isSymbolFontInWalk(walk, fontName);
   const mcid = walk.markedContent.innermostMcid;
-  const artifact = walk.markedContent.inArtifact;
+  const artifact = walk.markedContent.isInArtifact;
   for (const item of items) {
     if (typeof item === "number") {
       // Kerning of a TJ: a NEGATIVE number moves to the right.
@@ -940,7 +948,7 @@ function showGlyphs(
  * its `EMC`, whatever the graphics state does meanwhile.
  */
 export function readGlyphs(
-  ops: readonly NamedOp[],
+  ops: readonly NamedOperator[],
   isLayerVisible?: (group: unknown) => boolean,
   fontScaleOf?: FontScaleOf,
   symbolFontOf?: SymbolFontOf,

@@ -29,7 +29,7 @@ import { createInflate } from "node:zlib";
  */
 export interface ObjectStreamSource {
   /** The file's trailer declares an `/Encrypt` (ISO 32000-1 §7.6.1). */
-  readonly encrypted: boolean;
+  readonly isEncrypted: boolean;
   /** Bytes one stream may decode to. */
   readonly maxDecodedStreamBytes: number;
   /** Bytes all the counted streams may decode to, together. */
@@ -152,7 +152,7 @@ function measureInflatedLength(data: Uint8Array, limit: number): Promise<number>
 export async function assertObjectStreamsBounded(bytes: Uint8Array, source: ObjectStreamSource): Promise<void> {
   const { maxDecodedStreamBytes, maxDocumentBytes } = source;
   const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
-  const isEncrypted = source.encrypted;
+  const isEncrypted = source.isEncrypted;
   let total = 0;
   let regionStart = 0;
   const nextKeyword = createStreamKeywordFinder(text);

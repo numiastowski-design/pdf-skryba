@@ -7,32 +7,32 @@
 import { describe, expect, it } from "vitest";
 
 import { ReaderError } from "doc-ir";
-import { MAX_SHELTER_BOXES_PER_PAGE, readGlyphs, type NamedOp } from "./glyph-positions";
+import { MAX_SHELTER_BOXES_PER_PAGE, readGlyphs, type NamedOperator } from "./glyph-positions";
 
 const glyph = (unicode: string, width = 500): Record<string, unknown> => ({ unicode, width, isSpace: false });
 const matrix = (e: number, f: number) => ({ a: 1, b: 0, c: 0, d: 1, e, f });
 
 /** `BT /F 10 Tf <ops> ET`, one glyph "x" shown at x = 100 after the given operators. */
-const show = (text: string, at = 0): NamedOp[] => [
+const show = (text: string, at = 0): NamedOperator[] => [
   { op: "setTextMatrix", args: matrix(100 + at, 700) },
   { op: "showText", args: [[glyph(text)]] },
 ];
-const header: NamedOp[] = [
+const header: NamedOperator[] = [
   { op: "beginText", args: null },
   { op: "setFont", args: ["f1", 10] },
 ];
 const visible = (group: unknown): boolean => group !== "off";
-const OC_OFF: NamedOp = { op: "beginMarkedContentProps", args: ["OC", "off"] };
-const OC_ON: NamedOp = { op: "beginMarkedContentProps", args: ["OC", "on"] };
-const EMC: NamedOp = { op: "endMarkedContent", args: null };
-const marks = (ops: NamedOp[], layer: ((g: unknown) => boolean) | undefined = visible) =>
+const OC_OFF: NamedOperator = { op: "beginMarkedContentProps", args: ["OC", "off"] };
+const OC_ON: NamedOperator = { op: "beginMarkedContentProps", args: ["OC", "on"] };
+const EMC: NamedOperator = { op: "endMarkedContent", args: null };
+const marks = (ops: NamedOperator[], layer: ((g: unknown) => boolean) | undefined = visible) =>
   readGlyphs([...header, ...ops], layer).map(
     (g) => `${g.text}:${g.hidden ?? (g.unpainted === true ? "unpainted" : "-")}`,
   );
 
 describe("readGlyphs - what a viewer does not show", () => {
   it("without a verdict nothing is flagged, whatever the document says", () => {
-    const ops: NamedOp[] = [OC_OFF, { op: "setTextRenderingMode", args: [3] }, ...show("a"), EMC];
+    const ops: NamedOperator[] = [OC_OFF, { op: "setTextRenderingMode", args: [3] }, ...show("a"), EMC];
     const [g] = readGlyphs([...header, ...ops]);
     expect(g!.text).toBe("a");
     expect("hidden" in g!).toBe(false);
@@ -94,7 +94,7 @@ describe("readGlyphs - what a viewer does not show", () => {
   });
 
   it("the layer stack is independent of q/Q: a Q inside the section does not show the layer again", () => {
-    const ops: NamedOp[] = [
+    const ops: NamedOperator[] = [
       { op: "save", args: null },
       OC_OFF,
       { op: "restore", args: null },
@@ -103,7 +103,7 @@ describe("readGlyphs - what a viewer does not show", () => {
       ...show("b", 50),
     ];
     expect(marks(ops)).toEqual(["a:layer", "b:-"]);
-    const nested: NamedOp[] = [OC_OFF, OC_ON, ...show("a"), EMC, ...show("b", 50), EMC, ...show("c", 100)];
+    const nested: NamedOperator[] = [OC_OFF, OC_ON, ...show("a"), EMC, ...show("b", 50), EMC, ...show("c", 100)];
     expect(marks(nested)).toEqual(["a:layer", "b:layer", "c:-"]);
   });
 
@@ -132,7 +132,7 @@ describe("readGlyphs - form XObjects and the other operators", () => {
   });
 
   it("a form is a graphics state of its own: cm, Tf and Tc inside it are gone after its end", () => {
-    const ops: NamedOp[] = [
+    const ops: NamedOperator[] = [
       ...header,
       { op: "paintFormXObjectBegin", args: [[1, 0, 0, 1, 0, 0]] },
       { op: "transform", args: matrix(5, 0) },
@@ -148,7 +148,7 @@ describe("readGlyphs - form XObjects and the other operators", () => {
   });
 
   it("cm composes with the CTM, and T*, TD, Ts and Tz read the state they set", () => {
-    const ops: NamedOp[] = [
+    const ops: NamedOperator[] = [
       ...header,
       { op: "transform", args: { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 } },
       { op: "setLeadingMoveText", args: [10, -14] },
@@ -206,7 +206,7 @@ describe("readGlyphs - form XObjects and the other operators", () => {
   });
 
   it("a kerning number moves the text matrix by itself: the character spacing is not added for it", () => {
-    const ops: NamedOp[] = [
+    const ops: NamedOperator[] = [
       ...header,
       { op: "setCharSpacing", args: [2] },
       { op: "setTextMatrix", args: matrix(100, 700) },
@@ -218,7 +218,7 @@ describe("readGlyphs - form XObjects and the other operators", () => {
   });
 
   it("a glyph with no text is not a fragment, but it still advances the text matrix; a missing width advances by the spacing only", () => {
-    const ops: NamedOp[] = [
+    const ops: NamedOperator[] = [
       ...header,
       { op: "setTextMatrix", args: matrix(100, 700) },
       {
@@ -239,8 +239,8 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
   // Federal Register `sd-4133285`: the typesetter's line « VerDate Sep<11>2014 … » and the margin stamp « asabaliauskas on
   // DSK5VPTVN1PROD with NOTICES » are drawn after `1 g` — white on the white page, 6.5 pt: present in the text, invisible
   // on paper, and published as a false footer. White text over a dark fill painted BEFORE it is what a viewer shows.
-  const fill = (hex: string): NamedOp => ({ op: "setFillRGBColor", args: [hex] });
-  const box = (x0: number, y0: number, x1: number, y1: number): NamedOp => ({
+  const fill = (hex: string): NamedOperator => ({ op: "setFillRGBColor", args: [hex] });
+  const box = (x0: number, y0: number, x1: number, y1: number): NamedOperator => ({
     op: "constructPath",
     args: {
       paintOp: 0,
@@ -283,7 +283,7 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
 
   it("🔴 a white digit on a coloured DISC is shown: the box of a path of curves is its `minMax`, not its decoded points", () => {
     // The disc of `pdf.test.ts#makePdfWithDiscInCell`: moveTo then four curves, which the subpath decoder stops at.
-    const disc: NamedOp = {
+    const disc: NamedOperator = {
       op: "constructPath",
       args: { paintOp: 0, paint: "fill", subpaths: [[{ x: 115, y: 700 }]], minMax: [85, 685, 115, 715] },
     };
@@ -292,7 +292,7 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
 
   it("🔴 a white title over a painted IMAGE is shown (safedocs 0000669, a cover on a full-page photo)", () => {
     // The image is drawn in the unit square under the CTM: `q 400 0 0 300 50 600 cm /Im1 Do Q` covers (50..450, 600..900).
-    const photo: NamedOp[] = [
+    const photo: NamedOperator[] = [
       { op: "save", args: null },
       { op: "transform", args: { a: 400, b: 0, c: 0, d: 300, e: 50, f: 600 } },
       { op: "paintImageXObject", args: ["Im1", undefined] },
@@ -303,7 +303,7 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
   });
 
   it("🔴 white text over a box filled in a colour we do not convert is shown (review 06/11/2026, point 1)", () => {
-    const unknown: NamedOp = { op: "setFillColourUnknown", args: null };
+    const unknown: NamedOperator = { op: "setFillColourUnknown", args: null };
     expect(marks([unknown, box(50, 650, 400, 750), fill("#ffffff"), ...show("a")])).toEqual(["a:-"]);
   });
 
@@ -313,7 +313,7 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
   });
 
   it("🔴 past the cap of shelter boxes, white text is NOT dropped: the bias is « we publish » (review 06/11/2026, point 13)", () => {
-    const far = (i: number): NamedOp => box(1000 + i, 5000, 1001 + i, 5001);
+    const far = (i: number): NamedOperator => box(1000 + i, 5000, 1001 + i, 5001);
     const boxes = Array.from({ length: MAX_SHELTER_BOXES_PER_PAGE + 5 }, (_, i) => far(i));
     expect(marks([fill("#003366"), ...boxes, fill("#ffffff"), ...show("a")])).toEqual(["a:-"]);
     const few = Array.from({ length: 5 }, (_, i) => far(i));
@@ -321,7 +321,7 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
   });
 
   it("🔴 white OUTLINE text (render mode 1 or 5) is shown, the stroke being visible (review 06/11/2026, point 2)", () => {
-    const mode = (m: number): NamedOp => ({ op: "setTextRenderingMode", args: [m] });
+    const mode = (m: number): NamedOperator => ({ op: "setTextRenderingMode", args: [m] });
     expect(marks([fill("#ffffff"), mode(1), ...show("a")])).toEqual(["a:-"]);
     expect(marks([fill("#ffffff"), mode(5), ...show("a")])).toEqual(["a:-"]);
     expect(marks([fill("#ffffff"), mode(0), ...show("a")])).toEqual(["a:paint"]);

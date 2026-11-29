@@ -18,8 +18,8 @@ const VECTOR_OPTIONS: CcittOptions = {
   EndOfLine: false,
   EncodedByteAlign: false,
   BlackIs1: false,
-  columns: 24,
-  rows: 20,
+  Columns: 24,
+  Rows: 20,
 };
 
 /** The hash of the rows, the bits of each row's last byte beyond the columns left out. */
@@ -48,7 +48,7 @@ describe("decodeCcittFax: the CCITT decoder, once checked against pdf.js on the 
   });
 
   it("vertical codes with no change are white rows (V0: one 1 bit per row)", () => {
-    const image = decodeCcittFax(Uint8Array.from([0xff, 0xff]), { ...VECTOR_OPTIONS, rows: 8 })!;
+    const image = decodeCcittFax(Uint8Array.from([0xff, 0xff]), { ...VECTOR_OPTIONS, Rows: 8 })!;
     expect(image.bits.every((b) => b === 0xff)).toBe(true);
   });
 
@@ -65,7 +65,7 @@ describe("decodeCcittFax: the CCITT decoder, once checked against pdf.js on the 
   });
 
   it("an image too large is refused, as PDFium refuses more than 65,535 pixels a side", () => {
-    expect(decodeCcittFax(VECTOR, { ...VECTOR_OPTIONS, columns: 70000 })).toBeUndefined();
-    expect(decodeCcittFax(VECTOR, { ...VECTOR_OPTIONS, columns: 60000, rows: 60000 })).toBeUndefined();
+    expect(decodeCcittFax(VECTOR, { ...VECTOR_OPTIONS, Columns: 70000 })).toBeUndefined();
+    expect(decodeCcittFax(VECTOR, { ...VECTOR_OPTIONS, Columns: 60000, Rows: 60000 })).toBeUndefined();
   });
 });

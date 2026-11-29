@@ -12,7 +12,7 @@ import { inflateSync } from "node:zlib";
 
 import { unfilterPngRows } from "doc-ir/internal";
 import { MAX_DECODED_STREAM_BYTES, MAX_FILTER_CHAIN, MAX_OBJECT_STREAM_MEMBERS } from "./bounds";
-import type { PdfDict, PdfStream, PdfValue } from "./objects";
+import type { PdfDictionary, PdfStream, PdfValue } from "./objects";
 import { parseValue } from "./parse";
 import { PdfObjectsRefusal } from "./refusal";
 
@@ -192,7 +192,7 @@ function nextLzwCodeLength(tableSize: number, codeLength: number): number {
 /** §7.4.4.3 Table 8: `EarlyChange` is 0 or 1, and NOTHING ELSE. It is added to the table size to decide the code
  *  length, so `-1000` would hold the length at nine bits for the whole stream and `1000` would jump it to twelve at
  *  once: in both cases the output text is silently WRONG, that is invented words. A refusal is better. */
-function readEarlyChange(parms: PdfDict | undefined): number {
+function readEarlyChange(parms: PdfDictionary | undefined): number {
   const value = readIntegerEntry(parms ?? new Map(), "EarlyChange", 1, "predictor");
   if (value !== 0 && value !== 1) throw new PdfObjectsRefusal("stream-decode");
   return value;
@@ -260,7 +260,7 @@ const hexDigitValue = (byte: number): number => {
 };
 
 /** §7.3.8.2 Table 5: `Filter` is a name or an array of names. A reference is not resolved here. */
-function readFilterNames(dict: PdfDict): readonly string[] {
+function readFilterNames(dict: PdfDictionary): readonly string[] {
   const filter: PdfValue | undefined = dict.get("Filter");
   if (filter === undefined) return [];
   if (filter.kind === "name") return [filter.value];
@@ -274,7 +274,12 @@ function readFilterNames(dict: PdfDict): readonly string[] {
 }
 
 /** An integer entry of a dictionary, or its default; a non-integer (a reference included) is refused. */
-function readIntegerEntry(dict: PdfDict, key: string, fallback: number, reason: "predictor" | "object-stream"): number {
+function readIntegerEntry(
+  dict: PdfDictionary,
+  key: string,
+  fallback: number,
+  reason: "predictor" | "object-stream",
+): number {
   const value: PdfValue | undefined = dict.get(key);
   if (value === undefined) return fallback;
   if (value.kind !== "number" || !Number.isInteger(value.value)) throw new PdfObjectsRefusal(reason);
@@ -285,11 +290,11 @@ function readIntegerEntry(dict: PdfDict, key: string, fallback: number, reason: 
  *  parallel to `/Filter`, and a `null` in it means « no parameter ». A dictionary given with SEVERAL filters is
  *  what real writers emit for the one filter that can use a predictor, and that is where it is applied. */
 function findDecodeParms(
-  dict: PdfDict,
+  dict: PdfDictionary,
   index: number,
   filters: readonly string[],
   predictorFilterIndex: number,
-): PdfDict | undefined {
+): PdfDictionary | undefined {
   const parms: PdfValue | undefined = dict.get("DecodeParms") ?? dict.get("DP");
   if (parms === undefined || parms.kind === "null") return undefined;
   if (parms.kind === "dict") {
@@ -311,7 +316,7 @@ interface PredictorShape {
 }
 
 /** §7.4.4.4: the predictor and its shape, or `undefined` when there is none to undo. */
-function readPredictor(parms: PdfDict | undefined): PredictorShape | undefined {
+function readPredictor(parms: PdfDictionary | undefined): PredictorShape | undefined {
   if (parms === undefined) return undefined;
   const predictor = readIntegerEntry(parms, "Predictor", 1, "predictor");
   if (predictor === 1) return undefined;
@@ -347,7 +352,7 @@ function inflate(raw: Uint8Array): Uint8Array {
 }
 
 /** §7.4.4.4: the PNG row filters undone, by the one implementation (`unfilterPngRows`). */
-function undoPredictor(data: Uint8Array, parms: PdfDict | undefined): Uint8Array {
+function undoPredictor(data: Uint8Array, parms: PdfDictionary | undefined): Uint8Array {
   const shape = readPredictor(parms);
   if (shape === undefined) return data;
   const stride = shape.columns * shape.colors;
@@ -374,7 +379,7 @@ export const IMAGE_FILTERS: ReadonlySet<string> = new Set([
  *  `RL`) belong to inline images; serving them here costs nothing. An IMAGE filter (`DCTDecode`, `JPXDecode`,
  *  `JBIG2Decode`, `CCITTFaxDecode`) is deliberately ABSENT from this table: those bytes are pixels, and the image
  *  path keeps them raw on purpose (`extractor/pdf-embedded-images.ts`). */
-const STREAM_FILTERS: Readonly<Record<string, (data: Uint8Array, parms: PdfDict | undefined) => Uint8Array>> = {
+const STREAM_FILTERS: Readonly<Record<string, (data: Uint8Array, parms: PdfDictionary | undefined) => Uint8Array>> = {
   [FLATE_DECODE]: (data, parms) => undoPredictor(inflate(data), parms),
   Fl: (data, parms) => undoPredictor(inflate(data), parms),
   [LZW_DECODE]: (data, parms) => undoPredictor(decodeLzw(data, readEarlyChange(parms)), parms),
@@ -396,7 +401,7 @@ interface FilterChain {
 /** §7.4: the filter names of a stream dictionary, refused past `MAX_FILTER_CHAIN`.
  *  THE CHAIN IS BOUNDED: a `/Filter` of a hundred thousand names fits in half a megabyte, and each filter allocates
  *  its buffer. No honest file chains more than two filters (`[/A85 /Fl]`). */
-function readFilterChain(dict: PdfDict): FilterChain {
+function readFilterChain(dict: PdfDictionary): FilterChain {
   const filters = readFilterNames(dict);
   if (filters.length > MAX_FILTER_CHAIN) throw new PdfObjectsRefusal("filter-unsupported");
   // Searched once for the chain: it does not depend on the current filter, and a search per filter would be quadratic.
@@ -406,7 +411,7 @@ function readFilterChain(dict: PdfDict): FilterChain {
 /** The decoder of one stream filter, refused when we do not implement it.
  *  `Object.hasOwn`, never a bare lookup: the name comes from the FILE, and `/Filter /toString` would otherwise find a
  *  function on `Object.prototype` and return a string where bytes are promised. */
-function findStreamFilter(filter: string): (data: Uint8Array, parms: PdfDict | undefined) => Uint8Array {
+function findStreamFilter(filter: string): (data: Uint8Array, parms: PdfDictionary | undefined) => Uint8Array {
   const decode = Object.hasOwn(STREAM_FILTERS, filter) ? STREAM_FILTERS[filter] : undefined;
   if (decode === undefined) throw new PdfObjectsRefusal("filter-unsupported");
   return decode;
@@ -435,7 +440,7 @@ export const decodeStream: DecodeStream = (bytes, stream) => {
  *  IT MUST AGREE WITH `decodeToImageFilter`, and a test holds the two against each other, dictionary by dictionary:
  *  same bound, same table, same « an image filter is the last or there is none ». What it cannot see is a refusal only
  *  the BYTES give — a truncated stream, the decoded ceiling — and those are not its job. */
-export const chainRefusal = (dict: PdfDict): "filters" | undefined => {
+export const findFilterChainRefusal = (dict: PdfDictionary): "filters" | undefined => {
   let filters: readonly string[];
   try {
     filters = readFilterNames(dict);
@@ -465,7 +470,7 @@ export const chainRefusal = (dict: PdfDict): "filters" | undefined => {
  *  `data` is given decrypted, because decryption comes before any filter (§7.6.2). */
 export const decodeToImageFilter = (
   data: Uint8Array,
-  dict: PdfDict,
+  dict: PdfDictionary,
 ): { readonly imageFilter: string | undefined; readonly data: Uint8Array } => {
   const { filters, predictorFilterIndex } = readFilterChain(dict);
   let decoded = data;
@@ -489,7 +494,7 @@ export interface ObjectStreamMembers {
    *  not hold that object. The node count comes through so that the compressed path — the cheapest to build for a
    *  hostile input — pays for what it retains, not only for its source bytes: a member of a few compressed kilobytes
    *  can retain a million nodes. */
-  valueOf(num: number): { readonly value: PdfValue; readonly nodes: number } | undefined;
+  readMemberValue(num: number): { readonly value: PdfValue; readonly nodes: number } | undefined;
   /** How many bytes of the decompressed stream this member occupies, so that the caller can COUNT them: each read of
    *  a member is work, and a stream may name the same member thousands of times. 0 when this stream does not carry
    *  that object. */
@@ -571,7 +576,7 @@ export function readObjectStream(bytes: Uint8Array, stream: PdfStream, decode: D
       if (start === undefined) return 0;
       return findNextStart(sortedStarts, start, data.length) - start;
     },
-    valueOf: (num) => {
+    readMemberValue: (num) => {
       const start = offsets.get(num);
       if (start === undefined) return undefined;
       try {

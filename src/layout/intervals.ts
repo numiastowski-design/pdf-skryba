@@ -3,20 +3,21 @@
  *  Not here: the tolerance. Each caller passes its own, named and justified where it is used. */
 
 export interface Interval {
-  lo: number;
-  hi: number;
+  low: number;
+  high: number;
 }
 
 /** The spans sorted by start, then joined when one starts at most `tolerance` after the previous one ends. */
 export const mergeIntervals = (spans: readonly Interval[], tolerance: number): Interval[] => {
-  const sorted = [...spans].sort((a, b) => a.lo - b.lo);
+  const sorted = [...spans].sort((a, b) => a.low - b.low);
   const merged: Interval[] = [];
   let run: Interval | undefined;
   for (const span of sorted) {
-    if (run !== undefined && span.lo <= run.hi + tolerance) run = { lo: run.lo, hi: Math.max(run.hi, span.hi) };
+    if (run !== undefined && span.low <= run.high + tolerance)
+      run = { low: run.low, high: Math.max(run.high, span.high) };
     else {
       if (run !== undefined) merged.push(run);
-      run = { lo: span.lo, hi: span.hi };
+      run = { low: span.low, high: span.high };
     }
   }
   if (run !== undefined) merged.push(run);
@@ -24,13 +25,13 @@ export const mergeIntervals = (spans: readonly Interval[], tolerance: number): I
 };
 
 /** Total length covered by possibly overlapping intervals: adding them up would count twice what is painted twice. */
-export const unionLength = (intervals: readonly (readonly [number, number])[]): number => {
+export const measureUnionLength = (intervals: readonly (readonly [number, number])[]): number => {
   let total = 0;
   for (const run of mergeIntervals(
-    intervals.map(([lo, hi]) => ({ lo, hi })),
+    intervals.map(([lo, hi]) => ({ low: lo, high: hi })),
     0,
   ))
-    total += run.hi - run.lo;
+    total += run.high - run.low;
   return total;
 };
 

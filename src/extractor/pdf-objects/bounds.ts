@@ -65,7 +65,7 @@ export const MAX_XREF_ENTRIES = 1_048_576;
 /** Hops of `N 0 R` → `M 0 R` one value may be followed through (`/Length`, `/SMask`, a colour space, an ICC
  *  profile). A real file needs one or two, and a hostile one chains them to make us walk. The set of objects being
  *  read refuses a cycle on its own. */
-export const MAX_REF_HOPS = 8;
+export const MAX_REFERENCE_HOPS = 8;
 
 /** Levels of the page tree (§7.7.3.1). Starting value to calibrate: no population measured yet; a real writer
  *  balances the tree, so depth grows as the logarithm of the page count. */
@@ -90,8 +90,8 @@ export const MAX_CONTENT_OPERANDS = 64;
  *  WHY: the operators ceiling alone does not bound memory. A million operators carrying up to 64 operands each are 64
  *  million retained values, and a stream of `1 1 1 1 1 1 cm ` repeated — a zlib bomb of a few tens of kilobytes —
  *  passes under the operator and operand ceilings while retaining hundreds of megabytes.
- *  WHY TWO MILLION: a bare operator retains three things — the `ContentOp` object, its operands array and its string
- *  taken from the stream — of the order of 110 bytes, not the 48 of a value node (`HEAP_PER_OPERATOR`). Two million
+ *  WHY TWO MILLION: a bare operator retains three things — the `ContentOperator` object, its operands array and its string
+ *  taken from the stream — of the order of 110 bytes, not the 48 of a value node (`HEAP_BYTES_PER_OPERATOR`). Two million
  *  bound the retained heap at ~160 MB in the worst mix of operators and operands; the densest page measured needs
  *  less than fifty thousand. */
 export const MAX_CONTENT_NODES = 2_000_000;
@@ -100,9 +100,9 @@ export const MAX_CONTENT_NODES = 2_000_000;
  *  ARBITRARY THRESHOLD, chosen as a clear refusal rather than for memory (`MAX_CONTENT_NODES` bounds that): one
  *  million is about one hundred and forty-five times the densest page measured (6 907 operators). The accepted price is
  *  that a page carrying more than one million drawing operators is refused instead of being attempted.
- *  `PDF_MAX_OPS_PER_PAGE` (`extractor/pdf-source.ts`) is DELIBERATELY the same number, so that the two readers refuse
+ *  `PDF_MAX_OPERATORS_PER_PAGE` (`extractor/pdf-source.ts`) is DELIBERATELY the same number, so that the two readers refuse
  *  the same page; the two go down together or not at all. */
-export const MAX_CONTENT_OPS = 1_000_000;
+export const MAX_CONTENT_OPERATORS = 1_000_000;
 
 /** Form XObject expansions ONE PAGE may make (§8.10), counted across every reader that unrolls them
  *  (`pdf-ops-ours.ts`, `pdf-glyph-source.ts`, `pdf-font-bridge.ts`).
@@ -148,12 +148,12 @@ export const MAX_DOCUMENT_BYTES = 200_000_000;
  *  slot. It counts nodes WITHIN the document budget, which is in bytes: without it, two bytes of source could retain
  *  one node, and 200 MB of budget would allow a hundred million nodes, that is gigabytes. ARBITRARY value: not
  *  measured.
- *  ⚠️ WHAT IT DOES NOT COVER: a content stream OPERATOR is not a 48-byte node (`HEAP_PER_OPERATOR`). The node counter
- *  bills it only one, so `MAX_CONTENT_OPS` bounds that expense; a single figure for the two families of nodes would be
+ *  ⚠️ WHAT IT DOES NOT COVER: a content stream OPERATOR is not a 48-byte node (`HEAP_BYTES_PER_OPERATOR`). The node counter
+ *  bills it only one, so `MAX_CONTENT_OPERATORS` bounds that expense; a single figure for the two families of nodes would be
  *  false for one of them. */
-export const HEAP_PER_NODE = 48;
+export const HEAP_BYTES_PER_NODE = 48;
 
-/** What a content stream OPERATOR retains once tokenized: the `ContentOp`, its operands array and its string, of the
- *  order of 110 bytes (not a 48-byte node, see `HEAP_PER_NODE`). ARBITRARY starting value, not measured; the cache of
+/** What a content stream OPERATOR retains once tokenized: the `ContentOperator`, its operands array and its string, of the
+ *  order of 110 bytes (not a 48-byte node, see `HEAP_BYTES_PER_NODE`). ARBITRARY starting value, not measured; the cache of
  *  tokenized forms prices an operator with it. */
-export const HEAP_PER_OPERATOR = 110;
+export const HEAP_BYTES_PER_OPERATOR = 110;

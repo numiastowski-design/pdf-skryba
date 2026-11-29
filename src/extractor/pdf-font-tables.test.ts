@@ -6,7 +6,7 @@
  *  all (four safedocs files above 135 000), the 251 documents of the corpus at most 1 628. */
 import { describe, expect, it } from "vitest";
 
-import { openOurGlyphs } from "./pdf-glyph-source";
+import { openGlyphSource } from "./pdf-glyph-source";
 import { readPdfSource } from "./pdf-source";
 import { MAX_FONT_TABLE_ENTRIES_PER_DOCUMENT } from "./pdf-fonts/bounds";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
@@ -113,7 +113,7 @@ describe("MAX_FONT_TABLE_ENTRIES_PER_DOCUMENT : les tables de polices d'un docum
   it("🔴 vingt polices à CMap distincts et pleins (1 351 700 entrées) : le document est refusé (font-tables-too-many)", () => {
     let refusal: unknown;
     try {
-      openOurGlyphs(pdfOfFonts(20)).glyphsOfPage(0);
+      openGlyphSource(pdfOfFonts(20)).glyphsOfPage(0);
     } catch (error) {
       refusal = error;
     }
@@ -122,7 +122,7 @@ describe("MAX_FONT_TABLE_ENTRIES_PER_DOCUMENT : les tables de polices d'un docum
   });
 
   it("trois tables pleines (202 755 entrées, le plus gros document réel mesuré) passent, et se comptent", () => {
-    const source = openOurGlyphs(pdfOfFonts(3));
+    const source = openGlyphSource(pdfOfFonts(3));
     source.glyphsOfPage(0);
     expect(source.tableEntries()).toBe(3 * FULL_TABLE);
   });
@@ -172,7 +172,7 @@ function pdfOfSharedDescendant(fonts: number): Uint8Array {
 
 describe("la table /W d'un descendant partagé est lue et comptée UNE fois (revue de performance du 02/11/2026)", () => {
   it("🔴 vingt polices Type0 qui nomment le même descendant (une table pleine de 65 536 entrées) ne comptent qu'une table", () => {
-    const source = openOurGlyphs(pdfOfSharedDescendant(20));
+    const source = openGlyphSource(pdfOfSharedDescendant(20));
     source.glyphsOfPage(0);
     expect(source.tableEntries()).toBeLessThanOrEqual(2 * 65_536);
   });

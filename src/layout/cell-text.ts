@@ -1,6 +1,6 @@
 /**
  * The glyphs assigned to one table cell turned back into readable lines: the last link of the analysis chain, after
- * `assignFragmentsToCells` has placed each glyph in exactly one cell. Also exports `firstWordWidthOf`, the one rule for
+ * `assignFragmentsToCells` has placed each glyph in exactly one cell. Also exports `measureFirstWordWidth`, the one rule for
  * a line's first-word advance, shared with the page reader.
  * Not here: the assignment itself (`./fragment-cells.ts`), nor the document blocks: the caller wraps the lines
  * (`extractor/pdf-table-render.ts`).
@@ -9,12 +9,12 @@
  * without a PDF.
  */
 
-import { minOf } from "../lib/extent";
+import { computeMinimum } from "../lib/extent";
 import { WORD_GAP_EM } from "./word-gap";
 import { groupIntoReseatedLines } from "./baseline-lines";
-import { clusterPositions, dominantTextSize, type Fragment } from "./geometry";
+import { clusterPositions, findDominantTextSize, type Fragment } from "./geometry";
 import {
-  dominantSizeByChars,
+  findDominantSizeByCharacters,
   SUPERSCRIPT_MAX_RISE_EM,
   SUPERSCRIPT_MAX_SIZE_RATIO,
   SUPERSCRIPT_MIN_RISE_EM,
@@ -285,11 +285,11 @@ interface VisualLine {
 const isInk = (glyph: Fragment): boolean => glyph.text.trim().length > 0 && glyph.height > 0;
 
 /** The raised calls of one visual line: smaller glyphs after the host (the first ink glyph of the line's DOMINANT size, a tie
- *  going to the larger: the page flow's own reading, `dominantSizeByChars`) whose baseline rises by the superscript interval. */
+ *  going to the larger: the page flow's own reading, `findDominantSizeByCharacters`) whose baseline rises by the superscript interval. */
 const raisedCallsOf = (line: readonly Fragment[]): ReadonlySet<Fragment> => {
   const raised = new Set<Fragment>();
   const inkGlyphs = line.filter(isInk);
-  const hostSize = dominantSizeByChars(
+  const hostSize = findDominantSizeByCharacters(
     inkGlyphs,
     (glyph) => glyph.text,
     (glyph) => glyph.height,
@@ -305,9 +305,9 @@ const raisedCallsOf = (line: readonly Fragment[]): ReadonlySet<Fragment> => {
 };
 
 /** THE EXACT ADVANCE OF A LINE'S FIRST WORD: the sum of its glyph widths up to the next blank, leading blanks skipped.
- *  The ONE rule, for the page's glyphs (`extractor/pdf-line-breaks.ts#firstWordWidthReader`) and for a cell's. Glyphs
+ *  The ONE rule, for the page's glyphs (`extractor/pdf-line-breaks.ts#createFirstWordWidthReader`) and for a cell's. Glyphs
  *  come in reading order. */
-export const firstWordWidthOf = (line: readonly { text: string; width: number }[]): number => {
+export const measureFirstWordWidth = (line: readonly { text: string; width: number }[]): number => {
   let width = 0;
   for (const glyph of line) {
     const isBlank = glyph.text.trim().length === 0;
@@ -344,7 +344,7 @@ function joinWrappedLine(previous: BuildingLine, line: VisualLine, opensWrap: bo
  *  NOT REUSABLE OUTSIDE A WRAP. Read by the logical-line junction, this very predicate glued « Total - » to « 12,00 »:
  *  a number nowhere in the document. What makes the rule safe HERE is its caller: `wrapSeparator` is only ever reached
  *  for a line whose last word did not fit the cell's drawn edge. The logical-line junction has its own, narrower rule
- *  (`./cut-word.ts#cutAcrossLines`: a LETTER before the hyphen, a LETTER after), measured on the same population. */
+ *  (`./cut-word.ts#isCutAcrossLines`: a LETTER before the hyphen, a LETTER after), measured on the same population. */
 const endsOnJoiningHyphen = (upperLine: string): boolean =>
   // A blank glyph at the end of the upper line is a real separator the document wrote: nothing was cut.
   upperLine === upperLine.trimEnd() && /[-_]$/u.test(upperLine.trim());
@@ -388,8 +388,8 @@ const visualLineOf = (line: Fragment[], width: number): VisualLine => {
     start: firstGlyph.x,
     end: lastGlyph.x + lastGlyph.width,
     middle: firstGlyph.y + firstGlyph.height / 2,
-    size: dominantTextSize(line) ?? 0,
-    firstWordWidth: firstWordWidthOf(line),
+    size: findDominantTextSize(line) ?? 0,
+    firstWordWidth: measureFirstWordWidth(line),
     fragments: line,
     raised: raisedCallsOf(line),
     // A cell of zero or negative width cannot say whether a line "fills": `fill: 0` makes it read as a true break, so
@@ -439,7 +439,7 @@ export function recomposeCellText(
   //
   // So the only fact the geometry establishes without ambiguity is recorded: does this line start at the cell's
   // margin, or indented? The rest (how many levels, which contains which) is an interpretation, not made here.
-  const shallowest = minOf(clusterPositions(visualLines.map((line) => line.start)), (position) => position);
+  const shallowest = computeMinimum(clusterPositions(visualLines.map((line) => line.start)), (position) => position);
   const measureDepth = (start: number): number => (Math.abs(start - shallowest) <= indentTolerance ? 0 : 1);
 
   // THE DEGENERACY GUARD: when the threshold no longer discriminates, it no longer decides.

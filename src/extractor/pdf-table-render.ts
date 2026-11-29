@@ -1,6 +1,6 @@
 /** One detected grid turned into a table block, its empty columns dropped — into its cells' blocks, flat, when it has one
  *  content column (`flatOneColumnRegion`) — or nothing at all when its content does not fit the grid or the two readings
- *  of its merges disagree. Also WHERE an image sits among the paragraphs of its cell (`imageFrontier`): an image that
+ *  of its merges disagree. Also WHERE an image sits among the paragraphs of its cell (`computeImageFrontier`): an image that
  *  covers several of them passes before the block instead of cutting it. Holds `JOIN_CELL_LINES`, the one switch that
  *  turns cell line joining off. Also cuts a cell's text into links and raised calls (`cellInlines`) and records the
  *  paintings a collapsed table removes (`recordCollapsedPaintings`, for the conservation check).
@@ -12,14 +12,14 @@ import type { Inline, IRBlock } from "doc-ir";
 import { recomposeCellText } from "../layout/cell-text";
 import {
   assignFragmentsToCells,
-  dominantTextSize,
+  findDominantTextSize,
   type Fragment,
   type MergedCell,
   type MergeMap,
   type TableGrid,
 } from "../layout/geometry";
-import { imageFrontier as sharedImageFrontier } from "../layout/image-frontier";
-import { headerRowCount } from "../layout/merged-cells";
+import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
+import { countHeaderRows } from "../layout/merged-cells";
 import { joinCutUrlRows } from "./pdf-row-url-join";
 import type { GlyphFragment } from "./glyph-positions";
 import { gatherRotatedWords } from "./pdf-rotated-words";
@@ -126,7 +126,7 @@ const inlinesOfCharacters = (
  *  INVARIANT: a box belongs to ONE merge, and its text is published once. Two merges that overlap would each collect the
  *  boxes they cover, so a shared box would come out twice — invented words. `ownerAt` already says which merge owns each
  *  box: it is read below, and `pdf-table-overlapping-merges.test.ts` holds it. */
-export function cellsOfRow<T>(
+export function collectRowCells<T>(
   byCase: readonly T[][][],
   rowIndex: number,
   merge: MergeMap | undefined,
@@ -224,7 +224,7 @@ const JOIN_CELL_LINES = true;
  * its own order; images meeting at the same place go top to bottom, then left to right. An unreadable image leaves
  * nothing. Mutates `blocks`, whose paragraphs `lines` describes one to one.
  *
- * AN IMAGE BESIDE A BLOCK OF TEXT IS NOT INSERTED INTO IT: it goes before that block, `imageFrontier`. The cell path
+ * AN IMAGE BESIDE A BLOCK OF TEXT IS NOT INSERTED INTO IT: it goes before that block, `computeImageFrontier`. The cell path
  * carries the rule because a page laid out as one framed cell places its images HERE, never through
  * `interleaveRegions`.
  */
@@ -446,7 +446,7 @@ export function renderTableRegion(
   const bottom = grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
   // THE PAGE'S BODY TEXT, measured once over all its cells: it sets the indent threshold at the scale of the source
   // instead of carrying a page size into it.
-  const bodyTextSize = dominantTextSize(glyphs);
+  const bodyTextSize = findDominantTextSize(glyphs);
 
   // THE TABLE CONTENT COMES FROM THE GLYPHS, NOT FROM THE RUNS. A text run may CROSS cell boundaries (one run carrying
   // the content of three cells), and would be ambiguous. At the glyph level the ambiguity disappears by construction — a
@@ -494,7 +494,7 @@ export function renderTableRegion(
   // THE HEADER HEIGHT IS READ FROM THE MERGE, it is not guessed. A first-row cell that SPANS the next row describes a
   // two-level header; the header block has the height of the largest of these merges. Without a vertical merge the value
   // is 1: the first row is the header, a sound default rather than a guess dressed up as a decision.
-  const headerRows = headerRowCount(merge);
+  const headerRows = countHeaderRows(merge);
 
   const imagesByCell = imagesPerCell(images, grid, merge);
   const hrefOf = linkTargetsOf(inRange);
@@ -510,7 +510,7 @@ export function renderTableRegion(
   // A merged row renders FEWER cells than the grid has columns: the fragments of the covered columns are joined, and the
   // cell carries its `colspan`.
   const built = cells.map((_, rowIndex) =>
-    cellsOfRow(cells, rowIndex, merge).map(({ fragments: cellFragments, cell }) => {
+    collectRowCells(cells, rowIndex, merge).map(({ fragments: cellFragments, cell }) => {
       // A LOGICAL LINE IS NEVER MERGED WITH ITS NEIGHBOUR HERE. `recomposeCellText` tells a wrap (it joins) from a real
       // break (it separates) — without that, a subject and its teacher would read as one name, « plausible, invisible,
       // false ». What the rules below decide is only how a break that STAYS is published: a line break inside one
@@ -582,7 +582,7 @@ function combTable(comb: string, grid: TableGrid): TableBlock {
   };
 }
 
-/** The glyphs a link is tied to (`pdf-links.ts#linkTieOfPage`), by identity: the cell's lines keep the same objects. */
+/** The glyphs a link is tied to (`pdf-links.ts#buildPageLinkTie`), by identity: the cell's lines keep the same objects. */
 function linkTargetsOf(glyphs: readonly GlyphFragment[]): Map<Fragment, string> {
   const hrefOf = new Map<Fragment, string>();
   for (const glyph of glyphs) if (glyph.href !== undefined) hrefOf.set(glyph, glyph.href);

@@ -2,11 +2,11 @@
  *  NOT here: what a SUITE of lines means — paragraphs, headings, lists (`extractor/pdf-paragraphs.ts`) — nor the order a
  *  page in bands is read in (`extractor/pdf-bands.ts`). */
 
-import { maxOf, minOf } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef } from "doc-ir";
 import { groupIntoReseatedLines, SAME_LINE_TOLERANCE } from "../layout/baseline-lines";
 import {
-  dominantSizeByChars,
+  findDominantSizeByCharacters,
   LEADING_CALL_GAP_EM,
   SUPERSCRIPT_MAX_RISE_EM,
   SUPERSCRIPT_MAX_SIZE_RATIO,
@@ -169,7 +169,11 @@ export interface LineInk {
 export const inkOfLine = (line: readonly PositionedItem[]): LineInk | undefined => {
   const ink = line.filter((item) => item.text.trim() !== "");
   if (ink.length === 0) return undefined;
-  return { y: ink[0]!.y, left: minOf(ink, (item) => item.x), size: maxOf(ink, (item) => item.fontSize) };
+  return {
+    y: ink[0]!.y,
+    left: computeMinimum(ink, (item) => item.x),
+    size: computeMaximum(ink, (item) => item.fontSize),
+  };
 };
 
 /** The line is overhung by the cap: baseline between the cap's baseline and its top, starting to the right of its left
@@ -282,10 +286,10 @@ const continuesRun = (
 ): boolean =>
   last !== undefined &&
   last.marker === undefined &&
-  last.bold === bold &&
-  (last.italic === true) === italic &&
+  last.isBold === bold &&
+  (last.isItalic === true) === italic &&
   last.href === href &&
-  (last.sup === true) === sup;
+  (last.isSuperscript === true) === sup;
 
 /** The text a new run opens with: a space after a bitmap marker; nothing for a raised call, or for a link the previous
  *  run does not continue (a word-break space never goes inside a link it does not continue); else the line's
@@ -324,7 +328,7 @@ export const linesFromGroups = (
       // A bitmap MARKER goes before its label, as a piece of its own; it replaces nothing, the next word stays whole.
       // The space between them is the document's; it goes INTO the label's text rather than as a separate piece.
       const before = markerBefore(item);
-      if (before !== undefined) runs.push({ text: EMPTY_MARKER_TEXT, bold: false, marker: before });
+      if (before !== undefined) runs.push({ text: EMPTY_MARKER_TEXT, isBold: false, marker: before });
       // The item's pieces, each with the link it carries (`pdf-links.ts`); one piece when it carries none.
       const pieces = linkPieces(item);
       const href = pieces[0]!.href;
@@ -336,23 +340,23 @@ export const linesFromGroups = (
         const lead = leadingSeparator(before !== undefined, sup, continuesLink, separator);
         if (separator !== "" && lead === "" && before === undefined) {
           if (last !== undefined && last.marker === undefined && last.href === undefined) last.text += separator;
-          else runs.push({ text: separator, bold: false });
+          else runs.push({ text: separator, isBold: false });
         }
         runs.push({
           text: lead + pieces[0]!.text,
-          bold,
-          ...(italic ? { italic } : {}),
+          isBold: bold,
+          ...(italic ? { isItalic: italic } : {}),
           ...(href !== undefined ? { href } : {}),
-          ...(sup ? { sup } : {}),
+          ...(sup ? { isSuperscript: sup } : {}),
         });
       }
       for (const piece of pieces.slice(1))
         runs.push({
           text: piece.text,
-          bold,
-          ...(italic ? { italic } : {}),
+          isBold: bold,
+          ...(italic ? { isItalic: italic } : {}),
           ...(piece.href !== undefined ? { href: piece.href } : {}),
-          ...(sup ? { sup } : {}),
+          ...(sup ? { isSuperscript: sup } : {}),
         });
     }
     // THE EDGES ARE MEASURED ON THE INKED TEXT, never on blank filler items, whose width may cover ALL the visual space
@@ -367,12 +371,12 @@ export const linesFromGroups = (
       fontSize: dominantSize(measured),
       text: group.map((item, index) => separators[index]! + item.text).join(""),
       runs,
-      left: minOf(measured, (item) => item.x),
-      right: maxOf(measured, (item) => item.x + item.width),
+      left: computeMinimum(measured, (item) => item.x),
+      right: computeMaximum(measured, (item) => item.x + item.width),
       // The first word of THIS line: measured from its own left edge, never from the leftmost column at that height.
       firstWordWidth: firstWordWidthAt(
         all[0]!.y,
-        minOf(measured, (item) => item.x),
+        computeMinimum(measured, (item) => item.x),
       ),
       ...(firstWordEstimate !== undefined ? { firstWordEstimate } : {}),
       maxInnerGap: inner.gap,
@@ -407,7 +411,7 @@ const estimateFirstWord = (run: PositionedItem | undefined): number | undefined 
  * two halves, it is the one that carries the title.
  */
 const dominantSize = <T extends { text: string; fontSize: number }>(items: readonly T[]): number =>
-  dominantSizeByChars(
+  findDominantSizeByCharacters(
     items,
     (item) => item.text,
     (item) => item.fontSize,

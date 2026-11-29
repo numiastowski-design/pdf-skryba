@@ -9,7 +9,7 @@ import { PDFDocument } from "@cantoo/pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ReaderError } from "doc-ir";
-import { emptyExtractionCost } from "./extraction-cost";
+import { createExtractionCost } from "./extraction-cost";
 import { openPdfSource } from "./pdf-open";
 import { DOCUMENT_PAGE_LIMIT } from "./pdf-page-caps.test.support";
 
@@ -32,7 +32,7 @@ afterEach(() => {
 
 const failureOf = async (bytes: Uint8Array): Promise<ReaderError> => {
   // The page ceiling is a caller's, asked for here by the test: the reader holds none of its own since 09/11/2026.
-  const outcome = await openPdfSource(bytes, emptyExtractionCost(), DOCUMENT_PAGE_LIMIT).then(
+  const outcome = await openPdfSource(bytes, createExtractionCost(), DOCUMENT_PAGE_LIMIT).then(
     () => undefined,
     (error: unknown) => error,
   );

@@ -26,14 +26,14 @@
  * target — `javascript:`, `file:`, `tel:`, `ftp:`, internal forms — leaves the text plain.
  *
  * A TABLE CELL is built from glyphs, not runs (`pdf-table-render.ts`): it reads the same tie, per glyph
- * (`linkTieOfPage`), never a second geometry.
+ * (`buildPageLinkTie`), never a second geometry.
  *
  * KNOWN LIMITS, written: a word painted as two runs is judged as two words; a page whose text has no glyph positions
  * (a scan read by another reader) has no link.
  */
 
 import type { GlyphFragment } from "./glyph-positions";
-import { CENTRE_WINDOW, glyphsOfRun, sortedByBaseline } from "./glyph-window";
+import { CENTRE_WINDOW, findRunGlyphs, sortByBaseline } from "./glyph-window";
 import type { PdfLinkSpan } from "./pdf-model";
 import { PUBLISHED_LINK_SCHEME_PATTERN } from "../lib/link-schemes";
 import type { PdfLinkAnnotation, PdfTextRun } from "./pdf-source";
@@ -125,11 +125,11 @@ export const fillBetween = (text: string, linkAt: (number | undefined)[], target
 /**
  * The link spans of each run of one page — only runs that carry one are in the map. Pure: same inputs, same spans.
  */
-export const linkSpansOfPage = <T extends PdfTextRun>(
+export const findPageLinkSpans = <T extends PdfTextRun>(
   runs: readonly T[],
   glyphs: readonly GlyphFragment[],
   annotations: readonly PdfLinkAnnotation[],
-): Map<T, PdfLinkSpan[]> => linkTieOfPage(runs, glyphs, annotations).spansByRun;
+): Map<T, PdfLinkSpan[]> => buildPageLinkTie(runs, glyphs, annotations).spansByRun;
 
 /** A run whose words some link covers: its glyph per code unit, and each covered word with the links that cover it. */
 type PlacedRun<T> = {
@@ -157,7 +157,7 @@ function tieWordsToLinks<T extends PdfTextRun>(
     if (touching.length === 0) continue;
     const at = run.rotated
       ? undefined
-      : mapGlyphsToCodeUnits(run.text, glyphsOfRun(run, glyphsByBaseline, CENTRE_WINDOW));
+      : mapGlyphsToCodeUnits(run.text, findRunGlyphs(run, glyphsByBaseline, CENTRE_WINDOW));
     if (at === undefined) {
       for (const index of touching) abstained.add(index);
       continue;
@@ -273,7 +273,7 @@ function buildSpans(linkAt: readonly (number | undefined)[], links: readonly Pdf
  *  a table cell, built from glyphs — `pdf-table-render.ts`). One tie, so the two cannot disagree: a glyph takes the
  *  link of the characters it paints, and none when they carry different ones. A space glyph is never in it — no run
  *  character is placed on one — and takes a link in its cell by rule 4 (`fillBetween`). */
-export const linkTieOfPage = <T extends PdfTextRun>(
+export const buildPageLinkTie = <T extends PdfTextRun>(
   runs: readonly T[],
   glyphs: readonly GlyphFragment[],
   annotations: readonly PdfLinkAnnotation[],
@@ -284,7 +284,7 @@ export const linkTieOfPage = <T extends PdfTextRun>(
   if (links.length === 0 || links.length > PDF_MAX_LINKS_PER_PAGE) return { spansByRun, hrefByGlyph };
 
   // No space glyph, and the glyph CENTRE decides (same rule as the tie above): `glyph-window.ts` says why letter-spacing differs.
-  const glyphsByBaseline = sortedByBaseline(glyphs.filter((glyph) => !glyph.isSpace && glyph.text.trim().length > 0));
+  const glyphsByBaseline = sortByBaseline(glyphs.filter((glyph) => !glyph.isSpace && glyph.text.trim().length > 0));
   const abstained = new Set<number>();
   const placed = tieWordsToLinks(runs, links, glyphsByBaseline, abstained);
 

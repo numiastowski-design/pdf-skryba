@@ -10,7 +10,7 @@ import type { RawImage } from "doc-ir/internal";
 import type { ExtractionCost } from "./extraction-cost";
 import type { Fragment } from "../layout/geometry";
 import type { PdfDocumentFacts } from "./pdf-facts";
-import type { PdfReferenceCycle, PdfTextRun } from "./pdf-source";
+import type { PdfReferenceTextRun, PdfTextRun } from "./pdf-source";
 
 /** The geometry-only view of a text run: what the layout rules (grids, gutters) read. */
 export const toFragment = (r: PdfTextRun): Fragment => ({
@@ -85,7 +85,7 @@ export interface Line {
   valueStart?: number;
   /** The line's first real item, and where the next real item starts. On
    *  « 1.<tab>text » it gives where an item's TEXT starts, one of the two
-   *  readings of `layout/list.ts#itemTextLeft`. Absent with fewer than two real
+   *  readings of `layout/list.ts#findItemTextLeft`. Absent with fewer than two real
    *  items. */
   lead?: { text: string; nextLeft: number };
 }
@@ -93,15 +93,15 @@ export interface Line {
 /** A piece of a line. One that carries a bitmap `marker` is never merged with its neighbours. */
 export interface TextRun {
   text: string;
-  bold: boolean;
+  isBold: boolean;
   /** Italic (`em` at publication). Absent when upright. */
-  italic?: boolean;
+  isItalic?: boolean;
   marker?: ImageRef;
   /** The link this piece carries (`pdf-links.ts`). Two pieces merge only when they carry the same one. */
   href?: string;
   /** A note call or an ordinal suffix raised above its line (`pdf-lines.ts#isRaisedCall`): published as a `sup` inline,
    *  so it is a token of its own for a search. */
-  sup?: boolean;
+  isSuperscript?: boolean;
 }
 
 /** An image ready to publish, and the ordinate where it starts. */
@@ -163,7 +163,7 @@ export interface PdfExtractResult {
   /** Per page, the placed images no reader could obtain, by cause: `extractPdfWithVision` leaves out the pages whose
    *  text the vision reading replaced and composes the notice again (`pdfImageUnreadNotices`). */
   imageLossByPage: ReadonlyMap<number, { slow: number; unreadable: number; places: readonly LostPlace[] }>;
-  /** 0-based page -> why its glyphs could not be built (`pdf-source.ts#textUnreadReasonOf`): the page is published
+  /** 0-based page -> why its glyphs could not be built (`pdf-source.ts#classifyTextUnreadReason`): the page is published
    *  WITHOUT its text; or `font`, a page that shows glyphs of a font we could not read and lost those words only.
    *  `extractPdfWithVision` leaves out the pages the vision reading replaced and composes the notice again
    *  (`pdfTextUnreadNotices`). Empty when every page was read. */
@@ -205,7 +205,7 @@ export interface PdfExtractResult {
     /** The second reading of a letters control: the text cycles of every page (read from our glyphs), with the
      *  structure-tree order of the pages published in it and the pages that rest on the cycles alone. */
     reference: {
-      pages: PdfReferenceCycle[][];
+      pages: PdfReferenceTextRun[][];
       structureOrderByPage?: Map<number, string[]>;
       singleReadingPages?: Set<number>;
       /** 0-based page -> the bands (top/bottom, y up) of the tables the table stage rendered: a letters control judges

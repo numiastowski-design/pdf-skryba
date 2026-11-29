@@ -15,10 +15,10 @@ import { describe, expect, it } from "vitest";
 import { MAX_NOTICE_IMAGE_PLACES } from "doc-ir/internal";
 import type { PictureRefusal } from "doc-ir";
 import type { LostPlace } from "./pdf-model";
-import { emptyExtractionCost } from "./extraction-cost";
+import { createExtractionCost } from "./extraction-cost";
 import { createImageStore } from "./pdf-image-store";
 import { extractPdf, pdfImageUnreadNotices } from "./pdf";
-import { pageFigures } from "./pdf-page-figures";
+import { findPageFigures } from "./pdf-page-figures";
 import { readPdfSource, type PdfSource, type PdfSourcePage, type PdfTextRun } from "./pdf-source";
 import type { EmbeddedImageReader } from "./pdf-embedded-images";
 import { detectPdfPageSignals, type BlockImage } from "./pdf-table-detector";
@@ -31,12 +31,12 @@ const box = (name: string, ref: string, xMin = 0): BlockImage => ({
   ref,
   name,
   drawnWidth: 100,
-  artifact: false,
+  isArtifact: false,
 });
 
 type Pixels = { width: number; height: number; format: "gray-1" | "rgb-24" | "rgba-32"; data: ArrayLike<number> };
 
-/** A page source reduced to what `pageFigures` asks of it. */
+/** A page source reduced to what `findPageFigures` asks of it. */
 const sourceOf = (
   pixels: Record<string, Pixels | undefined>,
   failures: Record<string, "slow" | "unreadable" | undefined> = {},
@@ -51,7 +51,7 @@ const sourceOf = (
 
 const figuresOf = (blockImages: BlockImage[], source: PdfSourcePage, readEmbedded?: EmbeddedImageReader) => {
   const store = createImageStore();
-  const figures = pageFigures(store, emptyExtractionCost(), {
+  const figures = findPageFigures(store, createExtractionCost(), {
     source,
     blockImages,
     readEmbedded,

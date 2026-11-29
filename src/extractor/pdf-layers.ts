@@ -8,7 +8,7 @@
  *  print intent (it is not rendered here); the radio-button groups (`/RBGroups`), which only matter to a user clicking. */
 
 import type { PdfObjectsDocument } from "./pdf-objects/document";
-import { refKey, type PdfDict, type PdfValue } from "./pdf-objects/objects";
+import { formatReferenceKey, type PdfDictionary, type PdfValue } from "./pdf-objects/objects";
 
 /** The group, as a `BDC /OC` operand carries it (`pdf-ops-ours.ts`): an OCG (`id`), or a membership dictionary (`ids`, a
  *  `policy`, or an `expression`). `undefined` when the operand could not be read: shown. */
@@ -29,14 +29,14 @@ export interface LayerConfig {
 type GroupVisibility = (key: string) => boolean | undefined;
 
 /** The groups are the references of /OCGs; a direct dictionary has no key, so it is never named. */
-function readNamedGroups(doc: PdfObjectsDocument, ocProperties: PdfDict): Map<string, PdfDict> {
-  const groupKeys = new Map<string, PdfDict>();
+function readNamedGroups(doc: PdfObjectsDocument, ocProperties: PdfDictionary): Map<string, PdfDictionary> {
+  const groupKeys = new Map<string, PdfDictionary>();
   const ocgs = doc.resolve(ocProperties.get("OCGs"));
   if (ocgs?.kind !== "array") return groupKeys;
   for (const item of ocgs.items) {
     if (item.kind !== "ref") continue;
     const group = doc.dictOf(item);
-    if (group !== undefined) groupKeys.set(refKey(item), group);
+    if (group !== undefined) groupKeys.set(formatReferenceKey(item), group);
   }
   return groupKeys;
 }
@@ -44,19 +44,21 @@ function readNamedGroups(doc: PdfObjectsDocument, ocProperties: PdfDict): Map<st
 /** The keys, among the named groups, that an array of references lists. */
 function readNamedKeys(
   doc: PdfObjectsDocument,
-  groupKeys: ReadonlyMap<string, PdfDict>,
+  groupKeys: ReadonlyMap<string, PdfDictionary>,
   value: PdfValue | undefined,
 ): string[] {
   const array = doc.resolve(value);
   if (array?.kind !== "array") return [];
-  return array.items.flatMap((item) => (item.kind === "ref" && groupKeys.has(refKey(item)) ? [refKey(item)] : []));
+  return array.items.flatMap((item) =>
+    item.kind === "ref" && groupKeys.has(formatReferenceKey(item)) ? [formatReferenceKey(item)] : [],
+  );
 }
 
 /** §8.11.4.3: the default configuration starts from /BaseState (ON when absent), then /ON and /OFF switch groups. */
 function readInitialStates(
   doc: PdfObjectsDocument,
-  ocProperties: PdfDict,
-  groupKeys: ReadonlyMap<string, PdfDict>,
+  ocProperties: PdfDictionary,
+  groupKeys: ReadonlyMap<string, PdfDictionary>,
 ): Map<string, boolean> {
   const defaults = doc.dictOf(ocProperties.get("D"));
   const baseState = doc.resolve(defaults?.get("BaseState"));
@@ -68,7 +70,7 @@ function readInitialStates(
 }
 
 /** The groups the configuration names, by key, and whether each is visible in the display intent. */
-export function layerConfigOf(doc: PdfObjectsDocument): LayerConfig {
+export function buildLayerConfig(doc: PdfObjectsDocument): LayerConfig {
   const catalog = doc.dictOf(doc.trailer().get("Root"));
   const ocProperties = doc.dictOf(catalog?.get("OCProperties"));
   if (ocProperties === undefined) return { isVisible: () => true };

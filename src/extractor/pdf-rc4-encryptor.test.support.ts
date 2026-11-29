@@ -188,7 +188,7 @@ function clearObjects(bytes: Uint8Array): { objects: ClearObject[]; trailer: Rea
       const { value } = parseIndirectObject(bytes, entry.offset, lengthOf);
       if (isStructure(value)) continue;
       const data = value.kind === "stream" ? bytes.slice(value.start, value.start + value.length) : undefined;
-      objects.push({ num, gen: entry.gen, value, data });
+      objects.push({ num, gen: entry.generationNumber, value, data });
     } else {
       const value = doc.resolve({ kind: "ref", num, gen: 0 });
       if (value !== undefined) objects.push({ num, gen: 0, value, data: undefined });

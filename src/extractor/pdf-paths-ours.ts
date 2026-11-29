@@ -8,7 +8,7 @@
  *  (`pdf-table-detector.ts`, `glyph-positions.ts`). */
 
 import type { PdfValue } from "./pdf-objects/objects";
-import { decodePathSubpaths, type PdfPathArg } from "./pdf-ops";
+import { decodePathSubpaths, type PdfPathOperand } from "./pdf-ops";
 
 /** The packed segment codes: move to (`m`), line to (`l`), cubic Bézier curve (`c`, `v`, `y`), close subpath (`h`). */
 const MOVE = 0;
@@ -34,7 +34,7 @@ const PAINT_NAME: Readonly<Record<string, string>> = {
 const CLOSING_PAINT_OPERATORS = new Set(["s", "b", "b*"]);
 
 /** The path-construction and painting operators: the only ones a path builder takes. */
-export const PATH_OPS = new Set(["m", "l", "c", "v", "y", "h", "re", ...Object.keys(PAINT_NAME), "W", "W*"]);
+export const PATH_OPERATORS = new Set(["m", "l", "c", "v", "y", "h", "re", ...Object.keys(PAINT_NAME), "W", "W*"]);
 
 const numberOf = (value: PdfValue | undefined): number | undefined =>
   value?.kind === "number" ? value.value : undefined;
@@ -80,14 +80,14 @@ export class PathBuilder {
   private current = { x: 0, y: 0 };
   private start: { x: number; y: number } | undefined;
 
-  feed(op: string, operands: readonly PdfValue[]): PdfPathArg | undefined {
+  feed(operator: string, operands: readonly PdfValue[]): PdfPathOperand | undefined {
     const numbers = operands.map(numberOf);
     // An operator whose operands are not all numbers is read as having none: a painting still paints what it has.
     const coordinates = numbers.every((value): value is number => value !== undefined)
       ? numbers.map((value) => Math.fround(value))
       : [];
-    if (coordinates.length !== numbers.length) return this.paint(op);
-    switch (op) {
+    if (coordinates.length !== numbers.length) return this.paint(operator);
+    switch (operator) {
       case "m":
         this.packed.push(MOVE, coordinates[0]!, coordinates[1]!);
         this.current = { x: coordinates[0]!, y: coordinates[1]! };
@@ -138,7 +138,7 @@ export class PathBuilder {
       case "W*":
         return undefined;
       default:
-        return this.paint(op);
+        return this.paint(operator);
     }
   }
 
@@ -159,16 +159,16 @@ export class PathBuilder {
     this.start = { x, y };
   }
 
-  private paint(op: string): PdfPathArg | undefined {
-    // `Object.hasOwn` here too, not only the caller's `PATH_OPS` check: the operator comes from the FILE.
+  private paint(op: string): PdfPathOperand | undefined {
+    // `Object.hasOwn` here too, not only the caller's `PATH_OPERATORS` check: the operator comes from the FILE.
     if (!Object.hasOwn(PAINT_NAME, op)) return undefined;
     const paint = PAINT_NAME[op];
     if (paint === undefined) return undefined;
     // `s`, `b` and `b*` close the subpath first (§8.5.3.1, Table 60), so the close is packed too.
     if (CLOSING_PAINT_OPERATORS.has(op)) this.packed.push(CLOSE);
     const minMax = computeMinMax(this.packed);
-    const painted: PdfPathArg = {
-      paintOp: 0,
+    const painted: PdfPathOperand = {
+      paintOperator: 0,
       paint,
       subpaths: decodePathSubpaths(this.packed),
       ...(minMax === undefined ? {} : { minMax }),

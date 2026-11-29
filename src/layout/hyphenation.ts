@@ -96,8 +96,8 @@ const findLegalCuts = (table: HyphenationTable, word: string): Set<number> => {
 
 /** Whether « left-right » is a legal hyphenation point of the joined word, under the language's official minima.
  *  Case is the sentence's, not the word's: the pieces are lowered before the table is read. */
-export const legalCutOf = (lang: PageLanguage): ((left: string, right: string) => boolean) => {
-  const table = loadTable(lang);
+export const buildLegalCutTest = (language: PageLanguage): ((left: string, right: string) => boolean) => {
+  const table = loadTable(language);
   return (left, right) =>
     left.length >= table.leftMin &&
     right.length >= table.rightMin &&

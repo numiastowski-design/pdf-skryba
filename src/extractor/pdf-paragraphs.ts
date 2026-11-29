@@ -17,20 +17,20 @@
  * decide, faithful to the proportions of the page, even if that invents headings.
  */
 
-import { maxOf, minOf } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
-import { CUT_MARK, cutAcrossLines } from "../layout/cut-word";
+import { CUT_MARK, isCutAcrossLines } from "../layout/cut-word";
 import type { HeadingLevel } from "../layout/heading-sizes";
-import { modeOf } from "../layout/mode";
+import { findMode } from "../layout/mode";
 import { SAME_LINE_PT } from "../layout/tolerances";
-import { inducedMarkers, leadingMarkerToken } from "../layout/induced-markers";
+import { induceMarkers, readLeadingMarkerToken } from "../layout/induced-markers";
 import {
-  blockReading,
-  bulletRuns,
-  itemTextLeft,
-  listRuns,
-  markerOf,
-  orderedPieces,
+  readBlockLayout,
+  findBulletRuns,
+  findItemTextLeft,
+  findListRuns,
+  readMarker,
+  collectOrderedPieces,
   quantiseIndent,
   type ListCandidate,
   type Marker,
@@ -53,9 +53,9 @@ export const PARAGRAPH_BREAK_GAP_RATIO = 2.2;
 
 /** The inline marks a run carries: strong, em, sup. */
 const marksOf = (run: TextRun): InlineMark[] => [
-  ...(run.bold ? ["strong" as const] : []),
-  ...(run.italic === true ? ["em" as const] : []),
-  ...(run.sup === true ? ["sup" as const] : []),
+  ...(run.isBold ? ["strong" as const] : []),
+  ...(run.isItalic === true ? ["em" as const] : []),
+  ...(run.isSuperscript === true ? ["sup" as const] : []),
 ];
 
 /** The gathered runs become `Inline`s, neighbours of the same emphasis already merged: a bold label followed by its
@@ -133,7 +133,7 @@ const bodyIndentOf = (lines: readonly Line[]): number => {
     indentCounts.set(indent, (indentCounts.get(indent) ?? 0) + 1);
   }
   // On a tie the first indent inserted wins.
-  return modeOf(indentCounts, "first") ?? 0;
+  return findMode(indentCounts, "first") ?? 0;
 };
 
 /** The margins, median gap and body indent of a segment of lines. */
@@ -151,8 +151,8 @@ const measureSegment = (lines: readonly Line[]): SegmentMeasures => {
   // `pdf-bands.ts#columnEdge`). It repairs that case, but it collapses on ragged-right text where no pair of lines shares
   // its right edge, and glues a list item to the next paragraph. The discriminant is not defined, so we do not decide.
   // The real cause is elsewhere: a footer that `layout/page-furniture.ts` does not recognise.
-  const marginRight = lines.length > 0 ? maxOf(lines, (line) => line.right) : 0;
-  const marginLeft = lines.length > 0 ? minOf(lines, (line) => line.left) : 0;
+  const marginRight = lines.length > 0 ? computeMaximum(lines, (line) => line.right) : 0;
+  const marginLeft = lines.length > 0 ? computeMinimum(lines, (line) => line.left) : 0;
   return {
     marginLeft,
     marginRight,
@@ -165,17 +165,17 @@ const measureSegment = (lines: readonly Line[]): SegmentMeasures => {
 /** The marker a document gave itself (`layout/induced-markers.ts`), when the fixed list sees none: the line's first
  *  token is one of them. Safety comes from the induction, not from this test, which only reads its conclusion. */
 const inducedMarkerOf = (text: string, induced: readonly string[]): Marker | undefined => {
-  const found = leadingMarkerToken(text);
+  const found = readLeadingMarkerToken(text);
   return found !== undefined && induced.includes(found.token) ? { kind: "bullet", length: found.length } : undefined;
 };
 
 /** What a block brings to the list decision: its indent against the body, its
  *  marker, its left edge, and for a numbered block where its text starts —
- *  read after the marker and on the second line (`itemTextLeft`). */
+ *  read after the marker and on the second line (`findItemTextLeft`). */
 const candidateOf = (blockLines: readonly Line[], bodyIndent: number, induced: readonly string[]): ListCandidate => {
   const first = blockLines[0];
-  if (first === undefined) return { indented: false, marker: undefined };
-  const marker = markerOf(first.text) ?? inducedMarkerOf(first.text, induced);
+  if (first === undefined) return { isIndented: false, marker: undefined };
+  const marker = readMarker(first.text) ?? inducedMarkerOf(first.text, induced);
   const afterMarker =
     marker !== undefined &&
     first.lead !== undefined &&
@@ -183,13 +183,13 @@ const candidateOf = (blockLines: readonly Line[], bodyIndent: number, induced: r
       ? first.lead.nextLeft
       : undefined;
   const textLeft =
-    marker?.kind === "ordered" ? itemTextLeft({ afterMarker, secondLine: blockLines[1]?.left }) : undefined;
+    marker?.kind === "ordered" ? findItemTextLeft({ afterMarker, secondLine: blockLines[1]?.left }) : undefined;
   return {
-    indented: quantiseIndent(first.left) !== bodyIndent,
+    isIndented: quantiseIndent(first.left) !== bodyIndent,
     marker,
-    left: minOf(blockLines, (line) => line.left),
+    left: computeMinimum(blockLines, (line) => line.left),
     ...(textLeft !== undefined ? { textLeft } : {}),
-    ...blockReading(blockLines),
+    ...readBlockLayout(blockLines),
   };
 };
 
@@ -225,10 +225,10 @@ const flushParagraph = (
 
 /** Two text runs of one style (emphasis, link, raised call) merge into one piece. */
 const isSameStyle = (first: TextRun, second: TextRun): boolean =>
-  first.bold === second.bold &&
-  (first.italic === true) === (second.italic === true) &&
+  first.isBold === second.isBold &&
+  (first.isItalic === true) === (second.isItalic === true) &&
   first.href === second.href &&
-  first.sup === second.sup;
+  first.isSuperscript === second.isSuperscript;
 
 /** Whether the junction between two visual lines of a paragraph writes a space.
  *  🔴 A WORD THE PAPER CUT TAKES NO JUNCTION SPACE: « data manage- ment » with the hyphen AND the space leaves neither
@@ -236,22 +236,22 @@ const isSameStyle = (first: TextRun, second: TextRun): boolean =>
  *  on purpose: a digit after the hyphen keeps its space, because gluing « Total - » to « 12,00 » fabricates a figure the
  *  document never held. */
 const junctionWritesSpace = (previous: TextRun | undefined, next: TextRun | undefined, separator: boolean): boolean =>
-  separator && previous !== undefined && !cutAcrossLines(previous.text, next?.text ?? "");
+  separator && previous !== undefined && !isCutAcrossLines(previous.text, next?.text ?? "");
 
 /** A piece copied into the paragraph being gathered, with its marks and nothing undefined. */
 const copyOfRun = (run: TextRun): TextRun => ({
   text: run.text,
-  bold: run.bold,
-  ...(run.italic === true ? { italic: true } : {}),
+  isBold: run.isBold,
+  ...(run.isItalic === true ? { isItalic: true } : {}),
   ...(run.marker !== undefined ? { marker: run.marker } : {}),
   ...(run.href !== undefined ? { href: run.href } : {}),
-  ...(run.sup === true ? { sup: true } : {}),
+  ...(run.isSuperscript === true ? { isSuperscript: true } : {}),
 });
 
 /** A WORD THE PAPER CUT: the junction replaces its hyphen by the cut mark, resolved once the whole document is read
  *  (`layout/cut-word.ts#resolveCutHyphens`). */
 const markCutJunction = (previous: TextRun | undefined, next: TextRun | undefined, separator: boolean): void => {
-  if (separator && previous !== undefined && cutAcrossLines(previous.text, next?.text ?? ""))
+  if (separator && previous !== undefined && isCutAcrossLines(previous.text, next?.text ?? ""))
     previous.text = `${previous.text.slice(0, -1)}${CUT_MARK}`;
 };
 
@@ -266,7 +266,7 @@ const appendRuns = (current: TextRun[], runs: readonly TextRun[], separator: boo
     // A link takes the junction's space only when the next line goes on with the same link (`pdf-links.ts`).
     if (previous.marker === undefined && (previous.href === undefined || previous.href === runs[0]?.href))
       previous.text += " ";
-    else current.push({ text: " ", bold: false });
+    else current.push({ text: " ", isBold: false });
   }
   for (const run of runs) {
     const last = current[current.length - 1];
@@ -281,7 +281,7 @@ const appendRuns = (current: TextRun[], runs: readonly TextRun[], separator: boo
  *  next one. A call INSIDE a line decides nothing. */
 const opensWithNoteNumber = (line: Line): boolean => {
   const first = line.runs.find((run) => run.text.trim() !== "");
-  return first?.sup === true && /^\d+$/.test(first.text.trim());
+  return first?.isSuperscript === true && /^\d+$/.test(first.text.trim());
 };
 
 /**
@@ -341,7 +341,7 @@ const asideLimitsOf = (
  *  one — it asks for an outdent, and these items are flush with each other. Scoped to the picture rule on purpose:
  *  everywhere else `isDeliberateBreak` already separates them. */
 const opensASiblingItem = (previous: Line, line: Line): boolean =>
-  markerOf(line.text) !== undefined && line.left <= previous.left + SAME_LINE_PT;
+  readMarker(line.text) !== undefined && line.left <= previous.left + SAME_LINE_PT;
 
 /** What the segment lends to the paragraph decision: its other lines, its right margin, and the two readers that
  *  answer a question about a PAIR of lines — the same for every line of the segment. */
@@ -392,7 +392,7 @@ export const paragraphsFromLines = (
   /** The heading level of a font size, or nothing. Absent, the function returns exactly what it returned before
    *  headings were detected. */
   headingLevelOf?: (size: number) => HeadingLevel | undefined,
-  /** The width of the container two lines share — see `pdf-line-breaks.ts#centredContainerReader`. Absent, every
+  /** The width of the container two lines share — see `pdf-line-breaks.ts#createCentredContainerReader`. Absent, every
    *  centred pair splits. */
   centredContainerWidth?: (line: Line, next: Line, segment: readonly Line[]) => number | undefined,
   /** Is a size smaller than the page's body (« Small text »)? Absent, no paragraph is small. */
@@ -405,11 +405,11 @@ export const paragraphsFromLines = (
   const asideLimitOf = asideLimitsOf(lines, asidePicture, measures.marginRight);
   const policy: HeadingPolicy = { headingLevelOf, isSmallSize };
   const blocks: IRBlock[] = [];
-  /** One list candidate per emitted block, in the same order — see `listRuns`. */
+  /** One list candidate per emitted block, in the same order — see `findListRuns`. */
   const candidates: ListCandidate[] = [];
   // The markers this segment gives itself, induced once then read for each block (`layout/induced-markers.ts`). The
-  // fixed list of `markerOf` goes first; induction only serves where it sees nothing.
-  const induced = inducedMarkers(lines.map((line) => ({ text: line.text, left: line.left })));
+  // fixed list of `readMarker` goes first; induction only serves where it sees nothing.
+  const induced = induceMarkers(lines.map((line) => ({ text: line.text, left: line.left })));
   const pending: PendingParagraph = { runs: [], size: undefined, first: 0, count: 0 };
   let previous: Line | undefined;
   const segment: SegmentContext = { lines, marginRight: measures.marginRight, centredContainerWidth, asideLimitOf };
@@ -443,16 +443,16 @@ export const paragraphsFromLines = (
  *
  * A block that is not a paragraph closes any run in progress: a heading in the middle of a list is not part of it.
  *
- * An ORDERED run goes through `orderedPieces`: an unnumbered block is an item's next paragraph or closes the list, and a
+ * An ORDERED run goes through `collectOrderedPieces`: an unnumbered block is an item's next paragraph or closes the list, and a
  * list whose numbers do not follow exactly is published as paragraphs keeping their written numbers.
  */
 const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandidate[]): IRBlock[] => {
-  const none: ListCandidate = { indented: false, marker: undefined };
+  const none: ListCandidate = { isIndented: false, marker: undefined };
   const listCandidates = blocks.map((block, index) =>
     block.kind === "paragraph" ? (candidates[index] ?? none) : none,
   );
-  const runs = listRuns(listCandidates);
-  const bulletRunList = freeBulletRuns(bulletRuns(listCandidates), runs);
+  const runs = findListRuns(listCandidates);
+  const bulletRunList = freeBulletRuns(findBulletRuns(listCandidates), runs);
   if (runs.length === 0 && bulletRunList.length === 0) return [...blocks];
   const sequence = [
     ...runs.map((run) => ({ ...run, tail: undefined as number | undefined, simpleBullet: false })),
@@ -460,7 +460,7 @@ const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandida
       start: run.start,
       end: run.end,
       tail: run.tail,
-      ordered: false,
+      isOrdered: false,
       simpleBullet: true,
     })),
   ].sort((a, b) => a.start - b.start);
@@ -474,7 +474,7 @@ const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandida
       index = (run.tail ?? run.end) + 1;
       continue;
     }
-    if (run.ordered) out.push(...orderedRunBlocks(blocks, candidates, listCandidates, run));
+    if (run.isOrdered) out.push(...orderedRunBlocks(blocks, candidates, listCandidates, run));
     else out.push(bulletList(blocks, candidates, run.start, run.end));
     index = run.end + 1;
   }
@@ -497,7 +497,7 @@ const withoutMarkerAt = (
     : stripMarker(block, marker.length);
 };
 
-/** The simple bulleted runs (`layout/list.ts#bulletRuns`), unless a run above already holds one of their blocks. */
+/** The simple bulleted runs (`layout/list.ts#findBulletRuns`), unless a run above already holds one of their blocks. */
 const freeBulletRuns = <R extends { start: number; end: number; tail?: number | undefined }>(
   bulletRunList: readonly R[],
   runs: readonly { start: number; end: number }[],
@@ -550,7 +550,7 @@ const orderedRunBlocks = (
   listCandidates: readonly ListCandidate[],
   run: { start: number; end: number },
 ): IRBlock[] =>
-  orderedPieces(listCandidates, run.start, run.end).map((piece): IRBlock =>
+  collectOrderedPieces(listCandidates, run.start, run.end).map((piece): IRBlock =>
     piece.kind === "paragraph"
       ? blocks[piece.index]!
       : {
@@ -608,12 +608,12 @@ export const asidePictureReader =
 export const paragraphsFromSegment = (
   segment: readonly PositionedItem[][],
   reading: SegmentReading,
-  classe = true,
+  shouldClassifyTextSizes = true,
 ): IRBlock[] =>
   paragraphsFromLines(
     linesFromGroups(segment, reading.isBold, reading.wordWidthAt, reading.markerBefore),
-    classe ? reading.headingLevelOf : undefined,
+    shouldClassifyTextSizes ? reading.headingLevelOf : undefined,
     reading.centredContainer,
-    classe ? reading.isSmallSize : undefined,
+    shouldClassifyTextSizes ? reading.isSmallSize : undefined,
     reading.asidePicture,
   );

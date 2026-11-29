@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { documentColumnCuts } from "../layout/gutter";
+import { findDocumentColumnCuts } from "../layout/gutter";
 import { readingBands, type ReadSegment } from "./pdf-bands";
-import { pagePlanOf, pagePlanReader, type PagePlan } from "./pdf-page-plan";
+import { pagePlanOf, createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import { readPdfSource, type PdfTextRun } from "./pdf-source";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -40,7 +40,7 @@ describe("le plan de page ne décide rien de neuf (étape 1)", () => {
     // Rotated runs share the baseline of no horizontal text: the plan must not take them for one more band.
     const src = await readPdfSource(fixture("11-Brochure-Deux-Colonnes.pdf"));
     const all = src.pages[0]!.runs;
-    const cuts = documentColumnCuts(src.pages.map((_, i) => src.pages[i]!.runs.filter((r) => r.rotated !== true)));
+    const cuts = findDocumentColumnCuts(src.pages.map((_, i) => src.pages[i]!.runs.filter((r) => r.rotated !== true)));
     const plan = pagePlanOf(all, cuts.length === 0 ? undefined : { cut: cuts[0]!, all: cuts });
     expect(onlyBands(plan)).toEqual(readingBands(all, cuts));
   });
@@ -62,7 +62,7 @@ describe("le plan porte les TRANCHES, dans l'ordre où la page est lue (tâche 3
   it("une image ILLISIBLE garde sa place au plan (tâche 5)", () => {
     // The place is taken though the pixels are missing: dropped, the columns would be decided on a page without a
     // picture that still takes height on it.
-    const reader = pagePlanReader({ cut: 200, all: [200] });
+    const reader = createPagePlanReader({ cut: 200, all: [200] });
     const [lisible, illisible] = reader.watchPictures([
       { top: 700, bottom: 600, xMin: 50, xMax: 180, read: () => [{ kind: "paragraph", inlines: [{ text: "photo" }] }] },
       { top: 500, bottom: 400, xMin: 220, xMax: 380, read: () => undefined },
@@ -76,17 +76,17 @@ describe("le plan porte les TRANCHES, dans l'ordre où la page est lue (tâche 3
   });
 
   it("une image qui TRAVERSE une coupe n'est dans aucune bande, et une page sans coupe n'en a pas", () => {
-    const traverse = pagePlanReader({ cut: 200, all: [200] });
+    const traverse = createPagePlanReader({ cut: 200, all: [200] });
     traverse.watchPictures([{ top: 700, bottom: 600, xMin: 50, xMax: 380, read: () => [] }]);
     expect(traverse.plan.pictures[0]!.band).toBeUndefined();
-    const sansCoupe = pagePlanReader(undefined);
+    const sansCoupe = createPagePlanReader(undefined);
     sansCoupe.watchPictures([{ top: 700, bottom: 600, xMin: 50, xMax: 380, read: () => [] }]);
     expect(sansCoupe.plan.pictures[0]!.band).toBeUndefined();
   });
 
   it("l'étendue se mesure sur le texte ENCRÉ, pas sur les blancs de remplissage", () => {
     // A filler item spans from one column to the next: counted, it would make each column look full width.
-    const reader = pagePlanReader({ cut: 200, all: [200] });
+    const reader = createPagePlanReader({ cut: 200, all: [200] });
     reader.bands([
       { text: "gauche", x: 50, y: 700, width: 60, height: 9, fontSize: 9 },
       { text: "   ", x: 110, y: 700, width: 180, height: 9, fontSize: 9 },

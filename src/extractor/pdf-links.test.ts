@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import type { GlyphFragment } from "./glyph-positions";
 import { linesFromGroups } from "./pdf-lines";
-import { fillBetween, linkSpansOfPage, linkTieOfPage, PDF_MAX_LINKS_PER_PAGE } from "./pdf-links";
+import { fillBetween, findPageLinkSpans, buildPageLinkTie, PDF_MAX_LINKS_PER_PAGE } from "./pdf-links";
 import { paragraphsFromLines } from "./pdf-paragraphs";
 import type { PdfLinkAnnotation, PdfTextRun } from "./pdf-source";
 
@@ -59,7 +59,7 @@ const over = (from: number, to: number, url: string, x = 100, y = 700): PdfLinkA
 
 const linked = (text: string, links: readonly PdfLinkAnnotation[], rotated = false): string[] => {
   const { run, glyphs } = runAt(text, 100, 700, rotated);
-  const spans = linkSpansOfPage([run], glyphs, links).get(run) ?? [];
+  const spans = findPageLinkSpans([run], glyphs, links).get(run) ?? [];
   return spans.map((s) => `${text.slice(s.start, s.end)} -> ${s.href}`);
 };
 
@@ -71,7 +71,7 @@ describe("linkSpansOfPage: a glyph belongs to its run by its CENTRE", () => {
     const { run, glyphs } = runAt("a b");
     glyphs[0] = { ...glyphs[0]!, x: 96, width: 8 }; // starts 4 pt before the run (0.25 em = 2.5 pt), centre at 100
     const link: PdfLinkAnnotation = { url: "https://example.com/", rect: [99, 698, 106, 711] };
-    const spans = linkSpansOfPage([run], glyphs, [link]).get(run) ?? [];
+    const spans = findPageLinkSpans([run], glyphs, [link]).get(run) ?? [];
     expect(spans.map((s) => `${run.text.slice(s.start, s.end)} -> ${s.href}`)).toEqual(["a -> https://example.com/"]);
   });
 });
@@ -130,7 +130,7 @@ describe("linkSpansOfPage: a link goes on the words its rectangle covers", () =>
 
   it("a run whose glyphs do not read as its text abstains", () => {
     const { run, glyphs } = runAt(TEXT);
-    const spans = linkSpansOfPage([run], glyphs.slice(1), [over(6, 17, "https://example.com/")]);
+    const spans = findPageLinkSpans([run], glyphs.slice(1), [over(6, 17, "https://example.com/")]);
     expect(spans.get(run)).toBeUndefined();
   });
 
@@ -210,7 +210,7 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
     const second = runAt("alphabeta", 100, 690);
     // One tall rectangle: it holds « example.com » of the first run whole and only the right part of « alphabeta ».
     const tall: PdfLinkAnnotation = { url: site, rect: [119, 688, 176, 711] };
-    const { spansByRun, hrefByGlyph } = linkTieOfPage(
+    const { spansByRun, hrefByGlyph } = buildPageLinkTie(
       [first.run, second.run],
       [...first.glyphs, ...second.glyphs],
       [tall],
@@ -218,7 +218,7 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
     expect(spansByRun.size).toBe(0);
     expect(hrefByGlyph.size).toBe(0);
     // Witness: the same rectangle on the first run alone links it.
-    const alone = linkTieOfPage([first.run], first.glyphs, [{ url: site, rect: [119, 698, 176, 711] }]);
+    const alone = buildPageLinkTie([first.run], first.glyphs, [{ url: site, rect: [119, 698, 176, 711] }]);
     expect([...alone.spansByRun.values()].flat().map((s) => first.run.text.slice(s.start, s.end))).toEqual([
       "example.com",
     ]);
@@ -229,7 +229,7 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
     const second = runAt("other words", 100, 680);
     const a = "https://a.example/";
     const b = "https://b.example/";
-    const { spansByRun, hrefByGlyph } = linkTieOfPage(
+    const { spansByRun, hrefByGlyph } = buildPageLinkTie(
       [first.run, second.run],
       [...first.glyphs, ...second.glyphs],
       [over(4, 15, a, 100, 700), over(6, 11, b, 100, 680)],
@@ -247,7 +247,7 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
     const { run, glyphs } = runAt(text);
     // The rectangle holds the centres of characters 2 to 16: the last two dots before « example », the comma-run after « com » up to its second comma.
     const rect: [number, number, number, number] = [100 + 2 * ADVANCE, 698, 100 + 17 * ADVANCE, 711];
-    const { spansByRun, hrefByGlyph } = linkTieOfPage([run], glyphs, [{ url: site, rect }]);
+    const { spansByRun, hrefByGlyph } = buildPageLinkTie([run], glyphs, [{ url: site, rect }]);
     expect(spansByRun.get(run)).toEqual([{ start: 2, end: 17, href: site }]);
     expect(glyphs.map((g, i) => (hrefByGlyph.has(g) ? i : -1)).filter((i) => i >= 0)).toEqual(
       Array.from({ length: 15 }, (_, i) => i + 2),
@@ -257,7 +257,7 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
   it("punctuation glued to the very first or the very last character of a run is reached too", () => {
     const text = "..example..";
     const { run, glyphs } = runAt(text);
-    const { spansByRun } = linkTieOfPage([run], glyphs, [
+    const { spansByRun } = buildPageLinkTie([run], glyphs, [
       { url: site, rect: [99, 698, 100 + text.length * ADVANCE + 1, 711] },
     ]);
     expect(spansByRun.get(run)).toEqual([{ start: 0, end: 11, href: site }]);
@@ -271,7 +271,7 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
     // Both rectangles hold the centre of the dot (x = 112.5): [99, 113] and [112, 126].
     const rectA: [number, number, number, number] = [99, 698, 113, 711];
     const rectB: [number, number, number, number] = [112, 698, 126, 711];
-    const { spansByRun } = linkTieOfPage([run], glyphs, [
+    const { spansByRun } = buildPageLinkTie([run], glyphs, [
       { url: a, rect: rectA },
       { url: b, rect: rectB },
     ]);
@@ -283,7 +283,7 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
 
   it("the spaces between linked words take the link in the run's spans but are no glyph: the map holds the page's glyphs only", () => {
     const { run, glyphs } = runAt("one two three");
-    const { spansByRun, hrefByGlyph } = linkTieOfPage([run], glyphs, [over(0, 13, "https://example.com/")]);
+    const { spansByRun, hrefByGlyph } = buildPageLinkTie([run], glyphs, [over(0, 13, "https://example.com/")]);
     expect(spansByRun.get(run)).toEqual([{ start: 0, end: 13, href: "https://example.com/" }]);
     expect(hrefByGlyph.size).toBe(glyphs.length);
     expect([...hrefByGlyph.keys()].every((g) => glyphs.includes(g))).toBe(true);
@@ -293,7 +293,7 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
     const { run, glyphs } = runAt("find");
     const ligature: GlyphFragment = { ...glyphs[0]!, text: "fi", width: 2 * ADVANCE };
     const page = [ligature, { ...glyphs[2]! }, { ...glyphs[3]! }];
-    const { hrefByGlyph } = linkTieOfPage([run], page, [over(0, 4, "https://example.com/")]);
+    const { hrefByGlyph } = buildPageLinkTie([run], page, [over(0, 4, "https://example.com/")]);
     expect(page.map((g) => hrefByGlyph.get(g))).toEqual(Array(3).fill("https://example.com/"));
   });
 
@@ -306,7 +306,7 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
       [glyphs[0]!, space, glyphs[1]!],
       [glyphs[0]!, blank, glyphs[1]!],
     ]) {
-      expect(linkTieOfPage([run], page, [link]).spansByRun.get(run)).toEqual([
+      expect(buildPageLinkTie([run], page, [link]).spansByRun.get(run)).toEqual([
         { start: 0, end: 3, href: "https://example.com/" },
       ]);
     }
@@ -314,8 +314,8 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
 
   it("a run of blanks, and a link that touches no run, give nothing", () => {
     const blank = runAt("   ");
-    expect(linkTieOfPage([blank.run], blank.glyphs, [over(0, 3, site)]).spansByRun.size).toBe(0);
+    expect(buildPageLinkTie([blank.run], blank.glyphs, [over(0, 3, site)]).spansByRun.size).toBe(0);
     const far = runAt("far away", 100, 400);
-    expect(linkTieOfPage([far.run], far.glyphs, [over(0, 8, site, 100, 700)]).spansByRun.size).toBe(0);
+    expect(buildPageLinkTie([far.run], far.glyphs, [over(0, 8, site, 100, 700)]).spansByRun.size).toBe(0);
   });
 });

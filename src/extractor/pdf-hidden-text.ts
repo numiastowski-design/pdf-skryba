@@ -1,5 +1,5 @@
 /** "Nothing invisible": nothing a PDF viewer does not show is published, nor expected by the text control.
- *  Decides: whether the mode 3 glyphs of a page are dropped (`dropsModeHidden`), and how many glyphs a page may show
+ *  Decides: whether the mode 3 glyphs of a page are dropped (`shouldDropModeHidden`), and how many glyphs a page may show
  *  before its glyphs are refused (`MAX_FILTERED_GLYPHS`, `countShownGlyphs`). The operators themselves are read by
  *  `glyph-positions.ts#readGlyphs`. NOT here: the crop box (text outside it is cut where the page reads glyphs: a
  *  straddling word keeps its visible letters only), and the per-glyph verdict (`glyph-positions.ts#isGlyphDropped`).
@@ -36,7 +36,7 @@ export function countShownGlyphs(ops: readonly { op: string; args: unknown }[]):
 /** Are the mode 3 glyphs of this page dropped? Only when the page also paints visible text (`glyphs` is `readGlyphs`'s
  *  output, `hidden` set): a page whose every glyph is invisible is an OCR layer over a scan. The ONE rule, for the
  *  pages whose runs are built from glyphs (`glyph-runs.ts`). */
-export const dropsModeHidden = (glyphs: readonly GlyphFragment[]): boolean =>
+export const shouldDropModeHidden = (glyphs: readonly GlyphFragment[]): boolean =>
   glyphs.some(
     (glyph) =>
       glyph.hidden === undefined && glyph.unpainted === undefined && !glyph.isSpace && glyph.text.trim() !== "",

@@ -3,7 +3,7 @@
  *  Not here: the grid built by vote from merged collinear lines (`./vector-grid.ts`), nor what a cell becomes
  *  (`extractor/pdf-table-render.ts`). */
 
-import { maxOf, minOf } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { CellRect, ClassifiedLine, TableGrid } from "doc-ir/internal";
 import { CLUSTER_TOLERANCE, clusterGroups, MIN_BOUNDARIES } from "./position-clusters";
 import { lowerBound, mergeIntervals } from "./intervals";
@@ -12,8 +12,8 @@ import { holdsRect, RECT_RULES, rawFromCell } from "doc-ir/internal";
 
 /** A continuous stretch of ink at a given position. */
 interface InkRun {
-  readonly lo: number;
-  readonly hi: number;
+  readonly low: number;
+  readonly high: number;
 }
 
 /** A gap smaller than this does not cut an edge in two: a real column separator painted in two pieces leaves 2.4 pt
@@ -23,7 +23,7 @@ const INK_CONTINUITY_TOLERANCE = 3;
 
 /** Does one ink run cover the stretch from `from` to `to`, within the clustering tolerance at each end? */
 const isCoveredByInk = (runs: readonly InkRun[] | undefined, from: number, to: number): boolean =>
-  runs !== undefined && runs.some((run) => run.lo <= from + CLUSTER_TOLERANCE && run.hi >= to - CLUSTER_TOLERANCE);
+  runs !== undefined && runs.some((run) => run.low <= from + CLUSTER_TOLERANCE && run.high >= to - CLUSTER_TOLERANCE);
 
 /**
  * The cells by intersections: the path that elects no extent.
@@ -49,7 +49,7 @@ export function findCellsByIntersection(lines: readonly ClassifiedLine[]): CellR
     verticalGroups.map((group) => [
       group.center,
       mergeIntervals(
-        group.members.map((vertical) => ({ lo: vertical.yMin, hi: vertical.yMax })),
+        group.members.map((vertical) => ({ low: vertical.yMin, high: vertical.yMax })),
         INK_CONTINUITY_TOLERANCE,
       ),
     ]),
@@ -58,7 +58,7 @@ export function findCellsByIntersection(lines: readonly ClassifiedLine[]): CellR
     horizontalGroups.map((group) => [
       group.center,
       mergeIntervals(
-        group.members.map((horizontal) => ({ lo: horizontal.xMin, hi: horizontal.xMax })),
+        group.members.map((horizontal) => ({ low: horizontal.xMin, high: horizontal.xMax })),
         INK_CONTINUITY_TOLERANCE,
       ),
     ]),
@@ -199,10 +199,10 @@ const buildCellIndex = (list: readonly CellRect[]): CellNeighbourQuery => {
  */
 export function isBoxesInVoidsRegion(grid: TableGrid, cells: readonly CellRect[]): boolean {
   if (grid.colBoundaries.length === 0 || grid.rowBoundaries.length === 0) return false;
-  const xMin = minOf(grid.colBoundaries, (boundary) => boundary) - CLUSTER_TOLERANCE;
-  const xMax = maxOf(grid.colBoundaries, (boundary) => boundary) + CLUSTER_TOLERANCE;
-  const yMin = minOf(grid.rowBoundaries, (boundary) => boundary) - CLUSTER_TOLERANCE;
-  const yMax = maxOf(grid.rowBoundaries, (boundary) => boundary) + CLUSTER_TOLERANCE;
+  const xMin = computeMinimum(grid.colBoundaries, (boundary) => boundary) - CLUSTER_TOLERANCE;
+  const xMax = computeMaximum(grid.colBoundaries, (boundary) => boundary) + CLUSTER_TOLERANCE;
+  const yMin = computeMinimum(grid.rowBoundaries, (boundary) => boundary) - CLUSTER_TOLERANCE;
+  const yMax = computeMaximum(grid.rowBoundaries, (boundary) => boundary) + CLUSTER_TOLERANCE;
   const regionCells = cells.filter(
     (cell) => cell.xLeft >= xMin && cell.xRight <= xMax && cell.yBottom >= yMin && cell.yTop <= yMax,
   );

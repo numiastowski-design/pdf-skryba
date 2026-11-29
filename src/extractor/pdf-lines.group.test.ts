@@ -130,7 +130,7 @@ describe("une lettrine se publie en gras, à sa taille et à sa place (12/11/202
   it("🔴 le « L » de 30 pt qui ouvre une ligne de corps 10 pt sort en gras, sans changer de taille ni de place", () => {
     const cap = { text: "L", x: 60, y: 456, width: 28, fontSize: 30 };
     const [line] = linesFromGroups([[cap, item("a Suisse romande", 90, 456, 10)]]);
-    expect(line!.runs.map((r) => [r.text, r.bold === true])).toEqual([
+    expect(line!.runs.map((r) => [r.text, r.isBold === true])).toEqual([
       ["L", true],
       ["a Suisse romande", false],
     ]);
@@ -141,14 +141,14 @@ describe("une lettrine se publie en gras, à sa taille et à sa place (12/11/202
     const [line] = linesFromGroups([
       [{ text: "GRAND", x: 207, y: 456, width: 50, fontSize: 36 }, item("suite", 260, 456, 9)],
     ]);
-    expect(line!.runs.every((r) => r.bold !== true)).toBe(true);
+    expect(line!.runs.every((r) => r.isBold !== true)).toBe(true);
   });
 
   it("une lettre PLUS PETITE que le corps reste comme elle est : c'est un appel de note", () => {
     const [line] = linesFromGroups([
       [{ text: "a", x: 60, y: 456, width: 3, fontSize: 6 }, item("Le texte de la note", 64, 456, 10)],
     ]);
-    expect(line!.runs.every((r) => r.bold !== true)).toBe(true);
+    expect(line!.runs.every((r) => r.isBold !== true)).toBe(true);
   });
 });
 
@@ -168,7 +168,7 @@ describe("linesFromGroups — l'italique d'un item passe à son morceau (05/11/2
       ],
     ]);
     // The word-break space leads the piece that follows it, as it does for a bold piece.
-    expect(line!.runs.map((r) => `${r.italic === true ? "em:" : ""}${r.text}`)).toEqual([
+    expect(line!.runs.map((r) => `${r.isItalic === true ? "em:" : ""}${r.text}`)).toEqual([
       "Elle est",
       "em: Adieu à Terminus",
       " et",

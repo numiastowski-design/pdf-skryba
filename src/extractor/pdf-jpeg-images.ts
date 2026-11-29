@@ -5,25 +5,25 @@
  *  component count that differs from the JPEG's.
  *  The pixels are decoded lazily, on first read (`pdf-image-pixels.ts`). NOT here: the placement, the PNG (`png.ts`). */
 
-import { imageFilterOf } from "./pdf-objects/document";
+import { readImageFilter } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
-import type { PdfDict, PdfStream } from "./pdf-objects/objects";
+import type { PdfDictionary, PdfStream } from "./pdf-objects/objects";
 import type { PictureScope } from "./pdf-image-pixels";
 import type { DecodedImageObject } from "./pdf-ccitt-images";
-import { alphaOf, maskSupported } from "./pdf-smask";
+import { resampleSoftMaskAlpha, isMaskSupported } from "./pdf-smask";
 import {
-  objectRefOf,
-  componentsOfSpace,
+  readObjectReferenceKey,
+  countColourSpaceComponents,
   decodeArrayOf,
-  entryOf,
-  jpegFrameOf,
-  nameOf,
-  numberOf,
-  pictureSizeOk,
-  withDecode,
+  readEntry,
+  readJpegFrame,
+  readName,
+  readNumber,
+  isImageSizeAllowed,
+  applyDecode,
   cmykToRgb,
-  rgbOf,
+  decodeJpegRgb,
 } from "./pdf-image-pixels";
 
 type DecodePairs = readonly (readonly [number, number])[] | undefined;
@@ -38,27 +38,28 @@ interface JpegDeclaration {
 }
 
 /** The dictionary's declarations, or `undefined` when the picture is one this reader does not read. */
-function readJpegDeclaration(doc: PdfObjectsDocument, dict: PdfDict): JpegDeclaration | undefined {
-  if (nameOf(doc.resolve(dict.get("Subtype"))) !== "Image") return undefined;
-  // `imageFilterOf` and not `singleFilterOf`: the JPEG may be the LAST filter of a chain, a producer having compressed
+function readJpegDeclaration(doc: PdfObjectsDocument, dict: PdfDictionary): JpegDeclaration | undefined {
+  if (readName(doc.resolve(dict.get("Subtype"))) !== "Image") return undefined;
+  // `readImageFilter` and not `readSingleFilter`: the JPEG may be the LAST filter of a chain, a producer having compressed
   // it again (`/Filter [/FlateDecode /DCTDecode]`). The stream reader undoes what comes before it (`imageStreamOf`),
   // and we get the JPEG.
-  if (imageFilterOf(doc, dict) !== "DCTDecode") return undefined;
+  if (readImageFilter(doc, dict) !== "DCTDecode") return undefined;
   // A `/Mask` (a stencil mask or a colour key mask, §8.9.6) is not ours yet: the picture is not read here. By its
-  // VALUE (`entryOf`): a dead reference is not a mask, and reading it by presence would lose a readable picture.
-  if (entryOf(doc, dict, "Mask") !== undefined) return undefined;
-  // A soft mask (`/SMask`) is ours when `maskSupported` reads it: the picture is then RGBA.
-  const softMask = entryOf(doc, dict, "SMask");
+  // VALUE (`readEntry`): a dead reference is not a mask, and reading it by presence would lose a readable picture.
+  if (readEntry(doc, dict, "Mask") !== undefined) return undefined;
+  // A soft mask (`/SMask`) is ours when `isMaskSupported` reads it: the picture is then RGBA.
+  const softMask = readEntry(doc, dict, "SMask");
   const softMaskStream = softMask?.kind === "stream" ? softMask : undefined;
-  if (softMask !== undefined && (softMaskStream === undefined || !maskSupported(doc, softMaskStream))) return undefined;
-  const colourComponents = componentsOfSpace(doc, doc.resolve(dict.get("ColorSpace")));
+  if (softMask !== undefined && (softMaskStream === undefined || !isMaskSupported(doc, softMaskStream)))
+    return undefined;
+  const colourComponents = countColourSpaceComponents(doc, doc.resolve(dict.get("ColorSpace")));
   if (colourComponents === undefined) return undefined;
   const decodes = decodeArrayOf(doc, dict, colourComponents);
   if (decodes === null) return undefined;
-  const width = numberOf(doc.resolve(dict.get("Width")));
-  const height = numberOf(doc.resolve(dict.get("Height")));
+  const width = readNumber(doc.resolve(dict.get("Width")));
+  const height = readNumber(doc.resolve(dict.get("Height")));
   // 🔴 SECURITY BOUND: the picture is resampled to this size when it is read, so it is bounded now.
-  if (width === undefined || height === undefined || !pictureSizeOk(width, height)) return undefined;
+  if (width === undefined || height === undefined || !isImageSizeAllowed(width, height)) return undefined;
   return { softMaskStream, colourComponents, decodes, width, height };
 }
 
@@ -75,7 +76,7 @@ function readJpegBytes(doc: PdfObjectsDocument, stream: PdfStream): Uint8Array |
 }
 
 /** The JPEG image `name` of the page, as an object the image reader takes (RGB, 24 bits), or `undefined` when not decoded here. */
-export function jpegImageObjectOf(
+export function decodeJpegImageObject(
   doc: PdfObjectsDocument,
   scope: PictureScope,
   name: string,
@@ -92,11 +93,12 @@ export function jpegImageObjectOf(
   if (raw === undefined) return undefined;
   // The size and the components come from the JPEG's own header: nothing is decoded until the pixels are read.
   // A JPEG whose own size differs from the dictionary's is drawn at the dictionary's size, resampled to it.
-  const frame = jpegFrameOf(raw);
-  if (frame === undefined || frame.components !== colourComponents || !pictureSizeOk(frame.width, frame.height))
+  const frame = readJpegFrame(raw);
+  if (frame === undefined || frame.components !== colourComponents || !isImageSizeAllowed(frame.width, frame.height))
     return undefined;
-  const ref = objectRefOf(declared);
-  const readAlpha = softMaskStream !== undefined ? () => alphaOf(doc, softMaskStream, width, height) : undefined;
+  const ref = readObjectReferenceKey(declared);
+  const readAlpha =
+    softMaskStream !== undefined ? () => resampleSoftMaskAlpha(doc, softMaskStream, width, height) : undefined;
   // Decoded on first read, once (a JPEG the reader copies from its own bytes is never decoded). A decode that fails
   // gives no pixels, so the picture is counted as unreadable, not published wrong.
   let decodedPixels: Uint8Array | undefined;
@@ -129,7 +131,9 @@ function decodeJpegPixels(
 ): Uint8Array {
   const { components, decodes, width, height } = layout;
   const rgb =
-    components === 4 ? cmykToRgb(raw, decodes, { width, height }) : withDecode(rgbOf(raw, { width, height }), decodes);
+    components === 4
+      ? cmykToRgb(raw, decodes, { width, height })
+      : applyDecode(decodeJpegRgb(raw, { width, height }), decodes);
   if (rgb === undefined || rgb.width !== width || rgb.height !== height) return new Uint8Array(0);
   if (readAlpha === undefined) return rgb.data;
   const alpha = readAlpha();

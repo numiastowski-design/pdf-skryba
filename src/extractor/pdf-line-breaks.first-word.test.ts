@@ -1,11 +1,11 @@
 /**
  * Exhaustive audit of 07/10/2026 (F2): the page's first-word width stopped at a LEADING space and gave 0 (« unknown », so the
- * deliberate-break judgement abstained), while the cell reader (`layout/cell-text.ts#firstWordWidthOf`) skips leading blanks —
+ * deliberate-break judgement abstained), while the cell reader (`layout/cell-text.ts#measureFirstWordWidth`) skips leading blanks —
  * the comments call them the same measure. A line indented with spaces (common under Word) is measured from its first word.
  */
 import { describe, expect, it } from "vitest";
 import type { GlyphFragment } from "./glyph-positions";
-import { firstWordWidthReader } from "./pdf-line-breaks";
+import { createFirstWordWidthReader } from "./pdf-line-breaks";
 
 const glyph = (text: string, x: number, width: number): GlyphFragment => ({
   text,
@@ -22,7 +22,7 @@ const glyph = (text: string, x: number, width: number): GlyphFragment => ({
 
 describe("firstWordWidthReader — leading spaces", () => {
   it("🔴 a line opening with a space is measured from its first word", () => {
-    const read = firstWordWidthReader([
+    const read = createFirstWordWidthReader([
       glyph(" ", 0, 3),
       glyph("H", 3, 5),
       glyph("i", 8, 2),
@@ -33,7 +33,7 @@ describe("firstWordWidthReader — leading spaces", () => {
   });
 
   it("a line with no leading space is unchanged", () => {
-    const read = firstWordWidthReader([glyph("H", 3, 5), glyph("i", 8, 2), glyph(" ", 10, 3), glyph("x", 13, 4)]);
+    const read = createFirstWordWidthReader([glyph("H", 3, 5), glyph("i", 8, 2), glyph(" ", 10, 3), glyph("x", 13, 4)]);
     expect(read(100)).toBe(7);
   });
 });
@@ -45,7 +45,7 @@ describe("firstWordWidthReader — leading spaces", () => {
 // headings; with its own word, −7 pt: a wrap. The reader takes the line's LEFT edge and measures from there.
 describe("firstWordWidthReader — the first word of THIS line, not of the leftmost column at that height", () => {
   it("🔴 glyphs left of the line's own left edge are not its first word", () => {
-    const read = firstWordWidthReader([
+    const read = createFirstWordWidthReader([
       glyph("C", 53, 6),
       glyph("o", 59, 5),
       glyph(" ", 64, 3),
@@ -60,7 +60,12 @@ describe("firstWordWidthReader — the first word of THIS line, not of the leftm
   });
 
   it("without a left edge the reading is unchanged: the leftmost word of the line", () => {
-    const read = firstWordWidthReader([glyph("C", 53, 6), glyph("o", 59, 5), glyph(" ", 64, 3), glyph("p", 208, 6)]);
+    const read = createFirstWordWidthReader([
+      glyph("C", 53, 6),
+      glyph("o", 59, 5),
+      glyph(" ", 64, 3),
+      glyph("p", 208, 6),
+    ]);
     expect(read(100)).toBe(11);
   });
 });

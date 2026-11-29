@@ -12,17 +12,17 @@
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
-import { maxOf, minOf } from "../lib/extent";
-import { bodySizeOf } from "../layout/heading-sizes";
-import { imageFrontier as sharedImageFrontier } from "../layout/image-frontier";
-import { asideFigures } from "./pdf-aside-figures";
+import { computeMaximum, computeMinimum } from "../lib/extent";
+import { findBodySize } from "../layout/heading-sizes";
+import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
+import { findAsideFigures } from "./pdf-aside-figures";
 import type { ReadSegment } from "./pdf-bands";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "./pdf-line-breaks";
 import { groupItemsIntoLines } from "./pdf-lines";
 import type { ImageAnchor, ImageCandidate, PageRegion } from "./pdf-model";
 import type { PagePlanReader } from "./pdf-page-plan";
-import { interleaveRegions, readingOrder } from "./pdf-region-order";
+import { interleaveRegions, computeReadingOrder } from "./pdf-region-order";
 import type { PdfTextRun } from "./pdf-source";
 
 /**
@@ -43,7 +43,7 @@ export function placeImages(candidates: readonly ImageCandidate[]): ImageAnchor[
 
 /** An image as an ordering region: a null band, its frontier at the median. An anchor with no known `bottom` takes
  *  its top edge as frontier: no height is assumed that was not measured. */
-export const imageRegion = (a: ImageAnchor): PageRegion => ({
+export const createImageRegion = (a: ImageAnchor): PageRegion => ({
   top: a.top,
   bottom: a.top,
   xMin: a.xMin,
@@ -70,7 +70,7 @@ export function interleaveImages(
    *  the images, by the same rule, so a page carrying both keeps one reading order. */
   extra: readonly PageRegion[] = [],
 ): IRBlock[] {
-  return interleaveRegions(items, [...anchors.map(imageRegion), ...extra], prose);
+  return interleaveRegions(items, [...anchors.map(createImageRegion), ...extra], prose);
 }
 
 /** A text line of a rendered segment, with its geometry (non-blank items only: a blank has height 0). */
@@ -211,15 +211,15 @@ const readTaggedPage = (
 ): IRBlock[] => {
   const lines = listPlacedLines(read);
   const cache: SettleCache = { whole: new Map(), single: new Set(), boundaries: new Map() };
-  // Several images in one place: bands from top to bottom, each band from left to right (`readingOrder`, as for an untagged page).
+  // Several images in one place: bands from top to bottom, each band from left to right (`computeReadingOrder`, as for an untagged page).
   const byPlace = new Map<string, PageRegion[]>();
   const placeKey = (cut: Cut): string => `${cut.segment}:${cut.at}`;
   for (const anchor of anchors) {
     const place = settleCut(read, toBlocks, cache, findWantedCut(anchor, lines));
-    byPlace.set(placeKey(place), [...(byPlace.get(placeKey(place)) ?? []), imageRegion(anchor)]);
+    byPlace.set(placeKey(place), [...(byPlace.get(placeKey(place)) ?? []), createImageRegion(anchor)]);
   }
   const imagesAt = (segment: number, at: number): IRBlock[] =>
-    readingOrder(byPlace.get(placeKey({ segment, at })) ?? [])
+    computeReadingOrder(byPlace.get(placeKey({ segment, at })) ?? [])
       .flat()
       .flatMap((region) => region.blocks);
   const out: IRBlock[] = [];
@@ -722,7 +722,7 @@ function findCaptions(
 ): { captions: Map<ImageAnchor, PdfTextRun[][]>; rest: PdfTextRun[] } {
   const charsBySize = new Map<number, number>();
   for (const run of ink) charsBySize.set(run.fontSize, (charsBySize.get(run.fontSize) ?? 0) + run.text.trim().length);
-  const bodySize = bodySizeOf(charsBySize) ?? 0;
+  const bodySize = findBodySize(charsBySize) ?? 0;
   // Highest image first, so that a fragment claimed by one caption is not offered to the next: it belongs to ONE caption.
   const claimed = new Set<PdfTextRun>();
   const captions = new Map<ImageAnchor, PdfTextRun[][]>();
@@ -777,8 +777,8 @@ function readColumnsWithImages(
 ): IRBlock[] {
   const { cuts } = plan;
   const ink = filterInked([items]);
-  const left = minOf(ink, (run) => run.x);
-  const right = maxOf(ink, (run) => run.x + run.width);
+  const left = computeMinimum(ink, (run) => run.x);
+  const right = computeMaximum(ink, (run) => run.x + run.width);
   const { spanning, overflowing, within } = partitionByPlacement(anchors, (a) =>
     placementOf(a, cuts, left, right, ink),
   );
@@ -815,8 +815,8 @@ function readColumnsWithImages(
   const overlaps = (anchor: ImageAnchor, lines: readonly (readonly PdfTextRun[])[]): boolean => {
     const bandInk = filterInked(lines);
     if (bandInk.length === 0 || anchor.bottom === undefined) return false;
-    const top = maxOf(bandInk, (run) => run.y + run.height);
-    const bottom = minOf(bandInk, (run) => run.y);
+    const top = computeMaximum(bandInk, (run) => run.y + run.height);
+    const bottom = computeMinimum(bandInk, (run) => run.y);
     return anchor.top >= bottom && anchor.bottom <= top;
   };
   // A lifted image goes BELOW the column block of the chunk its height falls in, highest first: by default a
@@ -835,7 +835,7 @@ function readColumnsWithImages(
         : within.filter(
             (anchor) =>
               !emitted.has(anchor) &&
-              findBand(anchor.xMin) === findBand(minOf(bandInk, (run) => run.x)) &&
+              findBand(anchor.xMin) === findBand(computeMinimum(bandInk, (run) => run.x)) &&
               overlaps(anchor, lines),
           );
     if (mine.length === 0) return toBlocks(lines);
@@ -883,7 +883,7 @@ export function readPageWithImages(
   // A picture with text beside it is a cell, not an insertion point: inserted between two lines, it cuts a sentence
   // that runs along its whole height, and no frontier value changes that. It becomes a two-cell row with the text it
   // runs along. Both paths go through here, so a tagged page is treated like any other.
-  const aside = asideFigures(items, anchors, toBlocks);
+  const aside = findAsideFigures(items, anchors, toBlocks);
   const flow = aside.taken.size === 0 ? items : items.filter((run) => !aside.taken.has(run));
   const free =
     aside.figures.length === 0

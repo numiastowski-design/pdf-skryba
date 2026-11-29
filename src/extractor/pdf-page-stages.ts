@@ -46,7 +46,7 @@ export interface PageLayout extends PageMarkers {
   /** Exact width of the first word at an ordinate — abstains with 0. */
   wordWidthAt: (y: number, left?: number) => number;
   /** The width of the container two lines share, for the centred-pair rule
-   *  (`pdf-line-breaks.ts#centredContainerReader`). */
+   *  (`pdf-line-breaks.ts#createCentredContainerReader`). */
   centredContainer: (line: Line, next: Line, segment: readonly Line[]) => number | undefined;
   /** The page's large images, not read yet. */
   imageCandidates: readonly ImageCandidate[];
@@ -110,7 +110,7 @@ export interface PageContext {
 export interface PageOutcome {
   blocks: IRBlock[];
   /** Nothing readable was extracted: `pdf-scanned.ts` may OCR this page. */
-  scanned?: boolean;
+  isScanned?: boolean;
   /** The texts this page's rendered tables removed ON PURPOSE (collapsed
    *  paintings of one mark), for the text-conservation check. In memory only:
    *  it is the document's own text. */
@@ -121,7 +121,7 @@ export interface PageOutcome {
   tableBands?: { top: number; bottom: number }[];
   /** Set by `tablePage` ONLY, when at least one one-column region of the page was published FLAT
    *  (`pdf-table-render.ts#flatOneColumnRegion`): the caller lists the page in `PdfExtractResult.flattenedGridPages`. */
-  flattenedGrid?: boolean;
+  hasFlattenedGrid?: boolean;
 }
 
 /** A stage answers what it sees on the page, or abstains and lets the next
@@ -142,7 +142,10 @@ const scannedPage: PageStage = {
     const laid = page.layout();
     const imageAnchors = placeImages(laid.imageCandidates);
     laid.placeDocumentImages(imageAnchors.flatMap((anchor) => anchor.blocks));
-    return { blocks: readPageWithImages([], imageAnchors, laid.planner, { layout: "flow" }, () => []), scanned: true };
+    return {
+      blocks: readPageWithImages([], imageAnchors, laid.planner, { layout: "flow" }, () => []),
+      isScanned: true,
+    };
   },
 };
 
@@ -200,7 +203,7 @@ const tablePage: PageStage = {
     return {
       blocks: rendered,
       tableBands,
-      ...(flattenedGrid ? { flattenedGrid: true } : {}),
+      ...(flattenedGrid ? { hasFlattenedGrid: true } : {}),
       ...(deliberateRemovals.length > 0 ? { deliberateRemovals } : {}),
     };
   },

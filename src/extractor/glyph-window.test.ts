@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CENTRE_WINDOW, glyphsOfRun, sortedByBaseline, START_WINDOW } from "./glyph-window";
+import { CENTRE_WINDOW, findRunGlyphs, sortByBaseline, START_WINDOW } from "./glyph-window";
 import type { GlyphFragment } from "./glyph-positions";
 
 const FONT = 20;
@@ -30,28 +30,28 @@ describe("glyphsOfRun — one baseline selection, two windows", () => {
       glyph("far", 140, 10, 720),
       glyph("edge", 150, 10, 695),
     ];
-    expect(textOf(glyphsOfRun(RUN, sortedByBaseline(glyphs), CENTRE_WINDOW))).toBe("abx");
+    expect(textOf(findRunGlyphs(RUN, sortByBaseline(glyphs), CENTRE_WINDOW))).toBe("abx");
   });
 
   it("a glyph starting in the run's last 0.1 em: the start window leaves it to the next run, the centre window takes it", () => {
     // Starts at 199 (run ends at 200, 0.1 em = 2) with a centre at 199.25: inside for a centre, the next run's for a start.
     const wide = glyph("w", 199, 0.5);
-    expect(textOf(glyphsOfRun(RUN, sortedByBaseline([wide]), START_WINDOW))).toBe("");
-    expect(textOf(glyphsOfRun(RUN, sortedByBaseline([wide]), CENTRE_WINDOW))).toBe("w");
+    expect(textOf(findRunGlyphs(RUN, sortByBaseline([wide]), START_WINDOW))).toBe("");
+    expect(textOf(findRunGlyphs(RUN, sortByBaseline([wide]), CENTRE_WINDOW))).toBe("w");
   });
 
   it("a glyph starting just before the run: the start window takes it up to 0.25 em, the centre window only by its centre", () => {
     const before = glyph("p", 96, 10); // start 4 pt before the run (< 5 pt = 0.25 em), centre at 101
-    expect(textOf(glyphsOfRun(RUN, sortedByBaseline([before]), START_WINDOW))).toBe("p");
-    expect(textOf(glyphsOfRun(RUN, sortedByBaseline([before]), CENTRE_WINDOW))).toBe("p");
+    expect(textOf(findRunGlyphs(RUN, sortByBaseline([before]), START_WINDOW))).toBe("p");
+    expect(textOf(findRunGlyphs(RUN, sortByBaseline([before]), CENTRE_WINDOW))).toBe("p");
     const narrow = glyph("n", 96, 6); // centre at 99, outside
-    expect(textOf(glyphsOfRun(RUN, sortedByBaseline([narrow]), START_WINDOW))).toBe("n");
-    expect(textOf(glyphsOfRun(RUN, sortedByBaseline([narrow]), CENTRE_WINDOW))).toBe("");
+    expect(textOf(findRunGlyphs(RUN, sortByBaseline([narrow]), START_WINDOW))).toBe("n");
+    expect(textOf(findRunGlyphs(RUN, sortByBaseline([narrow]), CENTRE_WINDOW))).toBe("");
   });
 
   it("the centre window keeps the run's right edge, the start window excludes it", () => {
     const atEdge = glyph("e", 200, 0); // centre exactly on the right edge
-    expect(textOf(glyphsOfRun(RUN, sortedByBaseline([atEdge]), CENTRE_WINDOW))).toBe("e");
-    expect(textOf(glyphsOfRun(RUN, sortedByBaseline([atEdge]), START_WINDOW))).toBe("");
+    expect(textOf(findRunGlyphs(RUN, sortByBaseline([atEdge]), CENTRE_WINDOW))).toBe("e");
+    expect(textOf(findRunGlyphs(RUN, sortByBaseline([atEdge]), START_WINDOW))).toBe("");
   });
 });

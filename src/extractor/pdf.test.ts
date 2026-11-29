@@ -11,7 +11,7 @@ import type { IRBlock } from "doc-ir";
 import { extractPdf, hangsFromMarker, isCentredPair, isDeliberateBreak, startsNewItem, type Line } from "./pdf";
 import { flattenPdfPages } from "./pdf-flat.test.support";
 import { bandedSplit } from "./pdf-bands";
-import { centredContainerReader, continuesCentredLine, valueColumnStarts } from "./pdf-line-breaks";
+import { createCentredContainerReader, continuesCentredLine, valueColumnStarts } from "./pdf-line-breaks";
 import { PAGE_SIZED_LIMITS } from "./pdf-page-caps.test.support";
 
 // Real fixture from the golden corpus (MIKSUDOC « Spécification fonctionnelle » §8 item 5: "a structured
@@ -266,7 +266,7 @@ describe("isDeliberateBreak — wrap or deliberate break, and abstention when un
     y: 700,
     fontSize: 10,
     text: "peu importe",
-    runs: [{ text: "peu importe", bold: false }],
+    runs: [{ text: "peu importe", isBold: false }],
     left: 30,
     right,
     firstWordWidth,
@@ -316,7 +316,7 @@ describe("a list item and its continuation (16/09/2026)", () => {
     y: 500,
     fontSize: 12,
     text,
-    runs: [{ text, bold: false }],
+    runs: [{ text, isBold: false }],
     left,
     right,
     firstWordWidth: 0,
@@ -359,7 +359,7 @@ describe("a sub-bullet under an item is not the item's continuation (26/10/2026)
     y: 434,
     fontSize: 11,
     text,
-    runs: [{ text, bold: false }],
+    runs: [{ text, isBold: false }],
     left,
     right: left + 70,
     firstWordWidth: 7,
@@ -520,7 +520,7 @@ describe("headings and SIDE-BY-SIDE blocks (14/09/2026)", () => {
    *
    * The repository had settled it on a report card: "a SIDE-BY-SIDE block carries
    * no heading, two bands at the top of a page are a title block, not a
-   * section". The exclusion went through `columnCuts`, which requires
+   * section". The exclusion went through `findColumnCuts`, which requires
    * `looksLikeTextColumns` — measured false on `15` AND on `11`, yet real
    * two-column documents. This predicate does not answer the question the heading rule
    * asks.
@@ -561,7 +561,7 @@ describe("a centred line wrapped by the layout engine (defect 4, 21/09/2026)", (
     y: 700,
     fontSize: 16,
     text: "irrelevant",
-    runs: [{ text: "irrelevant", bold: false }],
+    runs: [{ text: "irrelevant", isBold: false }],
     left,
     right,
     firstWordWidth: 0,
@@ -592,11 +592,11 @@ describe("a centred line wrapped by the layout engine (defect 4, 21/09/2026)", (
       { left: 60, right: 530, bottom: 400, top: 600 },
       { left: 75, right: 250, bottom: 450, top: 550 },
     ];
-    expect(centredContainerReader(boxes, undefined, area)(a, b, [a, b])).toBe(175);
-    expect(centredContainerReader([], { cut: 290 }, area)(a, b, [a, b])).toBe(220);
+    expect(createCentredContainerReader(boxes, undefined, area)(a, b, [a, b])).toBe(175);
+    expect(createCentredContainerReader([], { cut: 290 }, area)(a, b, [a, b])).toBe(220);
     // One line of the segment crosses the cut: the column does not hold, the area does.
     const wide = { ...line(80, 400), y: 470 };
-    expect(centredContainerReader([], { cut: 290 }, area)(a, b, [a, b, wide])).toBe(450);
+    expect(createCentredContainerReader([], { cut: 290 }, area)(a, b, [a, b, wide])).toBe(450);
   });
 
   const blockTexts = async (file: string, page: number): Promise<string[]> => {
@@ -631,9 +631,9 @@ describe("a centred line wrapped by the layout engine (defect 4, 21/09/2026)", (
       const area = { left: 42.6, right: 543.5 };
       const labelled = { ...line(119.3, 518.6), valueStart: 248.3 };
       const wrapped = { ...line(248.3, 473.7), y: 688 };
-      expect(centredContainerReader([], undefined, area, [248.3])(labelled, wrapped, [labelled, wrapped])).toBeCloseTo(
-        543.5 - 119.3,
-      );
+      expect(
+        createCentredContainerReader([], undefined, area, [248.3])(labelled, wrapped, [labelled, wrapped]),
+      ).toBeCloseTo(543.5 - 119.3);
     });
 
     it("the next line starts left of the column — a new label, the pair shares no container", () => {
@@ -641,7 +641,7 @@ describe("a centred line wrapped by the layout engine (defect 4, 21/09/2026)", (
       const labelled = { ...line(119.3, 543.5), valueStart: 248.3 };
       const nextLabel = { ...line(177.8, 457.5), y: 688, valueStart: 244.6 };
       expect(
-        centredContainerReader([], undefined, area, [248.3])(labelled, nextLabel, [labelled, nextLabel]),
+        createCentredContainerReader([], undefined, area, [248.3])(labelled, nextLabel, [labelled, nextLabel]),
       ).toBeUndefined();
     });
   });

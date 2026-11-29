@@ -88,7 +88,7 @@ export const openPdfSource = async (
  *  BIAS, chosen and written: the page never fails the document, but it has NO text at all — its words are not
  *  published, only its pictures. The loss is said: `pdf.ts` turns the page's closed reason into a `pdf-text-unread`
  *  notice; the error's own text is read to classify, then dropped. */
-export const glyphReader =
+export const createGlyphReader =
   (source: PdfSource) =>
   (pageIndex: number): GlyphFragment[] => {
     const page = source.pages[pageIndex];

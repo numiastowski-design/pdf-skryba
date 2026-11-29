@@ -10,7 +10,7 @@ export interface GridBand {
 }
 
 /** The band from a grid's first to its last row boundary (rows run from the top down). */
-export const gridBandOf = (grid: { readonly rowBoundaries: readonly number[] }): GridBand => ({
+export const computeGridBand = (grid: { readonly rowBoundaries: readonly number[] }): GridBand => ({
   top: grid.rowBoundaries[0]!,
   bottom: grid.rowBoundaries[grid.rowBoundaries.length - 1]!,
 });
@@ -20,11 +20,11 @@ export const isInBand = (y: number, bands: readonly GridBand[]): boolean =>
   bands.some((band) => y <= band.top && y >= band.bottom);
 
 /** The height of a line's (or item's) vertical middle: its baseline plus half its font size. */
-export const lineMiddle = (line: { readonly y: number; readonly fontSize: number }): number =>
+export const computeLineMiddle = (line: { readonly y: number; readonly fontSize: number }): number =>
   line.y + line.fontSize / 2;
 
 /** Is the middle of this line inside any of the bands? */
-export const lineInBand = (
+export const isLineInBand = (
   line: { readonly y: number; readonly fontSize: number },
   bands: readonly GridBand[],
-): boolean => isInBand(lineMiddle(line), bands);
+): boolean => isInBand(computeLineMiddle(line), bands);

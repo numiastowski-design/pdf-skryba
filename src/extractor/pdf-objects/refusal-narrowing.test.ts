@@ -21,7 +21,7 @@ vi.mock("./parse", async (importOriginal) => {
   };
 });
 
-import type { PdfDict, PdfStream } from "./objects";
+import type { PdfDictionary, PdfStream } from "./objects";
 import { PdfObjectsRefusal } from "./refusal";
 import { readObjectStream } from "./streams";
 import { readXref } from "./xref";
@@ -30,7 +30,7 @@ const enc = (s: string): Uint8Array => Uint8Array.from(Buffer.from(s, "latin1"))
 
 /** An object stream holding object 4, whose decoded data is `data`. */
 function objectStream(data: string): { bytes: Uint8Array; stream: PdfStream; decode: () => Uint8Array } {
-  const dict: PdfDict = new Map([
+  const dict: PdfDictionary = new Map([
     ["N", { kind: "number", value: 1 }],
     ["First", { kind: "number", value: 4 }],
   ]);
@@ -59,7 +59,7 @@ describe("the object reader names its own refusals only (24/11/2026)", () => {
 
   it("witness: the object stream reads when nothing is injected", () => {
     const { bytes, stream, decode } = objectStream("4 0 42");
-    expect(readObjectStream(bytes, stream, decode).valueOf(4)?.value).toEqual({ kind: "number", value: 42 });
+    expect(readObjectStream(bytes, stream, decode).readMemberValue(4)?.value).toEqual({ kind: "number", value: 42 });
   });
 
   it("🔴 a defect of ours reading a pair of the object stream propagates, not as `object-stream`", () => {
@@ -74,7 +74,7 @@ describe("the object reader names its own refusals only (24/11/2026)", () => {
     const { bytes, stream, decode } = objectStream("4 0 42");
     const members = readObjectStream(bytes, stream, decode);
     state.armed = true;
-    const thrown = thrownBy(() => members.valueOf(4));
+    const thrown = thrownBy(() => members.readMemberValue(4));
     expect(thrown).not.toBeInstanceOf(PdfObjectsRefusal);
     expect(thrown).toBeInstanceOf(TypeError);
   });
@@ -89,7 +89,7 @@ describe("the object reader names its own refusals only (24/11/2026)", () => {
   it("a damaged member still gives the named refusal `object-stream`", () => {
     const { bytes, stream, decode } = objectStream("4 0 <<");
     const members = readObjectStream(bytes, stream, decode);
-    const thrown = thrownBy(() => members.valueOf(4));
+    const thrown = thrownBy(() => members.readMemberValue(4));
     expect(thrown).toBeInstanceOf(PdfObjectsRefusal);
     expect((thrown as PdfObjectsRefusal).reason).toBe("object-stream");
   });

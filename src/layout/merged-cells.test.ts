@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ClassifiedLine, TableGrid } from "doc-ir/internal";
 import { buildMergeMap } from "doc-ir/internal";
-import { detectColumnSpans, detectMergedCells, headerRowCount } from "./merged-cells";
+import { detectColumnSpans, detectMergedCells, countHeaderRows } from "./merged-cells";
 
 /**
  * The shape of a real seven-column table: the header row alone lacks three inner separators (166.6, 185.2, 203.8),
@@ -201,15 +201,15 @@ describe("headerRowCount — la hauteur de l'en-tête se LIT dans la fusion", ()
       ],
       [[true, true, false, false, false, false, true]],
     );
-    expect(headerRowCount(map)).toBe(2);
+    expect(countHeaderRows(map)).toBe(2);
   });
 
   it("sans fusion verticale, la valeur vaut 1 — la règle d'avant, inchangée", () => {
-    expect(headerRowCount(buildMergeMap(grid, [[1, 1, 4, 1]]))).toBe(1);
+    expect(countHeaderRows(buildMergeMap(grid, [[1, 1, 4, 1]]))).toBe(1);
   });
 
   it("sans carte du tout, la valeur vaut 1 — jamais 0, jamais une exception", () => {
-    expect(headerRowCount(undefined)).toBe(1);
+    expect(countHeaderRows(undefined)).toBe(1);
   });
 
   it("une fusion qui commence PLUS BAS ne compte pas — seule la première ligne définit l'en-tête", () => {
@@ -221,6 +221,6 @@ describe("headerRowCount — la hauteur de l'en-tête se LIT dans la fusion", ()
         [true, true, true, true, true, true, true],
       ],
     );
-    expect(headerRowCount(map)).toBe(1);
+    expect(countHeaderRows(map)).toBe(1);
   });
 });

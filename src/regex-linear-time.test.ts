@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import type { GlyphFragment } from "./extractor/glyph-positions";
 import { joinCellLines } from "./extractor/pdf-cell-paragraphs";
-import { respacedText } from "./extractor/pdf-letter-spacing";
+import { computeRespacedText } from "./extractor/pdf-letter-spacing";
 import { textToParagraphs } from "./extractor/pdf-scanned";
 import type { PdfTextRun } from "./extractor/pdf-source";
 import { recomposeCellText } from "./layout/cell-text";
@@ -108,7 +108,7 @@ describe("linear-time regexes on hostile input", () => {
     // before the fix: 4.1 to 4.4 s
     const text = `P a g e${" ".repeat(60_000)}x`;
     const glyphs = [..."Page"].map((t, i) => glyph(t, 100 + i * 17)).concat(glyph("x", 400));
-    const { value, ms } = timed(() => respacedText(run(text, 100, 400), glyphs));
+    const { value, ms } = timed(() => computeRespacedText(run(text, 100, 400), glyphs));
     expect(value).toBe("Pagex");
     expect(ms).toBeLessThan(LIMIT_MS);
   });

@@ -33,7 +33,7 @@
  */
 
 import { collapseBlanks } from "doc-ir/internal";
-import { markerOf } from "../layout/list";
+import { readMarker } from "../layout/list";
 import {
   conservationKey,
   type ConservationVerdict,
@@ -79,7 +79,7 @@ const isReadInARow = (tail: readonly (SourceWordLink | null)[], head: readonly (
 const hasContinuationShape = (firstText: string, secondText: string): boolean => {
   if (firstText.length === 0 || SENTENCE_END.test(firstText)) return false;
   if (!startsLowercaseWord(secondText)) return false;
-  if (markerOf(secondText) !== undefined) return false;
+  if (readMarker(secondText) !== undefined) return false;
   return !startsWithSingleLetterToken(secondText);
 };
 

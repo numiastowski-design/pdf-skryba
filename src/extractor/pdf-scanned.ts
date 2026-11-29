@@ -31,7 +31,7 @@ import type { RawImage } from "doc-ir/internal";
 import { extractPdf, pdfImageUnreadNotices, pdfPartUnreadNotices, pdfTextUnreadNotices } from "./pdf";
 import { openPdfObjects } from "./pdf-objects/document";
 import { assertObjectStreamsBounded } from "./pdf-objstm-guard";
-import { objectStreamSource } from "./pdf-objstm-source";
+import { createObjectStreamSource } from "./pdf-objstm-source";
 import { pdfPageTabs } from "./pdf-page-tabs";
 import type { PdfDocumentFacts } from "./pdf-facts";
 
@@ -100,7 +100,7 @@ const planBatches = async (
   // still encrypted into an unencrypted batch (noise sent to the vision reader).
   // 🔴 `pdf-lib` inflates every object stream of the file with none of our bounds: the bytes are checked first
   // (`pdf-objstm-guard.ts`).
-  await assertObjectStreamsBounded(bytes, objectStreamSource(openPdfObjects(bytes)));
+  await assertObjectStreamsBounded(bytes, createObjectStreamSource(openPdfObjects(bytes)));
   const source = await PDFDocument.load(bytes, { password: "" });
   const batches: { pages: number[]; bytes: Uint8Array }[] = [];
   for (const group of splitIntoChunks(pageIndices, BATCH_SIZE)) batches.push(...(await boundedBatches(source, group)));

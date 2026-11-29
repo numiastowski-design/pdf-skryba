@@ -1,5 +1,5 @@
 /** The list markers a document gives itself, induced from the document.
- *  Decides which short tokens, unknown to the fixed list of `./list.ts#markerOf`, this document uses as bullets;
+ *  Decides which short tokens, unknown to the fixed list of `./list.ts#readMarker`, this document uses as bullets;
  *  neither the levels nor what is published.
  *
  *  It is also the model of a pattern induction in this reader: a precondition, its measure and its written guards.
@@ -11,8 +11,8 @@
  *  which holds its column, from the word "o", which opens sentences at any indent. The rule abstains by itself
  *  where the document is not consistent.
  *
- *  Not here: the fixed list of markers (`./list.ts#markerOf`), the grouping of items into lists
- *  (`./list.ts#listRuns`), nor the decision to publish (`extractor/pdf-paragraphs.ts`). Nothing removes the
+ *  Not here: the fixed list of markers (`./list.ts#readMarker`), the grouping of items into lists
+ *  (`./list.ts#findListRuns`), nor the decision to publish (`extractor/pdf-paragraphs.ts`). Nothing removes the
  *  marker from the text: a PDF keeps its marker visible. */
 
 /** A line as the induction reads it: its text, and the left edge of its block. */
@@ -40,7 +40,7 @@ const ALREADY_KNOWN = /^(?:[-–—•·▪*]|[a-zA-Z0-9][.)]|[IVXivx]{1,4}[.)])
  *  Returned with the length of the marker and its space, what a caller needs to cut the text. Both readers of the
  *  pattern go through here: the one that induces the document's markers and the one that reads them back line by
  *  line. */
-export const leadingMarkerToken = (text: string): { token: string; length: number } | undefined => {
+export const readLeadingMarkerToken = (text: string): { token: string; length: number } | undefined => {
   const match = LEADING_TOKEN.exec(text.trimStart());
   const token = match?.[1];
   if (match === null || token === undefined || token.length > MAX_MARKER_CHARS || ALREADY_KNOWN.test(token))
@@ -57,10 +57,10 @@ const median = (values: readonly number[]): number => {
 };
 
 /** The markers this document uses, sorted so that two readings of one document return the same array. */
-export function inducedMarkers(lines: readonly MarkerLine[]): string[] {
+export function induceMarkers(lines: readonly MarkerLine[]): string[] {
   const leftEdgesByToken = new Map<string, number[]>();
   for (const line of lines) {
-    const token = leadingMarkerToken(line.text)?.token;
+    const token = readLeadingMarkerToken(line.text)?.token;
     if (token === undefined) continue;
     const leftEdges = leftEdgesByToken.get(token) ?? [];
     leftEdges.push(line.left);

@@ -3,7 +3,7 @@
  *  Not here: the gutter, which reads the white (`./gutter.ts`), nor the prose test a gutter cut must pass
  *  (`./column-discriminant.ts`), nor the band reading that uses the cuts (`extractor/pdf-bands.ts`). */
 
-import { maxOf, minOf } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { GutterItem } from "./gutter";
 
 /**
@@ -40,7 +40,7 @@ interface GridColumn {
   at: number;
   right: number;
   count: number;
-  chars: number;
+  characters: number;
 }
 
 /** What proves the grid: equal widths, or close character counts. */
@@ -49,7 +49,7 @@ type GridEvidence = "width" | "chars";
 const median = (values: readonly number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
 /** The column starts of a page: the left edges its fragments repeat, in ascending order. */
-export function columnStarts(items: readonly GutterItem[]): GridColumn[] {
+export function findColumnStarts(items: readonly GutterItem[]): GridColumn[] {
   const textItems = items.filter((item) => item.text.trim().length > 0);
   if (textItems.length === 0) return [];
   const groups: { at: number; count: number }[] = [];
@@ -70,7 +70,7 @@ export function columnStarts(items: readonly GutterItem[]): GridColumn[] {
       at,
       count: columnItems.length,
       right: median(columnItems.map((item) => item.x + item.width)),
-      chars: columnItems.reduce((total, item) => total + item.text.trim().length, 0),
+      characters: columnItems.reduce((total, item) => total + item.text.trim().length, 0),
     };
   });
 }
@@ -79,16 +79,21 @@ export function columnStarts(items: readonly GutterItem[]): GridColumn[] {
  * The cuts of a page read as a grid, or none. A cut falls in the white between one column's median right edge and
  * the next start (`placeCut`). Columns that overlap are no grid: the whole page abstains.
  */
-export function gridCuts(items: readonly GutterItem[], evidence: GridEvidence): number[] {
-  const columns = columnStarts(items);
+export function findGridCuts(items: readonly GutterItem[], evidence: GridEvidence): number[] {
+  const columns = findColumnStarts(items);
   if (columns.length < MIN_GRID_COLUMNS) return [];
   if (columns.some((column, index) => index + 1 < columns.length && column.right >= columns[index + 1]!.at)) return [];
 
   const measures =
-    evidence === "width" ? columns.map((column) => column.right - column.at) : columns.map((column) => column.chars);
-  const smallest = minOf(measures, (measure) => measure);
+    evidence === "width"
+      ? columns.map((column) => column.right - column.at)
+      : columns.map((column) => column.characters);
+  const smallest = computeMinimum(measures, (measure) => measure);
   if (smallest <= 0) return [];
-  if (maxOf(measures, (measure) => measure) / smallest > (evidence === "width" ? MAX_WIDTH_RATIO : MAX_CHARS_RATIO))
+  if (
+    computeMaximum(measures, (measure) => measure) / smallest >
+    (evidence === "width" ? MAX_WIDTH_RATIO : MAX_CHARS_RATIO)
+  )
     return [];
 
   const textItems = items.filter((item) => item.text.trim().length > 0);

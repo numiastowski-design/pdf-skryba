@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
-import { flateImageObjectOf } from "./pdf-flate-images";
+import { decodeFlateImageObject } from "./pdf-flate-images";
 import { openPdfObjects } from "./pdf-objects/document";
 
 const RGBA_32 = 4;
@@ -22,7 +22,7 @@ describe("flateImageObjectOf: a Flate image with a soft mask, in RGBA as pdf.js 
     "%s (RGB 8 × 6 with a 4 × 3 mask; indexed; 1-bit indexed with its 1-bit mask) gives the bytes pdf.js gave",
     (name, prefix) => {
       const doc = openPdfObjects(FILE);
-      const image = flateImageObjectOf(doc, doc.pages()[0]!, name, KINDS)!;
+      const image = decodeFlateImageObject(doc, doc.pages()[0]!, name, KINDS)!;
       expect(image.kind).toBe(RGBA_32);
       expect(image.data.length).toBe(image.width * image.height * 4);
       expect(createHash("sha256").update(image.data).digest("hex").slice(0, 16)).toBe(prefix);
@@ -34,7 +34,7 @@ const RGB_24 = 3;
 
 /** The `Im1` picture of the fixture, with one thing changed in the file: the mask's dictionary, or the picture's.
  *  Everything is done in memory, so the fixture on disk stays the one pdf.js was measured against. */
-const withChange = async (change: (ctx: ChangeContext) => void): Promise<ReturnType<typeof flateImageObjectOf>> => {
+const withChange = async (change: (ctx: ChangeContext) => void): Promise<ReturnType<typeof decodeFlateImageObject>> => {
   const { PDFDocument, PDFName, PDFRawStream } = await import("@cantoo/pdf-lib");
   const pdf = await PDFDocument.load(FILE);
   const xobjects = pdf.getPage(0).node.Resources()!.lookup(PDFName.of("XObject")) as import("@cantoo/pdf-lib").PDFDict;
@@ -44,7 +44,7 @@ const withChange = async (change: (ctx: ChangeContext) => void): Promise<ReturnT
   const mask = pdf.context.lookup(maskRef) as import("@cantoo/pdf-lib").PDFRawStream;
   change({ pdf, PDFName, PDFRawStream, picture, mask, maskRef });
   const doc = openPdfObjects(await pdf.save());
-  return flateImageObjectOf(doc, doc.pages()[0]!, "Im1", KINDS);
+  return decodeFlateImageObject(doc, doc.pages()[0]!, "Im1", KINDS);
 };
 
 interface ChangeContext {
@@ -80,7 +80,7 @@ describe("flateImageObjectOf: the two mask refusals lifted on 03/11/2026", () =>
   it("a grey mask declared ICCBased (N 1) is read, and gives the same bytes as the same mask in DeviceGray", async () => {
     const reference = (await withChange(() => undefined))!;
     const image = (await withChange(({ pdf, PDFName, PDFRawStream, mask }) => {
-      // An ICC profile our code never reads: `componentsOfSpace` reads /N and nothing else.
+      // An ICC profile our code never reads: `countColourSpaceComponents` reads /N and nothing else.
       const profile = new Uint8Array([0, 1, 2, 3]);
       const ref = pdf.context.register(PDFRawStream.of(pdf.context.obj({ N: 1, Length: profile.length }), profile));
       mask.dict.set(PDFName.of("ColorSpace"), pdf.context.obj([PDFName.of("ICCBased"), ref]));
@@ -112,10 +112,10 @@ describe("flateImageObjectOf: the two mask refusals lifted on 03/11/2026", () =>
 describe("flateImageObjectOf: a mask we CANNOT read refuses the whole image", () => {
   // The product rule decides this, not caution: nothing invisible in the source is published. A picture published
   // opaque would SHOW what its mask hides, so the picture is left out and counted unreadable instead.
-  // 🔴 THESE TWO ARE NOT GUARDS ON `maskSupported`, AND IT WAS MEASURED (03/11/2026): with `JPXDecode` added to its
+  // 🔴 THESE TWO ARE NOT GUARDS ON `isMaskSupported`, AND IT WAS MEASURED (03/11/2026): with `JPXDecode` added to its
   // filters and 16 bits added to its depths, both tests still pass. What refuses these masks is the stream reader's
   // own filter table (an image codec is never a stream filter) and `unpackSamples` (it unpacks 1, 2, 4 and 8 bits).
-  // They assert the OUTCOME, which two layers hold, not the list in `maskSupported`.
+  // They assert the OUTCOME, which two layers hold, not the list in `isMaskSupported`.
   it("a JPEG 2000 /SMask (never decoded) leaves the image refused", async () => {
     const image = await withChange(({ PDFName, mask }) => mask.dict.set(PDFName.of("Filter"), PDFName.of("JPXDecode")));
     expect(image).toBeUndefined();

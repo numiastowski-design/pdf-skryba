@@ -34,7 +34,7 @@ vi.mock("./glyph-positions", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./glyph-positions")>();
   return {
     ...actual,
-    filteredGlyphs: (...args: Parameters<typeof actual.filteredGlyphs>) => {
+    filterGlyphs: (...args: Parameters<typeof actual.filterGlyphs>) => {
       if (
         state.failure !== undefined &&
         args[0]
@@ -43,7 +43,7 @@ vi.mock("./glyph-positions", async (importOriginal) => {
           .includes("FAILME")
       )
         throw state.failure();
-      return actual.filteredGlyphs(...args);
+      return actual.filterGlyphs(...args);
     },
   };
 });
@@ -51,7 +51,7 @@ vi.mock("./glyph-positions", async (importOriginal) => {
 import { GlyphBuilderAbstention, readGlyphs } from "./glyph-positions";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { extractPdf, pdfTextUnreadNotices } from "./pdf";
-import { textUnreadReasonOf } from "./pdf-source";
+import { classifyTextUnreadReason } from "./pdf-source";
 import { extractPdfWithVision } from "./pdf-scanned";
 import { pdfWithUnreadPages, pdfWithVerticalPages } from "./pdf-vertical-page.test.support";
 
@@ -233,7 +233,7 @@ describe("a PDF no page of which could be read is refused as unreadable, never a
   }, 60_000);
 });
 
-describe("textUnreadReasonOf: the error is classified, then dropped", () => {
+describe("classifyTextUnreadReason: the error is classified, then dropped", () => {
   it.each([
     [
       "the page's glyph bound (ours)",
@@ -248,7 +248,7 @@ describe("textUnreadReasonOf: the error is classified, then dropped", () => {
     ["anything native", () => new TypeError("x"), "unexpected"],
     ["a thrown string", () => "x", "unexpected"],
   ] as [string, () => unknown, PdfTextUnreadReason][])("%s", (_name, make, reason) => {
-    expect(textUnreadReasonOf(make())).toBe(reason);
+    expect(classifyTextUnreadReason(make())).toBe(reason);
   });
 
   it("a broken INTERNAL contract of the glyph builder (a matrix not decoded upstream) is `unexpected`, never `damaged`", () => {
@@ -260,7 +260,7 @@ describe("textUnreadReasonOf: the error is classified, then dropped", () => {
       thrown = error;
     }
     expect(thrown).toBeDefined();
-    expect(textUnreadReasonOf(thrown)).toBe("unexpected");
+    expect(classifyTextUnreadReason(thrown)).toBe("unexpected");
   });
 });
 

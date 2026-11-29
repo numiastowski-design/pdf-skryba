@@ -4,34 +4,37 @@
  *  Decides: nothing. NOT here: the verdict of a font (`./pdf-symbol-verdict.ts`), the fields of a font object
  *  (`./pdf-font-objects.ts`), the key's parts (`./pdf-font-bridge.ts`). */
 
-import { ourFontNamesIn, SCOPE_SEPARATOR, type FormResolver } from "./pdf-font-bridge";
-import { ourFontObject, type OurFontObject } from "./pdf-font-objects";
+import { collectFontNames, SCOPE_SEPARATOR, type FormResolver } from "./pdf-font-bridge";
+import { readFontFacts, type FontFacts } from "./pdf-font-objects";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
-import type { PdfDict } from "./pdf-objects/objects";
-import { partOrAbsent } from "./pdf-objects/refusal";
-import type { ContentOp } from "./pdf-objects/content";
+import type { PdfDictionary } from "./pdf-objects/objects";
+import { readOptionalPart } from "./pdf-objects/refusal";
+import type { ContentOperator } from "./pdf-objects/content";
 import { pageContentOf, parsedFormOf } from "./pdf-page-content";
 
 /** The font objects of a page, by our font key. A font that cannot be read is left out (ignorance: no verdict, no weight). */
-export function fontObjectsOfPage(doc: PdfObjectsDocument, page: PdfPageEntry): ReadonlyMap<string, OurFontObject> {
+export function readPageFontFacts(doc: PdfObjectsDocument, page: PdfPageEntry): ReadonlyMap<string, FontFacts> {
   // The resources that apply to each scope: the page's, and each form's (its own, or the calling scope's when it has none).
-  const resourcesOf = new Map<string, PdfDict | undefined>([["", page.resources]]);
+  const resourcesOf = new Map<string, PdfDictionary | undefined>([["", page.resources]]);
   // Walking the content visits every form that paints text, so that its resources are in `resourcesOf`.
-  ourFontNamesIn(pageContentOf(doc, page), createFormResolver(doc, resourcesOf));
+  collectFontNames(pageContentOf(doc, page), createFormResolver(doc, resourcesOf));
   return collectFontObjects(doc, resourcesOf);
 }
 
 /** Resolves a form called from a scope, and records the resources of the form's own scope in `resourcesOf`. */
-function createFormResolver(doc: PdfObjectsDocument, resourcesOf: Map<string, PdfDict | undefined>): FormResolver {
+function createFormResolver(
+  doc: PdfObjectsDocument,
+  resourcesOf: Map<string, PdfDictionary | undefined>,
+): FormResolver {
   return (name, scope) => {
     const parent = resourcesOf.get(scope);
     const xobjects = doc.dictOf(parent?.get("XObject"));
     // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
-    // `UNREADABLE_XOBJECT_OP`).
-    const target = partOrAbsent(() => doc.resolve(xobjects?.get(name)));
+    // `UNREADABLE_XOBJECT_OPERATOR`).
+    const target = readOptionalPart(() => doc.resolve(xobjects?.get(name)));
     if (target?.kind !== "stream") return undefined;
     if ((doc.resolve(target.dict.get("Subtype")) as { value?: string } | undefined)?.value !== "Form") return undefined;
-    let ops: readonly ContentOp[];
+    let ops: readonly ContentOperator[];
     try {
       ops = parsedFormOf(doc, target);
     } catch {
@@ -47,13 +50,13 @@ function createFormResolver(doc: PdfObjectsDocument, resourcesOf: Map<string, Pd
 /** The font objects declared in the resources of every scope, by our font key. */
 function collectFontObjects(
   doc: PdfObjectsDocument,
-  resourcesOf: ReadonlyMap<string, PdfDict | undefined>,
-): ReadonlyMap<string, OurFontObject> {
-  const objects = new Map<string, OurFontObject>();
+  resourcesOf: ReadonlyMap<string, PdfDictionary | undefined>,
+): ReadonlyMap<string, FontFacts> {
+  const objects = new Map<string, FontFacts>();
 
   // One object per font DICTIONARY: several resource names naming the same font share it, which is how the runs tell
   // « the same font under another name » from a change of font (`pdf-source.ts`, `glyph-runs.ts#GlyphRunOptions.sameFont`).
-  const byDict = new Map<PdfDict, OurFontObject>();
+  const byDict = new Map<PdfDictionary, FontFacts>();
   for (const [scope, resources] of resourcesOf) {
     const fonts = doc.dictOf(resources?.get("Font"));
     for (const key of fonts?.keys?.() ?? []) {
@@ -61,7 +64,7 @@ function collectFontObjects(
       if (font === undefined) continue;
       let object = byDict.get(font);
       if (object === undefined) {
-        object = ourFontObject(doc, font);
+        object = readFontFacts(doc, font);
         byDict.set(font, object);
       }
       objects.set(`${scope}${SCOPE_SEPARATOR}${key}`, object);

@@ -6,11 +6,11 @@
  *  NOT here: the display (`pdf-facts.ts`), the reading of the pages. */
 
 import type { PdfObjectsDocument } from "./pdf-objects/document";
-import { refKey, type PdfDict, type PdfValue } from "./pdf-objects/objects";
+import { formatReferenceKey, type PdfDictionary, type PdfValue } from "./pdf-objects/objects";
 import { decodePdfTextString } from "./pdf-text-string";
 
 /** What the facts card shows, and what we read. Each field is absent when our reading says nothing about it. */
-export interface OurDocumentInfo {
+export interface DeclaredDocumentInfo {
   producer?: string;
   creator?: string;
   pdfVersion?: string;
@@ -25,7 +25,7 @@ const readName = (value: PdfValue | undefined): string | undefined =>
   value?.kind === "name" ? value.value : undefined;
 
 /** A text string of a dictionary, decoded, or nothing. */
-function readTextString(doc: PdfObjectsDocument, dict: PdfDict | undefined, key: string): string | undefined {
+function readTextString(doc: PdfObjectsDocument, dict: PdfDictionary | undefined, key: string): string | undefined {
   const value = doc.resolve(dict?.get(key));
   return value?.kind === "string" ? decodePdfTextString(value.bytes) : undefined;
 }
@@ -34,7 +34,7 @@ function readTextString(doc: PdfObjectsDocument, dict: PdfDict | undefined, key:
  *  No comparison: the catalog wins, even if older than the header. */
 function readFormatVersion(
   doc: PdfObjectsDocument,
-  catalog: PdfDict | undefined,
+  catalog: PdfDictionary | undefined,
   bytes: Uint8Array,
 ): string | undefined {
   const declared = readName(doc.resolve(catalog?.get("Version")));
@@ -64,8 +64,8 @@ function isLinearized(bytes: Uint8Array): boolean {
 const MAX_FORM_TREE_DEPTH = 10;
 
 /** The field type `/FT` of a form field, inherited from its parents (§12.7.3.1). Ten levels at most. */
-function readFieldType(doc: PdfObjectsDocument, field: PdfDict): string | undefined {
-  let node: PdfDict | undefined = field;
+function readFieldType(doc: PdfObjectsDocument, field: PdfDictionary): string | undefined {
+  let node: PdfDictionary | undefined = field;
   for (let depth = 0; node !== undefined && depth < MAX_FORM_TREE_DEPTH; depth += 1) {
     const type = readName(doc.resolve(node.get("FT")));
     if (type !== undefined) return type;
@@ -100,14 +100,14 @@ function hasOnlyInvisibleSignatures(
 /** Was this field reached before by the same reference? A reference met for the first time is remembered. */
 function isSeenBefore(item: PdfValue, seen: Set<string>): boolean {
   if (item.kind !== "ref") return false;
-  const key = refKey(item);
+  const key = formatReferenceKey(item);
   if (seen.has(key)) return true;
   seen.add(key);
   return false;
 }
 
 /** Is the field's `/Rect` all zero: an invisible widget? */
-function hasZeroRectangle(doc: PdfObjectsDocument, field: PdfDict): boolean {
+function hasZeroRectangle(doc: PdfObjectsDocument, field: PdfDictionary): boolean {
   const rect = doc.resolve(field.get("Rect"));
   return (
     rect?.kind === "array" &&
@@ -119,7 +119,7 @@ function hasZeroRectangle(doc: PdfObjectsDocument, field: PdfDict): boolean {
 }
 
 /** Is there a form: fields, and not only invisible signatures (`/SigFlags` bit 1, §12.7.2 Table 219)? */
-function hasAcroForm(doc: PdfObjectsDocument, acroForm: PdfDict | undefined): boolean {
+function hasAcroForm(doc: PdfObjectsDocument, acroForm: PdfDictionary | undefined): boolean {
   if (acroForm === undefined || acroForm.size === 0) return false;
   const fields = doc.resolve(acroForm.get("Fields"));
   const hasFields = fields?.kind === "array" && fields.items.length > 0;
@@ -130,9 +130,9 @@ function hasAcroForm(doc: PdfObjectsDocument, acroForm: PdfDict | undefined): bo
 }
 
 /** The fields of a form, recursively (§12.7.3.1: /Kids). Each field visited once. */
-function collectFields(doc: PdfObjectsDocument, acroForm: PdfDict | undefined): PdfDict[] {
-  const fields: PdfDict[] = [];
-  const seen = new Set<PdfDict>();
+function collectFields(doc: PdfObjectsDocument, acroForm: PdfDictionary | undefined): PdfDictionary[] {
+  const fields: PdfDictionary[] = [];
+  const seen = new Set<PdfDictionary>();
   const visit = (list: PdfValue | undefined, depth: number): void => {
     const resolved = doc.resolve(list);
     if (resolved?.kind !== "array") return;
@@ -149,19 +149,19 @@ function collectFields(doc: PdfObjectsDocument, acroForm: PdfDict | undefined): 
 }
 
 /** The signatures: `/FT /Sig` fields that carry a `/V` dictionary (§12.8). An empty field is not signed. */
-function countSignatures(doc: PdfObjectsDocument, acroForm: PdfDict | undefined): number {
+function countSignatures(doc: PdfObjectsDocument, acroForm: PdfDictionary | undefined): number {
   return collectFields(doc, acroForm).filter(
     (field) => readName(doc.resolve(field.get("FT"))) === "Sig" && doc.dictOf(field.get("V")) !== undefined,
   ).length;
 }
 
 /** The attachments: leaves of the /Names /EmbeddedFiles tree (§7.9.6 name trees, §7.11.4), name + specification pairs. */
-function countAttachments(doc: PdfObjectsDocument, names: PdfDict | undefined): number {
+function countAttachments(doc: PdfObjectsDocument, names: PdfDictionary | undefined): number {
   const tree = doc.dictOf(names?.get("EmbeddedFiles"));
   if (tree === undefined) return 0;
   let count = 0;
-  const seen = new Set<PdfDict>();
-  const visit = (node: PdfDict | undefined, depth: number): void => {
+  const seen = new Set<PdfDictionary>();
+  const visit = (node: PdfDictionary | undefined, depth: number): void => {
     if (node === undefined || seen.has(node)) return;
     seen.add(node);
     const leaves = doc.resolve(node.get("Names"));
@@ -175,12 +175,12 @@ function countAttachments(doc: PdfObjectsDocument, names: PdfDict | undefined): 
 }
 
 /** The document's facts, as the facts card shows them. */
-export function documentInfoOf(doc: PdfObjectsDocument, bytes?: Uint8Array): OurDocumentInfo {
+export function readDocumentInfo(doc: PdfObjectsDocument, bytes?: Uint8Array): DeclaredDocumentInfo {
   const info = doc.dictOf(doc.trailer().get("Info"));
   const catalog = doc.dictOf(doc.trailer().get("Root"));
   const acroForm = doc.dictOf(catalog?.get("AcroForm"));
   const names = doc.dictOf(catalog?.get("Names"));
-  const facts: OurDocumentInfo = {};
+  const facts: DeclaredDocumentInfo = {};
   const producer = readTextString(doc, info, "Producer");
   const creator = readTextString(doc, info, "Creator");
   if (producer !== undefined) facts.producer = producer;

@@ -66,7 +66,7 @@ const removeEmptyLeadingRow = (table: TableBlock): TableBlock | undefined => {
 
 /** The table without its leading rows that hold nothing at all. The same object when it has none, or when the table
  *  holds no content at all: the empty rows of a blank form are its shape. */
-export const withoutLeadingBands = (table: TableBlock): TableBlock => {
+export const removeLeadingEmptyRows = (table: TableBlock): TableBlock => {
   if (!table.rows.some((row) => row.cells.some((cell) => hasContent(cell.blocks)))) return table;
   let current = table;
   for (let pass = 0; pass < MAX_LEADING_BANDS; pass++) {
@@ -149,13 +149,13 @@ const foldSpanGroup = (table: TableBlock): TableBlock | undefined => {
 
 /** The table with a header cut into lines put back together; the same object when there is nothing to do. */
 const foldLayeredHeader = (table: TableBlock): TableBlock => {
-  const withoutBands = withoutLeadingBands(table);
+  const withoutBands = removeLeadingEmptyRows(table);
   return foldSpanGroup(withoutBands) ?? withoutBands;
 };
 
 /** `foldLayeredHeader` on every table of `blocks`, nested ones included. */
-export const withoutLeadingBandsDeep = (blocks: readonly IRBlock[]): IRBlock[] =>
+export const foldLayeredHeaders = (blocks: readonly IRBlock[]): IRBlock[] =>
   blocks.map((block) => {
-    const withFoldedChildren = mapBlockChildren(block, (children) => withoutLeadingBandsDeep(children));
+    const withFoldedChildren = mapBlockChildren(block, (children) => foldLayeredHeaders(children));
     return withFoldedChildren.kind === "table" ? foldLayeredHeader(withFoldedChildren) : withFoldedChildren;
   });

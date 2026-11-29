@@ -5,7 +5,7 @@
  *  search can find, and turning a panel into a picture left its words only in the alt attribute. */
 
 import type { ImageRef } from "doc-ir";
-import { lineMiddle } from "../layout/grid-band";
+import { computeLineMiddle } from "../layout/grid-band";
 import type { ImageStore } from "./pdf-image-store";
 import type { PositionedItem } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
@@ -22,8 +22,8 @@ const hasTextBetween = (pageItems: readonly PdfTextRun[], image: InlineImage, it
       other.text.trim().length > 0 &&
       other.x < item.x &&
       other.x >= image.xMax &&
-      lineMiddle(other) >= image.yMin &&
-      lineMiddle(other) <= image.yMax,
+      computeLineMiddle(other) >= image.yMin &&
+      computeLineMiddle(other) <= image.yMax,
   );
 
 /** What a page hands to the layout stages: the marker predicate. */
@@ -46,7 +46,7 @@ export const pageMarkers = (
   // label starts. When no item follows on the line, the marker is not placed.
   const markerBefore = (item: PositionedItem): ImageRef | undefined => {
     if (inlineImages.length === 0 || item.text.trim().length === 0) return undefined;
-    const middle = lineMiddle(item);
+    const middle = computeLineMiddle(item);
     const marker = inlineImages.find((image) => {
       if (middle < image.yMin || middle > image.yMax || item.x < image.xMax) return false;
       return !hasTextBetween(pageItems, image, item);
