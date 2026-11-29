@@ -7,7 +7,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { readFontFacts, classifyItalic, classifyFontWeight } from "./pdf-font-objects";
+import { classifyFontWeight } from "./font-weight";
+import { readFontFacts, classifyItalic } from "./pdf-font-objects";
 import { openPdfObjects } from "./pdf-objects/document";
 import { isSymbolFont } from "doc-ir/internal";
 

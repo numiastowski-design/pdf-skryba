@@ -132,7 +132,7 @@ export function readPageOperators(
 ): PdfOperator[] {
   const out: PdfOperator[] = [];
   const bytes = pageContentOf(doc, page);
-  const context: PageContext = { doc, memo, budget: { painted: 0, forms: 0 } };
+  const context: PageContext = { doc, memo, budget: { painted: 0, cut: false, forms: 0 } };
   emitContentStream(
     context,
     {
@@ -145,14 +145,20 @@ export function readPageOperators(
     },
     out,
   );
+  if (context.budget.cut) out.push({ operator: GLYPHS_CUT_OPERATOR, operands: [] });
   return out;
 }
+
+/** The operator that closes a page whose glyphs past `MAX_FILTERED_GLYPHS` were cut (`appendStringGlyphs`): it paints
+ *  nothing, and every text-showing operator after the cut carries no glyph. */
+export const GLYPHS_CUT_OPERATOR = "glyphsCut";
 
 /** Reads one content stream into `out`, inlining the forms it draws. */
 function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOperator[]): void {
   const builder = new PathBuilder();
   for (const operator of frame.content instanceof Uint8Array ? readContentOperators(frame.content) : frame.content) {
     // The ceiling holds while the forms unroll, not after: a form drawn many times would otherwise be allocated in full first.
+    // The `glyphsCut` marker a cut page ends with may add one operator past it: one, never more.
     if (out.length >= MAX_CONTENT_OPERATORS) throw new PdfObjectsRefusal("content-too-long");
     if (PATH_OPERATORS.has(operator.operator)) {
       const painted = builder.feed(operator.operator, operator.operands);

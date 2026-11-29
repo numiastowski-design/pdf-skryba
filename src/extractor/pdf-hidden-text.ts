@@ -1,6 +1,6 @@
 /** "Nothing invisible": nothing a PDF viewer does not show is published, nor expected by the text control.
- *  Decides: whether the mode 3 glyphs of a page are dropped (`shouldDropModeHidden`), and how many glyphs a page may show
- *  before its glyphs are refused (`MAX_FILTERED_GLYPHS`, `countShownGlyphs`). The operators themselves are read by
+ *  Decides: whether the mode 3 glyphs of a page are dropped (`shouldDropModeHidden`), and how many glyphs of a page are
+ *  read before the rest is cut (`MAX_FILTERED_GLYPHS`, applied by `pdf-glyph-source.ts#appendStringGlyphs`). The operators themselves are read by
  *  `glyph-positions.ts#readGlyphs`. NOT here: the crop box (text outside it is cut where the page reads glyphs: a
  *  straddling word keeps its visible letters only), and the per-glyph verdict (`glyph-positions.ts#isGlyphDropped`).
  *  A hidden glyph makes no run, so the published page and the control both read runs built without it, and there is
@@ -13,25 +13,14 @@
 
 import type { GlyphFragment } from "./glyph-positions";
 
-/** The most glyphs a page may show: past it the page's glyphs are not built (`pdf-source.ts` refuses them as
- *  `FILE_UNSAFE`, and the page keeps no text, its reason `limit`). The glyph objects cost hundreds of bytes each, so a
- *  hostile page of hundreds of thousands of glyphs would exhaust the memory of a hosted function. Starting value, to be
- *  calibrated: the largest real page we know holds about nine thousand characters. */
+/** The most glyphs of a page that are read: past it, the page keeps the text of its first `MAX_FILTERED_GLYPHS` glyphs in
+ *  paint order, the rest is never decoded (`pdf-glyph-source.ts#appendStringGlyphs`, which closes the page's operators
+ *  with `pdf-ops-ours.ts#GLYPHS_CUT_OPERATOR`), and the page says so (`PdfSourcePage.hasCutText`, a
+ *  `pdf-text-unread` notice of reason `limit`). The glyph objects cost hundreds of bytes each. Starting value, to be
+ *  calibrated, between two populations: the real pages — the largest we know holds about nine thousand characters, eleven
+ *  times below the bound — and the hostile page, a content-stream bomb of about 70 KB that paints tens of millions of
+ *  codes (`(AAAA…) Tj`), which would exhaust the memory of a hosted function. */
 export const MAX_FILTERED_GLYPHS = 100_000;
-
-/** The glyphs the page's text-showing operators paint, counted WITHOUT building them (`readGlyphs` allocates one
- *  object each): lets the caller refuse a hostile page before paying its heap. */
-export function countShownGlyphs(ops: readonly { operator: string; operands: unknown }[]): number {
-  let glyphCount = 0;
-  for (const { operator, operands } of ops) {
-    if (operator !== "showText" && operator !== "showSpacedText") continue;
-    const items = Array.isArray(operands) ? (operands[0] as unknown) : undefined;
-    if (!Array.isArray(items)) continue;
-    for (const item of items) if (typeof item !== "number") glyphCount += 1;
-    if (glyphCount > MAX_FILTERED_GLYPHS) return glyphCount;
-  }
-  return glyphCount;
-}
 
 /** Are the mode 3 glyphs of this page dropped? Only when the page also paints visible text (`glyphs` is `readGlyphs`'s
  *  output, `hiddenReason` set): a page whose every glyph is invisible is an OCR layer over a scan. The ONE rule, for the

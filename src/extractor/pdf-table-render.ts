@@ -197,9 +197,14 @@ function imagesPerCell(
       0,
       Math.min(cols.length - 2, cols.findIndex((_, index) => index > 0 && x <= cols[index]!) - 1),
     );
-    const owner = merge === undefined ? { row, col } : merge.cells[merge.ownerAt[row]![col]!]!;
+    // A box the merge map gives no owner is its own cell, as `collectRowCells` reads a map without one.
+    const ownerIndex = merge?.ownerAt[row]?.[col];
+    const owner = (ownerIndex === undefined ? undefined : merge?.cells[ownerIndex]) ?? { row, col };
     const key = `${owner.row},${owner.col}`;
-    out.set(key, [...(out.get(key) ?? []), image]);
+    // Pushed in place: a spread would copy the cell's list at every image, squared in the images of one cell.
+    const cellImages = out.get(key);
+    if (cellImages === undefined) out.set(key, [image]);
+    else cellImages.push(image);
   }
   return out;
 }

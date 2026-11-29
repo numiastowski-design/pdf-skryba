@@ -47,7 +47,6 @@ export type PdfObjectsRefusalReason =
   | "value-too-large"
   | "document-too-large"
   // The glyph layer (`extractor/pdf-glyph-source.ts`).
-  | "glyphs-too-many"
   | "forms-too-many"
   | "font-tables-too-many"
   | "page-missing";
@@ -104,7 +103,6 @@ export const IS_BOUND_REFUSAL: Record<PdfObjectsRefusalReason, boolean> = {
   "to-unicode": false,
   "value-too-large": true,
   "document-too-large": true,
-  "glyphs-too-many": true,
   "forms-too-many": true,
   "font-tables-too-many": true,
   "page-missing": false,

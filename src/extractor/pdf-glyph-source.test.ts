@@ -4,14 +4,15 @@
  * the graphics state), §8.10 (XObject forms), §7.7.3.3 (an array of content streams reads as ONE stream).
  * What this file pins down, born from the security review of 31/10/2026:
  *   - reading is PAGE BY PAGE, on demand: rendering all pages at once retained the whole document;
- *   - a page carries at most `MAX_SHOWN_GLYPHS_PER_PAGE` glyphs, otherwise one object per painted byte was
- *     bounded by nothing;
+ *   - a page carries at most `MAX_FILTERED_GLYPHS` glyphs, otherwise one object per painted byte was
+ *     bounded by nothing; past it the rest is CUT, never decoded (29/11/2026: until then the page was refused);
  *   - two fonts that name the SAME `/ToUnicode` share its table, otherwise five hundred fonts on a single
  *     sixty-byte object retained five hundred tables.
  */
 import { describe, expect, it } from "vitest";
 
-import { MAX_SHOWN_GLYPHS_PER_PAGE, openGlyphSource } from "./pdf-glyph-source";
+import { MAX_FILTERED_GLYPHS } from "./pdf-hidden-text";
+import { openGlyphSource } from "./pdf-glyph-source";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 
 const enc = (s: string): Uint8Array => Uint8Array.from(Buffer.from(s, "latin1"));
@@ -387,20 +388,22 @@ describe("openOurGlyphs: PAGE BY PAGE, not the whole document (security review o
 });
 
 describe("openOurGlyphs: the glyph cap of a page", () => {
-  it("refuses a page that would paint more than MAX_SHOWN_GLYPHS_PER_PAGE glyphs", () => {
+  const glyphCount = (operators: readonly (readonly unknown[])[]): number =>
+    operators.reduce((sum, glyphs) => sum + glyphs.length, 0);
+
+  it("decodes no glyph past MAX_FILTERED_GLYPHS: the page's text is cut, not refused", () => {
     // 🔴 Security review of 31/10/2026: one object per PAINTED BYTE, and nothing bounded it. `MAX_CONTENT_NODES` cannot
     // see it — a painted string is ONE node whatever its length, so a `Tj` costs two
-    // nodes whether it paints two bytes or sixty-four megabytes.
-    const painted = "A".repeat(MAX_SHOWN_GLYPHS_PER_PAGE + 1);
-    expect(refusalOf(() => openGlyphSource(onePage(`BT /F1 12 Tf (${painted}) Tj ET`)).glyphsOfPage(0)).reason).toBe(
-      "glyphs-too-many",
-    );
+    // nodes whether it paints two bytes or sixty-four megabytes. Since 29/11/2026 the page keeps its first glyphs.
+    const painted = "A".repeat(MAX_FILTERED_GLYPHS + 1);
+    const glyphs = openGlyphSource(onePage(`BT /F1 12 Tf (${painted}) Tj ET`)).glyphsOfPage(0);
+    expect(glyphCount(glyphs)).toBe(MAX_FILTERED_GLYPHS);
   });
 
   it("counts the glyphs of ALL the page's operators, not of one", () => {
-    const run = "A".repeat(Math.ceil(MAX_SHOWN_GLYPHS_PER_PAGE / 2) + 1);
-    const content = `BT /F1 12 Tf (${run}) Tj (${run}) Tj ET`;
-    expect(refusalOf(() => openGlyphSource(onePage(content)).glyphsOfPage(0)).reason).toBe("glyphs-too-many");
+    const run = "A".repeat(Math.ceil(MAX_FILTERED_GLYPHS / 2) + 1);
+    const glyphs = openGlyphSource(onePage(`BT /F1 12 Tf (${run}) Tj (${run}) Tj (B) Tj ET`)).glyphsOfPage(0);
+    expect(glyphs.map((shown) => shown.length)).toEqual([run.length, MAX_FILTERED_GLYPHS - run.length, 0]);
   });
 });
 

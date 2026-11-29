@@ -1,29 +1,29 @@
 /** The FONT OBJECTS of a page, read by OUR reader from the font's DICTIONARY (ISO 32000-1 §9.6 simple fonts, §9.6.5
  *  Type 3, §9.7 composite fonts, §9.8 font descriptor): what the rest of the extractor reads of a font, and not one more.
- *  Decides: the weight and the italic of a font (`classifyFontWeight`, `classifyItalic`); nothing of what is done with them.
+ *  Decides: the italic of a font (`classifyItalic`); nothing of what is done with it.
  *  NO FONT PROGRAM IS READ: every field is a dictionary entry. `/BaseFont` gives the name, `/Subtype /Type3` the type,
  *  `/FontMatrix` the matrix, the absence of `/FontFile`, `/FontFile2` and `/FontFile3` in the descriptor says the file is
  *  missing, `/FontWeight`, `/Flags` and `/ItalicAngle` the weight and the italic, with the name as a fallback.
- *  NOT here: the bold rule on a font object (`extractor/font-weight.ts`), the scale of a Type 3 and the detection of
+ *  NOT here: the bold rule (`extractor/font-weight.ts#classifyFontWeight`), the scale of a Type 3 and the detection of
  *  Symbol (`extractor/pdf-source.ts`), the text and the advance (`pdf-fonts/`), the "scope + name" key of a font
  *  (`extractor/pdf-font-bridge.ts`). */
 
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDictionary, PdfValue } from "./pdf-objects/objects";
+import { classifyFontWeight, type FontWeight } from "./font-weight";
 import { standardFontOf } from "./pdf-fonts/names";
 
 /** What the extractor reads from a font object, and nothing else. Everything but the weight is optional: describing
- *  less means depending on less (`extractor/font-weight.ts#FontWeightSource`). */
+ *  less means depending on less. */
 export interface FontFacts {
   /** The weight according to OUR reading (`classifyFontWeight`): the descriptor's `/FontWeight` first, then the name (ISO 32000-1
    *  Table 122: 100 to 900; without it, the standard leaves the weight to the name). `bold` and `unknown` only, never
    *  "normal" on a mute name: that is not the same thing as "not bold". */
-  readonly weight: "bold" | "normal" | "unknown";
+  readonly weight: FontWeight;
   /** Italic according to OUR reading (`classifyItalic`): the descriptor's `/Flags` bit 7 or `/ItalicAngle`, then the name
    *  (Italic, Oblique). `undefined` on a mute name without a descriptor: not the same thing as upright. */
   readonly italic?: boolean;
   readonly name?: string;
-  readonly bold?: boolean;
   readonly missingFile?: boolean;
   readonly isType3Font?: boolean;
   readonly fontMatrix?: readonly number[] | undefined;
@@ -51,24 +51,6 @@ function readFontMatrix(doc: PdfObjectsDocument, font: PdfDictionary): readonly 
     .map((item) => doc.resolve(item))
     .map((item) => (item?.kind === "number" ? item.value : Number.NaN));
   return numbers.length === 6 && numbers.every((value) => Number.isFinite(value)) ? numbers : undefined;
-}
-
-/** The weight of a font, from OUR dictionary. Order: the descriptor's `/FontWeight` (Table 122, 100 to 900; from
- *  600, bold), then the `/BaseFont` name (Bold, Black, Heavy) when the descriptor says nothing. Bit 19 of
- *  `/Flags` (ForceBold) does NOT count: the standard reserves it for rendering small sizes, and forbids using it to
- *  fix the weight (Table 331). A mute name gives "unknown", not "normal". */
-export function classifyFontWeight(
-  weightValue: number | undefined,
-  name: string | undefined,
-): "bold" | "normal" | "unknown" {
-  if (weightValue !== undefined && Number.isFinite(weightValue) && weightValue >= 100 && weightValue <= 900) {
-    return weightValue >= 600 ? "bold" : "normal";
-  }
-  if (name === undefined) return "unknown";
-  if (/bold|black|heavy/iu.test(name)) return "bold";
-  // A base font (the fourteen of the standard, Table 9) with no "Bold" in its name is regular: that is a fact,
-  // not an absence of answer. Any other font with a mute name stays "unknown".
-  return standardFontOf(name) !== undefined ? "normal" : "unknown";
 }
 
 /** ITALIC, FROM OUR DICTIONARY — explicit in the PDF three times over. Order:

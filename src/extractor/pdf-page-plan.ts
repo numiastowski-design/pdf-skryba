@@ -16,7 +16,14 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 
 import { readingBands, readingSegments, type ReadSegment } from "./pdf-bands";
 import type { ColumnCut } from "./pdf-column-cut";
-import { inkOfLine, isDropCap, isOverhungBy, MIN_DROP_CAP_RATIO, type LineInk } from "./pdf-lines";
+import {
+  inkOfLine,
+  isDropCap,
+  isOverhungBy,
+  MAX_DROP_CAP_CANDIDATES,
+  MIN_DROP_CAP_RATIO,
+  type LineInk,
+} from "./pdf-lines";
 import type { ImageCandidate } from "./pdf-model";
 import { segmentsInDeclaredOrder } from "./pdf-reading-order";
 import type { PdfTextRun } from "./pdf-source";
@@ -186,11 +193,20 @@ const capsOfColumn = (
  *
  * A line emptied by a move disappears, exactly as `liftDropCaps` drops it: a paragraph of one letter is what we
  * are removing. The reported `opensLine` is the line's index AFTER that removal.
+ *
+ * BOUNDED as `liftDropCaps`: each candidate searches every line of its column, so past `MAX_DROP_CAP_CANDIDATES`
+ * candidates in the slice nothing is seated on it — the segments come back as given (copied, empty lines dropped as on
+ * the normal path), with no drop cap.
  */
-const seatDropCaps = (
+export const seatDropCaps = (
   segments: readonly (readonly PdfTextRun[][])[],
   slice: number,
 ): { segments: PdfTextRun[][][]; dropCaps: DropCapPlace[] } => {
+  if (hasTooManyCandidates(segments))
+    return {
+      segments: segments.map((lines) => lines.filter((line) => line.length > 0).map((line) => [...line])),
+      dropCaps: [],
+    };
   const dropCaps: DropCapPlace[] = [];
   const out: PdfTextRun[][][] = [];
   segments.forEach((original, segment) => {
@@ -216,6 +232,19 @@ const seatDropCaps = (
     out.push(kept);
   });
   return { segments: out, dropCaps };
+};
+
+/** Whether the slice holds more than `MAX_DROP_CAP_CANDIDATES` drop-cap candidates: counted with the test
+ *  `capsOfColumn` uses, and stopped one past the bound. */
+const hasTooManyCandidates = (segments: readonly (readonly PdfTextRun[][])[]): boolean => {
+  let candidates = 0;
+  for (const lines of segments) {
+    const smallestInk = smallestInkOf(lines.map(inkOfLine));
+    for (const line of lines)
+      for (const cap of line)
+        if (isCapOfColumn(cap, line, smallestInk) && ++candidates > MAX_DROP_CAP_CANDIDATES) return true;
+  }
+  return false;
 };
 
 /** The vertical extent of a slice, observed on its items; both absent when it carries none. */

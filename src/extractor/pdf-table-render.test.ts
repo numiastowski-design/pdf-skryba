@@ -488,3 +488,41 @@ describe("a region of one content column is published flat, as its cells' blocks
     expect(shape(table as TableBlock)).toEqual([["Ab"], ["image"]]);
   });
 });
+
+describe("imagesPerCell: the images of a cell are gathered in linear time, and a gap in the merge map does not throw", () => {
+  const imageAt = (xMin: number, top: number, sha256: string): CellImage => ({
+    top,
+    bottom: top - 20,
+    xMin,
+    xMax: xMin + 30,
+    read: () => [{ kind: "image", ref: { sha256, mimeType: "image/png" } }],
+  });
+
+  it("🔴 30 000 images in one cell are gathered in well under a second", () => {
+    // Each image in the same box: the cell's list grows by one image each time.
+    const images: CellImage[] = Array.from({ length: 30_000 }, () => ({
+      ...imageAt(205, 690, "i"),
+      read: () => undefined,
+    }));
+    images[0] = imageAt(205, 690, "first");
+    const started = performance.now();
+    const table = renderTableRegion(grid, sides, undefined, images)?.[0] as TableBlock | undefined;
+    const elapsed = performance.now() - started;
+    expect(shape(table)[0]).toEqual(["A", "image", "B"]);
+    expect(elapsed).toBeLessThan(1_000);
+  });
+
+  it("🔴 a box the merge map gives no owner does not make the table throw", () => {
+    // The row 1 owners are missing: the image centred in box (1,1) follows its own box instead of raising a TypeError.
+    const gapped: MergeMap = {
+      cells: [
+        { row: 0, col: 0, colspan: 1, rowspan: 1 },
+        { row: 0, col: 1, colspan: 1, rowspan: 1 },
+        { row: 0, col: 2, colspan: 1, rowspan: 1 },
+      ],
+      ownerAt: [[0, 1, 2]],
+    };
+    const table = renderTableRegion(grid, sides, gapped, [imageAt(205, 640, "i")])?.[0] as TableBlock | undefined;
+    expect(shape(table)[0]).toEqual(["A", "", "B"]);
+  });
+});
