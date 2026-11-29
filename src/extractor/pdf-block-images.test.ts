@@ -1,6 +1,6 @@
 /**
- * The large images of a PDF, published in their place (15/09/2026, MIKSUDOC "Functional specification" §6.6): the
- * placement rules on pages built here, and a made-up encrypted document.
+ * The large images of a PDF, published in their place (decided 15/09/2026: a large image is published where the page
+ * draws it): the placement rules on pages built here, and a made-up encrypted document.
  * NOT here: the cases on real documents the package may not carry.
  */
 import { describe, expect, it } from "vitest";

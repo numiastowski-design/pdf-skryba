@@ -14,8 +14,8 @@ import { bandedSplit } from "./pdf-bands";
 import { createCentredContainerReader, continuesCentredLine, valueColumnStarts } from "./pdf-line-breaks";
 import { PAGE_SIZED_LIMITS } from "./pdf-page-caps.test.support";
 
-// Real fixture from the golden corpus (MIKSUDOC « Spécification fonctionnelle » §8 item 5: "a structured
-// digital PDF"). Structural expectations below were cross-checked
+// Real fixture from the golden corpus, the case the product promises: "a structured
+// digital PDF". Structural expectations below were cross-checked
 // against extractTextItems' raw line/gap geometry (line count, font sizes,
 // gap ratios) before writing this test — never against the extracted prose,
 // so no client content needed to travel through this session.
@@ -114,7 +114,7 @@ describe("extractPdf (real corpus fixture)", () => {
   });
 });
 
-// MIKSUDOC « Spécification technique » §5.4.1, régime 1 — synthetic fixtures
+// Tables of a PDF, first regime — synthetic fixtures
 // only, pdf-lib, never the real bulletin or anything derived from it.
 describe("extractPdf — table rendering (§8 jalon 2 régime 1, synthetic pdf-lib fixtures)", () => {
   async function pdfWithVectorGridTable(): Promise<Uint8Array> {
