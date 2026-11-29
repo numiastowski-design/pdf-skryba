@@ -11,7 +11,7 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
-## [Unreleased]
+## [1.0.0] - 2026-11-29
 
 The first stable version. Every published name now follows one vocabulary: functions are verbs, booleans start
 with `is`, `has`, `can` or `should`, and no name is abbreviated. Nothing changes in what the reader publishes: the
@@ -275,6 +275,7 @@ publishing. It is not a release.
 
 [Unreleased]: https://github.com/numiastowski-design/pdf-skryba
 
+[1.0.0]: https://www.npmjs.com/package/pdf-skryba/v/1.0.0
 [0.10.2]: https://www.npmjs.com/package/pdf-skryba/v/0.10.2
 [0.10.1]: https://www.npmjs.com/package/pdf-skryba/v/0.10.1
 [0.10.0]: https://www.npmjs.com/package/pdf-skryba/v/0.10.0
