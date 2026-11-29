@@ -116,7 +116,7 @@ describe("extractPdf (real corpus fixture)", () => {
 
 // Tables of a PDF, first regime — synthetic fixtures
 // only, pdf-lib, never the real bulletin or anything derived from it.
-describe("extractPdf — table rendering (§8 jalon 2 régime 1, synthetic pdf-lib fixtures)", () => {
+describe("extractPdf — table rendering (first regime, synthetic pdf-lib fixtures)", () => {
   async function pdfWithVectorGridTable(): Promise<Uint8Array> {
     const doc = await PDFDocument.create();
     const page = doc.addPage([400, 400]);
