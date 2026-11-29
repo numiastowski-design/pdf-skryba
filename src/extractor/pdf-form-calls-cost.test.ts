@@ -320,3 +320,15 @@ describe("a parse that fails is charged for what IT read, once (counter-review o
     expect(counted.failedParses).toBe(1);
   });
 });
+
+describe("a /Length that names its own object is a fixed failure, remembered (second counter-review)", () => {
+  it("one failed parse for 200 calls, 200 unread parts", () => {
+    // The loop is written in the file: it fails the same way from wherever the object is reached.
+    const form = `<< ${FORM} /A (${"a".repeat(1_000_000)}) /Length 5 0 R >>\nstream\nq Q\nendstream`;
+    const doc = openPdfObjects(pdfDrawingBroken(form));
+    counted.failedParses = 0;
+    const ops = readPageOperators(doc, doc.readPages()[0]!);
+    expect(ops.filter((op) => op.operator === UNREADABLE_XOBJECT_OPERATOR)).toHaveLength(200);
+    expect(counted.failedParses).toBe(1);
+  });
+});

@@ -22,7 +22,7 @@ import {
 } from "./bounds";
 import type { PdfDictionary, PdfReference, PdfStream, PdfValue } from "./objects";
 import { parseIndirectObject } from "./parse";
-import { PdfObjectsRefusal, type PdfObjectsRefusalReason } from "./refusal";
+import { PdfObjectsRefusal } from "./refusal";
 import {
   decodeStream,
   decodeToImageFilter,
@@ -340,18 +340,26 @@ export function remember<K, V>(cache: Map<K, V>, key: K, value: V, max: number):
 
 /** The decryptor read ONCE, its refusal KEPT: without keeping it, the second call would find no decryptor, take the
  *  clear-document path and decode ciphertext as if it were plain — plausible-looking wrong bytes, the one thing this
- *  module promises never to produce. */
+ *  module promises never to produce.
+ *  🔴 RE-ENTRANCE REFUSES: an object the `/Encrypt` dictionary names (`/O 3 0 R`) is read WHILE the decryptor is being
+ *  built, and asks for the decryptor in turn. It used to get `undefined` — no decryption — and was kept as if plain
+ *  (second counter-review of formes-1.0.2). It is refused (`encrypted`), and the document with it. */
 function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): () => Decryptor | undefined {
   let hasRead = false;
+  let building = false;
   let decryptor: Decryptor | undefined;
   let refusal: unknown;
   return () => {
+    if (building) throw new PdfObjectsRefusal("encrypted");
     if (!hasRead) {
       hasRead = true;
+      building = true;
       try {
         decryptor = readDecryptor(lookups, trailer);
       } catch (error) {
         refusal = error;
+      } finally {
+        building = false;
       }
     }
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- the refusal caught on the first call, thrown again as caught (`allowRethrowing` covers only a throw inside the catch).
@@ -433,20 +441,11 @@ function createStreamReaders(
   return { readStreamBytes, readRawStreamBytes, readImageStream };
 }
 
-/** The refusals of a read that depend on what else is being read at that moment, never remembered as the object's
- *  failure (`objectOf`): those the `reading` guard raises (a `/Length` that points back at an object being read — it
- *  shares its reason `length-unresolved` with a `/Length` that names no integer, which IS fixed and is remembered), and
- *  every `ref-hops`. */
-const GUARD_REFUSALS = new WeakSet<PdfObjectsRefusal>();
-const isContextRefusal = (error: PdfObjectsRefusal): boolean =>
-  error.reason === "ref-hops" || GUARD_REFUSALS.has(error);
-
-/** A refusal of the `reading` guard, marked as one (`GUARD_REFUSALS`). */
-function guardRefusal(reason: PdfObjectsRefusalReason, objectNumber: number): PdfObjectsRefusal {
-  const refusal = new PdfObjectsRefusal(reason, objectNumber);
-  GUARD_REFUSALS.add(refusal);
-  return refusal;
-}
+/** The one refusal of a read that depends on the path the object was reached by, never remembered as the object's
+ *  failure (`objectOf`): `ref-hops` — a chain of `/Length` reads too deep from where it started, which a shorter path
+ *  to the same object does not meet. Every other refusal is fixed by the file, the `reading` guard's
+ *  `length-unresolved` included: a `/Length` loop fails the same way from wherever it is entered. */
+const isContextRefusal = (error: PdfObjectsRefusal): boolean => error.reason === "ref-hops";
 
 /** A fresh cumulative budget: each call adds to what was spent, and past `MAX_DOCUMENT_BYTES` it refuses. */
 function createDocumentBudget(): (count: number) => void {
@@ -527,6 +526,9 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     if (offset >= bytes.length) throw new PdfObjectsRefusal("xref-stale", objectNumber);
     // A parse that FAILED read bytes too: the ones IT read are charged (`spend`), once, since `objectOf` remembers the
     // failure; a `/Length` object it read on the way was charged by its own parse.
+    // ⚠️ BOUNDED LIMIT, written: a `/Length` object written INSIDE this object's stream bytes is charged twice — once by
+    // its own parse, once within this object's span. At most twice per byte, since each object is read once; not worth
+    // a map of byte ranges.
     const parsed = parseIndirectObject(bytes, offset, resolveLength, spend);
     // The bytes read AND the nodes retained: two source bytes can retain one node, and the node is what weighs.
     spend(parsed.end - offset + parsed.nodes * HEAP_BYTES_PER_NODE);
@@ -585,11 +587,11 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
 
   /** The reading of one object the table places, guarded against cycles and a descent too deep. */
   function readObject(objectNumber: number, entry: XrefEntry): PdfValue {
-    if (reading.has(objectNumber)) throw guardRefusal("length-unresolved", objectNumber);
+    if (reading.has(objectNumber)) throw new PdfObjectsRefusal("length-unresolved", objectNumber);
     // §7.3.8.2: an indirect `/Length` goes back down into `objectOf`, and that descent is RECURSIVE. Without this
     // count, a thousand streams each of whose `/Length` points at the next would overflow the CALL STACK — a
     // `RangeError`, not a refusal. `MAX_REFERENCE_HOPS` in `resolve` counts only its own hops, and `reading` only cycles.
-    if (reading.size >= MAX_REFERENCE_HOPS) throw guardRefusal("ref-hops", objectNumber);
+    if (reading.size >= MAX_REFERENCE_HOPS) throw new PdfObjectsRefusal("ref-hops", objectNumber);
     reading.add(objectNumber);
     try {
       const value =
