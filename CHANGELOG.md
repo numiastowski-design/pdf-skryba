@@ -11,6 +11,27 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [1.0.2] - 2026-11-29
+
+### Fixed
+
+- A form XObject drawn many times is read once per document into what each reader acts on, and each call walks only
+  what adds to its output: 350 000 operators that add nothing, drawn 1 000 times, took 52 s and now take 0.2 s. The
+  font walk is fixed likewise (32 s to 0.2 s at 9 999 calls). The output is identical.
+- An object whose read fails is parsed once per document, its refusal remembered, and the bytes the failed parse read
+  are charged once to the document's budget; a page drawing it 200 times no longer reparses it (12 s to 0.1 s).
+- A parser bound tripped inside one image (its decode parameters, colour space, mask) skips that image, counted by the
+  existing `pdf-image-unread` notice; tripped inside an XObject's own dictionary, before its kind is known, it skips
+  that object, counted by `pdf-part-unread`. Inline images, and every other place, still refuse the document.
+- An object read while the decryptor is being built that needs the decryptor itself is refused for security
+  (`encrypt-reentrant`) instead of being read without decryption. What the key is derived from — the trailer `/ID`
+  and the `/Encrypt` dictionary's string values, direct or indirect — is read without decryption, as ISO 32000-1
+  §7.6.1 says; any other object the build reads is decrypted when read for itself.
+
+### Added
+
+- The refusal reason `encrypt-reentrant`, a refusal for security.
+
 ## [1.0.1] - 2026-11-29
 
 ### Fixed
@@ -296,6 +317,7 @@ publishing. It is not a release.
 
 [Unreleased]: https://github.com/numiastowski-design/pdf-skryba
 
+[1.0.2]: https://www.npmjs.com/package/pdf-skryba/v/1.0.2
 [1.0.1]: https://www.npmjs.com/package/pdf-skryba/v/1.0.1
 [1.0.0]: https://www.npmjs.com/package/pdf-skryba/v/1.0.0
 [0.10.2]: https://www.npmjs.com/package/pdf-skryba/v/0.10.2

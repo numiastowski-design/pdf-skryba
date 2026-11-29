@@ -296,7 +296,9 @@ describe("a parse that fails is charged for what IT read, once (counter-review o
     // padding after them and is refused (`string-too-long`, an unread part). 210 MB charged > MAX_DOCUMENT_BYTES.
     const objects = Array.from({ length: 210 }, () => "<< /A (");
     expect(operatorRefusalOf(pdfOfObjects(objects, `%${"a".repeat(1_100_000)}\n`))).toBe("document-too-large");
-  });
+    // Scanning 200 MB takes about 12 s alone, more under the suite's load: the deadline is the suite's 30 s times
+    // four. What the test bounds is bytes charged, not time.
+  }, 120_000);
 
   it("a /Length object that fails is charged once, not once per stream that names it", () => {
     // 250 forms whose `/Length` is object 255: a megabyte string then a 201-digit token. Charged 250 times, it was

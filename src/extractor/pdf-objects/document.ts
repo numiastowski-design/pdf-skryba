@@ -559,6 +559,9 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     if (objectNumber === encryptObjectNumber) return true;
     const references = readPlainReferences();
     const idKind = references.id.get(objectNumber);
+    // §14.4 and §7.5.5: `/ID` is an array of TWO byte strings; any other array is not the file identifier.
+    if (idKind === "array")
+      return value.kind === "array" && value.items.length === 2 && value.items.every((item) => item.kind === "string");
     if (idKind !== undefined) return value.kind === idKind;
     return references.strings.has(objectNumber) && value.kind === "string";
   }

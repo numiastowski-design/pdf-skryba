@@ -160,6 +160,16 @@ describe("what the decryptor is built from is read without it (ISO 32000-1 §7.6
     expect(idHex(after)).toBe(ID_HEX);
   });
 
+  it("an indirect /ID array that does not hold exactly two strings is decrypted like any object (§14.4)", () => {
+    const bytes = relaid(encryptedHello(), (objects, trailer) => {
+      objects.set(90, `[<${ID_HEX}>]`);
+      return trailer.replace(/\/ID\s*\[[^\]]*\]/, "/ID 90 0 R");
+    });
+    const doc = openPdfObjects(bytes);
+    doc.readPages();
+    expect(idHex(doc)).not.toBe(ID_HEX);
+  });
+
   it("indirect /O and /U values of the /Encrypt dictionary read", () => {
     const original = encryptedHello();
     const doc = openPdfObjects(original);
@@ -298,4 +308,23 @@ describe("a genuine loop — decrypting needed to read what the decryptor needs 
     const doc = openPdfObjects(bytes);
     expect(reasonOf(() => doc.resolve(ref(1)))).toBe("length-unresolved");
   });
+
+  // An /ID that names an object of the wrong kind does not make it plain: the catalog stays an object to decrypt.
+  for (const [what, id] of [
+    ["/ID 1 0 R (a dictionary)", "/ID 1 0 R"],
+    ["/ID [1 0 R <0102>] (an element that is not a string)", "/ID [1 0 R <0102>]"],
+  ] as const) {
+    it(`${what}, the catalog: encrypt-reentrant`, () => {
+      const bytes = pdfOf(
+        [
+          "<< /Type /Catalog /Pages 2 0 R >>",
+          "<< /Type /Pages /Kids [] /Count 0 >>",
+          "<< /Filter /Standard /V 1 /R 2 /O (o) /U (u) /P -4 >>",
+        ],
+        ` /Encrypt 3 0 R ${id}`,
+      );
+      const doc = openPdfObjects(bytes);
+      expect(reasonOf(() => doc.resolve(ref(1)))).toBe("encrypt-reentrant");
+    });
+  }
 });
