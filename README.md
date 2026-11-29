@@ -30,7 +30,7 @@ if (path === undefined) throw new Error("usage: node read.js <file.pdf>");
 const isRefusal = (error: unknown): error is ReaderError => error instanceof Error && error.name === "ReaderError";
 
 // No AI reading here: with `canUseOcr: false`, a page without a text layer is counted, never sent.
-const vision = { analyzeDocument: () => Promise.reject(new Error("no AI reading configured")) };
+const vision = { readPages: () => Promise.reject(new Error("no AI reading configured")) };
 
 try {
   const { document, pageCount, notices } = await extractPdf(new Uint8Array(readFileSync(path)), vision, {
@@ -64,13 +64,14 @@ notices; // every part it could not read, each with a named reason
 
 ## Scanned pages: the AI reading is yours
 
-`vision` is a port you implement. It receives a small PDF holding the pages to read and returns one
-result per page, in order. With `canUseOcr: false` a page with no text layer is counted and never read; a
-file that is a scan from end to end is refused (`SCANNED_PDF_NEEDS_AI_OCR`).
+`vision` is a `PageTextReader` you implement. Its `readPages` receives a small PDF holding the pages to read and
+returns one `PageText` (`{ text, confidence }`) per page, in order. With `canUseOcr: false` a page with no
+text layer is counted and never read; a file that is a scan from end to end is refused
+(`SCANNED_PDF_NEEDS_AI_OCR`).
 
 ```js
 const vision = {
-  analyzeDocument: (slice, opts) => yourModel(slice, opts?.languages),
+  readPages: (slice, opts) => yourModel(slice, opts?.languages),
 };
 
 // Hand back the page pictures instead of refusing a full scan:
@@ -158,7 +159,9 @@ Four entries, two of them the minified twins of the others.
 - `pdf-skryba/light` — loads no reader. The conservation check: `textConservation`, `lostWords`,
   `placeLostPassages`, `gluedWordEdits`, `cutParagraphEdits`, `isGluedRepairNoWorse`,
   `isParagraphJoinNoWorse`, `wordKeysOf`, `conservationKey`. Refusals and ceilings: `ReaderError`, `MAX_PAYLOAD_BYTES`. And the types of the
-  representation (`IRDoc`, `IRBlock`, `TableData`…).
+  representation (`IRDoc`, `IRBlock`, `TableData`…), the page language (`PageLanguage`, a BCP 47 tag: French
+  labels and hyphenation for `fr`, `fr-FR`, `fr_CA`…, English for any other), and the scanned-page port
+  (`PageTextReader`, `PageText`).
 - `pdf-skryba/min` and `pdf-skryba/light/min` — the same code, minified.
 
 ## Publisher-only entries
