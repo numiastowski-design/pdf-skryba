@@ -60,7 +60,7 @@ describe("readXref: one classic table (7.5.4)", () => {
   it("reads the trailer dictionary", () => {
     const { trailer } = readXref(bytes);
     expect(numberOf(trailer.get("Size"))).toBe(3);
-    expect(trailer.get("Root")).toEqual({ kind: "ref", num: 1, gen: 0 });
+    expect(trailer.get("Root")).toEqual({ kind: "ref", objectNumber: 1, generationNumber: 0 });
   });
 
   it("takes the LAST startxref of the file (7.5.5: an update appends its own)", () => {
@@ -108,10 +108,10 @@ describe("readXref: incremental update (7.5.6)", () => {
   it("merges the trailer key by key, the newest winning", () => {
     const update = `xref\n2 1\n${entry(0, 1, "f")}trailer\n<< /Size 9 /Root 7 0 R /Prev @PREV@ >>\n`;
     const { trailer } = readXref(updatedFile(update));
-    expect(trailer.get("Root")).toEqual({ kind: "ref", num: 7, gen: 0 });
+    expect(trailer.get("Root")).toEqual({ kind: "ref", objectNumber: 7, generationNumber: 0 });
     expect(numberOf(trailer.get("Size"))).toBe(9);
     // Only the older trailer carries it: it stays.
-    expect(trailer.get("Info")).toEqual({ kind: "ref", num: 9, gen: 0 });
+    expect(trailer.get("Info")).toEqual({ kind: "ref", objectNumber: 9, generationNumber: 0 });
   });
 });
 

@@ -43,7 +43,7 @@ function meaningfulOutput(result: PdfExtractResult): unknown {
     ocrLayerPageIndices: result.ocrLayerPageIndices,
     images: result.images,
     pagesOfImage: result.pagesOfImage,
-    docFacts: result.docFacts,
+    documentFacts: result.documentFacts,
     cost: result.cost,
   };
 }

@@ -326,7 +326,7 @@ export const readingSegments = <T extends PositionedItem>(
  *  distinction does not change the order: it lets the caller emit a `columns` block rather than a run of paragraphs. */
 export interface ReadSegment<T> {
   lines: T[][];
-  column: boolean;
+  isColumn: boolean;
 }
 
 /** The page read in bands on its cuts, top to bottom and left to right (see `readBands`). */
@@ -358,9 +358,9 @@ const readBands = <T extends PositionedItem>(
   // a painted cell edge (`bound`) already declares its whole band.
   const remainder = (part: T[][]): ReadSegment<T>[] => {
     if (part.length === 0) return [];
-    if (bound !== undefined) return [{ lines: part, column: false }];
+    if (bound !== undefined) return [{ lines: part, isColumn: false }];
     // Past `MAX_BAND_ZONES_PER_PAGE` the rest is published full-width, with no new zone.
-    if (zonesLeft.count <= 0) return [{ lines: groupItemsIntoLines(part.flat()), column: false }];
+    if (zonesLeft.count <= 0) return [{ lines: groupItemsIntoLines(part.flat()), isColumn: false }];
     zonesLeft.count -= 1;
     return readBands(part.flat(), cuts, { bound: undefined, inBand: false, standsAlone: true, zonesLeft });
   };
@@ -377,7 +377,7 @@ const readBands = <T extends PositionedItem>(
     if (whole !== undefined) {
       return [
         ...remainder(whole.above),
-        ...whole.bands.map((lines) => ({ lines, column: true })),
+        ...whole.bands.map((lines) => ({ lines, isColumn: true })),
         ...remainder(whole.below),
       ].filter((segment) => segment.lines.length > 0);
     }
@@ -387,12 +387,12 @@ const readBands = <T extends PositionedItem>(
     first === undefined ? undefined : bandedSplit(pageItems, first, bound, { standsAlone, innerCuts: rest });
   if (split === undefined) {
     if (rest.length > 0) return readBands(pageItems, rest, options);
-    return [{ lines: groupItemsIntoLines(pageItems), column: inBand }];
+    return [{ lines: groupItemsIntoLines(pageItems), isColumn: inBand }];
   }
   // A band already separated is read again on the remaining cuts, never on the one that produced it.
   const deeper = (band: T[][]): ReadSegment<T>[] =>
     rest.length === 0 || band.length === 0
-      ? [{ lines: band, column: true }]
+      ? [{ lines: band, isColumn: true }]
       : readBands(band.flat(), rest, { ...options, inBand: true });
   // What sits above a sub-cut is no one's column.
   //

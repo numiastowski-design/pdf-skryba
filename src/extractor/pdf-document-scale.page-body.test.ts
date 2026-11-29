@@ -21,10 +21,9 @@ const run = (text: string, fontSize: number): PdfTextRun =>
     matrix: [1, 0, 0, 1, 0, 0],
     fontId: undefined,
     weight: "unknown",
-    rotated: false,
+    isRotated: false,
     hasEOL: false,
-    dir: "ltr",
-    artifact: false,
+    isArtifact: false,
   }) as never;
 
 describe("scaleOfPage — les styles d'une page, par page, sur ses tailles", () => {

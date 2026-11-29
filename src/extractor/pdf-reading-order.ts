@@ -29,7 +29,7 @@
  * and would cost every well-tagged page its order for a page number or a running head.
  *
  * So coverage is judged on CONTENT text: a cycle is accounted for when the tree ranks it, when it carries no character,
- * **or when the document itself declares it an artifact** (`PdfTextRun.artifact`). Prose the tree really forgets still
+ * **or when the document itself declares it an artifact** (`PdfTextRun.isArtifact`). Prose the tree really forgets still
  * costs the page its declared order — that half of the guardrail is untouched, and
  * `pdf-declared-order.fixtures.test.ts` holds both halves.
  *
@@ -72,7 +72,7 @@ export const declaredRanks = (page: PdfSourcePage): readonly (number | undefined
     run.markedContentId === undefined ? undefined : rankOfId.get(run.markedContentId),
   );
   const covered = page.runs.every(
-    (run, index) => run.text.trim().length === 0 || run.artifact || ranks[index] !== undefined,
+    (run, index) => run.text.trim().length === 0 || run.isArtifact || ranks[index] !== undefined,
   );
   return covered ? ranks : undefined;
 };

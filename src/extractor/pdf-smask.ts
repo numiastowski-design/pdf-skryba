@@ -39,11 +39,11 @@ const STREAM_READER_FILTERS: ReadonlySet<string> = new Set([
  *  mask, and refusing it would take its picture down with it. A chain of two filters or more gives `undefined` from
  *  `readSingleFilter`, like "no filter at all": the reader decodes the chain or refuses it, and a refusal is read as a
  *  mask we cannot decode. */
-export function isMaskSupported(doc: PdfObjectsDocument, mask: { dict: ReadonlyMap<string, PdfValue> }): boolean {
-  if (countColourSpaceComponents(doc, doc.resolve(mask.dict.get("ColorSpace"))) !== 1) return false;
-  if (decodeArrayOf(doc, mask.dict, 1) === null) return false;
-  const bitsPerComponent = readNumber(doc.resolve(mask.dict.get("BitsPerComponent")));
-  const filter = readSingleFilter(doc, mask.dict);
+export function isMaskSupported(doc: PdfObjectsDocument, mask: { dictionary: ReadonlyMap<string, PdfValue> }): boolean {
+  if (countColourSpaceComponents(doc, doc.resolve(mask.dictionary.get("ColorSpace"))) !== 1) return false;
+  if (decodeArrayOf(doc, mask.dictionary, 1) === null) return false;
+  const bitsPerComponent = readNumber(doc.resolve(mask.dictionary.get("BitsPerComponent")));
+  const filter = readSingleFilter(doc, mask.dictionary);
   if (filter === "CCITTFaxDecode") return bitsPerComponent === 1;
   if (filter === "DCTDecode") return bitsPerComponent === 8;
   return (
@@ -60,13 +60,13 @@ function decodeCcittMaskSamples(
   maskWidth: number,
   maskHeight: number,
 ): Uint8Array | undefined {
-  const decodeParms = doc.dictOf(doc.resolve(mask.dict.get("DecodeParms")));
+  const decodeParms = doc.resolveDictionary(doc.resolve(mask.dictionary.get("DecodeParms")));
   const readParm = (key: string): PdfValue | undefined => doc.resolve(decodeParms?.get(key));
   const readFlag = (key: string): boolean => {
     const value = readParm(key);
     return value?.kind === "bool" && value.value;
   };
-  const image = decodeCcittFax(doc.rawStreamBytes(mask), {
+  const image = decodeCcittFax(doc.readRawStreamBytes(mask), {
     K: readNumber(readParm("K")) ?? 0,
     EndOfLine: readFlag("EndOfLine"),
     EncodedByteAlign: readFlag("EncodedByteAlign"),
@@ -75,7 +75,7 @@ function decodeCcittMaskSamples(
     Rows: readNumber(readParm("Rows")) ?? maskHeight,
   });
   if (image === undefined || image.rows === 0) return undefined;
-  const isInverted = decodeArrayOf(doc, mask.dict, 1)?.[0]?.[0] === 1;
+  const isInverted = decodeArrayOf(doc, mask.dictionary, 1)?.[0]?.[0] === 1;
   const samples = new Uint8Array(maskWidth * maskHeight);
   for (let y = 0; y < maskHeight; y += 1) {
     const row = Math.min(y, image.rows - 1);
@@ -94,7 +94,7 @@ function decodeDctMaskSamples(
   maskWidth: number,
   maskHeight: number,
 ): Uint8Array | undefined {
-  const raw = doc.rawStreamBytes(mask);
+  const raw = doc.readRawStreamBytes(mask);
   if (readJpegFrame(raw)?.components !== 1) return undefined;
   const grey = decodeJpegRgb(raw, { width: maskWidth, height: maskHeight });
   if (grey === undefined || grey.width !== maskWidth || grey.height !== maskHeight) return undefined;
@@ -110,8 +110,8 @@ function unpackMaskSamples(
   maskWidth: number,
   maskHeight: number,
 ): Uint8Array | undefined {
-  const bitsPerComponent = readNumber(doc.resolve(mask.dict.get("BitsPerComponent"))) ?? 8;
-  const values = unpackSamples(doc.streamBytes(mask), maskWidth, maskHeight, 1, bitsPerComponent);
+  const bitsPerComponent = readNumber(doc.resolve(mask.dictionary.get("BitsPerComponent"))) ?? 8;
+  const values = unpackSamples(doc.readStreamBytes(mask), maskWidth, maskHeight, 1, bitsPerComponent);
   if (values === undefined) return undefined;
   return bitsPerComponent === 8
     ? values
@@ -148,8 +148,8 @@ export function resampleSoftMaskAlpha(
   width: number,
   height: number,
 ): Uint8Array | undefined {
-  const maskWidth = readNumber(doc.resolve(mask.dict.get("Width")));
-  const maskHeight = readNumber(doc.resolve(mask.dict.get("Height")));
+  const maskWidth = readNumber(doc.resolve(mask.dictionary.get("Width")));
+  const maskHeight = readNumber(doc.resolve(mask.dictionary.get("Height")));
   if (
     maskWidth === undefined ||
     maskHeight === undefined ||
@@ -157,7 +157,7 @@ export function resampleSoftMaskAlpha(
     !isImageSizeAllowed(width, height)
   )
     return undefined;
-  const filter = readSingleFilter(doc, mask.dict);
+  const filter = readSingleFilter(doc, mask.dictionary);
   const samples = readMaskSamples(doc, mask, filter, { maskWidth, maskHeight });
   if (samples === undefined || samples.length < maskWidth * maskHeight) return undefined;
   const decoded = applyMaskDecode(doc, mask, filter, samples, maskWidth * maskHeight);
@@ -173,7 +173,7 @@ function applyMaskDecode(
   samples: Uint8Array,
   sampleCount: number,
 ): Uint8Array {
-  const pairs = filter === "CCITTFaxDecode" ? undefined : decodeArrayOf(doc, mask.dict, 1);
+  const pairs = filter === "CCITTFaxDecode" ? undefined : decodeArrayOf(doc, mask.dictionary, 1);
   if (pairs === undefined || pairs === null) return samples;
   const pair = pairs[0]!;
   return Uint8Array.from(samples.subarray(0, sampleCount), (sample) => decodeSample(sample, pair));

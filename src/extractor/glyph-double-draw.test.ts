@@ -13,7 +13,7 @@ const glyph = (text: string, x: number, y: number, size = 10): GlyphFragment => 
   runId: 1,
   isSpace: false,
   paintCount: 1,
-  stroked: false,
+  isStroked: false,
 });
 const word = (s: string, x: number, y: number, size = 10): GlyphFragment[] =>
   [...s].map((ch, k) => glyph(ch, x + 6 * k, y, size));

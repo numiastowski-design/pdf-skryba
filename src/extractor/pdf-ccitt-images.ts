@@ -15,7 +15,7 @@ import { readOptionalPart } from "./pdf-objects/refusal";
 /** The object the image reader reads: `kind` is one of the image reader's pixel kinds (`ImageKinds`). */
 export interface DecodedImageObject {
   /** The object number of the image (`<num>R`, or `<num>R<gen>` with its generation number): a block picture is read by
-   *  it (`imageRef`). */
+   *  it (`findImageReference`). */
   readonly ref: string | undefined;
   readonly width: number;
   readonly height: number;
@@ -42,7 +42,7 @@ function isTrue(value: PdfValue | undefined): boolean {
 function readCcittStream(doc: PdfObjectsDocument, declared: PdfValue | undefined): PdfStream | undefined {
   const stream = doc.resolve(declared);
   if (stream?.kind !== "stream") return undefined;
-  const dict = stream.dict;
+  const dict = stream.dictionary;
   if (nameOf(doc.resolve(dict.get("Subtype"))) !== "Image") return undefined;
   if (isTrue(doc.resolve(dict.get("ImageMask")))) return undefined;
   if (readSingleFilter(doc, dict) !== "CCITTFaxDecode") return undefined;
@@ -75,22 +75,22 @@ export function decodeCcittImageObject(
   name: string,
   greyOneBitKind: number,
 ): DecodedImageObject | undefined {
-  const declared = doc.dictOf(scope.resources?.get("XObject"))?.get(name);
+  const declared = doc.resolveDictionary(scope.resources?.get("XObject"))?.get(name);
   const stream = readCcittStream(doc, declared);
   if (stream === undefined) return undefined;
-  const dict = stream.dict;
+  const dict = stream.dictionary;
 
   const width = numberOf(doc.resolve(dict.get("Width")));
   const height = numberOf(doc.resolve(dict.get("Height")));
   // 🔴 SECURITY BOUND: the buffers of `repackRows` are sized from these two numbers, so they are bounded BEFORE
   // anything is read.
   if (width === undefined || height === undefined || !isImageSizeAllowed(width, height)) return undefined;
-  const decodeParms = doc.dictOf(doc.resolve(dict.get("DecodeParms")));
+  const decodeParms = doc.resolveDictionary(doc.resolve(dict.get("DecodeParms")));
   const readParm = (key: string): PdfValue | undefined => doc.resolve(decodeParms?.get(key));
 
-  // Decrypted when the file is encrypted (§7.6.2), NOT decoded: a CCITT stream is pixels, and `streamBytes` refuses to
+  // Decrypted when the file is encrypted (§7.6.2), NOT decoded: a CCITT stream is pixels, and `readStreamBytes` refuses to
   // decode it (`streams.ts`). A refusal of ours (a holder we cannot name) leaves the image unread here.
-  const raw = readOptionalPart(() => doc.rawStreamBytes(stream));
+  const raw = readOptionalPart(() => doc.readRawStreamBytes(stream));
   if (raw === undefined) return undefined;
   // §7.4.6 Table 11: a missing K is 0 (Group 3, one-dimensional), missing Columns are 1728.
   const image = decodeCcittFax(raw, {

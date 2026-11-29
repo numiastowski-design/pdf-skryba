@@ -41,7 +41,7 @@ interface JpegDeclaration {
 function readJpegDeclaration(doc: PdfObjectsDocument, dict: PdfDictionary): JpegDeclaration | undefined {
   if (readName(doc.resolve(dict.get("Subtype"))) !== "Image") return undefined;
   // `readImageFilter` and not `readSingleFilter`: the JPEG may be the LAST filter of a chain, a producer having compressed
-  // it again (`/Filter [/FlateDecode /DCTDecode]`). The stream reader undoes what comes before it (`imageStreamOf`),
+  // it again (`/Filter [/FlateDecode /DCTDecode]`). The stream reader undoes what comes before it (`readImageStream`),
   // and we get the JPEG.
   if (readImageFilter(doc, dict) !== "DCTDecode") return undefined;
   // A `/Mask` (a stencil mask or a colour key mask, §8.9.6) is not ours yet: the picture is not read here. By its
@@ -64,10 +64,10 @@ function readJpegDeclaration(doc: PdfObjectsDocument, dict: PdfDictionary): Jpeg
 }
 
 /** The JPEG itself: decrypted when the file is encrypted, and the non-image filters of the chain undone, nothing more
- *  (`imageStreamOf`). A holder we cannot name, or a refusal of the reader, leaves the image unread here. */
+ *  (`readImageStream`). A holder we cannot name, or a refusal of the reader, leaves the image unread here. */
 function readJpegBytes(doc: PdfObjectsDocument, stream: PdfStream): Uint8Array | undefined {
   try {
-    return doc.imageStreamOf(stream).data;
+    return doc.readImageStream(stream).data;
   } catch (error) {
     // A refusal for security refuses the document; the others leave the picture unread.
     rethrowSecurityRefusal(error);
@@ -82,11 +82,11 @@ export function decodeJpegImageObject(
   name: string,
   kinds: { rgb: number; rgba: number },
 ): DecodedImageObject | undefined {
-  const xobjects = doc.dictOf(scope.resources?.get("XObject"));
+  const xobjects = doc.resolveDictionary(scope.resources?.get("XObject"));
   const declared = xobjects?.get(name);
   const stream = doc.resolve(declared);
   if (stream?.kind !== "stream") return undefined;
-  const declaration = readJpegDeclaration(doc, stream.dict);
+  const declaration = readJpegDeclaration(doc, stream.dictionary);
   if (declaration === undefined) return undefined;
   const { softMaskStream, colourComponents, decodes, width, height } = declaration;
   const raw = readJpegBytes(doc, stream);

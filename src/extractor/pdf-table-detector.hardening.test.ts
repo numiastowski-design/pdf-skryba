@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GRAPHICS_STATE_MAX_DEPTH, walkPage } from "./pdf-table-detector";
 
 const rect = (x: number, y: number, w = 80, h = 27) => ({
-  op: "constructPath",
-  args: {
+  operator: "constructPath",
+  operands: {
     paintOperator: 23,
     paint: "fill",
     subpaths: [
@@ -19,11 +19,12 @@ const rect = (x: number, y: number, w = 80, h = 27) => ({
     ],
   },
 });
-const image = (name = "img") => ({ op: "paintImageXObject", args: [name] });
-const translate = (e: number, f: number) => ({ op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e, f } });
-const bmc = (tag: string) => ({ op: "beginMarkedContent", args: [tag] });
-const emc = { op: "endMarkedContent", args: null };
-const origins = (ops: { op: string; args: unknown }[]) => walkPage(ops, 595, 842).filled.map((f) => [f.xMin, f.yMin]);
+const image = (name = "img") => ({ operator: "paintImageXObject", operands: [name] });
+const translate = (e: number, f: number) => ({ operator: "transform", operands: { a: 1, b: 0, c: 0, d: 1, e, f } });
+const bmc = (tag: string) => ({ operator: "beginMarkedContent", operands: [tag] });
+const emc = { operator: "endMarkedContent", operands: null };
+const origins = (ops: { operator: string; operands: unknown }[]) =>
+  walkPage(ops, 595, 842).filled.map((f) => [f.xMin, f.yMin]);
 
 describe("D2 - walkPage flags artifact images with an O(1) check", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -34,7 +35,7 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
       595,
       842,
     );
-    expect(imageBoxes.map((b) => [b.name, b.artifact])).toEqual([
+    expect(imageBoxes.map((b) => [b.name, b.isArtifact])).toEqual([
       ["before", false],
       ["inside", true],
       ["still-inside", true],
@@ -44,16 +45,16 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
 
   it("an Artifact opened by beginMarkedContentProps counts too", () => {
     const { imageBoxes } = walkPage(
-      [{ op: "beginMarkedContentProps", args: ["Artifact", {}] }, image("a"), emc, image("b")],
+      [{ operator: "beginMarkedContentProps", operands: ["Artifact", {}] }, image("a"), emc, image("b")],
       595,
       842,
     );
-    expect(imageBoxes.map((b) => b.artifact)).toEqual([true, false]);
+    expect(imageBoxes.map((b) => b.isArtifact)).toEqual([true, false]);
   });
 
   it("an unbalanced extra endMarkedContent does not break the count", () => {
     const { imageBoxes } = walkPage([emc, bmc("Artifact"), image("a"), emc, emc, image("b")], 595, 842);
-    expect(imageBoxes.map((b) => b.artifact)).toEqual([true, false]);
+    expect(imageBoxes.map((b) => b.isArtifact)).toEqual([true, false]);
   });
 
   // No wall clock: a scan of the marked-content stack is observed through the array methods that would do it.
@@ -74,13 +75,13 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
     const { imageBoxes } = walkPage(ops, 595, 842);
     vi.restoreAllMocks();
     expect(imageBoxes).toHaveLength(5_000);
-    expect(imageBoxes.every((b) => !b.artifact)).toBe(true);
+    expect(imageBoxes.every((b) => !b.isArtifact)).toBe(true);
     expect(bigScans).toEqual([]);
   });
 
   it("deep nesting with the Artifact at the bottom still flags every image", () => {
     const ops = [bmc("Artifact"), ...Array.from({ length: 100_000 }, () => bmc("Span")), image("deep")];
-    expect(walkPage(ops, 595, 842).imageBoxes.map((b) => b.artifact)).toEqual([true]);
+    expect(walkPage(ops, 595, 842).imageBoxes.map((b) => b.isArtifact)).toEqual([true]);
   });
 });
 
@@ -90,7 +91,7 @@ describe("D4 - walkPage on a huge single path does not overflow the call stack",
 
   it("a stroked polyline of 130_000 segments yields 130_000 segments", () => {
     const walk = walkPage(
-      [{ op: "constructPath", args: { paintOperator: 20, paint: "stroke", subpaths: [zigzag] } }],
+      [{ operator: "constructPath", operands: { paintOperator: 20, paint: "stroke", subpaths: [zigzag] } }],
       595,
       842,
     );
@@ -100,7 +101,7 @@ describe("D4 - walkPage on a huge single path does not overflow the call stack",
 
   it("a filled path of 130_001 points yields its segments and one filled box with the right bbox", () => {
     const walk = walkPage(
-      [{ op: "constructPath", args: { paintOperator: 23, paint: "fill", subpaths: [zigzag] } }],
+      [{ operator: "constructPath", operands: { paintOperator: 23, paint: "fill", subpaths: [zigzag] } }],
       595,
       842,
     );
@@ -117,7 +118,13 @@ describe("D5 - the save stack is bounded, the surplus stays paired", () => {
 
   it("control: a normal q / cm / Q restores the matrix", () => {
     expect(
-      origins([{ op: "save", args: null }, translate(100, 200), rect(0, 0), { op: "restore", args: null }, rect(0, 0)]),
+      origins([
+        { operator: "save", operands: null },
+        translate(100, 200),
+        rect(0, 0),
+        { operator: "restore", operands: null },
+        rect(0, 0),
+      ]),
     ).toEqual([
       [100, 200],
       [0, 0],
@@ -126,9 +133,9 @@ describe("D5 - the save stack is bounded, the surplus stays paired", () => {
 
   it("100_000 q then 100_000 Q leaves the state equal to the initial one", () => {
     const ops = [
-      ...Array.from({ length: 100_000 }, () => ({ op: "save", args: null })),
+      ...Array.from({ length: 100_000 }, () => ({ operator: "save", operands: null })),
       translate(7, 9),
-      ...Array.from({ length: 100_000 }, () => ({ op: "restore", args: null })),
+      ...Array.from({ length: 100_000 }, () => ({ operator: "restore", operands: null })),
       rect(0, 0),
     ];
     expect(origins(ops)).toEqual([[0, 0]]);
@@ -136,19 +143,19 @@ describe("D5 - the save stack is bounded, the surplus stays paired", () => {
 
   it("past the cap no more state is pushed: the first surplus Q pops nothing", () => {
     const depth = 256 + 44; // literal: the export is pinned by its own test
-    const nested = Array.from({ length: depth }, () => [{ op: "save", args: null }, translate(1, 0)]).flat();
-    const surplus = Array.from({ length: 44 }, () => ({ op: "restore", args: null }));
+    const nested = Array.from({ length: depth }, () => [{ operator: "save", operands: null }, translate(1, 0)]).flat();
+    const surplus = Array.from({ length: 44 }, () => ({ operator: "restore", operands: null }));
     // Unbounded stack: 44 Q undo 44 translations, x = depth - 44. Bounded + counted: they pair with the unpushed q, x = depth.
     expect(origins([...nested, ...surplus, rect(0, 0)])).toEqual([[depth, 0]]);
     // The remaining Q still restore the pushed states, all the way back to the initial one.
-    const rest = Array.from({ length: depth - 44 }, () => ({ op: "restore", args: null }));
+    const rest = Array.from({ length: depth - 44 }, () => ({ operator: "restore", operands: null }));
     expect(origins([...nested, ...surplus, ...rest, rect(0, 0)])).toEqual([[0, 0]]);
   });
 });
 
 describe("D3 - paintFormXObjectBegin / End isolate the graphics state of the form", () => {
-  const begin = (matrix: ArrayLike<number> | null) => ({ op: "paintFormXObjectBegin", args: [matrix, null] });
-  const end = { op: "paintFormXObjectEnd", args: null };
+  const begin = (matrix: ArrayLike<number> | null) => ({ operator: "paintFormXObjectBegin", operands: [matrix, null] });
+  const end = { operator: "paintFormXObjectEnd", operands: null };
 
   it("a cm set inside the form without q/Q does not leak onto the rest of the page", () => {
     const without = origins([rect(10, 20)]);
@@ -182,36 +189,40 @@ describe("D3 - paintFormXObjectBegin / End isolate the graphics state of the for
   });
 
   it("a fill colour set inside the form does not survive it", () => {
-    const { filled } = walkPage([begin(null), { op: "setFillRGBColor", args: ["#ff0000"] }, end, rect(0, 0)], 595, 842);
+    const { filled } = walkPage(
+      [begin(null), { operator: "setFillRGBColor", operands: ["#ff0000"] }, end, rect(0, 0)],
+      595,
+      842,
+    );
     expect(filled.map((f) => f.color)).toEqual(["#000000"]);
   });
 });
 
 describe("walkPage - text of a switched-off layer is not visible text (Rien d'invisible)", () => {
-  const fullPage = [{ op: "transform", args: { a: 595, b: 0, c: 0, d: 842, e: 0, f: 0 } }, image("scan")];
-  const mode = (m: number) => ({ op: "setTextRenderingMode", args: [m] });
-  const show = { op: "showText", args: [[{ unicode: "a", width: 500 }]] };
-  const layer = (group: string) => ({ op: "beginMarkedContentProps", args: ["OC", group] });
+  const fullPage = [{ operator: "transform", operands: { a: 595, b: 0, c: 0, d: 842, e: 0, f: 0 } }, image("scan")];
+  const mode = (m: number) => ({ operator: "setTextRenderingMode", operands: [m] });
+  const show = { operator: "showText", operands: [[{ unicode: "a", width: 500 }]] };
+  const layer = (group: string) => ({ operator: "beginMarkedContentProps", operands: ["OC", group] });
   const scanWithLayerText = [...fullPage, mode(3), show, mode(0), layer("off"), show, emc, layer("on"), emc];
   const isLayerVisible = (group: unknown) => group !== "off";
 
   it("a scan with an OCR layer plus normal text inside an OFF layer is an OCR page", () => {
     // Failure value: false (the OFF layer's text counted as visible, the OCR layer would be published).
-    expect(walkPage(scanWithLayerText, 595, 842, isLayerVisible).ocrLayer).toBe(true);
+    expect(walkPage(scanWithLayerText, 595, 842, isLayerVisible).hasOcrLayer).toBe(true);
   });
 
   it("the same text in a layer that is ON is visible: not an OCR page", () => {
-    expect(walkPage(scanWithLayerText, 595, 842, () => true).ocrLayer).toBe(false);
+    expect(walkPage(scanWithLayerText, 595, 842, () => true).hasOcrLayer).toBe(false);
   });
 });
 
 describe("walkPage - marked-content operators without operands", () => {
   it("a BDC/BMC whose args are null neither throws nor hides anything", () => {
-    const nullBdc = { op: "beginMarkedContentProps", args: null };
-    const nullBmc = { op: "beginMarkedContent", args: null };
+    const nullBdc = { operator: "beginMarkedContentProps", operands: null };
+    const nullBmc = { operator: "beginMarkedContent", operands: null };
     const run = () => walkPage([nullBdc, nullBmc, image("a"), emc, emc, image("b")], 595, 842, () => false);
     expect(run).not.toThrow();
-    expect(run().imageBoxes.map((b) => [b.name, b.artifact])).toEqual([
+    expect(run().imageBoxes.map((b) => [b.name, b.isArtifact])).toEqual([
       ["a", false],
       ["b", false],
     ]);

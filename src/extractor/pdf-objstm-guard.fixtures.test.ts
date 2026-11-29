@@ -20,7 +20,7 @@ describe("assertObjectStreamsBounded : les fixtures PDF ordinaires ne sont pas r
         let doc;
         try {
           doc = openPdfObjects(bytes);
-          doc.pages();
+          doc.readPages();
         } catch {
           return; // our reader refuses it: it never reaches the guard
         }

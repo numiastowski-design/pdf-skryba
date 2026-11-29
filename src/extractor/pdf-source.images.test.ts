@@ -14,19 +14,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dominion = () =>
   new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/scans-publics/Dominion-Saw-Works-1886.pdf")));
 
-const paintedNames = (ops: readonly { op: string; args: unknown }[]): string[] =>
-  ops.filter((o) => o.op === "paintImageXObject").map((o) => String((o.args as unknown[])[0]));
+const paintedNames = (ops: readonly { operator: string; operands: unknown }[]): string[] =>
+  ops.filter((o) => o.operator === "paintImageXObject").map((o) => String((o.operands as unknown[])[0]));
 
 /** JPX and JBIG2 images are never decoded: their decoders needed the `wasmUrl` our factory refused (`pdfjs-module.ts` (deleted, see git history), removed with pdf.js). Measured
  *  07/10/2026, with pdf.js: it delivered each object with nothing in it, so the boundary saw it arrive (not « slow ») and empty. */
 describe("an image our reader does not decode (JPX, JBIG2) is counted, never silently lost (Dominion-Saw-Works-1886)", () => {
   it("the 22 JPX paintings arrive without pixels and without a PDF object: failure « unreadable », never « slow »", async () => {
-    const source = await readPdfSource(dominion(), { wantOps: () => true });
-    const all = source.pages.flatMap((page) => paintedNames(page.ops).map((name) => ({ name, page })));
+    const source = await readPdfSource(dominion(), { shouldKeepOperators: () => true });
+    const all = source.pages.flatMap((page) => paintedNames(page.operators).map((name) => ({ name, page })));
     expect(all).toHaveLength(22);
-    expect(all.map(({ page, name }) => [page.readImage(name), page.imageRef(name), page.imageFailure(name)])).toEqual(
-      all.map(() => [undefined, undefined, "unreadable"]),
-    );
+    expect(
+      all.map(({ page, name }) => [page.readImage(name), page.findImageReference(name), page.findImageFailure(name)]),
+    ).toEqual(all.map(() => [undefined, undefined, "unreadable"]));
   });
 
   it("extractPdf publishes no image and counts the 22 placements in ONE pdf-image-unread notice", async () => {

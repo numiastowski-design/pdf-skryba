@@ -13,24 +13,24 @@ const glyph = (unicode: string, width = 500): Record<string, unknown> => ({
   isInFont: true,
 });
 const translate = (e: number, f: number): NamedOperator => ({
-  op: "transform",
-  args: { a: 1, b: 0, c: 0, d: 1, e, f },
+  operator: "transform",
+  operands: { a: 1, b: 0, c: 0, d: 1, e, f },
 });
-const save: NamedOperator = { op: "save", args: null };
-const restore: NamedOperator = { op: "restore", args: null };
+const save: NamedOperator = { operator: "save", operands: null };
+const restore: NamedOperator = { operator: "restore", operands: null };
 const begin = (matrix: ArrayLike<number> | null): NamedOperator => ({
-  op: "paintFormXObjectBegin",
-  args: [matrix, null],
+  operator: "paintFormXObjectBegin",
+  operands: [matrix, null],
 });
-const end: NamedOperator = { op: "paintFormXObjectEnd", args: null };
+const end: NamedOperator = { operator: "paintFormXObjectEnd", operands: null };
 
 /** One glyph "A" drawn at the origin of the current matrix. */
 const drawA: NamedOperator[] = [
-  { op: "beginText", args: null },
-  { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
-  { op: "setFont", args: ["f1", 10] },
-  { op: "showText", args: [[glyph("A")]] },
-  { op: "endText", args: null },
+  { operator: "beginText", operands: null },
+  { operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
+  { operator: "setFont", operands: ["f1", 10] },
+  { operator: "showText", operands: [[glyph("A")]] },
+  { operator: "endText", operands: null },
 ];
 const positions = (ops: NamedOperator[]) => buildGlyphFragments(ops).map((f) => [f.x, f.y]);
 
@@ -109,11 +109,11 @@ describe("D3 - paintFormXObjectBegin / End isolate the graphics state of the for
 
   it("a font size set inside the form does not survive it", () => {
     const frags = buildGlyphFragments([
-      { op: "setFont", args: ["f1", 10] },
+      { operator: "setFont", operands: ["f1", 10] },
       begin(null),
-      { op: "setFont", args: ["f1", 40] },
+      { operator: "setFont", operands: ["f1", 40] },
       end,
-      ...drawA.filter((o) => o.op !== "setFont"),
+      ...drawA.filter((o) => o.operator !== "setFont"),
     ]);
     expect(frags[0]!.width).toBeCloseTo(5, 6); // 500/1000 * 10
   });

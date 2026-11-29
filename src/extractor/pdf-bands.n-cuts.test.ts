@@ -291,7 +291,7 @@ describe("une coupe que RIEN ne traverse sépare la page d'abord, sur toute sa h
     lines.map((line) => line.map((it) => it.text.split(" ")[0]).join(" "));
 
   it("🔴 la barre sort entière et première, puis le titre en travers, puis les trois colonnes", () => {
-    const segments = readingBands(une(), [75, 160, 230]).map((s) => ({ column: s.column, lines: labels(s.lines) }));
+    const segments = readingBands(une(), [75, 160, 230]).map((s) => ({ column: s.isColumn, lines: labels(s.lines) }));
     expect(segments[0]).toEqual({
       column: true,
       lines: [
@@ -331,7 +331,7 @@ describe("le bord de colonne ne juge pas une bande qui sera encore coupée (Fede
 
   it("🔴 la ligne des colonnes 2-3 sans voisine en colonne 1 reste dans sa colonne", () => {
     const segments = readingBands(items(), [75, 175]);
-    expect(segments.filter((s) => !s.column)).toEqual([]);
+    expect(segments.filter((s) => !s.isColumn)).toEqual([]);
     const column2 = segments.find((s) => s.lines.some((line) => line.some((it) => it.text.startsWith("c2l1"))));
     expect(column2?.lines.map((line) => line[0]!.text.split(" ")[0])).toEqual(["c2l1", "c2l2", "c2l3", "c2l4"]);
   });
@@ -351,14 +351,14 @@ const stackedZones = (zones: number): PositionedItem[] =>
 
 describe("le nombre de zones d'une page est borné (revue 06/11/2026, point 11)", () => {
   it("quelques zones : chacune se lit en colonnes", () => {
-    const columns = readingBands(stackedZones(3), [150]).filter((s) => s.column);
+    const columns = readingBands(stackedZones(3), [150]).filter((s) => s.isColumn);
     expect(columns).toHaveLength(6); // two columns per zone
   });
 
   it("🔴 au-delà du plafond, la page se lit sans nouvelles zones : le reste sort en pleine largeur, rien ne se perd", () => {
     const items = stackedZones(MAX_BAND_ZONES_PER_PAGE + 40);
     const segments = readingBands(items, [150]);
-    expect(segments.filter((s) => s.column).length).toBeLessThanOrEqual(2 * (MAX_BAND_ZONES_PER_PAGE + 1));
+    expect(segments.filter((s) => s.isColumn).length).toBeLessThanOrEqual(2 * (MAX_BAND_ZONES_PER_PAGE + 1));
     expect(segments.flatMap((s) => s.lines).flat()).toHaveLength(items.length);
   });
 });

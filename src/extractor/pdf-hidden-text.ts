@@ -21,11 +21,11 @@ export const MAX_FILTERED_GLYPHS = 100_000;
 
 /** The glyphs the page's text-showing operators paint, counted WITHOUT building them (`readGlyphs` allocates one
  *  object each): lets the caller refuse a hostile page before paying its heap. */
-export function countShownGlyphs(ops: readonly { op: string; args: unknown }[]): number {
+export function countShownGlyphs(ops: readonly { operator: string; operands: unknown }[]): number {
   let glyphCount = 0;
-  for (const { op, args } of ops) {
-    if (op !== "showText" && op !== "showSpacedText") continue;
-    const items = Array.isArray(args) ? (args[0] as unknown) : undefined;
+  for (const { operator, operands } of ops) {
+    if (operator !== "showText" && operator !== "showSpacedText") continue;
+    const items = Array.isArray(operands) ? (operands[0] as unknown) : undefined;
     if (!Array.isArray(items)) continue;
     for (const item of items) if (typeof item !== "number") glyphCount += 1;
     if (glyphCount > MAX_FILTERED_GLYPHS) return glyphCount;
@@ -34,10 +34,10 @@ export function countShownGlyphs(ops: readonly { op: string; args: unknown }[]):
 }
 
 /** Are the mode 3 glyphs of this page dropped? Only when the page also paints visible text (`glyphs` is `readGlyphs`'s
- *  output, `hidden` set): a page whose every glyph is invisible is an OCR layer over a scan. The ONE rule, for the
+ *  output, `hiddenReason` set): a page whose every glyph is invisible is an OCR layer over a scan. The ONE rule, for the
  *  pages whose runs are built from glyphs (`glyph-runs.ts`). */
 export const shouldDropModeHidden = (glyphs: readonly GlyphFragment[]): boolean =>
   glyphs.some(
     (glyph) =>
-      glyph.hidden === undefined && glyph.unpainted === undefined && !glyph.isSpace && glyph.text.trim() !== "",
+      glyph.hiddenReason === undefined && glyph.isUnpainted === undefined && !glyph.isSpace && glyph.text.trim() !== "",
   );

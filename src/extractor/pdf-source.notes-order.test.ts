@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { placeNotesAfterText, type PdfTextRun } from "./pdf-source";
 
 const run = (id: string, y: number, text = "words"): PdfTextRun =>
-  ({ markedContentId: id, y, height: 10, text, rotated: false, artifact: false }) as unknown as PdfTextRun;
+  ({ markedContentId: id, y, height: 10, text, isRotated: false, isArtifact: false }) as unknown as PdfTextRun;
 
 describe("notesAfterText: a declared note goes after its page's text when it is drawn below it", () => {
   it("moves the note content after the rest, keeping each part's order", () => {
@@ -21,9 +21,9 @@ describe("notesAfterText: a declared note goes after its page's text when it is 
     const runs = [
       run("a", 700),
       run("n1", 60),
-      { ...run("x", 20), artifact: true } as PdfTextRun,
+      { ...run("x", 20), isArtifact: true } as PdfTextRun,
       run("e", 10, "  "),
-      { ...run("r", 5), rotated: true } as PdfTextRun,
+      { ...run("r", 5), isRotated: true } as PdfTextRun,
     ];
     expect(placeNotesAfterText(["a", "n1", "x"], runs, new Set(["n1"]))).toEqual(["a", "x", "n1"]);
   });

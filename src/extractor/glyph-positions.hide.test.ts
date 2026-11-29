@@ -5,23 +5,26 @@
 import { describe, expect, it } from "vitest";
 import { buildGlyphFragments, type NamedOperator } from "./glyph-positions";
 
-const at = (x: number): NamedOperator => ({ op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: x, f: 700 } });
-const show = (unicode: string): NamedOperator => ({ op: "showText", args: [[{ unicode, width: 500 }]] });
+const at = (x: number): NamedOperator => ({
+  operator: "setTextMatrix",
+  operands: { a: 1, b: 0, c: 0, d: 1, e: x, f: 700 },
+});
+const show = (unicode: string): NamedOperator => ({ operator: "showText", operands: [[{ unicode, width: 500 }]] });
 
 const ops: NamedOperator[] = [
-  { op: "beginText", args: [] },
-  { op: "setFont", args: ["F1", 10] },
+  { operator: "beginText", operands: [] },
+  { operator: "setFont", operands: ["F1", 10] },
   at(100),
   show("A"),
-  { op: "setTextRenderingMode", args: [3] },
+  { operator: "setTextRenderingMode", operands: [3] },
   at(200),
   show("B"),
-  { op: "setTextRenderingMode", args: [0] },
-  { op: "beginMarkedContentProps", args: ["OC", "layer-1"] },
+  { operator: "setTextRenderingMode", operands: [0] },
+  { operator: "beginMarkedContentProps", operands: ["OC", "layer-1"] },
   at(300),
   show("C"),
-  { op: "endMarkedContent", args: [] },
-  { op: "endText", args: [] },
+  { operator: "endMarkedContent", operands: [] },
+  { operator: "endText", operands: [] },
 ];
 
 const texts = (hide?: { isLayerVisible: (group: unknown) => boolean; shouldDropModeHidden: boolean }): string[] =>

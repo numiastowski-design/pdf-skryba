@@ -50,7 +50,7 @@ export interface PageSlice {
    *  order is re-read in one piece, and the reader then keeps ONE of the two readings
    *  (`pdf-image-anchors.ts#readPageWithImages`, one-segment guard). The plan records both, in the order they
    *  happened, and does not say which one published. */
-  readonly wholePage?: true;
+  readonly isWholePage?: true;
 }
 
 /** A large picture of the page: the room it takes, and whether its pixels were obtained. */
@@ -65,7 +65,7 @@ export interface PicturePlace {
   /** `true` when `ImageCandidate.read()` gave blocks, `false` when it gave nothing — the place is taken and the
    *  pixels are missing — and `undefined` when nobody read it: its image went into a rendered cell, unscanned
    *  (`pdf-table-render.ts#renderTableRegion`). */
-  readonly readable: boolean | undefined;
+  readonly isReadable: boolean | undefined;
 }
 
 /** A drop cap of the page, and the line it should open INSIDE its own column. */
@@ -105,7 +105,7 @@ export interface PagePlanReader {
   watchPictures: (candidates: readonly ImageCandidate[]) => ImageCandidate[];
   bands: (items: readonly PdfTextRun[]) => ReadSegment<PdfTextRun>[];
   declared: (items: readonly PdfTextRun[], rankOf: (item: PdfTextRun) => number | undefined) => PdfTextRun[][][];
-  /** The whole page read again, in the declared order (see `PageSlice.wholePage`). */
+  /** The whole page read again, in the declared order (see `PageSlice.isWholePage`). */
   declaredWholePage: (
     items: readonly PdfTextRun[],
     rankOf: (item: PdfTextRun) => number | undefined,
@@ -245,7 +245,7 @@ const watchedCandidate = (candidate: ImageCandidate, place: WatchedPlace): Image
   ...candidate,
   read: () => {
     const blocks = candidate.read();
-    place.readable = blocks !== undefined;
+    place.isReadable = blocks !== undefined;
     return blocks;
   },
 });
@@ -295,7 +295,7 @@ export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader
       ...extentOf(items),
       declared: read,
       extents: read.map(segmentExtent),
-      ...(isWholePage ? { wholePage: true } : {}),
+      ...(isWholePage ? { isWholePage: true } : {}),
     });
     return read;
   };
@@ -309,7 +309,7 @@ export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader
     // candidates with the anchors `placeImages` kept, and it is worse twice over: it would have to match them by box —
     // two pictures sharing one box become one — and it would have to be called at each of the THREE places that place
     // images, one of which is inside `renderPageTables`, which has no plan. Wrapping is exact and has one call site. A
-    // candidate nobody reads stays `readable: undefined`, which is the truth about it.
+    // candidate nobody reads stays `isReadable: undefined`, which is the truth about it.
     watchPictures: (candidates) =>
       candidates.map((candidate) => {
         const place: WatchedPlace = {
@@ -318,7 +318,7 @@ export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader
           xMin: candidate.xMin,
           xMax: candidate.xMax,
           band: bandOf(candidate.xMin, candidate.xMax),
-          readable: undefined,
+          isReadable: undefined,
         };
         pictures.push(place);
         return watchedCandidate(candidate, place);

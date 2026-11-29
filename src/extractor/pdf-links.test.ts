@@ -29,7 +29,7 @@ const runAt = (text: string, x = 100, y = 700, rotated = false): { run: PdfTextR
       runId: 0,
       isSpace: false,
       paintCount: 1,
-      stroked: false,
+      isStroked: false,
     });
   });
   const run: PdfTextRun = {
@@ -42,11 +42,10 @@ const runAt = (text: string, x = 100, y = 700, rotated = false): { run: PdfTextR
     matrix: { a: SIZE, b: 0, c: 0, d: SIZE, e: x, f: y },
     fontId: undefined,
     weight: "unknown",
-    rotated,
+    isRotated: rotated,
     hasEOL: false,
-    dir: "ltr",
     markedContentId: undefined,
-    artifact: false,
+    isArtifact: false,
   };
   return { run, glyphs };
 };

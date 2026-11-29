@@ -55,7 +55,7 @@ describe("PDF_MAX_OPERATORS_PER_PAGE : un flux de contenu gonflé est refusé av
 
   it("(b) une page dont la liste d'opérateurs dépasse le plafond est refusée par notre erreur", async () => {
     state.fakeLength = PDF_MAX_OPERATORS_PER_PAGE + 1;
-    const error = await readPdfSource(bytes(), { wantOps: () => true }).then(
+    const error = await readPdfSource(bytes(), { shouldKeepOperators: () => true }).then(
       () => undefined,
       (e: unknown) => e,
     );
@@ -75,8 +75,8 @@ describe("PDF_MAX_OPERATORS_PER_PAGE : un flux de contenu gonflé est refusé av
   });
 
   it("(c) témoin : une page normale se lit, ses opérateurs sont gardés", async () => {
-    const source = await readPdfSource(bytes(), { wantOps: () => true });
+    const source = await readPdfSource(bytes(), { shouldKeepOperators: () => true });
     expect(source.pages.length).toBeGreaterThan(0);
-    expect(source.pages.some((page) => page.ops.length > 0)).toBe(true);
+    expect(source.pages.some((page) => page.operators.length > 0)).toBe(true);
   });
 });

@@ -19,7 +19,7 @@ const RGB_SHA256 = "38c1adcad450d11fafe2744d044ddcdbebc86eb9c1a25f4c27f5e5718834
 /** The raw bytes of the page's image `Im1`, as the file holds them (a DCT stream, no further filter). */
 function jpegOfFixture(): Uint8Array {
   const doc = openPdfObjects(FILE);
-  const xobjects = doc.dictOf(doc.pages()[0]!.resources?.get("XObject"));
+  const xobjects = doc.resolveDictionary(doc.readPages()[0]!.resources?.get("XObject"));
   const stream = doc.resolve(xobjects?.get("Im1"));
   if (stream?.kind !== "stream") throw new Error("fixture image missing");
   return FILE.subarray(stream.start, stream.start + stream.length);

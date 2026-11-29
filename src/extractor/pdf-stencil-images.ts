@@ -96,7 +96,7 @@ function readSamples(
   height: number,
 ): Uint8Array | undefined {
   try {
-    return unpackSamples(doc.streamBytes(stream), width, height, 1, 1);
+    return unpackSamples(doc.readStreamBytes(stream), width, height, 1, 1);
   } catch (error) {
     // A refusal for security refuses the document; the others leave the picture unread.
     rethrowSecurityRefusal(error);
@@ -115,10 +115,10 @@ export function decodeStencilImageObject(
 ): DecodedImageObject | undefined {
   const rgb = parseHexColour(colour);
   if (rgb === undefined) return undefined;
-  const declared = doc.dictOf(scope.resources?.get("XObject"))?.get(name);
+  const declared = doc.resolveDictionary(scope.resources?.get("XObject"))?.get(name);
   const stream = doc.resolve(declared);
   if (stream?.kind !== "stream") return undefined;
-  const layout = readStencilLayout(doc, stream.dict);
+  const layout = readStencilLayout(doc, stream.dictionary);
   if (layout === undefined) return undefined;
   const samples = readSamples(doc, stream, layout.width, layout.height);
   if (samples === undefined) return undefined;

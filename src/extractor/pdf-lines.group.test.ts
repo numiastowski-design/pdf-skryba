@@ -29,7 +29,7 @@ describe("groupItemsIntoLines", () => {
   // to no horizontal line: it is a line of its own, at its height.
   it("🔴 un fragment TOURNÉ fait une ligne à lui seul, à sa hauteur ; la ligne horizontale voisine reste entière", () => {
     // The turned run's horizontal box (x 82..185, its length laid flat) covers the start of « CCP »: the reseating takes it for a host.
-    const turned = { ...item("1000 LAUSANNE 12", 82, 280.4, 12.5), width: 102.5, rotated: true };
+    const turned = { ...item("1000 LAUSANNE 12", 82, 280.4, 12.5), width: 102.5, isRotated: true };
     const lines = groupItemsIntoLines([
       item("CCP", 131, 287, 7.5),
       turned,
@@ -155,7 +155,7 @@ describe("une lettrine se publie en gras, à sa taille et à sa place (12/11/202
 describe("linesFromGroups — l'italique d'un item passe à son morceau (05/11/2026)", () => {
   const styled = (text: string, x: number, italic: boolean) => ({
     ...item(text, x, 100),
-    ...(italic ? { italic: true } : {}),
+    ...(italic ? { isItalic: true } : {}),
   });
 
   it("🔴 un item en italique fait un morceau en italique, et deux items du même style se fondent", () => {

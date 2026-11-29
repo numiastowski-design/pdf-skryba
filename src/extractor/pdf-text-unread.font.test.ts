@@ -242,8 +242,8 @@ describe("pdf-text-unread, reason `font`: a font that cannot be read loses its w
       analyzeDocument: () => Promise.resolve([{ text: "Read by the model", confidence: 0.99 }]),
     };
     const bytes = await twoFonts(3, [2], "failing-table", "shown", false);
-    expect(unreadOf((await extractPdfWithVision(bytes, vision, { ocr: true })).notices)).toEqual([]);
-    expect(unreadOf((await extractPdfWithVision(bytes, vision, { ocr: false })).notices)).toEqual([
+    expect(unreadOf((await extractPdfWithVision(bytes, vision, { canUseOcr: true })).notices)).toEqual([]);
+    expect(unreadOf((await extractPdfWithVision(bytes, vision, { canUseOcr: false })).notices)).toEqual([
       { kind: "pdf-text-unread", reason: "font", count: 1, pages: [{ from: 2, to: 2 }], more: 0 },
     ]);
   }, 60_000);

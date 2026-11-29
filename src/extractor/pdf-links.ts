@@ -155,7 +155,7 @@ function tieWordsToLinks<T extends PdfTextRun>(
     if (run.text.trim().length === 0) continue;
     const touching = links.flatMap((link, index) => (touches(link.rect, run) ? [index] : []));
     if (touching.length === 0) continue;
-    const at = run.rotated
+    const at = run.isRotated
       ? undefined
       : mapGlyphsToCodeUnits(run.text, findRunGlyphs(run, glyphsByBaseline, CENTRE_WINDOW));
     if (at === undefined) {

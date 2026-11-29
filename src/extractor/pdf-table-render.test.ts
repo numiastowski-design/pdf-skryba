@@ -19,7 +19,7 @@ const glyph = (text: string, x: number, y: number): GlyphFragment => ({
   isSpace: text.trim().length === 0,
   matrix: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 },
   runId: 0,
-  stroked: false,
+  isStroked: false,
   paintCount: 1,
 });
 

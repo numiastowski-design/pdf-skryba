@@ -2,9 +2,10 @@
 
 All notable changes to `pdf-skryba` are written here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package follows
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html): while the version is `0.x`, a minor
-version may break the published surface, and a patch never does. Dates are the publication dates on
-the npm registry (UTC).
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html): since 1.0.0, only a major version may break the
+published surface (`pdf-skryba`, `pdf-skryba/light` and their minified twins); before 1.0, a minor version could.
+The `pdf-skryba/first-party` entries are not covered (see the README). Dates are the publication dates on the npm
+registry (UTC).
 
 The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6.2 and is deprecated
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
@@ -12,21 +13,34 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
-### Deprecated
+The first stable version. Every published name now follows one vocabulary: functions are verbs, booleans start
+with `is`, `has`, `can` or `should`, and no name is abbreviated. Nothing changes in what the reader publishes: the
+pages of 197 reference PDFs are byte-identical to 0.10.2.
 
-- Five exported names take the standard vocabulary; each old name stays as a deprecated alias of the same value
-  until 1.0, so a 0.10 caller changes nothing:
-  - `pdf-skryba/light`: `noWorse` → `isGluedRepairNoWorse`, `joinNoWorse` → `isParagraphJoinNoWorse`;
-  - `pdf-skryba/first-party`: `chunk` → `splitIntoChunks`, `PUBLISHED_SCHEME` → `PUBLISHED_LINK_SCHEME_PATTERN`,
-    `ReferenceCycle` → `ReferenceTextRun`, and `noWorse` as above.
-- The property names of the published objects (`ExtractOptions`, `PdfDocumentFacts`, `ReferenceTextRun`…) keep
-  their names until 1.0.
+### Changed (breaking)
 
-### Changed
+- `pdf-skryba/light`: `noWorse` → `isGluedRepairNoWorse`, `joinNoWorse` → `isParagraphJoinNoWorse`.
+- `ExtractOptions`: `ocr` → `canUseOcr`, `scanAsImages` → `shouldReturnScansAsImages`, `readAll` →
+  `shouldReadAllPages`.
+- The result of `extractPdf`: `doc` → `document`, `docFacts` → `documentFacts`; in `PdfDocumentFacts`, `tagged` →
+  `isTagged`, `linearized` → `isLinearized`, `form` → `hasForm`.
+- `pdf-skryba/first-party` (not covered by Semantic Versioning, listed for the record): `chunk` → `splitIntoChunks`,
+  `PUBLISHED_SCHEME` → `PUBLISHED_LINK_SCHEME_PATTERN`, `ReferenceCycle` → `ReferenceTextRun` (its fields `artifact`,
+  `rotated`, `hidden`, `note`, `middle` → `isArtifact`, `isRotated`, `isHidden`, `isInNote`, `verticalCentre`),
+  `PdfConservationSource.letters` → `letterReading`, and the property names of the objects the reader entry returns
+  (`PdfReference.objectNumber`/`generationNumber`, `dictionary`, `visibleBox`, `operator`/`operands`…).
+- About 200 names inside the reader, reachable from no entry, take the same vocabulary.
 
-- About 200 names inside the reader, reachable from no entry, take the standard vocabulary. What 197 reference PDFs
-  publish is byte-identical to 0.10.2.
-- The type check now covers the development scripts under `tools/`.
+### Removed
+
+- `PdfTextRun.dir`, always `"ltr"` and read by nothing.
+- `MAX_STATE_DEPTH`: it was the same bound as `GRAPHICS_STATE_MAX_DEPTH` (256), which stays.
+
+### Other
+
+- The column evidence value `"chars"` (`extractPdfPages` option `columns`) is now `"characters"`.
+- `PathBuilder`'s members are truly private (`#private` in the published declaration).
+- The type check covers the development scripts under `tools/`.
 
 ## [0.10.2] - 2026-11-28
 

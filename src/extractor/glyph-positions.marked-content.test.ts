@@ -68,23 +68,23 @@ describe("readGlyphs with nested marked content", () => {
   // Each call at its own x, so that the overpaint merge keeps the three glyphs.
   let x = 0;
   const show = (): NamedOperator[] => [
-    { op: "beginText", args: null },
-    { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: (x += 50), f: 0 } },
-    { op: "setFont", args: ["f1", 10] },
-    { op: "showText", args: [[glyph]] },
-    { op: "endText", args: null },
+    { operator: "beginText", operands: null },
+    { operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: (x += 50), f: 0 } },
+    { operator: "setFont", operands: ["f1", 10] },
+    { operator: "showText", operands: [[glyph]] },
+    { operator: "endText", operands: null },
   ];
   it("tags each glyph with the innermost mcid and the artifact flag of its place in the stack", () => {
     const ops: NamedOperator[] = [
-      { op: "beginMarkedContentProps", args: ["P", 4] },
-      { op: "beginMarkedContent", args: [{ name: "Artifact" }] },
+      { operator: "beginMarkedContentProps", operands: ["P", 4] },
+      { operator: "beginMarkedContent", operands: [{ name: "Artifact" }] },
       ...show(),
-      { op: "endMarkedContent", args: null },
+      { operator: "endMarkedContent", operands: null },
       ...show(),
-      { op: "endMarkedContent", args: null },
+      { operator: "endMarkedContent", operands: null },
       ...show(),
     ];
-    expect(buildGlyphFragments(ops).map((g) => [g.mcid, g.artifact])).toEqual([
+    expect(buildGlyphFragments(ops).map((g) => [g.mcid, g.isArtifact])).toEqual([
       [4, true],
       [4, false],
       [undefined, false],

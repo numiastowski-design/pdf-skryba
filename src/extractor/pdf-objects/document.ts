@@ -34,40 +34,40 @@ import { readXref, type Xref } from "./xref";
 
 /** One page of the tree, with what it inherited already applied. */
 export interface PdfPageEntry {
-  readonly ref: PdfReference;
-  readonly dict: PdfDictionary;
+  readonly reference: PdfReference;
+  readonly dictionary: PdfDictionary;
   /** `[x0, y0, x1, y1]`: the CropBox clipped to the MediaBox, corners normalised. */
-  readonly view: readonly [number, number, number, number];
+  readonly visibleBox: readonly [number, number, number, number];
   /** A quarter turn in [0, 360); 0 when the file's value is not a multiple of 90. */
-  readonly rotate: number;
+  readonly rotation: number;
   readonly resources: PdfDictionary | undefined;
 }
 
 export interface PdfObjectsDocument {
   /** The merged trailer of the chain (§7.5.6). */
-  trailer(): PdfDictionary;
+  readTrailer(): PdfDictionary;
   /** Follows references until a direct value; a direct value is returned as it is. */
   resolve(value: PdfValue | undefined): PdfValue | undefined;
   /** The dictionary of a dictionary or of a stream, references followed; `undefined` for anything else. */
-  dictOf(value: PdfValue | undefined): PdfDictionary | undefined;
+  resolveDictionary(value: PdfValue | undefined): PdfDictionary | undefined;
   /** The decoded bytes of a stream, decrypted first when the document is encrypted (`streams.ts`). */
-  streamBytes(stream: PdfStream): Uint8Array;
+  readStreamBytes(stream: PdfStream): Uint8Array;
   /** The stream's bytes as the file holds them, decrypted when the document is encrypted, and NOT decoded: for a stream
    *  whose filter is an image format we decode ourselves (a JPEG, a CCITT picture). Refused when encrypted and its
    *  holder is unknown. */
-  rawStreamBytes(stream: PdfStream): Uint8Array;
+  readRawStreamBytes(stream: PdfStream): Uint8Array;
   /** A PICTURE's bytes, decrypted, with the NON-image filters of its chain undone, and the image filter left for the
    *  image decoders (`undefined` when there is none). The reading an image decoder wants when `/Filter` is a CHAIN,
    *  such as a JPEG compressed again with Flate (`streams.ts#decodeToImageFilter`). */
-  imageStreamOf(stream: PdfStream): { readonly imageFilter: string | undefined; readonly data: Uint8Array };
+  readImageStream(stream: PdfStream): { readonly imageFilter: string | undefined; readonly data: Uint8Array };
   /** The pages, in the order the tree gives them. */
-  pages(): readonly PdfPageEntry[];
+  readPages(): readonly PdfPageEntry[];
 }
 
 /** What the page-tree walk needs of the document: nothing but two lookups. */
 interface ObjectLookups {
   resolve(value: PdfValue | undefined): PdfValue | undefined;
-  dictOf(value: PdfValue | undefined): PdfDictionary | undefined;
+  resolveDictionary(value: PdfValue | undefined): PdfDictionary | undefined;
 }
 
 type Rectangle = readonly [number, number, number, number];
@@ -124,7 +124,7 @@ function readInheritedAttributes(
 ): InheritedAttributes {
   const rotate = lookups.resolve(dict.get("Rotate"));
   return {
-    resources: lookups.dictOf(dict.get("Resources")) ?? parent.resources,
+    resources: lookups.resolveDictionary(dict.get("Resources")) ?? parent.resources,
     mediaBox: readRectangle(lookups, dict, "MediaBox") ?? parent.mediaBox,
     cropBox: readRectangle(lookups, dict, "CropBox") ?? parent.cropBox,
     rotate: rotate?.kind === "number" ? rotate.value : parent.rotate,
@@ -140,9 +140,15 @@ function normalizeRotate(rotate: number): number {
 function createPageEntry(ref: PdfReference, dict: PdfDictionary, inherited: InheritedAttributes): PdfPageEntry {
   const { mediaBox, cropBox } = inherited;
   // MediaBox is required (Table 30): a page whose size nothing declares cannot be laid out, and we invent no size.
-  if (mediaBox === undefined) throw new PdfObjectsRefusal("page-box", ref.num);
+  if (mediaBox === undefined) throw new PdfObjectsRefusal("page-box", ref.objectNumber);
   const view = cropBox === undefined ? mediaBox : (intersectRectangles(cropBox, mediaBox) ?? mediaBox);
-  return { ref, dict, view, rotate: normalizeRotate(inherited.rotate), resources: inherited.resources };
+  return {
+    reference: ref,
+    dictionary: dict,
+    visibleBox: view,
+    rotation: normalizeRotate(inherited.rotate),
+    resources: inherited.resources,
+  };
 }
 
 interface PageTreeNode {
@@ -163,13 +169,14 @@ function pushKids(
   stack: PageTreeNode[],
   foundCount: number,
 ): void {
-  if (node.depth >= MAX_PAGE_TREE_DEPTH) throw new PdfObjectsRefusal("page-tree", node.ref.num);
-  if (foundCount + stack.length + kids.length > MAX_PAGES) throw new PdfObjectsRefusal("page-tree", node.ref.num);
+  if (node.depth >= MAX_PAGE_TREE_DEPTH) throw new PdfObjectsRefusal("page-tree", node.ref.objectNumber);
+  if (foundCount + stack.length + kids.length > MAX_PAGES)
+    throw new PdfObjectsRefusal("page-tree", node.ref.objectNumber);
   for (let index = kids.length - 1; index >= 0; index -= 1) {
     const ref = kids[index];
-    if (ref?.kind !== "ref") throw new PdfObjectsRefusal("page-tree", node.ref.num);
-    const dict = lookups.dictOf(ref);
-    if (dict === undefined) throw new PdfObjectsRefusal("page-tree", ref.num);
+    if (ref?.kind !== "ref") throw new PdfObjectsRefusal("page-tree", node.ref.objectNumber);
+    const dict = lookups.resolveDictionary(ref);
+    if (dict === undefined) throw new PdfObjectsRefusal("page-tree", ref.objectNumber);
     stack.push({
       ref,
       dict,
@@ -182,9 +189,9 @@ function pushKids(
 /** §7.7.3: the leaves of the page tree, in order. An explicit stack, so depth is a counter checked before each
  *  descent and never the call stack; a node seen twice is a loop and refuses the document. */
 function walkPageTree(lookups: ObjectLookups, trailer: PdfDictionary): readonly PdfPageEntry[] {
-  const catalog = lookups.dictOf(trailer.get("Root"));
+  const catalog = lookups.resolveDictionary(trailer.get("Root"));
   const treeRef = catalog?.get("Pages");
-  const tree = lookups.dictOf(treeRef);
+  const tree = lookups.resolveDictionary(treeRef);
   if (tree === undefined || treeRef?.kind !== "ref") throw new PdfObjectsRefusal("page-tree");
 
   const found: PdfPageEntry[] = [];
@@ -200,8 +207,8 @@ function walkPageTree(lookups: ObjectLookups, trailer: PdfDictionary): readonly 
 
   while (stack.length > 0) {
     const node = stack.pop() as PageTreeNode;
-    if (visited.has(node.ref.num)) throw new PdfObjectsRefusal("page-tree", node.ref.num);
-    visited.add(node.ref.num);
+    if (visited.has(node.ref.objectNumber)) throw new PdfObjectsRefusal("page-tree", node.ref.objectNumber);
+    visited.add(node.ref.objectNumber);
 
     const type = lookups.resolve(node.dict.get("Type"));
     const kids = lookups.resolve(node.dict.get("Kids"));
@@ -211,7 +218,7 @@ function walkPageTree(lookups: ObjectLookups, trailer: PdfDictionary): readonly 
       found.push(createPageEntry(node.ref, node.dict, node.inherited));
       continue;
     }
-    if (kids?.kind !== "array") throw new PdfObjectsRefusal("page-tree", node.ref.num);
+    if (kids?.kind !== "array") throw new PdfObjectsRefusal("page-tree", node.ref.objectNumber);
     pushKids(lookups, node, kids.items, stack, found.length);
   }
   return found;
@@ -220,7 +227,7 @@ function walkPageTree(lookups: ObjectLookups, trailer: PdfDictionary): readonly 
 /** §7.6: what the trailer says about encryption, as the plain data `pdf-decrypt.ts` takes; `undefined` when the
  *  document is in the clear. */
 function readStandardSecurity(lookups: ObjectLookups, trailer: PdfDictionary): StandardSecurity | undefined {
-  const encrypt = lookups.dictOf(trailer.get("Encrypt"));
+  const encrypt = lookups.resolveDictionary(trailer.get("Encrypt"));
   if (encrypt === undefined) return undefined;
   const filter = lookups.resolve(encrypt.get("Filter"));
   // Only the standard security handler (§7.6.3) is read; anything else is refused rather than half-read.
@@ -267,7 +274,11 @@ function decodeOwnedStream(
   // An encrypted stream whose holder we do not know cannot be decrypted, and its raw bytes are not its bytes:
   // a refusal, never plausible-looking wrong data.
   if (owner === undefined) throw new PdfObjectsRefusal("encrypted");
-  const raw = decryptor.decryptStream(owner.num, owner.gen, bytes.subarray(stream.start, stream.start + stream.length));
+  const raw = decryptor.decryptStream(
+    owner.objectNumber,
+    owner.generationNumber,
+    bytes.subarray(stream.start, stream.start + stream.length),
+  );
   return decodeStream(raw, { ...stream, start: 0, length: raw.length });
 }
 
@@ -289,7 +300,7 @@ function decryptStrings(value: PdfValue, objectNumber: number, generation: numbe
     case "dict":
       return { kind: "dict", entries: decryptEntries(value.entries, objectNumber, generation, decryptor) };
     case "stream":
-      return { ...value, dict: decryptEntries(value.dict, objectNumber, generation, decryptor) };
+      return { ...value, dictionary: decryptEntries(value.dictionary, objectNumber, generation, decryptor) };
     case "null":
     case "bool":
     case "number":
@@ -362,16 +373,16 @@ function readDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): Decrypto
 /** The three readers of a stream's bytes. Function properties, not methods: the caller destructures them, and none
  *  reads `this`. */
 interface StreamReaders {
-  readonly streamBytes: (stream: PdfStream) => Uint8Array;
-  readonly rawStreamBytes: (stream: PdfStream) => Uint8Array;
-  readonly imageStreamOf: (stream: PdfStream) => {
+  readonly readStreamBytes: (stream: PdfStream) => Uint8Array;
+  readonly readRawStreamBytes: (stream: PdfStream) => Uint8Array;
+  readonly readImageStream: (stream: PdfStream) => {
     readonly imageFilter: string | undefined;
     readonly data: Uint8Array;
   };
 }
 
-/** The three ways to read a stream's bytes: decoded (`streamBytes`), decrypted only (`rawStreamBytes`), and a
- *  picture's (`imageStreamOf`: decrypted, its non-image filters undone, the image filter named). All three are
+/** The three ways to read a stream's bytes: decoded (`readStreamBytes`), decrypted only (`readRawStreamBytes`), and a
+ *  picture's (`readImageStream`: decrypted, its non-image filters undone, the image filter named). All three are
  *  paid for out of the document's one budget (`spend`). */
 function createStreamReaders(
   bytes: Uint8Array,
@@ -379,8 +390,8 @@ function createStreamReaders(
   owners: ReadonlyMap<number, PdfReference>,
   decryptor: () => Decryptor | undefined,
 ): StreamReaders {
-  function streamBytes(stream: PdfStream): Uint8Array {
-    const type = stream.dict.get("Type");
+  function readStreamBytes(stream: PdfStream): Uint8Array {
+    const type = stream.dictionary.get("Type");
     // §7.6.1: a cross-reference stream is never encrypted — it has to be read to find the `/Encrypt` dictionary in
     // the first place. BUT IT IS PAID FOR LIKE THE OTHERS: the `/Type` is chosen by the FILE, on any stream, so a
     // `/Contents` naming ten times a stream marked `/Type /XRef` would otherwise decompress ten bombs with nothing on
@@ -396,7 +407,7 @@ function createStreamReaders(
   }
 
   /** The raw bytes of a stream: decrypted with its holder's key when the document is encrypted, never decoded. */
-  function rawStreamBytes(stream: PdfStream): Uint8Array {
+  function readRawStreamBytes(stream: PdfStream): Uint8Array {
     const span = bytes.subarray(stream.start, stream.start + stream.length);
     const activeDecryptor = decryptor();
     if (activeDecryptor === undefined) {
@@ -405,21 +416,21 @@ function createStreamReaders(
     }
     const owner = owners.get(stream.start);
     if (owner === undefined) throw new PdfObjectsRefusal("encrypted");
-    const raw = activeDecryptor.decryptStream(owner.num, owner.gen, span);
+    const raw = activeDecryptor.decryptStream(owner.objectNumber, owner.generationNumber, span);
     spend(raw.length);
     return raw;
   }
 
-  /** A picture's bytes: decrypted like `rawStreamBytes`, then the NON-image filters of the chain undone. What the
+  /** A picture's bytes: decrypted like `readRawStreamBytes`, then the NON-image filters of the chain undone. What the
    *  undoing produces is paid for too — inflating a Flate-wrapped JPEG costs as much as inflating anything else. */
-  function imageStreamOf(stream: PdfStream): { readonly imageFilter: string | undefined; readonly data: Uint8Array } {
-    const raw = rawStreamBytes(stream);
-    const picture = decodeToImageFilter(raw, stream.dict);
+  function readImageStream(stream: PdfStream): { readonly imageFilter: string | undefined; readonly data: Uint8Array } {
+    const raw = readRawStreamBytes(stream);
+    const picture = decodeToImageFilter(raw, stream.dictionary);
     if (picture.data !== raw) spend(picture.data.length);
     return picture;
   }
 
-  return { streamBytes, rawStreamBytes, imageStreamOf };
+  return { readStreamBytes, readRawStreamBytes, readImageStream };
 }
 
 /** A fresh cumulative budget: each call adds to what was spent, and past `MAX_DOCUMENT_BYTES` it refuses. */
@@ -440,8 +451,8 @@ function followReferences(
   let hops = 0;
   while (current?.kind === "ref") {
     hops += 1;
-    if (hops > MAX_REFERENCE_HOPS) throw new PdfObjectsRefusal("ref-hops", current.num);
-    current = objectOf(current.num);
+    if (hops > MAX_REFERENCE_HOPS) throw new PdfObjectsRefusal("ref-hops", current.objectNumber);
+    current = objectOf(current.objectNumber);
   }
   return current;
 }
@@ -464,22 +475,22 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     return followReferences(value, objectOf);
   }
 
-  function dictOf(value: PdfValue | undefined): PdfDictionary | undefined {
+  function resolveDictionary(value: PdfValue | undefined): PdfDictionary | undefined {
     const resolved = resolve(value);
     if (resolved?.kind === "dict") return resolved.entries;
-    return resolved?.kind === "stream" ? resolved.dict : undefined;
+    return resolved?.kind === "stream" ? resolved.dictionary : undefined;
   }
 
-  const lookups: ObjectLookups = { resolve, dictOf };
+  const lookups: ObjectLookups = { resolve, resolveDictionary };
   const decryptor = memoizeDecryptor(lookups, xref.trailer);
   /** The object that HOLDS the `/Encrypt` dictionary, whose own strings are never encrypted (§7.6.1). */
   const encryptRef = xref.trailer.get("Encrypt");
-  const encryptObjectNumber = encryptRef?.kind === "ref" ? encryptRef.num : undefined;
-  const { streamBytes, rawStreamBytes, imageStreamOf } = createStreamReaders(bytes, spend, owners, decryptor);
+  const encryptObjectNumber = encryptRef?.kind === "ref" ? encryptRef.objectNumber : undefined;
+  const { readStreamBytes, readRawStreamBytes, readImageStream } = createStreamReaders(bytes, spend, owners, decryptor);
 
   /** §7.3.8.2: the integer a `/Length` reference names, or `undefined` when it cannot be had. */
   function resolveLength(ref: PdfReference): number | undefined {
-    const value = objectOf(ref.num);
+    const value = objectOf(ref.objectNumber);
     return value?.kind === "number" && Number.isInteger(value.value) && value.value >= 0 ? value.value : undefined;
   }
 
@@ -489,9 +500,9 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     if (known !== undefined) return known;
     const container = objectOf(containerNumber);
     if (container?.kind !== "stream") throw new PdfObjectsRefusal("object-stream", containerNumber);
-    const type: PdfValue | undefined = container.dict.get("Type");
+    const type: PdfValue | undefined = container.dictionary.get("Type");
     if (type?.kind !== "name" || type.value !== "ObjStm") throw new PdfObjectsRefusal("object-stream", containerNumber);
-    const members = readObjectStream(bytes, container, (_, stream) => streamBytes(stream));
+    const members = readObjectStream(bytes, container, (_, stream) => readStreamBytes(stream));
     return remember(containers, containerNumber, members, MAX_OBJECT_STREAM_CACHE);
   }
 
@@ -506,7 +517,11 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     if (parsed.objectNumber !== objectNumber || parsed.generationNumber !== generation)
       throw new PdfObjectsRefusal("xref-stale", objectNumber);
     if (parsed.value.kind === "stream")
-      owners.set(parsed.value.start, { kind: "ref", num: parsed.objectNumber, gen: parsed.generationNumber });
+      owners.set(parsed.value.start, {
+        kind: "ref",
+        objectNumber: parsed.objectNumber,
+        generationNumber: parsed.generationNumber,
+      });
     // The `/Encrypt` dictionary is read to BUILD the decryptor, and its own strings are in the clear.
     if (objectNumber === encryptObjectNumber) return parsed.value;
     const activeDecryptor = decryptor();
@@ -555,7 +570,15 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
   let cachedPages: readonly PdfPageEntry[] | undefined;
   const pages = (): readonly PdfPageEntry[] => (cachedPages ??= walkPageTree(lookups, xref.trailer));
 
-  return { trailer: () => xref.trailer, resolve, dictOf, streamBytes, rawStreamBytes, imageStreamOf, pages };
+  return {
+    readTrailer: () => xref.trailer,
+    resolve,
+    resolveDictionary,
+    readStreamBytes,
+    readRawStreamBytes,
+    readImageStream,
+    readPages: pages,
+  };
 }
 
 /** The name a value holds, or `undefined` for anything else. */
@@ -570,8 +593,8 @@ export function readSingleFilter(doc: PdfObjectsDocument, dict: ReadonlyMap<stri
 }
 
 /** The IMAGE filter of a picture: alone, or the LAST of a chain whose other filters the stream reader undoes itself
- *  (`imageStreamOf`). `undefined` when the picture carries no image filter at all — then its bytes are samples, and
- *  `streamBytes` reads them. What an image decoder must ask instead of `readSingleFilter`, which answers `undefined` for
+ *  (`readImageStream`). `undefined` when the picture carries no image filter at all — then its bytes are samples, and
+ *  `readStreamBytes` reads them. What an image decoder must ask instead of `readSingleFilter`, which answers `undefined` for
  *  a chain of two and would leave a Flate-wrapped JPEG unread. */
 export function readImageFilter(doc: PdfObjectsDocument, dict: ReadonlyMap<string, PdfValue>): string | undefined {
   const filter = doc.resolve(dict.get("Filter"));

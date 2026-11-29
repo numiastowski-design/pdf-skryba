@@ -180,7 +180,7 @@ const conservationSourceOf = (
   // For a check made tab by tab.
   deliberateRemovalsByPage: textSource.deliberateRemovalsByPage,
   // The second reading of a letters control, beside the word verdict.
-  letters: textSource.reference,
+  letterReading: textSource.reference,
 });
 
 /** The three loss notices, composed again after a vision reading. */
@@ -225,7 +225,7 @@ export const extractPdfWithVision = async (
   vision: VisionPort,
   opts?: ExtractOptions,
 ): Promise<{
-  doc: IRDoc;
+  document: IRDoc;
   images?: RawImage[];
   tableDetections?: PdfTableDetection[];
   /** The notices of `extractPdf`, passed through — after a vision reading, its loss notices composed again without the
@@ -237,7 +237,7 @@ export const extractPdfWithVision = async (
    *  invisible OCR layer (the vision reader reads them all). Absent when none: a digital PDF. */
   scannedPages?: number;
   /** What the file says about itself (`pdf-facts.ts`), passed through from `extractPdf`. */
-  docFacts: PdfDocumentFacts;
+  documentFacts: PdfDocumentFacts;
   conservationSource: PdfConservationSource;
 }> => {
   const {
@@ -248,7 +248,7 @@ export const extractPdfWithVision = async (
     ocrLayerPageIndices,
     tableDetections,
     textSource,
-    docFacts,
+    documentFacts,
     notices,
     imageLossByPage,
     textUnreadByPage,
@@ -268,9 +268,9 @@ export const extractPdfWithVision = async (
   const nothingHasText = pageCount > 0 && scannedPageIndices.length === pageCount;
   const isScan = (nothingHasText && unreadPages.length === 0) || hasOcrLayer;
   // The vision reader reads the WHOLE scan, so the whole scan is « scanned »; else only the pages without text.
-  // `readAll` sends every page of a PDF that has text too: the vision reading replaces the text layer (never when `ocr`
+  // `shouldReadAllPages` sends every page of a PDF that has text too: the vision reading replaces the text layer (never when `canUseOcr`
   // is false).
-  const isReadAll = opts?.readAll === true && opts.ocr !== false;
+  const isReadAll = opts?.shouldReadAllPages === true && opts.canUseOcr !== false;
   const toRead = isScan || isReadAll ? pages.map((_, pageIndex) => pageIndex) : scannedPageIndices;
   const conservationSource = conservationSourceOf(textSource, toRead);
   // The scanned count: the pages with no text at all, unread pages left out — not the pages the vision reader was asked
@@ -283,30 +283,30 @@ export const extractPdfWithVision = async (
     kept: { images: typeof images; notices: typeof notices },
     extra: { scannedPages?: number } = {},
   ) => ({
-    doc: blocks,
+    document: blocks,
     ...(kept.images ? { images: kept.images } : {}),
     ...(tableDetections ? { tableDetections } : {}),
     ...(kept.notices ? { notices: kept.notices } : {}),
     pageCount,
     ...extra,
-    docFacts,
+    documentFacts,
     conservationSource,
   });
   if (toRead.length === 0) return result(pdfPageTabs(pages, language, opts?.labels), { images, notices });
   const scanned = scannedPages > 0 ? { scannedPages } : {};
 
-  refuseUnreadFile(opts?.ocr === false, nothingHasText, unreadPages.length);
+  refuseUnreadFile(opts?.canUseOcr === false, nothingHasText, unreadPages.length);
 
-  // 🔴 OCR IS ON REQUEST: a caller that passes `ocr: false` publishes what the file gives, except a scan, which is refused
+  // 🔴 OCR IS ON REQUEST: a caller that passes `canUseOcr: false` publishes what the file gives, except a scan, which is refused
   // until a vision reader reads it. One page limit serves every PDF (in `extractPdf`): a scan has none of its own.
-  if (opts?.ocr === false && isScan && opts.scanAsImages !== true) {
+  if (opts?.canUseOcr === false && isScan && opts.shouldReturnScansAsImages !== true) {
     throw new ReaderError("SCANNED_PDF_NEEDS_AI_OCR", `${scannedPages} scanned pages, AI OCR is off`, {
       pageCount,
       scannedPageCount: scannedPages,
     });
   }
   // The pages without text are published as they are, their pictures included (`pdf-page-stages.ts`).
-  if (opts?.ocr === false) {
+  if (opts?.canUseOcr === false) {
     return result(pdfPageTabs(pages, language, opts?.labels), { images, notices }, scanned);
   }
 

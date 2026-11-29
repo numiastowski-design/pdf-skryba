@@ -41,23 +41,26 @@ const glyph = (unicode: string, width = 500): Record<string, unknown> => ({
 /** Matrix ALREADY UNPACKED: since 14/09/2026, `decodeOperators` returns an
  *  ordinary `Matrix2D`. The four raw encodings that pdf.js emitted (removed since) are pinned
  *  in `pdf-ops.test.ts`, the only place in the repository where they are written. */
-const identityTextMatrix: NamedOperator = { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } };
+const identityTextMatrix: NamedOperator = {
+  operator: "setTextMatrix",
+  operands: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 },
+};
 
 /** Paints `text` at abscissa `x0`, `times` times in a row — exactly what
  *  a bulletin's generator does for a merged header: one pass per
  *  covered sub-column, all at the same place. */
 const overpaint = (text: string, x0: number, times: number): NamedOperator[] => {
   const ops: NamedOperator[] = [
-    { op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
-    { op: "beginText", args: null },
+    { operator: "transform", operands: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
+    { operator: "beginText", operands: null },
     identityTextMatrix,
-    { op: "setFont", args: ["f1", 10] },
+    { operator: "setFont", operands: ["f1", 10] },
   ];
   for (let i = 0; i < times; i++) {
-    ops.push({ op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: x0, f: 700 } });
-    ops.push({ op: "showText", args: [[...text].map((c) => glyph(c))] });
+    ops.push({ operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: x0, f: 700 } });
+    ops.push({ operator: "showText", operands: [[...text].map((c) => glyph(c))] });
   }
-  ops.push({ op: "endText", args: null });
+  ops.push({ operator: "endText", operands: null });
   return ops;
 };
 
@@ -79,28 +82,28 @@ describe("buildGlyphFragments — a mark painted several times stays ONE mark", 
 
   it("does NOT merge two different characters at the same point", () => {
     const ops: NamedOperator[] = [
-      { op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
-      { op: "beginText", args: null },
-      { op: "setFont", args: ["f1", 10] },
-      { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 100, f: 700 } },
-      { op: "showText", args: [[glyph("A")]] },
-      { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 100, f: 700 } },
-      { op: "showText", args: [[glyph("B")]] },
-      { op: "endText", args: null },
+      { operator: "transform", operands: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
+      { operator: "beginText", operands: null },
+      { operator: "setFont", operands: ["f1", 10] },
+      { operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: 100, f: 700 } },
+      { operator: "showText", operands: [[glyph("A")]] },
+      { operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: 100, f: 700 } },
+      { operator: "showText", operands: [[glyph("B")]] },
+      { operator: "endText", operands: null },
     ];
     expect(buildGlyphFragments(ops).map((f) => f.text)).toEqual(["A", "B"]);
   });
 
   it("does NOT merge the same character at distinct points", () => {
     const ops: NamedOperator[] = [
-      { op: "transform", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
-      { op: "beginText", args: null },
-      { op: "setFont", args: ["f1", 10] },
-      { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 100, f: 700 } },
-      { op: "showText", args: [[glyph("A")]] },
-      { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 140, f: 700 } },
-      { op: "showText", args: [[glyph("A")]] },
-      { op: "endText", args: null },
+      { operator: "transform", operands: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
+      { operator: "beginText", operands: null },
+      { operator: "setFont", operands: ["f1", 10] },
+      { operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: 100, f: 700 } },
+      { operator: "showText", operands: [[glyph("A")]] },
+      { operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: 140, f: 700 } },
+      { operator: "showText", operands: [[glyph("A")]] },
+      { operator: "endText", operands: null },
     ];
     const frags = buildGlyphFragments(ops);
     expect(frags).toHaveLength(2);

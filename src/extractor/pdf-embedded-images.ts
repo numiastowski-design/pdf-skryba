@@ -41,7 +41,7 @@ export interface EmbeddedImage {
   width: number;
   height: number;
   /** The bytes are a VIEW of the file (an unencrypted JPEG under the DCT filter alone): they hold no memory of their own. */
-  viewOfFile?: true;
+  isViewOfFile?: true;
 }
 
 export type EmbeddedImageReader = (ref: string) => EmbeddedImage | undefined;
@@ -63,15 +63,15 @@ function decodeFlatePixels(
 ): Uint8Array | undefined {
   const { width, height, channels } = shape;
   if (
-    readSingleFilter(doc, stream.dict) !== "FlateDecode" ||
-    readNumber(doc.resolve(stream.dict.get("BitsPerComponent"))) !== 8
+    readSingleFilter(doc, stream.dictionary) !== "FlateDecode" ||
+    readNumber(doc.resolve(stream.dictionary.get("BitsPerComponent"))) !== 8
   )
     return undefined;
   const contents = readRawStreamBytes(doc, stream);
   if (contents === undefined) return undefined;
   // The ceiling comes from the DECLARED size: the exact length the later checks accept, so anything
   // longer is refused by zlib itself instead of being inflated first (like `png-decode.ts`).
-  const decodeParms = doc.resolve(stream.dict.get("DecodeParms"));
+  const decodeParms = doc.resolve(stream.dictionary.get("DecodeParms"));
   const decodeParmsDict: PdfDictionary | undefined = decodeParms?.kind === "dict" ? decodeParms.entries : undefined;
   const readParmNumber = (key: string): number | undefined => readNumber(doc.resolve(decodeParmsDict?.get(key)));
   const declaredPredictor = decodeParmsDict === undefined ? 1 : (readParmNumber("Predictor") ?? 1);
@@ -91,10 +91,10 @@ function decodeFlatePixels(
   return undoPredictor(samples, { decodeParms, decodeParmsDict, readParmNumber }, shape);
 }
 
-/** The stream's bytes, decrypted and not decoded (`rawStreamBytes`), or `undefined` on a refusal of the reader. */
+/** The stream's bytes, decrypted and not decoded (`readRawStreamBytes`), or `undefined` on a refusal of the reader. */
 function readRawStreamBytes(doc: PdfObjectsDocument, stream: PdfStream): Uint8Array | undefined {
   try {
-    return doc.rawStreamBytes(stream);
+    return doc.readRawStreamBytes(stream);
   } catch (error) {
     // A refusal for security refuses the document; the others leave the picture unread.
     rethrowSecurityRefusal(error);
@@ -163,11 +163,11 @@ function readSoftMaskAlpha(
   const { width, height } = size;
   if (mask?.kind !== "stream") return undefined;
   if (
-    readNumber(doc.resolve(mask.dict.get("Width"))) !== width ||
-    readNumber(doc.resolve(mask.dict.get("Height"))) !== height
+    readNumber(doc.resolve(mask.dictionary.get("Width"))) !== width ||
+    readNumber(doc.resolve(mask.dictionary.get("Height"))) !== height
   )
     return undefined;
-  if (readColourChannels(doc, mask.dict.get("ColorSpace")) !== 1) return undefined;
+  if (readColourChannels(doc, mask.dictionary.get("ColorSpace")) !== 1) return undefined;
   // A soft mask shared by several pictures is inflated and charged once.
   return state.cache.getOrCompute<Uint8Array | undefined>(
     SOFT_MASK_KEY,
@@ -181,14 +181,14 @@ function readSoftMaskAlpha(
 export async function openEmbeddedImages(source: Uint8Array | PdfObjectsDocument): Promise<EmbeddedImageReader> {
   // The document of the reading is passed when there is one: opening the file again would parse its cross-reference
   // table and object streams a second time. This reader inflates a picture itself and charges the document only the
-  // bytes it reads from the file (`rawStreamBytes`), so sharing the document's budget with the first pass costs it
+  // bytes it reads from the file (`readRawStreamBytes`), so sharing the document's budget with the first pass costs it
   // little: a budget of its own was considered and left (it would add a second kind of document view).
   const doc = source instanceof Uint8Array ? openPdfObjects(source) : source;
   const cache = resolveDocumentCache(doc);
   // A JPEG we pass through is a VIEW of the file when it is not encrypted (a decrypted one is a copy): it holds no
   // memory of its own, so the cache does not price it, and a scan of large JPEGs does not push out the pages and forms
   // that do cost memory.
-  const isEncrypted = doc.trailer().has("Encrypt");
+  const isEncrypted = doc.readTrailer().has("Encrypt");
   const spent = { bytes: 0 };
   // A picture placed on many pages (a letterhead, a background) is read ONCE: the result, `undefined` included, is kept
   // by reference. Without it each placement would inflate, re-encode and re-charge the picture, and a long document would
@@ -199,7 +199,7 @@ export async function openEmbeddedImages(source: Uint8Array | PdfObjectsDocument
     return cache.getOrCompute<EmbeddedImage | undefined>(
       EMBEDDED_IMAGE_KEY,
       refMatch === null ? `raw:${ref}` : `${Number(refMatch[1])}`,
-      (image) => (image === undefined || image.viewOfFile === true ? 0 : image.bytes.length),
+      (image) => (image === undefined || image.isViewOfFile === true ? 0 : image.bytes.length),
       () => readImage(ref),
     );
   };
@@ -209,14 +209,18 @@ export async function openEmbeddedImages(source: Uint8Array | PdfObjectsDocument
     if (!refMatch) return undefined;
     let stream: PdfValue | undefined;
     try {
-      stream = doc.resolve({ kind: "ref", num: Number(refMatch[1]), gen: refMatch[2] ? Number(refMatch[2]) : 0 });
+      stream = doc.resolve({
+        kind: "ref",
+        objectNumber: Number(refMatch[1]),
+        generationNumber: refMatch[2] ? Number(refMatch[2]) : 0,
+      });
     } catch (error) {
       // A refusal for security refuses the document; the others leave the picture unread.
       rethrowSecurityRefusal(error);
       return undefined;
     }
     if (stream?.kind !== "stream") return undefined;
-    const dict = stream.dict;
+    const dict = stream.dictionary;
     if (readName(doc.resolve(dict.get("Subtype"))) !== "Image") return undefined;
     // Read by its value, not its presence: `/ImageMask false` is legal and is no stencil.
     const imageMask = readEntry(doc, dict, "ImageMask");
@@ -253,7 +257,7 @@ function readJpegAsIs(
   const { width, height } = size;
   let raw: Uint8Array;
   try {
-    raw = doc.imageStreamOf(stream).data;
+    raw = doc.readImageStream(stream).data;
   } catch (error) {
     // A refusal for security refuses the document; the others leave the picture unread.
     rethrowSecurityRefusal(error);
@@ -267,13 +271,13 @@ function readJpegAsIs(
   // reader decodes (`pdf-images.ts`).
   if (!(raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff)) return undefined;
   // A view only under the DCT filter alone: a chain (`[/FlateDecode /DCTDecode]`) inflated these bytes just now.
-  const isViewOfFile = !isEncrypted && readSingleFilter(doc, stream.dict) === "DCTDecode";
+  const isViewOfFile = !isEncrypted && readSingleFilter(doc, stream.dictionary) === "DCTDecode";
   return {
     bytes: raw,
     mimeType: "image/jpeg",
     width,
     height,
-    ...(isViewOfFile ? { viewOfFile: true as const } : {}),
+    ...(isViewOfFile ? { isViewOfFile: true as const } : {}),
   };
 }
 

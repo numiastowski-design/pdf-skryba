@@ -4,9 +4,9 @@
  * ISO 32000-1:2008 §7.3.10 (indirect objects), §7.5.7 (object streams), §7.7.2 (catalog), §7.7.3 (page tree and
  * its inheritable attributes, Table 30) — https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf
  * Tests only, written before any product code. The contract fixed here:
- *   openPdfObjects(bytes) -> { trailer, resolve, dictOf, streamBytes, pages }
- *   pages() -> readonly PdfPageEntry[]   ({ ref, dict, view, rotate, resources })
- *   `view` is the CropBox clipped to the MediaBox, normalised, as pdf.js's `page.view` gave it.
+ *   openPdfObjects(bytes) -> { readTrailer, resolve, resolveDictionary, readStreamBytes, readPages }
+ *   readPages() -> readonly PdfPageEntry[]   ({ reference, dictionary, visibleBox, rotation, resources })
+ *   `visibleBox` is the CropBox clipped to the MediaBox, normalised, as pdf.js's `page.view` gave it.
  * Every failure is a PdfObjectsRefusal, nothing else.
  */
 import { readFileSync } from "node:fs";
@@ -65,14 +65,14 @@ describe("openPdfObjects: objects through the table", () => {
 
   it("resolves a reference to the object it names", () => {
     const doc = openPdfObjects(bytes);
-    const root = doc.resolve(doc.trailer().get("Root"));
+    const root = doc.resolve(doc.readTrailer().get("Root"));
     expect(root?.kind).toBe("dict");
-    expect(doc.dictOf(root)?.get("Type")).toEqual({ kind: "name", value: "Catalog" });
+    expect(doc.resolveDictionary(root)?.get("Type")).toEqual({ kind: "name", value: "Catalog" });
   });
 
   it("gives nothing for an object the table does not place", () => {
     const doc = openPdfObjects(bytes);
-    expect(doc.resolve({ kind: "ref", num: 99, gen: 0 })).toBeUndefined();
+    expect(doc.resolve({ kind: "ref", objectNumber: 99, generationNumber: 0 })).toBeUndefined();
   });
 
   it("leaves a direct value alone", () => {
@@ -87,7 +87,9 @@ describe("openPdfObjects: objects through the table", () => {
       { object: 3, at: 2 },
     );
     const doc = openPdfObjects(stale);
-    expect(refusalOf(() => doc.resolve({ kind: "ref", num: 3, gen: 0 })).reason).toBe("xref-stale");
+    expect(refusalOf(() => doc.resolve({ kind: "ref", objectNumber: 3, generationNumber: 0 })).reason).toBe(
+      "xref-stale",
+    );
   });
 
   it("resolves an indirect /Length to read a stream's bytes", () => {
@@ -100,9 +102,9 @@ describe("openPdfObjects: objects through the table", () => {
       "5",
     ]);
     const doc = openPdfObjects(withStream);
-    const stream = doc.resolve({ kind: "ref", num: 4, gen: 0 });
+    const stream = doc.resolve({ kind: "ref", objectNumber: 4, generationNumber: 0 });
     expect(stream?.kind).toBe("stream");
-    expect(latin1(doc.streamBytes(stream as never))).toBe("BT ET");
+    expect(latin1(doc.readStreamBytes(stream as never))).toBe("BT ET");
   });
 });
 
@@ -146,16 +148,16 @@ describe("openPdfObjects: compressed objects (7.5.7)", () => {
 
   it("reads an object out of its container stream", () => {
     const doc = openPdfObjects(fileWithCompressedPage());
-    const page = doc.dictOf(doc.resolve({ kind: "ref", num: 3, gen: 0 }));
+    const page = doc.resolveDictionary(doc.resolve({ kind: "ref", objectNumber: 3, generationNumber: 0 }));
     expect(page?.get("Type")).toEqual({ kind: "name", value: "Page" });
     expect(numberOf(page?.get("Rotate"))).toBe(90);
   });
 
   it("walks a page tree whose leaf is compressed", () => {
-    const pages = openPdfObjects(fileWithCompressedPage()).pages();
+    const pages = openPdfObjects(fileWithCompressedPage()).readPages();
     expect(pages).toHaveLength(1);
-    expect(pages[0]?.rotate).toBe(90);
-    expect(pages[0]?.view).toEqual([0, 0, 200, 100]);
+    expect(pages[0]?.rotation).toBe(90);
+    expect(pages[0]?.visibleBox).toEqual([0, 0, 200, 100]);
   });
 });
 
@@ -180,7 +182,7 @@ describe("openPdfObjects: an encrypted document (7.6)", () => {
     // The date is NOT in the file as written: without this, a file that was never encrypted would pass the test below.
     expect(readFileSync(ENCRYPTED).toString("latin1")).not.toMatch(/D:\d{14}/);
     const doc = openPdfObjects(new Uint8Array(readFileSync(ENCRYPTED)));
-    const info = doc.dictOf(doc.trailer().get("Info"));
+    const info = doc.resolveDictionary(doc.readTrailer().get("Info"));
     const created = doc.resolve(info?.get("CreationDate"));
     expect(created?.kind).toBe("string");
     // §7.9.4: a PDF date starts with `D:` and fourteen digits. Encrypted, it has no chance of
@@ -190,9 +192,9 @@ describe("openPdfObjects: an encrypted document (7.6)", () => {
   });
 
   it("reads its pages like any other document", () => {
-    const pages = openPdfObjects(new Uint8Array(readFileSync(ENCRYPTED))).pages();
+    const pages = openPdfObjects(new Uint8Array(readFileSync(ENCRYPTED))).readPages();
     expect(pages.length).toBeGreaterThan(0);
-    expect(pages[0]?.view[2]).toBeGreaterThan(0);
+    expect(pages[0]?.visibleBox[2]).toBeGreaterThan(0);
   });
 });
 
@@ -206,8 +208,8 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
       "<< /Type /Page /Parent 3 0 R /MediaBox [0 0 100 200] >>",
       "<< /Type /Page /Parent 2 0 R /Rotate 270 >>",
     ]);
-    const pages = openPdfObjects(bytes).pages();
-    expect(pages.map((page) => page.ref.num)).toEqual([4, 5, 6]);
+    const pages = openPdfObjects(bytes).readPages();
+    expect(pages.map((page) => page.reference.objectNumber)).toEqual([4, 5, 6]);
   });
 
   it("inherits MediaBox from an ancestor, and a page's own one wins", () => {
@@ -217,9 +219,9 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
       "<< /Type /Page /Parent 2 0 R >>",
       "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200] >>",
     ]);
-    const pages = openPdfObjects(bytes).pages();
-    expect(pages[0]?.view).toEqual([0, 0, 612, 792]);
-    expect(pages[1]?.view).toEqual([0, 0, 100, 200]);
+    const pages = openPdfObjects(bytes).readPages();
+    expect(pages[0]?.visibleBox).toEqual([0, 0, 612, 792]);
+    expect(pages[1]?.visibleBox).toEqual([0, 0, 100, 200]);
   });
 
   it("clips the CropBox to the MediaBox and normalises the corners, as pdf.js's `view` did", () => {
@@ -230,9 +232,9 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
       // Corners given the other way round: a box is a pair of OPPOSITE corners, not an ordered one.
       "<< /Type /Page /Parent 2 0 R /CropBox [500 600 100 200] >>",
     ]);
-    const pages = openPdfObjects(bytes).pages();
-    expect(pages[0]?.view).toEqual([10, 20, 612, 700]);
-    expect(pages[1]?.view).toEqual([100, 200, 500, 600]);
+    const pages = openPdfObjects(bytes).readPages();
+    expect(pages[0]?.visibleBox).toEqual([10, 20, 612, 700]);
+    expect(pages[1]?.visibleBox).toEqual([100, 200, 500, 600]);
   });
 
   it("normalises Rotate to a quarter turn in [0, 360)", () => {
@@ -242,9 +244,9 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
       "<< /Type /Page /Parent 2 0 R >>",
       "<< /Type /Page /Parent 2 0 R /Rotate 450 >>",
     ]);
-    const pages = openPdfObjects(bytes).pages();
-    expect(pages[0]?.rotate).toBe(270);
-    expect(pages[1]?.rotate).toBe(90);
+    const pages = openPdfObjects(bytes).readPages();
+    expect(pages[0]?.rotation).toBe(270);
+    expect(pages[1]?.rotation).toBe(90);
   });
 
   it("inherits Resources, and keeps the page's own", () => {
@@ -253,7 +255,7 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
       "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] /Resources << /Font << /F1 9 0 R >> >> >>",
       "<< /Type /Page /Parent 2 0 R >>",
     ]);
-    const resources = openPdfObjects(bytes).pages()[0]?.resources;
+    const resources = openPdfObjects(bytes).readPages()[0]?.resources;
     expect(resources?.get("Font")?.kind).toBe("dict");
   });
 
@@ -263,17 +265,17 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
       "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
       "<< /Type /Pages /Parent 2 0 R /Kids [2 0 R] /Count 1 >>",
     ]);
-    expect(refusalOf(() => openPdfObjects(bytes).pages()).reason).toBe("page-tree");
+    expect(refusalOf(() => openPdfObjects(bytes).readPages()).reason).toBe("page-tree");
   });
 
   it("refuses a catalog with no page tree", () => {
     const bytes = buildPdf(["<< /Type /Catalog >>"]);
-    expect(refusalOf(() => openPdfObjects(bytes).pages()).reason).toBe("page-tree");
+    expect(refusalOf(() => openPdfObjects(bytes).readPages()).reason).toBe("page-tree");
   });
 
   it("refuses a kid that is not a dictionary", () => {
     const bytes = buildPdf(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "42"]);
-    expect(refusalOf(() => openPdfObjects(bytes).pages()).reason).toBe("page-tree");
+    expect(refusalOf(() => openPdfObjects(bytes).readPages()).reason).toBe("page-tree");
   });
 
   it("refuses a chain of references longer than MAX_REF_HOPS", () => {
@@ -281,7 +283,7 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
     const bodies = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"];
     for (let i = 0; i < MAX_REFERENCE_HOPS + 2; i += 1) bodies.push(`${bodies.length + 2} 0 R`);
     const doc = openPdfObjects(buildPdf(bodies));
-    expect(refusalOf(() => doc.resolve({ kind: "ref", num: 3, gen: 0 })).reason).toBe("ref-hops");
+    expect(refusalOf(() => doc.resolve({ kind: "ref", objectNumber: 3, generationNumber: 0 })).reason).toBe("ref-hops");
   });
 
   it("refuses a page tree deeper than MAX_PAGE_TREE_DEPTH", () => {
@@ -291,7 +293,7 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
       bodies.push(`<< /Type /Pages /Kids [${bodies.length + 2} 0 R] /Count 1 /MediaBox [0 0 10 10] >>`);
     }
     bodies.push("<< /Type /Page >>");
-    expect(refusalOf(() => openPdfObjects(buildPdf(bodies)).pages()).reason).toBe("page-tree");
+    expect(refusalOf(() => openPdfObjects(buildPdf(bodies)).readPages()).reason).toBe("page-tree");
   });
 
   it("refuses a chain of indirect /Length deeper than MAX_REF_HOPS, without overflowing the call stack", () => {
@@ -307,7 +309,9 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
     }
     bodies.push("1");
     const doc = openPdfObjects(buildPdf(bodies));
-    expect(refusalOf(() => doc.resolve({ kind: "ref", num: first, gen: 0 })).reason).toBe("ref-hops");
+    expect(refusalOf(() => doc.resolve({ kind: "ref", objectNumber: first, generationNumber: 0 })).reason).toBe(
+      "ref-hops",
+    );
   });
 
   it("refuses a value with more nodes than MAX_VALUE_NODES", () => {
@@ -317,7 +321,9 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
     const huge = `[${"1 ".repeat(MAX_VALUE_NODES + 2)}]`;
     const bodies = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", huge];
     const doc = openPdfObjects(buildPdf(bodies));
-    expect(refusalOf(() => doc.resolve({ kind: "ref", num: 3, gen: 0 })).reason).toBe("value-too-large");
+    expect(refusalOf(() => doc.resolve({ kind: "ref", objectNumber: 3, generationNumber: 0 })).reason).toBe(
+      "value-too-large",
+    );
   });
 
   it("refuses more leaves than MAX_PAGES", () => {
@@ -329,7 +335,7 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
     const kids = Array.from({ length: count }, (_, i) => `${i + 3} 0 R`).join(" ");
     bodies.push(`<< /Type /Pages /Count ${count} /MediaBox [0 0 10 10] /Kids [${kids}] >>`);
     for (let i = 0; i < count; i += 1) bodies.push("<< /Type /Page /Parent 2 0 R >>");
-    expect(refusalOf(() => openPdfObjects(buildPdf(bodies)).pages()).reason).toBe("page-tree");
+    expect(refusalOf(() => openPdfObjects(buildPdf(bodies)).readPages()).reason).toBe("page-tree");
   });
 
   it("refuses a page with no box at all (nothing says how big it is)", () => {
@@ -338,6 +344,6 @@ describe("pages: the tree and its inheritable attributes (7.7.3, Table 30)", () 
       "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
       "<< /Type /Page /Parent 2 0 R >>",
     ]);
-    expect(refusalOf(() => openPdfObjects(bytes).pages()).reason).toBe("page-box");
+    expect(refusalOf(() => openPdfObjects(bytes).readPages()).reason).toBe("page-box");
   });
 });

@@ -31,7 +31,7 @@ describe("le plan de page ne décide rien de neuf (étape 1)", () => {
     const plan = pagePlanOf([], undefined);
     expect(plan.cuts).toEqual([]);
     expect(onlyBands(plan)).toEqual(readingBands([], []));
-    expect(plan.slices[0]!.bands).toEqual([{ lines: [], column: false }]);
+    expect(plan.slices[0]!.bands).toEqual([{ lines: [], isColumn: false }]);
     expect(plan.slices[0]!.top).toBeUndefined();
     expect(plan.slices[0]!.bottom).toBeUndefined();
   });
@@ -40,7 +40,9 @@ describe("le plan de page ne décide rien de neuf (étape 1)", () => {
     // Rotated runs share the baseline of no horizontal text: the plan must not take them for one more band.
     const src = await readPdfSource(fixture("11-Brochure-Deux-Colonnes.pdf"));
     const all = src.pages[0]!.runs;
-    const cuts = findDocumentColumnCuts(src.pages.map((_, i) => src.pages[i]!.runs.filter((r) => r.rotated !== true)));
+    const cuts = findDocumentColumnCuts(
+      src.pages.map((_, i) => src.pages[i]!.runs.filter((r) => r.isRotated !== true)),
+    );
     const plan = pagePlanOf(all, cuts.length === 0 ? undefined : { cut: cuts[0]!, all: cuts });
     expect(onlyBands(plan)).toEqual(readingBands(all, cuts));
   });
@@ -67,10 +69,10 @@ describe("le plan porte les TRANCHES, dans l'ordre où la page est lue (tâche 3
       { top: 700, bottom: 600, xMin: 50, xMax: 180, read: () => [{ kind: "paragraph", inlines: [{ text: "photo" }] }] },
       { top: 500, bottom: 400, xMin: 220, xMax: 380, read: () => undefined },
     ]);
-    expect(reader.plan.pictures.map((p) => p.readable)).toEqual([undefined, undefined]);
+    expect(reader.plan.pictures.map((p) => p.isReadable)).toEqual([undefined, undefined]);
     expect(lisible!.read()).toHaveLength(1);
     expect(illisible!.read()).toBeUndefined();
-    expect(reader.plan.pictures.map((p) => p.readable)).toEqual([true, false]);
+    expect(reader.plan.pictures.map((p) => p.isReadable)).toEqual([true, false]);
     // The first lies left of the cut, the second right of it, neither crosses it.
     expect(reader.plan.pictures.map((p) => p.band)).toEqual([0, 1]);
   });

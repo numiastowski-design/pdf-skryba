@@ -35,7 +35,7 @@ function readNamedGroups(doc: PdfObjectsDocument, ocProperties: PdfDictionary): 
   if (ocgs?.kind !== "array") return groupKeys;
   for (const item of ocgs.items) {
     if (item.kind !== "ref") continue;
-    const group = doc.dictOf(item);
+    const group = doc.resolveDictionary(item);
     if (group !== undefined) groupKeys.set(formatReferenceKey(item), group);
   }
   return groupKeys;
@@ -60,7 +60,7 @@ function readInitialStates(
   ocProperties: PdfDictionary,
   groupKeys: ReadonlyMap<string, PdfDictionary>,
 ): Map<string, boolean> {
-  const defaults = doc.dictOf(ocProperties.get("D"));
+  const defaults = doc.resolveDictionary(ocProperties.get("D"));
   const baseState = doc.resolve(defaults?.get("BaseState"));
   const initial = new Map<string, boolean>();
   for (const key of groupKeys.keys()) initial.set(key, baseState?.kind !== "name" || baseState.value !== "OFF");
@@ -71,8 +71,8 @@ function readInitialStates(
 
 /** The groups the configuration names, by key, and whether each is visible in the display intent. */
 export function buildLayerConfig(doc: PdfObjectsDocument): LayerConfig {
-  const catalog = doc.dictOf(doc.trailer().get("Root"));
-  const ocProperties = doc.dictOf(catalog?.get("OCProperties"));
+  const catalog = doc.resolveDictionary(doc.readTrailer().get("Root"));
+  const ocProperties = doc.resolveDictionary(catalog?.get("OCProperties"));
   if (ocProperties === undefined) return { isVisible: () => true };
 
   const groupKeys = readNamedGroups(doc, ocProperties);
@@ -81,7 +81,9 @@ export function buildLayerConfig(doc: PdfObjectsDocument): LayerConfig {
   // The usage of the display intent: a group whose view state is OFF is hidden whatever the configuration says.
   const groupVisible = new Map<string, boolean>();
   for (const [key, group] of groupKeys) {
-    const viewState = doc.resolve(doc.dictOf(doc.dictOf(group.get("Usage"))?.get("View"))?.get("ViewState"));
+    const viewState = doc.resolve(
+      doc.resolveDictionary(doc.resolveDictionary(group.get("Usage"))?.get("View"))?.get("ViewState"),
+    );
     const isViewOff = viewState?.kind === "name" && viewState.value === "OFF";
     groupVisible.set(key, (initial.get(key) ?? true) && !isViewOff);
   }

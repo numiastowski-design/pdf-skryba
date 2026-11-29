@@ -116,7 +116,7 @@ const dictBytes = (entries: PdfDictionary, choices: Choices): Uint8Array =>
 
 const num = (value: number): PdfValue => ({ kind: "number", value });
 const name = (value: string): PdfValue => ({ kind: "name", value });
-const ref = (n: number): PdfValue => ({ kind: "ref", num: n, gen: 0 });
+const ref = (n: number): PdfValue => ({ kind: "ref", objectNumber: n, generationNumber: 0 });
 const str = (bytes: Uint8Array): PdfValue => ({ kind: "string", bytes });
 
 /** The pixel bytes `readImage` must give for an image it reads (§8.9.5 and the shared PNG writer's formats). */
@@ -135,7 +135,7 @@ async function settle<T>(read: () => Promise<T>): Promise<{ value?: T; error?: u
 
 /** The file read with every page's operators, then extracted: a refusal of ours, or the intact words. */
 async function readBoth(bytes: Uint8Array, seed: Seed): Promise<PdfSource | undefined> {
-  const source = await settle(() => readPdfSource(bytes, { wantOps: () => true }));
+  const source = await settle(() => readPdfSource(bytes, { shouldKeepOperators: () => true }));
   const extracted = await settle(() => extractPdf(bytes));
   if (source.error !== undefined) expectRefusalOfOurs(source.error);
   if (extracted.error !== undefined) {
@@ -281,20 +281,20 @@ describe("images replaced through an incremental update (8.9.5, 7.5.6)", () => {
           tally.add("read");
           // Which painted name is the replaced object, read from the page's resources and not from the decoded image:
           // an image the reader did not decode has no reference to give.
-          const entries = source.document.pages();
+          const entries = source.document.readPages();
           for (const [pageIndex, page] of source.pages.entries()) {
-            const xobjects = source.document.dictOf(entries[pageIndex]?.resources?.get("XObject"));
-            for (const op of page.ops) {
-              if (op.op !== "paintImageXObject") continue;
-              const imageName = String((op.args as unknown[])[0]);
+            const xobjects = source.document.resolveDictionary(entries[pageIndex]?.resources?.get("XObject"));
+            for (const op of page.operators) {
+              if (op.operator !== "paintImageXObject") continue;
+              const imageName = String((op.operands as unknown[])[0]);
               const image = page.readImage(imageName);
               const declared = xobjects?.get(imageName);
-              const isReplaced = declared?.kind === "ref" && declared.num === target.num;
+              const isReplaced = declared?.kind === "ref" && declared.objectNumber === target.num;
               if (isReplaced && inScope(model)) {
                 inScopePainted += 1;
                 expect(
                   image,
-                  `an in-scope generated image not read back (${page.imageRefusal(imageName)})`,
+                  `an in-scope generated image not read back (${page.findImageRefusal(imageName)})`,
                 ).toBeDefined();
               }
               if (image === undefined) continue;
@@ -413,9 +413,9 @@ function structureObjects(bytes: Uint8Array, structure: Structure, next: number,
     gen,
     bytes: objectBytes(n, gen, dictBytes(entries, choices)),
   });
-  const rootRef = doc.trailer().get("Root");
-  const root = new Map(doc.dictOf(rootRef) ?? []);
-  const rootNum = rootRef?.kind === "ref" ? rootRef : { num: 1, gen: 0 };
+  const rootRef = doc.readTrailer().get("Root");
+  const root = new Map(doc.resolveDictionary(rootRef) ?? []);
+  const rootNum = rootRef?.kind === "ref" ? rootRef : { objectNumber: 1, generationNumber: 0 };
   if (structure.kind === "link") {
     const { link } = structure;
     const action = new Map<string, PdfValue>([
@@ -430,11 +430,11 @@ function structureObjects(bytes: Uint8Array, structure: Structure, next: number,
       ["A", { kind: "dict", entries: action }],
     ]);
     if (link.flags !== undefined) annot.set("F", num(link.flags));
-    const page = doc.pages()[0];
+    const page = doc.readPages()[0];
     if (page === undefined) return [];
-    const pageDict = new Map(page.dict);
+    const pageDict = new Map(page.dictionary);
     pageDict.set("Annots", { kind: "array", items: [ref(next)] });
-    return [write(next, 0, annot), write(page.ref.num, page.ref.gen, pageDict)];
+    return [write(next, 0, annot), write(page.reference.objectNumber, page.reference.generationNumber, pageDict)];
   }
   if (structure.kind === "outline") {
     const { size, items } = structure.outline;
@@ -463,7 +463,7 @@ function structureObjects(bytes: Uint8Array, structure: Structure, next: number,
       out.push(write(next + 1 + index, 0, entries));
     });
     root.set("Outlines", ref(next));
-    out.push(write(rootNum.num, rootNum.gen, root));
+    out.push(write(rootNum.objectNumber, rootNum.generationNumber, root));
     return out;
   }
   const { groups, on, off, baseState, order } = structure.layers;
@@ -495,7 +495,7 @@ function structureObjects(bytes: Uint8Array, structure: Structure, next: number,
       ]),
     ),
   );
-  out.push(write(rootNum.num, rootNum.gen, root));
+  out.push(write(rootNum.objectNumber, rootNum.generationNumber, root));
   return out;
 }
 

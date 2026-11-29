@@ -156,7 +156,7 @@ function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOpe
     if (out.length >= MAX_CONTENT_OPERATORS) throw new PdfObjectsRefusal("content-too-long");
     if (PATH_OPERATORS.has(operator.operator)) {
       const painted = builder.feed(operator.operator, operator.operands);
-      if (painted !== undefined) out.push({ op: "constructPath", args: painted });
+      if (painted !== undefined) out.push({ operator: "constructPath", operands: painted });
       continue;
     }
     emitOperator(context, frame, operator, out);
@@ -178,8 +178,8 @@ function emitFillSpaceOperator(
     // §8.6.8: setting the space resets the colour to the space's initial value — black for the three device spaces.
     out.push(
       frame.fill.components === undefined
-        ? { op: "setFillColourUnknown", args: null }
-        : { op: "setFillRGBColor", args: ["#000000"] },
+        ? { operator: "setFillColourUnknown", operands: null }
+        : { operator: "setFillRGBColor", operands: ["#000000"] },
     );
     return true;
   }
@@ -190,7 +190,9 @@ function emitFillSpaceOperator(
     ? convertColourInSpace(frame.fill.components, values)
     : undefined;
   out.push(
-    inSpace === undefined ? { op: "setFillColourUnknown", args: null } : { op: "setFillRGBColor", args: [inSpace] },
+    inSpace === undefined
+      ? { operator: "setFillColourUnknown", operands: null }
+      : { operator: "setFillRGBColor", operands: [inSpace] },
   );
   return true;
 }
@@ -210,12 +212,12 @@ function emitOperator(
   if (emitTextOperator(context, frame, operator, operands, out)) return;
   if (emitMarkedContentOrXObjectOperator(context, frame, operator, operands, out)) return;
   if (operator === "gs") {
-    out.push({ op: "setGState", args: [readExtGStateEntries(context.doc, frame, readName(operands[0]))] });
+    out.push({ operator: "setGState", operands: [readExtGStateEntries(context.doc, frame, readName(operands[0]))] });
     return;
   }
   const colour = readDeviceFillColour(operator, numbers, allNumbers);
   if (colour !== undefined) {
-    out.push({ op: "setFillRGBColor", args: [colour] });
+    out.push({ operator: "setFillRGBColor", operands: [colour] });
     return;
   }
   // 🔴 A FILL COLOUR WE DO NOT CONVERT IS SAID OUT LOUD. `sc`, `scn` and `cs` set the fill colour in a
@@ -228,15 +230,15 @@ function emitOperator(
   // otherwise find something on `Object.prototype` (the same guard as `./pdf-objects/content.ts#readBareWordValue`).
   if (!Object.hasOwn(DIRECTLY_MAPPED_OPERATORS, operator)) return;
   const mapped = DIRECTLY_MAPPED_OPERATORS[operator];
-  if (mapped !== undefined) out.push({ op: mapped, args: allNumbers ? numbers : operands.map(toPlainValue) });
+  if (mapped !== undefined) out.push({ operator: mapped, operands: allNumbers ? numbers : operands.map(toPlainValue) });
 }
 
 /** The entries of the named graphics state parameter dictionary (§8.4.5), as `[[key, value], ...]` for `gs`. Only the
  *  fill opacity `ca` is carried (the table detector reads nothing else); a missing resource or a non-number gives no entry. */
 function readExtGStateEntries(doc: PdfObjectsDocument, frame: StreamFrame, name: string | undefined): unknown[] {
   if (name === undefined) return [];
-  const states = doc.dictOf(frame.resources?.get("ExtGState"));
-  const state = doc.dictOf(states?.get(name));
+  const states = doc.resolveDictionary(frame.resources?.get("ExtGState"));
+  const state = doc.resolveDictionary(states?.get(name));
   const alpha = readNumber(doc.resolve(state?.get("ca")));
   return alpha === undefined ? [] : [["ca", alpha]];
 }
@@ -265,11 +267,11 @@ function emitMatrixOperator(
 ): boolean {
   if (!allNumbers || numbers.length !== 6) return false;
   if (op === "cm") {
-    out.push({ op: "transform", args: createMatrix(numbers as number[]) });
+    out.push({ operator: "transform", operands: createMatrix(numbers as number[]) });
     return true;
   }
   if (op === "Tm") {
-    out.push({ op: "setTextMatrix", args: createMatrix(numbers as number[]) });
+    out.push({ operator: "setTextMatrix", operands: createMatrix(numbers as number[]) });
     return true;
   }
   return false;
@@ -284,9 +286,9 @@ function emitDoubleQuoteShowText(
 ): void {
   const aw = readNumber(operands[0]);
   const ac = readNumber(operands[1]);
-  if (aw !== undefined) out.push({ op: "setWordSpacing", args: [aw] });
-  if (ac !== undefined) out.push({ op: "setCharSpacing", args: [ac] });
-  out.push({ op: "nextLine", args: [] });
+  if (aw !== undefined) out.push({ operator: "setWordSpacing", operands: [aw] });
+  if (ac !== undefined) out.push({ operator: "setCharSpacing", operands: [ac] });
+  out.push({ operator: "nextLine", operands: [] });
   emitShowText(context, frame, operands, out);
 }
 
@@ -306,7 +308,7 @@ function emitTextOperator(
       emitShowText(context, frame, operands, out);
       return true;
     case "'":
-      out.push({ op: "nextLine", args: [] });
+      out.push({ operator: "nextLine", operands: [] });
       emitShowText(context, frame, operands, out);
       return true;
     case '"':
@@ -330,7 +332,7 @@ function emitMarkedContentOrXObjectOperator(
 ): boolean {
   switch (op) {
     case "EMC":
-      out.push({ op: "endMarkedContent", args: [] });
+      out.push({ operator: "endMarkedContent", operands: [] });
       return true;
     case "BDC":
     case "BMC":
@@ -354,13 +356,13 @@ function emitSetFont(
   const name = readName(operands[0]);
   const size = readNumber(operands[1]);
   if (name === undefined || size === undefined) return;
-  const fonts = context.doc.dictOf(frame.resources?.get("Font"));
-  const dict = context.doc.dictOf(fonts?.get(name));
+  const fonts = context.doc.resolveDictionary(frame.resources?.get("Font"));
+  const dict = context.doc.resolveDictionary(fonts?.get(name));
   frame.text.font = {
     state: buildFontCodeReader(context.doc, dict, context.memo),
     vertical: isVerticalFont(context.doc, dict),
   };
-  out.push({ op: "setFont", args: [resourceKeyOf(frame.scope, name), size] });
+  out.push({ operator: "setFont", operands: [resourceKeyOf(frame.scope, name), size] });
 }
 
 /** `Tj string`: the glyphs of the string, read with the current font. The last operand is the string, as in `'` and `"`. */
@@ -373,7 +375,7 @@ function emitShowText(
   const shown = operands[operands.length - 1];
   const glyphs: DecodedGlyph[] = [];
   if (shown?.kind === "string") appendStringGlyphs(shown.bytes, frame.text.font.state, glyphs, context.budget);
-  out.push({ op: "showText", args: [frame.text.font.vertical ? verticalGlyphs(glyphs) : glyphs] });
+  out.push({ operator: "showText", operands: [frame.text.font.vertical ? verticalGlyphs(glyphs) : glyphs] });
 }
 
 /** `TJ [items]`: the glyphs of each string, in order, with the numbers (kerning) between them. */
@@ -397,7 +399,7 @@ function emitShowSpacedText(
       items.push(...(frame.text.font.vertical ? verticalGlyphs(glyphs) : glyphs));
     }
   }
-  out.push({ op: "showSpacedText", args: [items] });
+  out.push({ operator: "showSpacedText", operands: [items] });
 }
 
 /** `BMC /tag` and `BDC /tag properties`. An optional-content group is named by its key in the page's /Properties
@@ -411,26 +413,27 @@ function emitMarkedContent(
 ): void {
   const tag = readName(operands[0]) ?? "";
   if (op === "BMC") {
-    out.push({ op: "beginMarkedContent", args: [tag] });
+    out.push({ operator: "beginMarkedContent", operands: [tag] });
     return;
   }
   const named = readName(operands[1]);
-  const entry = named === undefined ? undefined : context.doc.dictOf(frame.resources?.get("Properties"))?.get(named);
+  const entry =
+    named === undefined ? undefined : context.doc.resolveDictionary(frame.resources?.get("Properties"))?.get(named);
   if (tag === "OC" && entry !== undefined) {
-    out.push({ op: "beginMarkedContentProps", args: ["OC", readGroupOperand(context.doc, entry)] });
+    out.push({ operator: "beginMarkedContentProps", operands: ["OC", readGroupOperand(context.doc, entry)] });
     return;
   }
   // The marked-content id (`/MCID`, ISO 32000-1 §14.7.4.2) is what ties a glyph to the structure tree: it sits in an inline
   // property dictionary (`/P <</MCID 3>> BDC`) or in the page's /Properties under the operand's name.
-  const properties = operands[1]?.kind === "dict" ? operands[1].entries : context.doc.dictOf(entry);
+  const properties = operands[1]?.kind === "dict" ? operands[1].entries : context.doc.resolveDictionary(entry);
   const mcid = context.doc.resolve(properties?.get("MCID"));
-  out.push({ op: "beginMarkedContentProps", args: [tag, mcid?.kind === "number" ? mcid.value : null] });
+  out.push({ operator: "beginMarkedContentProps", operands: [tag, mcid?.kind === "number" ? mcid.value : null] });
 }
 
 /** A group operand, in the shape `buildLayerConfig` reads: an OCG by its key, a membership dictionary by its members. The
  *  key of a group is its reference (`<num>R`, then the generation when it is not 0, `formatReferenceKey`). */
 function readGroupOperand(doc: PdfObjectsDocument, entry: PdfValue): unknown {
-  const group = doc.dictOf(entry);
+  const group = doc.resolveDictionary(entry);
   if (group === undefined) return null;
   const type = readName(doc.resolve(group.get("Type")));
   if (type === "OCG") return entry.kind === "ref" ? { type: "OCG", id: formatReferenceKey(entry) } : null;
@@ -455,25 +458,25 @@ export const UNREADABLE_XOBJECT_OPERATOR = "unreadableXObject";
 /** `Do` of a form (inlined between its begin and end) or of an image (its name only: the picture is decoded downstream). */
 function emitXObject(context: PageContext, frame: StreamFrame, name: string | undefined, out: PdfOperator[]): void {
   if (name === undefined) return;
-  const xobjects = context.doc.dictOf(frame.resources?.get("XObject"));
+  const xobjects = context.doc.resolveDictionary(frame.resources?.get("XObject"));
   const declared = xobjects?.get(name);
   // An XObject we cannot read fails alone. Its `/Subtype` is inside it: it may have been a
   // FORM carrying text (§8.10), so it is never called a lost picture. The page is published without it, and the marker
   // below counts it (`PdfExtractResult.unreadObjectsByPage`).
   const read = readOptionalPart(() => ({ target: context.doc.resolve(declared) }));
   if (read === undefined) {
-    out.push({ op: UNREADABLE_XOBJECT_OPERATOR, args: [name] });
+    out.push({ operator: UNREADABLE_XOBJECT_OPERATOR, operands: [name] });
     return;
   }
   const { target } = read;
   if (target?.kind !== "stream") return;
-  const subtype = readName(context.doc.resolve(target.dict.get("Subtype")));
+  const subtype = readName(context.doc.resolve(target.dictionary.get("Subtype")));
   if (subtype === "Image") {
     // A stencil mask (`/ImageMask true`, §8.9.6.2) is painted with the fill colour, so it gets its own operation name.
-    const mask = context.doc.resolve(target.dict.get("ImageMask"));
+    const mask = context.doc.resolve(target.dictionary.get("ImageMask"));
     const stencil = mask?.kind === "bool" && mask.value;
     // The resources the `Do` runs in travel with the name: an image of a form is found in the form's resources, not the page's.
-    out.push({ op: stencil ? "paintImageMaskXObject" : "paintImageXObject", args: [name, frame.resources] });
+    out.push({ operator: stencil ? "paintImageMaskXObject" : "paintImageXObject", operands: [name, frame.resources] });
     return;
   }
   if (subtype !== "Form" || frame.depth >= MAX_FORM_DEPTH) return;
@@ -482,7 +485,7 @@ function emitXObject(context: PageContext, frame: StreamFrame, name: string | un
 
 /** The `/Matrix` of a form: its six numbers, or the identity when it is absent or not six numbers. */
 function readFormMatrixValues(doc: PdfObjectsDocument, form: PdfStream): number[] {
-  const matrixValues = doc.resolve(form.dict.get("Matrix"));
+  const matrixValues = doc.resolve(form.dictionary.get("Matrix"));
   const values =
     matrixValues?.kind === "array" && matrixValues.items.length === 6
       ? matrixValues.items.map((item) => readNumber(doc.resolve(item)))
@@ -495,9 +498,9 @@ function readFormMatrixValues(doc: PdfObjectsDocument, form: PdfStream): number[
 /** One form drawn by `Do`: begin, its own stream inlined, end. */
 function emitForm(context: PageContext, frame: StreamFrame, name: string, form: PdfStream, out: PdfOperator[]): void {
   const childScope = frame.scope === "" ? `form:${name}` : `${frame.scope}/form:${name}`;
-  const resources = context.doc.dictOf(form.dict.get("Resources")) ?? frame.resources;
+  const resources = context.doc.resolveDictionary(form.dictionary.get("Resources")) ?? frame.resources;
   chargeFormCall(context.budget);
-  out.push({ op: "paintFormXObjectBegin", args: [readFormMatrixValues(context.doc, form), undefined] });
+  out.push({ operator: "paintFormXObjectBegin", operands: [readFormMatrixValues(context.doc, form), undefined] });
   // A form starts from the text state of the stream that draws it, and leaves the outer one as it was (§8.10.1).
   const child: StreamFrame = {
     content: parsedFormOf(context.doc, form),
@@ -508,7 +511,7 @@ function emitForm(context: PageContext, frame: StreamFrame, name: string, form: 
     fill: { components: frame.fill.components, saved: [] },
   };
   emitContentStream(context, child, out);
-  out.push({ op: "paintFormXObjectEnd", args: [] });
+  out.push({ operator: "paintFormXObjectEnd", operands: [] });
 }
 
 /* 🔴 TRIED AND SET ASIDE: THE CLIP RECTANGLE AS A CELL BOUNDARY. Some producers set a clip rectangle before the text of
@@ -538,7 +541,7 @@ function countArraySpaceComponents(doc: PdfObjectsDocument, items: readonly PdfV
   const cieBased = family?.kind === "name" ? DEVICE_SPACE_COMPONENTS.get(family.value) : undefined;
   if (cieBased !== undefined) return cieBased;
   if (family?.kind !== "name" || family.value !== "ICCBased") return undefined;
-  const components = readNumber(doc.resolve(doc.dictOf(items[1])?.get("N")));
+  const components = readNumber(doc.resolve(doc.resolveDictionary(items[1])?.get("N")));
   return components === 1 || components === 3 || components === 4 ? components : undefined;
 }
 
@@ -559,7 +562,7 @@ function countSpaceComponents(
 ): number | undefined {
   const direct = name === undefined ? undefined : DEVICE_SPACE_COMPONENTS.get(name);
   if (direct !== undefined || name === undefined) return direct;
-  const value = doc.resolve(doc.dictOf(frame.resources?.get("ColorSpace"))?.get(name));
+  const value = doc.resolve(doc.resolveDictionary(frame.resources?.get("ColorSpace"))?.get(name));
   if (value?.kind === "name") return DEVICE_SPACE_COMPONENTS.get(value.value);
   return value?.kind === "array" ? countArraySpaceComponents(doc, value.items) : undefined;
 }

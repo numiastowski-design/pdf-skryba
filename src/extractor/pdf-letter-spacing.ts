@@ -36,7 +36,7 @@ const removeSpaces = (text: string): string => text.replace(/\s+/gu, "");
  `byY` is only called once a run passes the guards, so only a page
  *  with a letter-spaced run pays for the sort, and `respaceLetterSpacedRuns` pays it once per page. */
 const readRespacedText = (run: PdfTextRun, byY: () => readonly GlyphFragment[]): string | undefined => {
-  if (run.rotated || !LETTER_SPACED_PATTERN.test(run.text)) return undefined;
+  if (run.isRotated || !LETTER_SPACED_PATTERN.test(run.text)) return undefined;
   if (run.text.split(/\s+/u).some((token) => [...token].length > 1)) return undefined;
   // Space glyphs stay (word cuts) and the glyph START decides: see `glyph-window.ts` for why this differs from links.
   const glyphText = collapseBlanks(
@@ -71,7 +71,7 @@ export const respaceLetterSpacedRuns = (
   return runs.map((run) => {
     const text = readRespacedText(run, byY);
     if (text === undefined) return run;
-    const copy = { ...run, text, letterSpaced: true as const };
+    const copy = { ...run, text, isLetterSpaced: true as const };
     onRespaced(copy, run);
     return copy;
   });

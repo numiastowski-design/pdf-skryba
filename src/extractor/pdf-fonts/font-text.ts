@@ -22,8 +22,8 @@ import { PdfObjectsRefusal } from "../pdf-objects/refusal";
 /** What this layer needs of a document: two lookups and the bytes of a stream. */
 export interface FontReader {
   resolve(value: PdfValue | undefined): PdfValue | undefined;
-  dictOf(value: PdfValue | undefined): PdfDictionary | undefined;
-  streamBytes(stream: PdfStream): Uint8Array;
+  resolveDictionary(value: PdfValue | undefined): PdfDictionary | undefined;
+  readStreamBytes(stream: PdfStream): Uint8Array;
 }
 
 /** The name a value holds, or `undefined` for anything else. */
@@ -33,8 +33,8 @@ const readName = (value: PdfValue | undefined): string | undefined =>
 /** §9.8.2 Table 123, flag bit 3 (Symbolic) unless bit 6 (Nonsymbolic) is also set, as real descriptors do. */
 function isSymbolic(reader: FontReader, font: PdfDictionary): boolean {
   const descendants = reader.resolve(font.get("DescendantFonts"));
-  const descendant = descendants?.kind === "array" ? reader.dictOf(descendants.items[0]) : undefined;
-  const descriptor = reader.dictOf((descendant ?? font).get("FontDescriptor"));
+  const descendant = descendants?.kind === "array" ? reader.resolveDictionary(descendants.items[0]) : undefined;
+  const descriptor = reader.resolveDictionary((descendant ?? font).get("FontDescriptor"));
   const flags = reader.resolve(descriptor?.get("Flags"));
   if (flags?.kind !== "number") return false;
   return (flags.value & 4) !== 0 && (flags.value & 32) === 0;
@@ -70,11 +70,11 @@ function readDifferences(reader: FontReader, encoding: PdfDictionary | undefined
 function readProgramEncoding(reader: FontReader, font: PdfDictionary): readonly string[] | undefined {
   const subtype = readName(reader.resolve(font.get("Subtype")));
   if (subtype !== "Type1" && subtype !== "MMType1") return undefined;
-  const descriptor = reader.dictOf(font.get("FontDescriptor"));
+  const descriptor = reader.resolveDictionary(font.get("FontDescriptor"));
   const fontFile = reader.resolve(descriptor?.get("FontFile"));
   if (fontFile?.kind !== "stream") return undefined;
   try {
-    return readBuiltInType1Encoding(reader.streamBytes(fontFile));
+    return readBuiltInType1Encoding(reader.readStreamBytes(fontFile));
   } catch (error) {
     // A stream OUR reader refuses to decode says nothing, and the abstention stands: never a guessed encoding.
     // Anything else is a defect, and is not turned into the standard encoding, which can INVENT letters: it leaves the
@@ -127,7 +127,7 @@ function readFontToUnicode(
   if (memo?.has(stream.start) === true) return memo.get(stream.start);
   let table: ToUnicode | undefined;
   try {
-    table = readToUnicode(reader.streamBytes(stream));
+    table = readToUnicode(reader.readStreamBytes(stream));
   } catch (error) {
     // A CMap OUR reader refuses (`to-unicode`, an undecodable stream) says nothing; the encoding may still answer.
     // Anything else is a defect and leaves the font, as `readProgramEncoding` does: the encoding's letters would be a

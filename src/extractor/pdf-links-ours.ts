@@ -77,10 +77,10 @@ function isVisible(doc: PdfObjectsDocument, annotation: PdfDictionary): boolean 
 
 /** One annotation as a link, or `undefined` when it is not a visible link to an absolute URI. */
 function readLinkAnnotation(doc: PdfObjectsDocument, item: PdfValue): PdfLinkAnnotation | undefined {
-  const annotation = doc.dictOf(item);
+  const annotation = doc.resolveDictionary(item);
   if (annotation === undefined || nameOf(doc.resolve(annotation.get("Subtype"))) !== "Link") return undefined;
   if (!isVisible(doc, annotation)) return undefined;
-  const action = doc.dictOf(annotation.get("A"));
+  const action = doc.resolveDictionary(annotation.get("A"));
   if (action === undefined || nameOf(doc.resolve(action.get("S"))) !== "URI") return undefined;
   // An action with `/NewWindow` is dropped: a target that opens in another window is not a link here.
   if (doc.resolve(action.get("NewWindow")) !== undefined) return undefined;
@@ -100,7 +100,7 @@ function readLinkAnnotation(doc: PdfObjectsDocument, item: PdfValue): PdfLinkAnn
  *  on; an `/Annots` array we cannot read gives no link on the page. */
 export function readPageLinkAnnotations(doc: PdfObjectsDocument, page: PdfPageEntry): PdfLinkAnnotation[] {
   const links: PdfLinkAnnotation[] = [];
-  const annotations = readOptionalPart(() => doc.resolve(page.dict.get("Annots")));
+  const annotations = readOptionalPart(() => doc.resolve(page.dictionary.get("Annots")));
   if (annotations?.kind !== "array") return links;
   for (const item of annotations.items) {
     const link = readOptionalPart(() => readLinkAnnotation(doc, item));

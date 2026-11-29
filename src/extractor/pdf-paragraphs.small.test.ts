@@ -100,7 +100,7 @@ describe("paragraphsFromSegment — un morceau en italique porte la marque `em` 
       [
         [
           { text: "dont", x: 0, y: 100, width: 20, fontSize: 8 },
-          { text: "Adieu à Terminus", x: 25, y: 100, width: 70, fontSize: 8, italic: true },
+          { text: "Adieu à Terminus", x: 25, y: 100, width: 70, fontSize: 8, isItalic: true },
         ],
       ],
       reading(() => false),

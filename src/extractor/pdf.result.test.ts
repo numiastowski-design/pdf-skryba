@@ -25,7 +25,7 @@ describe("extractPdf: the keys of the result", () => {
     const result = await extractPdf(await textPdf(false));
     expect(Object.keys(result).sort()).toEqual([
       "cost",
-      "docFacts",
+      "documentFacts",
       "flattenedGridPages",
       "imageLossByPage",
       "pages",

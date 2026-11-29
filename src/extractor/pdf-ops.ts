@@ -23,12 +23,12 @@ import type { Matrix2D } from "../layout/geometry";
 /**
  * An operation of the stream, NAMED, with its arguments unfolded.
  *
- * `args` is a `Matrix2D` for `transform` and `setTextMatrix`, and the raw
+ * `operands` is a `Matrix2D` for `transform` and `setTextMatrix`, and the raw
  * argument for everything else — see "what is not normalised".
  */
 export interface PdfOperator {
-  op: string;
-  args: unknown;
+  operator: string;
+  operands: unknown;
 }
 
 /** The operations whose argument IS a matrix, and which are therefore the only ones
@@ -190,9 +190,9 @@ export function decodeOperators(
     const name = nameByCode.get(opList.fnArray[index]!);
     if (name === undefined) continue;
     const rawArgs = opList.argsArray[index];
-    if (MATRIX_OPERATORS.has(name)) decoded.push({ op: name, args: readMatrixOperand(rawArgs) });
-    else if (name === "constructPath") decoded.push({ op: name, args: readPathOperand(rawArgs, OPS) });
-    else decoded.push({ op: name, args: rawArgs });
+    if (MATRIX_OPERATORS.has(name)) decoded.push({ operator: name, operands: readMatrixOperand(rawArgs) });
+    else if (name === "constructPath") decoded.push({ operator: name, operands: readPathOperand(rawArgs, OPS) });
+    else decoded.push({ operator: name, operands: rawArgs });
   }
   return decoded;
 }

@@ -36,7 +36,7 @@ const glyph = (text: string, x: number): GlyphFragment => ({
   runId: 0,
   isSpace: false,
   paintCount: 1,
-  stroked: false,
+  isStroked: false,
 });
 const run = (text: string, x: number, width: number): PdfTextRun => ({
   text,
@@ -48,11 +48,10 @@ const run = (text: string, x: number, width: number): PdfTextRun => ({
   matrix: { a: 20, b: 0, c: 0, d: 20, e: x, f: 700 },
   fontId: undefined,
   weight: "normal",
-  rotated: false,
+  isRotated: false,
   hasEOL: false,
-  dir: "ltr",
   markedContentId: undefined,
-  artifact: false,
+  isArtifact: false,
 });
 const timed = <T>(fn: () => T): { value: T; ms: number } => {
   const start = performance.now();

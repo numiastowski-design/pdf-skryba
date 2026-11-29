@@ -37,17 +37,17 @@ function report(path: string): void {
   }
 
   let pageNumber = 0;
-  for (const page of doc.pages()) {
+  for (const page of doc.readPages()) {
     pageNumber += 1;
-    const contents: PdfValue | undefined = doc.resolve(page.dict.get("Contents"));
+    const contents: PdfValue | undefined = doc.resolve(page.dictionary.get("Contents"));
     const streams = contents?.kind === "array" ? contents.items.map((item) => doc.resolve(item)) : [contents];
     for (const [index, stream] of streams.entries()) {
       if (stream?.kind !== "stream") continue;
       let data: Uint8Array;
       try {
-        data = doc.streamBytes(stream);
+        data = doc.readStreamBytes(stream);
       } catch (error) {
-        const filter = JSON.stringify(stream.dict.get("Filter"));
+        const filter = JSON.stringify(stream.dictionary.get("Filter"));
         console.log(
           `${path}\n  p${pageNumber} flux ${index} NON DÉCODÉ : ${(error as Error).message} — /Filter ${filter}`,
         );

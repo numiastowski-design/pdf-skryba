@@ -16,7 +16,7 @@ const glyph = (text: string, x: number, width = 10, y = 700): GlyphFragment => (
   runId: 0,
   isSpace: text === " ",
   paintCount: 1,
-  stroked: false,
+  isStroked: false,
 });
 
 const textOf = (gs: readonly GlyphFragment[]): string => gs.map((g) => g.text).join("");

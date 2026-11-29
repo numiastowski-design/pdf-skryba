@@ -43,7 +43,7 @@ function main(): void {
 
   let verdict: string;
   try {
-    const pages = openPdfObjects(bytes).pages();
+    const pages = openPdfObjects(bytes).readPages();
     verdict = `lu, ${pages.length} pages`;
   } catch (error) {
     verdict = error instanceof PdfObjectsRefusal ? `refus ${error.reason}` : `défaut ${(error as Error).name}`;

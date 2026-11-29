@@ -22,11 +22,11 @@ const readName = (value: PdfValue | undefined): string | undefined =>
   value?.kind === "name" ? value.value : undefined;
 
 /** The identifier prefix of a page object: `p` then its `formatReferenceKey`. */
-const idPrefixOfReference = (reference: { readonly num: number; readonly gen: number }): string =>
+const idPrefixOfReference = (reference: { readonly objectNumber: number; readonly generationNumber: number }): string =>
   `p${formatReferenceKey(reference)}`;
 
 /** The page's identifier prefix. */
-const pageIdPrefixOf = (page: PdfPageEntry): string => idPrefixOfReference(page.ref);
+const pageIdPrefixOf = (page: PdfPageEntry): string => idPrefixOfReference(page.reference);
 
 /** Steps of `/RoleMap` followed at most: a cyclic role map does not loop. */
 const ROLE_MAP_MAX_STEPS = 10;
@@ -37,7 +37,7 @@ const STRUCTURE_MAX_DEPTH = 64;
 /** What the structure declares for this page, or `undefined` when there is nothing to walk: a page without
  *  `/StructParents`, a document with neither `/StructTreeRoot` nor `/ParentTree`. */
 export function readDeclaredStructure(doc: PdfObjectsDocument, page: PdfPageEntry): DeclaredStructure | undefined {
-  if (page.dict.get("StructParents") === undefined) return undefined;
+  if (page.dictionary.get("StructParents") === undefined) return undefined;
   let byPage = STRUCTURE_BY_DOCUMENT.get(doc);
   if (byPage === undefined) {
     byPage = walkStructureTree(doc);
@@ -54,14 +54,14 @@ const NOTHING_DECLARED: DeclaredStructure = { declaredOrder: [], noteIds: new Se
 
 /** The declared order and the notes of every page, by identifier prefix; `null` when there is nothing to walk. */
 function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, DeclaredStructure> | null {
-  const catalog = doc.dictOf(doc.trailer().get("Root"));
-  const root = doc.dictOf(catalog?.get("StructTreeRoot"));
-  if (root === undefined || doc.dictOf(root.get("ParentTree")) === undefined) return null;
+  const catalog = doc.resolveDictionary(doc.readTrailer().get("Root"));
+  const root = doc.resolveDictionary(catalog?.get("StructTreeRoot"));
+  if (root === undefined || doc.resolveDictionary(root.get("ParentTree")) === undefined) return null;
 
   const byPage = new Map<string, { declaredOrder: string[]; noteIds: Set<string> }>();
   // An element's role goes through `/RoleMap` (§14.7.3) down to a standard type: `Footnote` becomes `Note`, and a
   // `Note` element is recognised only once translated. Ten steps at most: a cyclic table does not loop.
-  const roleMap = doc.dictOf(root.get("RoleMap"));
+  const roleMap = doc.resolveDictionary(root.get("RoleMap"));
   const resolveRole = (name: string | undefined): string | undefined => {
     let current = name;
     for (let step = 0; step < ROLE_MAP_MAX_STEPS && current !== undefined; step += 1) {
@@ -143,7 +143,7 @@ function walkStructureTree(doc: PdfObjectsDocument): ReadonlyMap<string, Declare
 /** The dictionary of a structure node, or `undefined` when the node is neither a dictionary nor a stream. */
 function structureDictOf(value: PdfValue): PdfDictionary | undefined {
   if (value.kind === "dict") return value.entries;
-  if (value.kind === "stream") return value.dict;
+  if (value.kind === "stream") return value.dictionary;
   return undefined;
 }
 

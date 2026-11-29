@@ -237,7 +237,7 @@ function parseXrefStream(bytes: Uint8Array, offset: number): PdfStream {
   }
   const stream = object.value;
   if (stream.kind !== "stream") throw new PdfObjectsRefusal("xref-offset");
-  const type: PdfValue | undefined = stream.dict.get("Type");
+  const type: PdfValue | undefined = stream.dictionary.get("Type");
   if (type?.kind !== "name" || type.value !== "XRef") throw new PdfObjectsRefusal("xref-stream");
   return stream;
 }
@@ -245,13 +245,13 @@ function parseXrefStream(bytes: Uint8Array, offset: number): PdfStream {
 /** §7.5.8: the cross-reference STREAM at `offset`. Its own dictionary IS the trailer (§7.5.8.2). */
 function readStreamSection(bytes: Uint8Array, offset: number, spend: SpendBytes): XrefSection {
   const stream = parseXrefStream(bytes, offset);
-  const shape = readStreamShape(stream.dict);
+  const shape = readStreamShape(stream.dictionary);
   const data = decodeStream(bytes, stream);
   // Paid BEFORE being read: it is the decompression that costs, and a section that inflates must be counted even if
   // its shape makes it refused on the next line.
   spend(data.length);
   if (shape.total * shape.rowBytes > data.length) throw new PdfObjectsRefusal("xref-stream");
-  return { entries: readStreamRows(data, shape), trailer: stream.dict };
+  return { entries: readStreamRows(data, shape), trailer: stream.dictionary };
 }
 
 /** §7.5.8.3: the rows of a decoded cross-reference stream, one per object of its `/Index` ranges; the first row to

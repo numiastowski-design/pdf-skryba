@@ -93,9 +93,6 @@ export const isParagraphJoinNoWorse = (before: ConservationVerdict, after: Conse
   after.gluedWords <= before.gluedWords &&
   after.unmatchedPageWords <= before.unmatchedPageWords;
 
-/** @deprecated Since 0.11.0: use {@link isParagraphJoinNoWorse}, the same function. Removed in 1.0. */
-export const joinNoWorse = isParagraphJoinNoWorse;
-
 /**
  * The joins this rule proves, as edits for the caller to apply to its own page; it writes nothing, since joining two
  * paragraphs is knowledge of one markup.

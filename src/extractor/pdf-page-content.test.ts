@@ -47,12 +47,12 @@ const latin1 = (s: string): Uint8Array => Uint8Array.from(Buffer.from(s, "latin1
 describe("pageContentOf : le contenu d'une page, en un seul flux", () => {
   it("joint les flux d'un tableau /Contents, chacun suivi d'un saut de ligne (§7.7.3.3)", () => {
     const doc = openPdfObjects(pdfOfContents([{ data: latin1("q") }, { data: latin1("Q") }]));
-    expect(Buffer.from(pageContentOf(doc, doc.pages()[0]!)).toString("latin1")).toBe("q\nQ\n");
+    expect(Buffer.from(pageContentOf(doc, doc.readPages()[0]!)).toString("latin1")).toBe("q\nQ\n");
   });
 
   it("une page sans /Contents n'a aucun octet", () => {
     const doc = openPdfObjects(pdfOfContents([]));
-    expect(pageContentOf(doc, doc.pages()[0]!).length).toBe(0);
+    expect(pageContentOf(doc, doc.readPages()[0]!).length).toBe(0);
   });
 
   it("🔴 deux flux de 40 Mo (80 Mo ensemble, au-delà du plafond d'un flux de 64 Mo) sont refusés (content-too-long)", () => {
@@ -64,7 +64,7 @@ describe("pageContentOf : le contenu d'une page, en un seul flux", () => {
         { data: forty, flate: true },
       ]),
     );
-    const page = doc.pages()[0]!;
+    const page = doc.readPages()[0]!;
     let refusal: unknown;
     try {
       pageContentOf(doc, page);
@@ -83,6 +83,6 @@ describe("pageContentOf : le contenu d'une page, en un seul flux", () => {
         { data: forty, flate: true },
       ]),
     );
-    expect(() => readPageOperators(doc, doc.pages()[0]!)).toThrow(PdfObjectsRefusal);
+    expect(() => readPageOperators(doc, doc.readPages()[0]!)).toThrow(PdfObjectsRefusal);
   });
 });

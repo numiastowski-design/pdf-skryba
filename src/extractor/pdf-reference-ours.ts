@@ -29,7 +29,7 @@ export function buildReferenceTextRuns(
     group = [];
   };
   for (const glyph of glyphs) {
-    if (glyph.hidden !== undefined) continue;
+    if (glyph.hiddenReason !== undefined) continue;
     if (group.length > 0 && group[0]!.runId !== glyph.runId) closeGroup();
     group.push(glyph);
   }
@@ -61,16 +61,16 @@ function copyOverpaintedRuns(group: readonly GlyphFragment[], pageObjectId: stri
 /** The reference run of one group of glyphs, all painted by one operator. */
 function buildReferenceRun(group: readonly GlyphFragment[], pageObjectId: string | undefined): PdfReferenceTextRun {
   const first = group[0]!;
-  const middle = group.reduce((sum, glyph) => sum + glyph.y + glyph.height / 2, 0) / group.length;
+  const verticalCentre = group.reduce((sum, glyph) => sum + glyph.y + glyph.height / 2, 0) / group.length;
   const isRotated = group.some(
     (glyph) => Math.abs(glyph.matrix.b) > UPRIGHT_EPSILON || Math.abs(glyph.matrix.c) > UPRIGHT_EPSILON,
   );
   const mcid = first.mcid;
   return {
     text: group.map((glyph) => glyph.text).join(""),
-    middle,
-    ...(first.artifact === true ? { artifact: true as const } : {}),
+    verticalCentre,
+    ...(first.isArtifact === true ? { isArtifact: true as const } : {}),
     ...(mcid !== undefined && pageObjectId !== undefined ? { markedContentId: `${pageObjectId}_mc${mcid}` } : {}),
-    ...(isRotated ? { rotated: true as const } : {}),
+    ...(isRotated ? { isRotated: true as const } : {}),
   };
 }

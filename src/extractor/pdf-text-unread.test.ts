@@ -154,9 +154,9 @@ describe("pdf-text-unread: the reading says which pages lost their text", () => 
     const vision: VisionPort = {
       analyzeDocument: () => Promise.resolve([{ text: "Read by the model", confidence: 0.99 }]),
     };
-    const withAi = await extractPdfWithVision(await threePages([2]), vision, { ocr: true });
+    const withAi = await extractPdfWithVision(await threePages([2]), vision, { canUseOcr: true });
     expect(unreadOf(withAi.notices)).toEqual([]);
-    const without = await extractPdfWithVision(await threePages([2]), vision, { ocr: false });
+    const without = await extractPdfWithVision(await threePages([2]), vision, { canUseOcr: false });
     expect(unreadOf(without.notices)).toEqual([
       { kind: "pdf-text-unread", reason: "unexpected", count: 1, pages: [{ from: 2, to: 2 }], more: 0 },
     ]);
@@ -178,8 +178,8 @@ describe("a PDF no page of which could be read is refused as unreadable, never a
     );
 
   it.each([
-    ["the AI off (the sync, `pdf-skryba` by default)", { ocr: false }],
-    ["the AI off and scans published as images (the upload)", { ocr: false, scanAsImages: true }],
+    ["the AI off (the sync, `pdf-skryba` by default)", { canUseOcr: false }],
+    ["the AI off and scans published as images (the upload)", { canUseOcr: false, shouldReturnScansAsImages: true }],
   ] as const)(
     "🔴 every page unread, %s: refused EXTRACT_FAILED, never SCANNED_PDF_NEEDS_AI_OCR",
     async (_name, opts) => {
@@ -193,24 +193,28 @@ describe("a PDF no page of which could be read is refused as unreadable, never a
 
   it("🔴 pages without any text (scans) beside unread pages, no page read: refused EXTRACT_FAILED, not published as images", async () => {
     const bytes = await pdfWithUnreadPages(3, { vertical: [1], textless: [2, 3] });
-    expect(await outcomeOf(extractPdfWithVision(bytes, notAsked, { ocr: false, scanAsImages: true }))).toEqual({
+    expect(
+      await outcomeOf(extractPdfWithVision(bytes, notAsked, { canUseOcr: false, shouldReturnScansAsImages: true })),
+    ).toEqual({
       code: "EXTRACT_FAILED",
     });
-    expect(await outcomeOf(extractPdfWithVision(bytes, notAsked, { ocr: false }))).toEqual({ code: "EXTRACT_FAILED" });
+    expect(await outcomeOf(extractPdfWithVision(bytes, notAsked, { canUseOcr: false }))).toEqual({
+      code: "EXTRACT_FAILED",
+    });
   }, 60_000);
 
   it("witness: a scan alone keeps its rules — published as images by the upload, refused « needs the AI » by the sync", async () => {
     const bytes = await pdfWithUnreadPages(3, { textless: [1, 2, 3] });
-    const asImages = await extractPdfWithVision(bytes, notAsked, { ocr: false, scanAsImages: true });
+    const asImages = await extractPdfWithVision(bytes, notAsked, { canUseOcr: false, shouldReturnScansAsImages: true });
     expect(asImages.scannedPages).toBe(3);
-    expect(await outcomeOf(extractPdfWithVision(bytes, notAsked, { ocr: false }))).toEqual({
+    expect(await outcomeOf(extractPdfWithVision(bytes, notAsked, { canUseOcr: false }))).toEqual({
       code: "SCANNED_PDF_NEEDS_AI_OCR",
       scannedPageCount: 3,
     });
   }, 60_000);
 
   it("witness: one page read beside unread pages is published, with the notice, and no page of it counts as scanned", async () => {
-    const read = await extractPdfWithVision(await pdfWithVerticalPages(3, [1, 2]), notAsked, { ocr: false });
+    const read = await extractPdfWithVision(await pdfWithVerticalPages(3, [1, 2]), notAsked, { canUseOcr: false });
     expect(unreadOf(read.notices)).toEqual([
       { kind: "pdf-text-unread", reason: "unsupported", count: 2, pages: [{ from: 1, to: 2 }], more: 0 },
     ]);
@@ -220,15 +224,15 @@ describe("a PDF no page of which could be read is refused as unreadable, never a
   it("🔴 the facts the file gives about itself list no unread page among its scanned pages", async () => {
     // Failure value: [0, 1], the two unread pages called scans.
     const read = await extractPdf(await pdfWithVerticalPages(3, [1, 2]));
-    expect(read.docFacts.scannedPageIndices ?? []).toEqual([]);
+    expect(read.documentFacts.scannedPageIndices ?? []).toEqual([]);
   }, 60_000);
 
   it("every page unread, the AI on and reading them: published, the AI's text counts as read", async () => {
     const vision: VisionPort = {
       analyzeDocument: () => Promise.resolve([1, 2, 3].map(() => ({ text: "Read by the model", confidence: 0.99 }))),
     };
-    const read = await extractPdfWithVision(await pdfWithVerticalPages(3, [1, 2, 3]), vision, { ocr: true });
-    expect(JSON.stringify(read.doc)).toContain("Read by the model");
+    const read = await extractPdfWithVision(await pdfWithVerticalPages(3, [1, 2, 3]), vision, { canUseOcr: true });
+    expect(JSON.stringify(read.document)).toContain("Read by the model");
     expect(unreadOf(read.notices)).toEqual([]);
   }, 60_000);
 });
@@ -255,7 +259,7 @@ describe("classifyTextUnreadReason: the error is classified, then dropped", () =
     // Failure value: `damaged`, what an `EXTRACT_FAILED` thrown there gave — the file is not at fault, our boundary is.
     let thrown: unknown;
     try {
-      readGlyphs([{ op: "transform", args: [1, 0, 0, 1, 0, 0] }]);
+      readGlyphs([{ operator: "transform", operands: [1, 0, 0, 1, 0, 0] }]);
     } catch (error) {
       thrown = error;
     }
@@ -368,11 +372,13 @@ describe("a scan with an OCR layer: unread pages are not scans, its never-publis
   it("🔴 its unread pages count in no scanned figure: not in the refusal, not in the row", async () => {
     // Failure value: 3, every page of the scan, the two unread ones included.
     const bytes = await joined(archive(), await pdfWithVerticalPages(2, [1, 2]));
-    await expect(extractPdfWithVision(bytes, notAsked, { ocr: false })).rejects.toMatchObject({
+    await expect(extractPdfWithVision(bytes, notAsked, { canUseOcr: false })).rejects.toMatchObject({
       code: "SCANNED_PDF_NEEDS_AI_OCR",
       scannedPageCount: 1,
     });
-    expect((await extractPdfWithVision(bytes, notAsked, { ocr: false, scanAsImages: true })).scannedPages).toBe(1);
+    expect(
+      (await extractPdfWithVision(bytes, notAsked, { canUseOcr: false, shouldReturnScansAsImages: true })).scannedPages,
+    ).toBe(1);
   }, 60_000);
 
   it("🔴 an unreadable font in the OCR layer of a scan raises no `font` notice: that layer is never published", async () => {

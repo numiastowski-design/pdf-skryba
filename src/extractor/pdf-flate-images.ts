@@ -57,7 +57,7 @@ function isFlateDictSupported(doc: PdfObjectsDocument, dict: PdfDictionary): boo
   const bitsPerComponent = readNumber(doc.resolve(dict.get("BitsPerComponent")));
   if (bitsPerComponent !== 1 && bitsPerComponent !== 2 && bitsPerComponent !== 4 && bitsPerComponent !== 8)
     return false;
-  const decodeParms = doc.dictOf(doc.resolve(dict.get("DecodeParms")));
+  const decodeParms = doc.resolveDictionary(doc.resolve(dict.get("DecodeParms")));
   return decodeParms === undefined || !decodeParms.has("Predictor");
 }
 
@@ -158,7 +158,7 @@ function buildPixels(samples: Uint8Array, alpha: Uint8Array | undefined, layout:
 function readSamples(doc: PdfObjectsDocument, stream: PdfStream, layout: FlateLayout): Uint8Array | undefined {
   let samples: Uint8Array;
   try {
-    samples = doc.streamBytes(stream);
+    samples = doc.readStreamBytes(stream);
   } catch (error) {
     // A refusal for security refuses the document; the others leave the picture unread.
     rethrowSecurityRefusal(error);
@@ -192,14 +192,14 @@ export function decodeFlateImageObject(
   name: string,
   kinds: { rgb: number; rgba: number },
 ): DecodedImageObject | undefined {
-  const xobjects = doc.dictOf(scope.resources?.get("XObject"));
+  const xobjects = doc.resolveDictionary(scope.resources?.get("XObject"));
   const declared = xobjects?.get(name);
   const stream = doc.resolve(declared);
-  if (stream?.kind !== "stream" || !isFlateDictSupported(doc, stream.dict)) return undefined;
-  const layout = readFlateLayout(doc, stream.dict);
+  if (stream?.kind !== "stream" || !isFlateDictSupported(doc, stream.dictionary)) return undefined;
+  const layout = readFlateLayout(doc, stream.dictionary);
   if (layout === undefined) return undefined;
   // The mask is read BEFORE the samples: a picture refused for its mask then costs no inflating at all.
-  const mask = readSoftMask(doc, stream.dict, layout);
+  const mask = readSoftMask(doc, stream.dictionary, layout);
   if (mask === undefined) return undefined;
   const samples = readSamples(doc, stream, layout);
   if (samples === undefined) return undefined;

@@ -17,7 +17,7 @@ const fixture = (name: string) => new Uint8Array(readFileSync(join(here, "../../
 /** The blocks of the page tabs, in page order (the tab layout wraps every page in `tabs`). */
 const flatBlocks = (blocks: readonly IRBlock[]): IRBlock[] =>
   blocks.flatMap((b) => (b.kind === "tabs" ? b.tabs.flatMap((t) => t.blocks) : [b]));
-const blocksOf = (read: { doc: { blocks: readonly IRBlock[] } }): IRBlock[] => flatBlocks(read.doc.blocks);
+const blocksOf = (read: { document: { blocks: readonly IRBlock[] } }): IRBlock[] => flatBlocks(read.document.blocks);
 
 describe("ocrScannedPages (real corpus fixtures, mocked vision)", () => {
   /**
@@ -112,42 +112,44 @@ describe("extractPdfWithVision (merge, real fixture)", () => {
       return Array.from({ length: pageCount }, (_, i) => ({ text: `ocr page ${i}`, confidence: 0.95 }));
     };
 
-    const { doc } = await extractPdfWithVision(bytes, vision);
+    const { document } = await extractPdfWithVision(bytes, vision);
     // Digital page 0's blocks come first (real extracted text, non-trivial
     // length), followed by the two OCR'd paragraphs — never reordered.
-    expect(flatBlocks(doc.blocks).length).toBeGreaterThan(2);
-    const blocks = flatBlocks(doc.blocks);
+    expect(flatBlocks(document.blocks).length).toBeGreaterThan(2);
+    const blocks = flatBlocks(document.blocks);
     const last = blocks[blocks.length - 1];
     expect(last?.kind).toBe("paragraph");
     if (last?.kind === "paragraph") expect(last.inlines[0]?.text).toContain("ocr page");
   });
 
-  // OCR on request (01/10/2026): without `ocr`, the pages with no text layer are
+  // OCR on request (01/10/2026): with `canUseOcr: false`, the pages with no text layer are
   // counted, never sent to vision, and keep what the file gives (nothing, here).
-  it("ocr:false — 05d: vision never called, the digital page kept, the 2 scanned pages counted", async () => {
+  it("canUseOcr: false — 05d: vision never called, the digital page kept, the 2 scanned pages counted", async () => {
     const vision = new FakeVisionPort();
-    const { doc, scannedPages } = await extractPdfWithVision(fixture("05d-Dossier-Mixte.pdf"), vision, { ocr: false });
+    const { document, scannedPages } = await extractPdfWithVision(fixture("05d-Dossier-Mixte.pdf"), vision, {
+      canUseOcr: false,
+    });
     expect(vision.documentCallCount).toBe(0);
     expect(scannedPages).toBe(2);
-    expect(doc.blocks.length).toBeGreaterThan(0);
+    expect(document.blocks.length).toBeGreaterThan(0);
   });
 
-  it("ocr:false — a scan of 12 pages (no page limit of its own any more) is refused for needing the AI", async () => {
+  it("canUseOcr: false — a scan of 12 pages (no page limit of its own any more) is refused for needing the AI", async () => {
     const source = await PDFDocument.load(fixture("05b-Archive-Scannee-40p.pdf"));
     const twelve = await PDFDocument.create();
     for (const page of await twelve.copyPages(source, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])) twelve.addPage(page);
-    await expect(extractPdfWithVision(await twelve.save(), new FakeVisionPort(), { ocr: false })).rejects.toMatchObject(
-      { code: "SCANNED_PDF_NEEDS_AI_OCR" },
-    );
+    await expect(
+      extractPdfWithVision(await twelve.save(), new FakeVisionPort(), { canUseOcr: false }),
+    ).rejects.toMatchObject({ code: "SCANNED_PDF_NEEDS_AI_OCR" });
   });
 
   // Fully scanned PDFs need AI OCR to be published (03/10/2026, features/scanned-pdf-publication.feature).
-  it("ocr:false — a PDF of several pages, every one scanned, is REFUSED with the page counts (nothing is read)", async () => {
+  it("canUseOcr: false — a PDF of several pages, every one scanned, is REFUSED with the page counts (nothing is read)", async () => {
     const source = await PDFDocument.load(fixture("05b-Archive-Scannee-40p.pdf"));
     const three = await PDFDocument.create();
     for (const page of await three.copyPages(source, [0, 1, 2])) three.addPage(page);
     const vision = new FakeVisionPort();
-    await expect(extractPdfWithVision(await three.save(), vision, { ocr: false })).rejects.toMatchObject({
+    await expect(extractPdfWithVision(await three.save(), vision, { canUseOcr: false })).rejects.toMatchObject({
       code: "SCANNED_PDF_NEEDS_AI_OCR",
       pageCount: 3,
       scannedPageCount: 3,
@@ -155,11 +157,11 @@ describe("extractPdfWithVision (merge, real fixture)", () => {
     expect(vision.documentCallCount).toBe(0);
   });
 
-  it("ocr:false — one page with no text is a scan too: refused, nothing read", async () => {
+  it("canUseOcr: false — one page with no text is a scan too: refused, nothing read", async () => {
     const vision = new FakeVisionPort();
-    await expect(extractPdfWithVision(fixture("05c-Scan-Illisible.pdf"), vision, { ocr: false })).rejects.toMatchObject(
-      { code: "SCANNED_PDF_NEEDS_AI_OCR", pageCount: 1, scannedPageCount: 1 },
-    );
+    await expect(
+      extractPdfWithVision(fixture("05c-Scan-Illisible.pdf"), vision, { canUseOcr: false }),
+    ).rejects.toMatchObject({ code: "SCANNED_PDF_NEEDS_AI_OCR", pageCount: 1, scannedPageCount: 1 });
     expect(vision.documentCallCount).toBe(0);
   });
 
@@ -191,15 +193,15 @@ describe("extractPdfWithVision (merge, real fixture)", () => {
   it("returns the plain digital IRDoc unchanged when nothing is scanned (05a)", async () => {
     const bytes = fixture("05a-Rapport-Annuel-Digital.pdf");
     const vision = new FakeVisionPort();
-    const { doc } = await extractPdfWithVision(bytes, vision);
+    const { document } = await extractPdfWithVision(bytes, vision);
     expect(vision.documentCallCount).toBe(0); // vision never called — nothing to OCR
-    expect(doc.blocks.length).toBeGreaterThan(0);
+    expect(document.blocks.length).toBeGreaterThan(0);
   });
 });
 
-// « Convert with AI » (docs/CONCEPTION-TROIS-MODES.md §3, 19/10/2026): `readAll` sends EVERY page of a PDF with text to the AI,
+// « Convert with AI » (docs/CONCEPTION-TROIS-MODES.md §3, 19/10/2026): `shouldReadAllPages` sends EVERY page of a PDF with text to the AI,
 // whose text replaces our reading. Failure value: the AI never called (a digital PDF has no page without text).
-describe("extractPdfWithVision — readAll (« Convert with AI »)", () => {
+describe("extractPdfWithVision — shouldReadAllPages (« Convert with AI »)", () => {
   it("a digital PDF: every page goes to the AI, and the AI's words are published", async () => {
     const bytes = fixture("05a-Rapport-Annuel-Digital.pdf");
     const { pages } = await extractPdf(bytes);
@@ -210,14 +212,17 @@ describe("extractPdfWithVision — readAll (« Convert with AI »)", () => {
       sent.push(count);
       return Array.from({ length: count }, (_, i) => ({ text: `aireadword${i}`, confidence: 0.95 }));
     };
-    const read = await extractPdfWithVision(bytes, vision, { readAll: true });
+    const read = await extractPdfWithVision(bytes, vision, { shouldReadAllPages: true });
     expect(sent.reduce((a, b) => a + b, 0)).toBe(pages.length);
     expect(JSON.stringify(blocksOf(read))).toContain("aireadword0");
   });
 
-  it("readAll with the AI turned off (ocr: false): the AI is never called", async () => {
+  it("shouldReadAllPages with the AI turned off (canUseOcr: false): the AI is never called", async () => {
     const vision = new FakeVisionPort();
-    await extractPdfWithVision(fixture("05a-Rapport-Annuel-Digital.pdf"), vision, { readAll: true, ocr: false });
+    await extractPdfWithVision(fixture("05a-Rapport-Annuel-Digital.pdf"), vision, {
+      shouldReadAllPages: true,
+      canUseOcr: false,
+    });
     expect(vision.documentCallCount).toBe(0);
   });
 });
@@ -234,7 +239,9 @@ describe("page counts recorded at opening", () => {
   });
 
   it("a mixed PDF counts only its pages WITHOUT text (05d: 3 pages, 2 of them scanned)", async () => {
-    const read = await extractPdfWithVision(fixture("05d-Dossier-Mixte.pdf"), new FakeVisionPort(), { ocr: false });
+    const read = await extractPdfWithVision(fixture("05d-Dossier-Mixte.pdf"), new FakeVisionPort(), {
+      canUseOcr: false,
+    });
     expect({ pages: read.pageCount, scanned: read.scannedPages }).toEqual({ pages: 3, scanned: 2 });
   });
 
@@ -242,13 +249,13 @@ describe("page counts recorded at opening", () => {
     const source = await PDFDocument.load(fixture("05b-Archive-Scannee-40p.pdf"));
     const twelve = await PDFDocument.create();
     for (const page of await twelve.copyPages(source, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])) twelve.addPage(page);
-    await expect(extractPdfWithVision(await twelve.save(), new FakeVisionPort(), { ocr: false })).rejects.toMatchObject(
-      {
-        code: "SCANNED_PDF_NEEDS_AI_OCR",
-        pageCount: 12,
-        scannedPageCount: 12,
-      },
-    );
+    await expect(
+      extractPdfWithVision(await twelve.save(), new FakeVisionPort(), { canUseOcr: false }),
+    ).rejects.toMatchObject({
+      code: "SCANNED_PDF_NEEDS_AI_OCR",
+      pageCount: 12,
+      scannedPageCount: 12,
+    });
   });
 
   it("a mixed PDF (2 pages with text, 11 without) is no scan: published with the AI off, 11 pages counted", async () => {
@@ -258,7 +265,7 @@ describe("page counts recorded at opening", () => {
     for (const page of await mixed.copyPages(digital, [0, 1])) mixed.addPage(page);
     for (const page of await mixed.copyPages(scan, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])) mixed.addPage(page);
     const vision = new FakeVisionPort();
-    const read = await extractPdfWithVision(await mixed.save(), vision, { ocr: false });
+    const read = await extractPdfWithVision(await mixed.save(), vision, { canUseOcr: false });
     expect({ pages: read.pageCount, scanned: read.scannedPages }).toEqual({ pages: 13, scanned: 11 });
     expect(vision.documentCallCount).toBe(0);
   });
@@ -266,7 +273,7 @@ describe("page counts recorded at opening", () => {
   it("the page-count refusal carries the page count (the scanned count is not known: nothing was read)", async () => {
     // A 15-page ceiling is the CALLER's and is asked for (09/11/2026): the reader holds none of its own.
     const error = await extractPdfWithVision(fixture("05b-Archive-Scannee-40p.pdf"), new FakeVisionPort(), {
-      ocr: false,
+      canUseOcr: false,
       limits: PAGE_SIZED_LIMITS,
     }).catch((e: unknown) => e);
     expect(error).toMatchObject({ code: "DOCUMENT_TOO_MANY_PAGES", pageCount: 40 });
@@ -301,7 +308,7 @@ describe("a scan carrying an invisible OCR layer", () => {
 
   it("AI off: refused, nothing read", async () => {
     const vision = new FakeVisionPort();
-    await expect(extractPdfWithVision(ocrArchive(), vision, { ocr: false })).rejects.toMatchObject({
+    await expect(extractPdfWithVision(ocrArchive(), vision, { canUseOcr: false })).rejects.toMatchObject({
       code: "SCANNED_PDF_NEEDS_AI_OCR",
       pageCount: 1,
       scannedPageCount: 1,
@@ -324,7 +331,7 @@ describe("a scan carrying an invisible OCR layer", () => {
 
   it("an OCR layer on one page of three, the others with no text: a scan (AI off refuses, AI on sends all 3 pages)", async () => {
     const bytes = await mixedOcr();
-    await expect(extractPdfWithVision(bytes, new FakeVisionPort(), { ocr: false })).rejects.toMatchObject({
+    await expect(extractPdfWithVision(bytes, new FakeVisionPort(), { canUseOcr: false })).rejects.toMatchObject({
       code: "SCANNED_PDF_NEEDS_AI_OCR",
       pageCount: 3,
     });
@@ -364,7 +371,7 @@ describe("a page with no text in a document that is no scan", () => {
 
   it("AI off: the page's picture is published as an image block, after the digital pages, its bytes among the images", async () => {
     const vision = new FakeVisionPort();
-    const read = await extractPdfWithVision(await digitalThenScan(archive, [0]), vision, { ocr: false });
+    const read = await extractPdfWithVision(await digitalThenScan(archive, [0]), vision, { canUseOcr: false });
     expect(vision.documentCallCount).toBe(0);
     expect({ pages: read.pageCount, scanned: read.scannedPages }).toEqual({ pages: 3, scanned: 1 });
     const pictures = imageBlocks(blocksOf(read));

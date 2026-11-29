@@ -30,7 +30,7 @@ export function parsedFormOf(doc: PdfObjectsDocument, form: PdfStream): readonly
     form,
     () => cost,
     () => {
-      const bytes = doc.streamBytes(form);
+      const bytes = doc.readStreamBytes(form);
       const { ops, nodes } = tokenizeContent(bytes);
       cost = bytes.length + ops.length * HEAP_BYTES_PER_OPERATOR + nodes * HEAP_BYTES_PER_NODE;
       return ops;
@@ -59,7 +59,7 @@ export function pageContentOf(doc: PdfObjectsDocument, page: PdfPageEntry): Uint
 
 /** The one stream a page's `/Contents` is made of, or `undefined` when it is several (or none). */
 function soleContentStream(doc: PdfObjectsDocument, page: PdfPageEntry): PdfStream | undefined {
-  const contents = doc.resolve(page.dict.get("Contents"));
+  const contents = doc.resolve(page.dictionary.get("Contents"));
   let sole = contents;
   if (contents?.kind === "array") sole = contents.items.length === 1 ? doc.resolve(contents.items[0]) : undefined;
   return sole?.kind === "stream" ? sole : undefined;
@@ -68,19 +68,19 @@ function soleContentStream(doc: PdfObjectsDocument, page: PdfPageEntry): PdfStre
 /** A stream with no filter, in a file that is not encrypted, decodes to a VIEW of the file: it holds no memory of its
  *  own. Every doubt prices in full. */
 function isViewOnFile(doc: PdfObjectsDocument, stream: PdfStream | undefined): boolean {
-  return stream !== undefined && !doc.trailer().has("Encrypt") && stream.dict.get("Filter") === undefined;
+  return stream !== undefined && !doc.readTrailer().has("Encrypt") && stream.dictionary.get("Filter") === undefined;
 }
 
 /** The page's content streams decoded and joined, each followed by a line feed; the bound is checked as each is added. */
 function decodedPageContent(doc: PdfObjectsDocument, page: PdfPageEntry): Uint8Array {
-  const contents = doc.resolve(page.dict.get("Contents"));
+  const contents = doc.resolve(page.dictionary.get("Contents"));
   if (contents === undefined) return new Uint8Array(0);
   const streams = contents.kind === "array" ? contents.items.map((item) => doc.resolve(item)) : [contents];
   const parts: Uint8Array[] = [];
   let total = 0;
   for (const stream of streams) {
     if (stream?.kind !== "stream") continue;
-    const bytes = doc.streamBytes(stream);
+    const bytes = doc.readStreamBytes(stream);
     total += bytes.length + 1;
     if (total > MAX_DECODED_STREAM_BYTES) throw new PdfObjectsRefusal("content-too-long");
     parts.push(bytes);

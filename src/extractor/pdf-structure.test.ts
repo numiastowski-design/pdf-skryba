@@ -42,7 +42,7 @@ function pdfWithStructure(
 
 const readPage = (bytes: Uint8Array) => {
   const doc = openPdfObjects(bytes);
-  return readDeclaredStructure(doc, doc.pages()[0]!);
+  return readDeclaredStructure(doc, doc.readPages()[0]!);
 };
 
 describe("declaredStructureOf: the declared order of a page, and its notes", () => {

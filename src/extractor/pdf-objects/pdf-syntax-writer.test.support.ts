@@ -21,7 +21,7 @@ export type ValueModel =
   | { readonly kind: "name"; readonly value: string }
   | { readonly kind: "array"; readonly items: readonly ValueModel[] }
   | { readonly kind: "dict"; readonly entries: readonly (readonly [string, ValueModel])[] }
-  | { readonly kind: "ref"; readonly num: number; readonly gen: number };
+  | { readonly kind: "ref"; readonly objectNumber: number; readonly generationNumber: number };
 
 export type OpModel =
   | { readonly kind: "op"; readonly op: string; readonly operands: readonly ValueModel[] }
@@ -365,7 +365,11 @@ function valuePieces(model: ValueModel, choices: Choices): Piece[] {
       return dictPieces(model.entries, choices);
     case "ref":
       // §7.3.10: three tokens; a comment may sit between them like any separator.
-      return [regularPiece(String(model.num)), regularPiece(String(model.gen)), regularPiece("R")];
+      return [
+        regularPiece(String(model.objectNumber)),
+        regularPiece(String(model.generationNumber)),
+        regularPiece("R"),
+      ];
     default:
       throw new Error("unknown model");
   }
@@ -461,8 +465,8 @@ const stringArb = fc
 /** §7.3.10 and Annex C: object number 1 to 8 388 607, generation 0 to 65 535. */
 const refArb = fc.record({
   kind: fc.constant("ref" as const),
-  num: fc.integer({ min: 1, max: 8_388_607 }),
-  gen: fc.integer({ min: 0, max: 65_535 }),
+  objectNumber: fc.integer({ min: 1, max: 8_388_607 }),
+  generationNumber: fc.integer({ min: 0, max: 65_535 }),
 });
 
 function scalarArb(withRefs: boolean, withNull: boolean): fc.Arbitrary<ValueModel> {

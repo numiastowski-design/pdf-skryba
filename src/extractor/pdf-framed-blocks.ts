@@ -44,13 +44,13 @@ export interface FramedSplit {
   groups: FramedGroup[];
 }
 
-/** The two ends of a fragment's BASELINE: from its origin, `width` along its writing direction. A turned run (`rotated`,
+/** The two ends of a fragment's BASELINE: from its origin, `width` along its writing direction. A turned run (`isRotated`,
  *  `pdf-source.ts`) runs along `matrix` (a, b); its `width`/`height` box describes nothing of its extent. The baseline
  *  is what decides membership: the glyphs' ascent may poke out of a frame drawn tight on the text (a large turned
  *  banner whose full-height box reaches past the frame while its baseline stands inside). */
 const computeBaseline = (run: PdfTextRun): [{ x: number; y: number }, { x: number; y: number }] => {
   const start = { x: run.x, y: run.y };
-  if (!run.rotated) return [start, { x: run.x + run.width, y: run.y }];
+  if (!run.isRotated) return [start, { x: run.x + run.width, y: run.y }];
   const directionLength = Math.hypot(run.matrix.a, run.matrix.b);
   if (directionLength === 0) return [start, start];
   return [

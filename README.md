@@ -29,13 +29,15 @@ if (path === undefined) throw new Error("usage: node read.js <file.pdf>");
 // A refusal is told by its name: that holds whichever entry, and whichever copy of the package, threw it.
 const isRefusal = (error: unknown): error is ReaderError => error instanceof Error && error.name === "ReaderError";
 
-// No AI reading here: with `ocr: false`, a page without a text layer is counted, never sent.
+// No AI reading here: with `canUseOcr: false`, a page without a text layer is counted, never sent.
 const vision = { analyzeDocument: () => Promise.reject(new Error("no AI reading configured")) };
 
 try {
-  const { doc, pageCount, notices } = await extractPdf(new Uint8Array(readFileSync(path)), vision, { ocr: false });
+  const { document, pageCount, notices } = await extractPdf(new Uint8Array(readFileSync(path)), vision, {
+    canUseOcr: false,
+  });
   console.log(`pages: ${pageCount}`);
-  const [pages] = doc.blocks;
+  const [pages] = document.blocks;
   if (pages?.kind === "tabs") console.log(`blocks on page 1: ${pages.tabs[0]?.blocks.length ?? 0}`);
   console.log(`notices: ${notices?.length ?? 0}`);
 } catch (error) {
@@ -52,18 +54,18 @@ import { readFileSync } from "node:fs";
 import { extractPdf } from "pdf-skryba";
 
 const bytes = new Uint8Array(readFileSync("report.pdf"));
-const { doc, pageCount, notices } = await extractPdf(bytes, vision, { ocr: false });
+const { document, pageCount, notices } = await extractPdf(bytes, vision, { canUseOcr: false });
 
 pageCount; // 12
-doc.blocks[0].kind; // "tabs" — one tab per page
-doc.blocks[0].tabs[0]; // its blocks: headings, paragraphs, lists, tables, images
+document.blocks[0].kind; // "tabs" — one tab per page
+document.blocks[0].tabs[0]; // its blocks: headings, paragraphs, lists, tables, images
 notices; // every part it could not read, each with a named reason
 ```
 
 ## Scanned pages: the AI reading is yours
 
 `vision` is a port you implement. It receives a small PDF holding the pages to read and returns one
-result per page, in order. With `ocr: false` a page with no text layer is counted and never read; a
+result per page, in order. With `canUseOcr: false` a page with no text layer is counted and never read; a
 file that is a scan from end to end is refused (`SCANNED_PDF_NEEDS_AI_OCR`).
 
 ```js
@@ -72,10 +74,10 @@ const vision = {
 };
 
 // Hand back the page pictures instead of refusing a full scan:
-await extractPdf(bytes, vision, { ocr: false, scanAsImages: true });
+await extractPdf(bytes, vision, { canUseOcr: false, shouldReturnScansAsImages: true });
 
 // Or let the AI read every page, text layer included:
-await extractPdf(bytes, vision, { readAll: true, languages: ["en", "fr"] });
+await extractPdf(bytes, vision, { shouldReadAllPages: true, languages: ["en", "fr"] });
 ```
 
 ## Your own ceilings
@@ -96,7 +98,7 @@ whichever copy of the package, threw the error. `pdf-skryba/light` exports the t
 
 ```js
 try {
-  await extractPdf(bytes, vision, { ocr: false });
+  await extractPdf(bytes, vision, { canUseOcr: false });
 } catch (error) {
   if (error instanceof Error && error.name === "ReaderError") {
     error.code; // "SCANNED_PDF_NEEDS_AI_OCR", "FILE_UNSAFE", "EXTRACT_FAILED"…
@@ -155,8 +157,7 @@ Four entries, two of them the minified twins of the others.
   `detectLanguage`; with the types of its options and results (`ExtractOptions`, `PdfDocumentFacts`…).
 - `pdf-skryba/light` — loads no reader. The conservation check: `textConservation`, `lostWords`,
   `placeLostPassages`, `gluedWordEdits`, `cutParagraphEdits`, `isGluedRepairNoWorse`,
-  `isParagraphJoinNoWorse`, `wordKeysOf`, `conservationKey` (`noWorse` and `joinNoWorse`, their names before
-  0.11.0, stay as deprecated aliases until 1.0). Refusals and ceilings: `ReaderError`, `MAX_PAYLOAD_BYTES`. And the types of the
+  `isParagraphJoinNoWorse`, `wordKeysOf`, `conservationKey`. Refusals and ceilings: `ReaderError`, `MAX_PAYLOAD_BYTES`. And the types of the
   representation (`IRDoc`, `IRBlock`, `TableData`…).
 - `pdf-skryba/min` and `pdf-skryba/light/min` — the same code, minified.
 

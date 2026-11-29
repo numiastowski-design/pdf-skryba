@@ -114,12 +114,12 @@ export const groupItemsIntoLines = <T extends PositionedItem>(pageItems: readonl
   // axis labels stay one line, as `pdf-columns.test.ts` pins), and each of their lines is placed at its own height among
   // the horizontal ones, after the line it falls under.
   const turned = groupIntoReseatedLines(
-    pageItems.filter((item) => item.rotated === true),
+    pageItems.filter((item) => item.isRotated === true),
     (item) => item.fontSize,
   );
   const lines = liftDropCaps(
     groupIntoReseatedLines(
-      pageItems.filter((item) => item.rotated !== true),
+      pageItems.filter((item) => item.isRotated !== true),
       (item) => item.fontSize,
     ),
   );
@@ -322,7 +322,7 @@ export const linesFromGroups = (
     const leadingCap = dropCapOf(group, hostSize);
     for (const [index, item] of group.entries()) {
       const bold = isBold(item) || item === leadingCap;
-      const italic = item.italic === true;
+      const italic = item.isItalic === true;
       const sup = isRaisedCall(item, host, hostSize);
       const separator = separators[index]!;
       // A bitmap MARKER goes before its label, as a piece of its own; it replaces nothing, the next word stays whole.

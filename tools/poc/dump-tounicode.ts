@@ -12,10 +12,10 @@ const [file, page, fontName, limit] = process.argv.slice(2);
 const doc = openPdfObjects(new Uint8Array(readFileSync(file as string)));
 const nameOf = (v: PdfValue | undefined): string | undefined => (v?.kind === "name" ? v.value : undefined);
 
-const entry = doc.pages()[Number(page) - 1];
+const entry = doc.readPages()[Number(page) - 1];
 if (entry === undefined) throw new Error(`pas de page ${page}`);
-const fonts = doc.dictOf(entry.resources?.get("Font"));
-const font = doc.dictOf(fonts?.get(fontName as string));
+const fonts = doc.resolveDictionary(entry.resources?.get("Font"));
+const font = doc.resolveDictionary(fonts?.get(fontName as string));
 if (font === undefined) throw new Error(`pas de police /${fontName} sur la page ${page}`);
 
 console.log(
@@ -27,7 +27,7 @@ const stream = doc.resolve(font.get("ToUnicode"));
 if (stream?.kind !== "stream") {
   console.log("/ToUnicode ABSENTE");
 } else {
-  const data = Buffer.from(doc.streamBytes(stream));
+  const data = Buffer.from(doc.readStreamBytes(stream));
   console.log(`/ToUnicode : ${data.length} octets décompressés\n`);
   console.log(data.subarray(0, Number(limit ?? 1200)).toString("latin1"));
 }

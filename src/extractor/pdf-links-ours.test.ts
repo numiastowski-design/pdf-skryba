@@ -36,7 +36,7 @@ const uriLink = (uri: string, extra = ""): string =>
 
 const linksOf = (annots: string[]) => {
   const doc = openPdfObjects(pdfWithAnnots(annots));
-  return readPageLinkAnnotations(doc, doc.pages()[0]!);
+  return readPageLinkAnnotations(doc, doc.readPages()[0]!);
 };
 
 describe("absoluteTargetOf: the target of a link, as pdf.js took it", () => {

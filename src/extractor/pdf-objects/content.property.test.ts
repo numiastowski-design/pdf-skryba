@@ -48,10 +48,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 /** The decoded content streams of the first page of a fixture. English first (the corpus rule), then French. */
 function pageStreams(file: string): Uint8Array[] {
   const doc = openPdfObjects(new Uint8Array(readFileSync(join(here, "../../../fixtures/pdf", file))));
-  const page = doc.pages()[0];
-  const contents = doc.resolve(page?.dict.get("Contents"));
+  const page = doc.readPages()[0];
+  const contents = doc.resolve(page?.dictionary.get("Contents"));
   const list = contents?.kind === "array" ? contents.items.map((item) => doc.resolve(item)) : [contents];
-  return list.flatMap((stream) => (stream?.kind === "stream" ? [doc.streamBytes(stream)] : []));
+  return list.flatMap((stream) => (stream?.kind === "stream" ? [doc.readStreamBytes(stream)] : []));
 }
 
 const SEEDS: readonly Uint8Array[] = [
@@ -176,7 +176,7 @@ function damaged(data: Uint8Array, damage: Damage): Uint8Array {
     out.set(data.subarray(at + damage.length), at);
     return out;
   }
-  // A copy, never a view: `streamBytes` may hand a Buffer, whose `slice` shares the seed's bytes across trials.
+  // A copy, never a view: `readStreamBytes` may hand a Buffer, whose `slice` shares the seed's bytes across trials.
   const out = Uint8Array.from(data);
   damage.bytes.forEach((byte, index) => {
     if (at + index < out.length) out[at + index] = byte;

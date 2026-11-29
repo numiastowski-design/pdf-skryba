@@ -8,19 +8,19 @@ export type PdfDictionary = ReadonlyMap<string, PdfValue>;
 
 export interface PdfReference {
   readonly kind: "ref";
-  readonly num: number;
-  readonly gen: number;
+  readonly objectNumber: number;
+  readonly generationNumber: number;
 }
 
 /** The text name of an object: its object number, `R`, then the generation number only when it is not 0. */
-export function formatReferenceKey(ref: { readonly num: number; readonly gen: number }): string {
-  return `${ref.num}R${ref.gen > 0 ? ref.gen : ""}`;
+export function formatReferenceKey(ref: { readonly objectNumber: number; readonly generationNumber: number }): string {
+  return `${ref.objectNumber}R${ref.generationNumber > 0 ? ref.generationNumber : ""}`;
 }
 
 /** `start` is the offset of the first data byte, `length` the byte count (§7.3.8). */
 export interface PdfStream {
   readonly kind: "stream";
-  readonly dict: PdfDictionary;
+  readonly dictionary: PdfDictionary;
   readonly start: number;
   readonly length: number;
 }

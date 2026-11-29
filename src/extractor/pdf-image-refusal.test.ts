@@ -20,8 +20,8 @@ const num = (value: number): PdfValue => ({ kind: "number", value });
 /** A document reduced to what the classifier asks of it: direct values only, which is what these dictionaries hold. */
 const doc = {
   resolve: (value: PdfValue | undefined) => value,
-  dictOf: (value: PdfValue | undefined) =>
-    value?.kind === "dict" ? value.entries : value?.kind === "stream" ? value.dict : undefined,
+  resolveDictionary: (value: PdfValue | undefined) =>
+    value?.kind === "dict" ? value.entries : value?.kind === "stream" ? value.dictionary : undefined,
 } as unknown as PdfObjectsDocument;
 
 /** A sound 8-bit RGB picture of 10 × 10, Flate-coded: the shape every case below starts from. */
@@ -37,7 +37,7 @@ const sound = (extra: [string, PdfValue][] = []): PdfDictionary =>
   ]);
 
 const stream = (dict: PdfDictionary): PdfValue =>
-  ({ kind: "stream", dict, start: 0, length: 0 }) as unknown as PdfValue;
+  ({ kind: "stream", dictionary: dict, start: 0, length: 0 }) as unknown as PdfValue;
 
 describe("pictureRefusalOf names one cause per picture", () => {
   it("a sound picture whose reading failed all the same is `bytes` — the residue, and the one worth looking at", () => {

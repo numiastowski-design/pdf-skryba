@@ -28,12 +28,13 @@ function createFormResolver(
 ): FormResolver {
   return (name, scope) => {
     const parent = resourcesOf.get(scope);
-    const xobjects = doc.dictOf(parent?.get("XObject"));
+    const xobjects = doc.resolveDictionary(parent?.get("XObject"));
     // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
     // `UNREADABLE_XOBJECT_OPERATOR`).
     const target = readOptionalPart(() => doc.resolve(xobjects?.get(name)));
     if (target?.kind !== "stream") return undefined;
-    if ((doc.resolve(target.dict.get("Subtype")) as { value?: string } | undefined)?.value !== "Form") return undefined;
+    if ((doc.resolve(target.dictionary.get("Subtype")) as { value?: string } | undefined)?.value !== "Form")
+      return undefined;
     let ops: readonly ContentOperator[];
     try {
       ops = parsedFormOf(doc, target);
@@ -42,7 +43,7 @@ function createFormResolver(
       return undefined;
     }
     const childScope = scope === "" ? `form:${name}` : `${scope}/form:${name}`;
-    resourcesOf.set(childScope, doc.dictOf(target.dict.get("Resources")) ?? parent);
+    resourcesOf.set(childScope, doc.resolveDictionary(target.dictionary.get("Resources")) ?? parent);
     return { ops, scope: childScope };
   };
 }
@@ -58,9 +59,9 @@ function collectFontObjects(
   // « the same font under another name » from a change of font (`pdf-source.ts`, `glyph-runs.ts#GlyphRunOptions.sameFont`).
   const byDict = new Map<PdfDictionary, FontFacts>();
   for (const [scope, resources] of resourcesOf) {
-    const fonts = doc.dictOf(resources?.get("Font"));
+    const fonts = doc.resolveDictionary(resources?.get("Font"));
     for (const key of fonts?.keys?.() ?? []) {
-      const font = doc.dictOf(fonts?.get(key));
+      const font = doc.resolveDictionary(fonts?.get(key));
       if (font === undefined) continue;
       let object = byDict.get(font);
       if (object === undefined) {

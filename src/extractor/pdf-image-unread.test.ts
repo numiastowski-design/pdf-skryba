@@ -4,7 +4,7 @@
  * and `extractPdf` turns the total into one `{ kind: "pdf-image-unread", slow, unreadable }` document notice.
  *
  * Interface assumed (to be implemented):
- *  - `PdfSourcePage.imageFailure(name): "slow" | "unreadable" | undefined` — why our reader has no pixels under that object name (`slow` was the pdf.js timeout, gone with it):
+ *  - `PdfSourcePage.findImageFailure(name): "slow" | "unreadable" | undefined` — why our reader has no pixels under that object name (`slow` was the pdf.js timeout, gone with it):
  *    "slow" when `awaitImageObject` resolved on its timer, "unreadable" when the object arrived but `readImage` still gives
  *    `undefined`, `undefined` when `readImage` works.
  *  - `PageFigures.lost(): { slow: number; unreadable: number }` — placements lost so far on this page, counted when a placed
@@ -31,7 +31,7 @@ const box = (name: string, ref: string, xMin = 0): BlockImage => ({
   ref,
   name,
   drawnWidth: 100,
-  artifact: false,
+  isArtifact: false,
 });
 
 type Pixels = { width: number; height: number; format: "gray-1" | "rgb-24" | "rgba-32"; data: ArrayLike<number> };
@@ -44,9 +44,9 @@ const sourceOf = (
 ): PdfSourcePage =>
   ({
     readImage: (name: string) => pixels[name],
-    imageRef: () => undefined,
-    imageFailure: (name: string) => failures[name],
-    imageRefusal: (name: string) => whys[name],
+    findImageReference: () => undefined,
+    findImageFailure: (name: string) => failures[name],
+    findImageRefusal: (name: string) => whys[name],
   }) as unknown as PdfSourcePage;
 
 const figuresOf = (blockImages: BlockImage[], source: PdfSourcePage, readEmbedded?: EmbeddedImageReader) => {
@@ -238,7 +238,7 @@ describe("a stencil mask is published in the colour the page paints it with", ()
 
   /** The stencil's pixels as the boundary gives them: RGBA, the colour where it paints, transparent elsewhere. */
   const stencilPixels = async (bytes: Uint8Array) =>
-    (await readPdfSource(bytes, { wantOps: () => true })).pages[0]!.readImage("Stamp") as
+    (await readPdfSource(bytes, { shouldKeepOperators: () => true })).pages[0]!.readImage("Stamp") as
       { width: number; height: number; format: string; data: ArrayLike<number> } | undefined;
 
   it("painted in red, it is published, and its pixels carry THAT red — a point on two, the others transparent", async () => {
@@ -365,22 +365,21 @@ describe("detectPdfPageSignals on a page with no text", () => {
     matrix: { a: 1, b: 0, c: 0, d: 1, e: 50, f: 700 },
     fontId: "f1",
     weight: "normal",
-    rotated: false,
+    isRotated: false,
     hasEOL: false,
-    dir: "ltr",
     markedContentId: undefined,
-    artifact: false,
+    isArtifact: false,
   });
   /** A picture of `height` points, drawn at (50, 100) through its matrix. */
   const picture = (name: string, height: number) => [
-    { op: "save", args: null },
-    { op: "transform", args: { a: 400, b: 0, c: 0, d: height, e: 50, f: 100 } },
-    { op: "paintImageXObject", args: [name] },
-    { op: "restore", args: null },
+    { operator: "save", operands: null },
+    { operator: "transform", operands: { a: 400, b: 0, c: 0, d: height, e: 50, f: 100 } },
+    { operator: "paintImageXObject", operands: [name] },
+    { operator: "restore", operands: null },
   ];
   const page = (
     runs: PdfTextRun[],
-    ops: { op: string; args: unknown }[],
+    ops: { operator: string; operands: unknown }[],
     refs: Record<string, string | undefined>,
     failures: Record<string, "slow" | "unreadable" | undefined> = {},
   ): PdfSourcePage =>
@@ -389,12 +388,12 @@ describe("detectPdfPageSignals on a page with no text", () => {
       height: 842,
       runs,
       hasText: runs.some((r) => r.text.trim() !== ""),
-      ops,
+      operators: ops,
       glyphs: [],
       readImage: () => undefined,
-      imageRef: (name: string) => refs[name],
-      imageFailure: (name: string) => failures[name],
-      imageRefusal: (name: string) => (refs[name] === undefined ? ("absent" as const) : undefined),
+      findImageReference: (name: string) => refs[name],
+      findImageFailure: (name: string) => failures[name],
+      findImageRefusal: (name: string) => (refs[name] === undefined ? ("absent" as const) : undefined),
     }) as unknown as PdfSourcePage;
   const sourceOf = (...pages: PdfSourcePage[]): PdfSource => ({ pages, document: {} as PdfSource["document"] });
   const textPage = page([run("Body text of the document", 11)], [], {});

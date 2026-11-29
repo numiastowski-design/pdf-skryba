@@ -11,7 +11,7 @@
  *  document therefore gives the same counters to the unit, however long the run takes.
  *
  *  TWO FAMILIES, WATCHING DIFFERENT THINGS.
- *   A — the entries into the reader (`docOpens`): a regression that reopens the document or adds a pass makes them rise.
+ *   A — the entries into the reader (`documentOpens`): a regression that reopens the document or adds a pass makes them rise.
  *   B — the volume walked by our own code (`operatorsWalked`, `glyphFragments`): on an ordinary digital document, where A
  *       is flat, B is where a regression of the glyph walk shows.
  *
@@ -27,7 +27,7 @@
  *  These names are also the keys serialised in `golden/extraction-cost/*.json`. */
 export interface ExtractionCost {
   /** Complete analyses of the document by our reader. Only one is needed. */
-  docOpens: number;
+  documentOpens: number;
   /** Named operators that OUR code walks, cumulated. */
   operatorsWalked: number;
   /** Glyph fragments that OUR code builds, cumulated. */
@@ -40,7 +40,7 @@ export interface ExtractionCost {
 }
 
 export const createExtractionCost = (): ExtractionCost => ({
-  docOpens: 0,
+  documentOpens: 0,
   operatorsWalked: 0,
   glyphFragments: 0,
   pdfLibOpens: 0,
@@ -62,7 +62,7 @@ export const count = (cost: ExtractionCost | undefined, key: keyof ExtractionCos
  * A golden is a recorded measurement, so its keys only ever move in a commit that moves no number.
  */
 export const COUNTERS: Record<keyof ExtractionCost, { rise: string }> = {
-  docOpens: { rise: "le document est analysé plusieurs fois" },
+  documentOpens: { rise: "le document est analysé plusieurs fois" },
   operatorsWalked: { rise: "notre code parcourt plus d'opérateurs" },
   glyphFragments: { rise: "notre code construit plus de glyphes" },
   pdfLibOpens: { rise: "le document est ouvert par pdf-lib plus souvent" },

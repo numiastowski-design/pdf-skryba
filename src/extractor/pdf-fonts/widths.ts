@@ -59,7 +59,7 @@ function readStandardWidths(
 function readSimpleWidths(reader: FontReader, font: PdfDictionary): (code: number) => number | undefined {
   const firstChar = readNumber(reader, font.get("FirstChar")) ?? 0;
   const widths = reader.resolve(font.get("Widths"));
-  const descriptor = reader.dictOf(font.get("FontDescriptor"));
+  const descriptor = reader.resolveDictionary(font.get("FontDescriptor"));
   const missingWidth = readNumber(reader, descriptor?.get("MissingWidth"));
   if (widths?.kind !== "array") {
     // No `/Widths` at all: a standard font answers from its metrics, anything else abstains.
@@ -199,7 +199,7 @@ function readType0Widths(
   const encoding = reader.resolve(font.get("Encoding"));
   const isIdentity = encoding?.kind === "name" && encoding.value.startsWith("Identity");
   const descendants = reader.resolve(font.get("DescendantFonts"));
-  const descendant = descendants?.kind === "array" ? reader.dictOf(descendants.items[0]) : undefined;
+  const descendant = descendants?.kind === "array" ? reader.resolveDictionary(descendants.items[0]) : undefined;
   // An unreadable descendant (absent, empty, not a dictionary) is no reason to abstain: the caller reads an
   // abstention as 0 and stacks every letter on one point. §9.7.4.3 gives 1000 when the file says nothing: the
   // chosen bias, ugly and visible.

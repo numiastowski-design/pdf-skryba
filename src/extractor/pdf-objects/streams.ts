@@ -425,11 +425,11 @@ function checkDecodedLength(data: Uint8Array): void {
 /** The decoded bytes of one stream, the whole chain applied in order (§7.4: the first filter named is the first
  *  applied). */
 export const decodeStream: DecodeStream = (bytes, stream) => {
-  const { filters, predictorFilterIndex } = readFilterChain(stream.dict);
+  const { filters, predictorFilterIndex } = readFilterChain(stream.dictionary);
   let data = bytes.subarray(stream.start, stream.start + stream.length);
   for (const [index, filter] of filters.entries()) {
     const decode = findStreamFilter(filter);
-    data = decode(data, findDecodeParms(stream.dict, index, filters, predictorFilterIndex));
+    data = decode(data, findDecodeParms(stream.dictionary, index, filters, predictorFilterIndex));
     checkDecodedLength(data);
   }
   return data;
@@ -557,8 +557,8 @@ function findNextStart(sortedStarts: readonly number[], start: number, dataLengt
 
 /** §7.5.7: `N` pairs of `objectNumber offset`, then the members themselves from `First`. */
 export function readObjectStream(bytes: Uint8Array, stream: PdfStream, decode: DecodeStream): ObjectStreamMembers {
-  const count = readIntegerEntry(stream.dict, "N", -1, "object-stream");
-  const first = readIntegerEntry(stream.dict, "First", -1, "object-stream");
+  const count = readIntegerEntry(stream.dictionary, "N", -1, "object-stream");
+  const first = readIntegerEntry(stream.dictionary, "First", -1, "object-stream");
   if (count < 0 || first < 0 || count > MAX_OBJECT_STREAM_MEMBERS) throw new PdfObjectsRefusal("object-stream");
 
   const data = decode(bytes, stream);

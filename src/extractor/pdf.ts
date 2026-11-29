@@ -342,7 +342,9 @@ const boldTestOf = (
   glyphs: readonly GlyphFragment[],
   sourceRun: DocumentRead["sourceRun"],
 ): ((item: PositionedItem) => boolean) => {
-  const strokedAt = new Set(glyphs.filter((glyph) => glyph.stroked).map((glyph) => positionKey(glyph.x, glyph.y, "")));
+  const strokedAt = new Set(
+    glyphs.filter((glyph) => glyph.isStroked).map((glyph) => positionKey(glyph.x, glyph.y, "")),
+  );
   return (item) =>
     (boldKeys !== undefined && boldKeys.has(positionKey(item.x, item.y, sourceRun(item).text))) ||
     strokedAt.has(positionKey(item.x, item.y, ""));
@@ -566,8 +568,8 @@ const textUnreadReasons = (
   const textUnreadByPage = new Map<number, PdfTextUnreadReason>();
   source.pages.forEach((page, pageIndex) => {
     const reason =
-      page.glyphsUnavailable ??
-      (page.fontUnread === true && !ocrLayerPageIndices.includes(pageIndex) ? "font" : undefined);
+      page.glyphsUnavailableReason ??
+      (page.hasUnreadFont === true && !ocrLayerPageIndices.includes(pageIndex) ? "font" : undefined);
     if (reason !== undefined) textUnreadByPage.set(pageIndex, reason);
   });
   return textUnreadByPage;
@@ -656,7 +658,7 @@ const assembleResult = (
     scannedPageIndices,
     flattenedGridPages: laid.flattenedGridPages,
     // An unread page is no scan: the facts call none of them scanned.
-    docFacts: describePdf(source, {
+    documentFacts: describePdf(source, {
       scanned: scannedPageIndices.filter((pageIndex) => !textUnreadByPage.has(pageIndex)),
       invisibleText: ocrLayerPageIndices,
     }),

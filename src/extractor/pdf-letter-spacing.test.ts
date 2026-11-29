@@ -16,11 +16,10 @@ const run = (text: string, x: number, width: number, extra: Partial<PdfTextRun> 
   matrix: { a: FONT, b: 0, c: 0, d: FONT, e: x, f: 700 },
   fontId: undefined,
   weight: "normal",
-  rotated: false,
+  isRotated: false,
   hasEOL: false,
-  dir: "ltr",
   markedContentId: undefined,
-  artifact: false,
+  isArtifact: false,
   ...extra,
 });
 
@@ -37,7 +36,7 @@ const glyphsOf = (chars: string, x: number, advance: number): GlyphFragment[] =>
     runId: i,
     isSpace: text === " ",
     paintCount: 1,
-    stroked: false,
+    isStroked: false,
   }));
 
 describe("respacedText — a run pdf.js letter-spaced takes the glyphs' text", () => {
@@ -77,7 +76,7 @@ describe("respacedText — a run pdf.js letter-spaced takes the glyphs' text", (
 
   it("abstains on a rotated run, whose box does not describe where it is drawn", () => {
     expect(
-      computeRespacedText(run("L I V R E T", 100, 97, { rotated: true }), glyphsOf("LIVRET", 100, 17)),
+      computeRespacedText(run("L I V R E T", 100, 97, { isRotated: true }), glyphsOf("LIVRET", 100, 17)),
     ).toBeUndefined();
   });
 
@@ -105,10 +104,10 @@ describe("respaceLetterSpacedRuns", () => {
 
 describe("the « letter-spaced » information is kept on the rebuilt run (05/11/2026)", () => {
   // Kept in case it becomes useful: no rule reads it.
-  it("🔴 the rebuilt copy carries letterSpaced: true, an ordinary run nothing", () => {
+  it("🔴 the rebuilt copy carries isLetterSpaced: true, an ordinary run nothing", () => {
     const spaced = run("L I V R E T", 100, 110);
     const out = respaceLetterSpacedRuns([spaced, run("corps", 300, 40)], glyphsOf("LIVRET", 100, 18));
-    expect((out[0] as { letterSpaced?: boolean }).letterSpaced).toBe(true);
-    expect((out[1] as { letterSpaced?: boolean }).letterSpaced).toBeUndefined();
+    expect((out[0] as { isLetterSpaced?: boolean }).isLetterSpaced).toBe(true);
+    expect((out[1] as { isLetterSpaced?: boolean }).isLetterSpaced).toBeUndefined();
   });
 });

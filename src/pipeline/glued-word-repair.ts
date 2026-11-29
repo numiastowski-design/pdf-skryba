@@ -180,6 +180,3 @@ export const isGluedRepairNoWorse = (
   after.gluedWords <= before.gluedWords - repaired &&
   after.unmatchedPageWords <= before.unmatchedPageWords &&
   countSplitWords(after) <= countSplitWords(before);
-
-/** @deprecated Since 0.11.0: use {@link isGluedRepairNoWorse}, the same function. Removed in 1.0. */
-export const noWorse = isGluedRepairNoWorse;

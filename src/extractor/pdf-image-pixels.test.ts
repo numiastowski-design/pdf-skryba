@@ -13,11 +13,11 @@ import type { PdfValue } from "./pdf-objects/objects";
 const doc = {
   resolve: (value: PdfValue | undefined): PdfValue | undefined => {
     if (value?.kind !== "ref") return value;
-    return value.num === 12 ? { kind: "null" } : undefined;
+    return value.objectNumber === 12 ? { kind: "null" } : undefined;
   },
 } as unknown as PdfObjectsDocument;
 
-const ref = (num: number): PdfValue => ({ kind: "ref", num, gen: 0 });
+const ref = (num: number): PdfValue => ({ kind: "ref", objectNumber: num, generationNumber: 0 });
 
 describe("entryOf : absent, libre ou nul, c'est la même chose", () => {
   it("rend undefined pour une clef absente, un renvoi mort et un objet nul, la valeur sinon", () => {

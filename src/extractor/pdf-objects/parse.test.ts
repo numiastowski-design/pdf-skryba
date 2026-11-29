@@ -311,26 +311,32 @@ describe("§7.3.6 arrays and §7.3.7 dictionaries", () => {
 
 describe("§7.3.10 indirect references", () => {
   it("reads 12 0 R as a reference", () => {
-    expect(val("12 0 R")).toEqual({ kind: "ref", num: 12, gen: 0 });
+    expect(val("12 0 R")).toEqual({ kind: "ref", objectNumber: 12, generationNumber: 0 });
   });
   it("tells a reference from two plain numbers: [1 0 R] is one ref, [1 0] is two numbers, [1 0 5] is three", () => {
-    expect(val("[1 0 R]")).toEqual({ kind: "array", items: [{ kind: "ref", num: 1, gen: 0 }] });
+    expect(val("[1 0 R]")).toEqual({ kind: "array", items: [{ kind: "ref", objectNumber: 1, generationNumber: 0 }] });
     expect(val("[1 0]")).toEqual({ kind: "array", items: [num(1), num(0)] });
     expect(val("[1 0 5]")).toEqual({ kind: "array", items: [num(1), num(0), num(5)] });
   });
   it("reads mixed references and numbers: [1 2 R 3 4 5 0 R 6]", () => {
     expect(val("[1 2 R 3 4 5 0 R 6]")).toEqual({
       kind: "array",
-      items: [{ kind: "ref", num: 1, gen: 2 }, num(3), num(4), { kind: "ref", num: 5, gen: 0 }, num(6)],
+      items: [
+        { kind: "ref", objectNumber: 1, generationNumber: 2 },
+        num(3),
+        num(4),
+        { kind: "ref", objectNumber: 5, generationNumber: 0 },
+        num(6),
+      ],
     });
   });
   it("reads references as dictionary values: << /Length 8 0 R /Next 9 3 R >>", () => {
     const d = val("<< /Length 8 0 R /Next 9 3 R >>");
-    expect(d.kind === "dict" && d.entries.get("Length")).toEqual({ kind: "ref", num: 8, gen: 0 });
-    expect(d.kind === "dict" && d.entries.get("Next")).toEqual({ kind: "ref", num: 9, gen: 3 });
+    expect(d.kind === "dict" && d.entries.get("Length")).toEqual({ kind: "ref", objectNumber: 8, generationNumber: 0 });
+    expect(d.kind === "dict" && d.entries.get("Next")).toEqual({ kind: "ref", objectNumber: 9, generationNumber: 3 });
   });
   it("§7.3.10: white space between the three parts may be any run, comments included", () => {
-    expect(val("12\r\n0%x\n R")).toEqual({ kind: "ref", num: 12, gen: 0 });
+    expect(val("12\r\n0%x\n R")).toEqual({ kind: "ref", objectNumber: 12, generationNumber: 0 });
   });
   it("§7.3.10: R is a keyword, not a prefix: '12 0 Rx' is refused (syntax)", () => {
     expect(refusalOf(() => val("12 0 Rx")).reason).toBe("syntax");
@@ -341,7 +347,7 @@ describe("§7.3.10 indirect references", () => {
     expect(refusalOf(() => val("[1 2.5 R]")).reason).toBe("syntax");
   });
   it("Annex C Table C.1: an object number above 8 388 607 is refused (syntax)", () => {
-    expect(val("8388607 0 R")).toEqual({ kind: "ref", num: 8388607, gen: 0 });
+    expect(val("8388607 0 R")).toEqual({ kind: "ref", objectNumber: 8388607, generationNumber: 0 });
     expect(refusalOf(() => val("8388608 0 R")).reason).toBe("syntax");
   });
 });
@@ -365,7 +371,7 @@ describe("§7.3.10 indirect object definitions", () => {
     const r = parseIndirectObject(enc(text), 0, noLength);
     expect(r.objectNumber).toBe(5);
     expect(r.generationNumber).toBe(0);
-    expect(r.value).toEqual({ kind: "ref", num: 6, gen: 0 });
+    expect(r.value).toEqual({ kind: "ref", objectNumber: 6, generationNumber: 0 });
     expect(r.end).toBe(text.length);
   });
   it("reads a non-zero generation and starts at an offset; end is just past endobj", () => {
@@ -410,7 +416,12 @@ describe("§7.3.8 streams", () => {
     const head = "12 0 obj\n<< /Length 5 >>\nstream\n";
     const bytes = stream(head, "HELLO");
     const r = parseIndirectObject(bytes, 0, noLength);
-    expect(r.value).toEqual({ kind: "stream", dict: new Map([["Length", num(5)]]), start: head.length, length: 5 });
+    expect(r.value).toEqual({
+      kind: "stream",
+      dictionary: new Map([["Length", num(5)]]),
+      start: head.length,
+      length: 5,
+    });
     expect(r.end).toBe(bytes.length);
   });
   it("§7.3.8.1: CR LF after the keyword stream is one end-of-line marker; start is after both", () => {
@@ -504,16 +515,16 @@ describe("§7.3.8 streams", () => {
     }
   });
   it("§7.3.10 example 3: indirect Length (7 0 obj << /Length 8 0 R >>) is resolved through the callback, called once with the reference", () => {
-    const calls: Array<{ num: number; gen: number }> = [];
+    const calls: Array<{ objectNumber: number; generationNumber: number }> = [];
     const head = "7 0 obj\n<< /Length 8 0 R >>\nstream\n";
     const r = parseIndirectObject(stream(head, "HELLO"), 0, (ref) => {
-      calls.push({ num: ref.num, gen: ref.gen });
+      calls.push({ objectNumber: ref.objectNumber, generationNumber: ref.generationNumber });
       return 5;
     });
-    expect(calls).toEqual([{ num: 8, gen: 0 }]);
+    expect(calls).toEqual([{ objectNumber: 8, generationNumber: 0 }]);
     expect(r.value).toEqual({
       kind: "stream",
-      dict: new Map([["Length", { kind: "ref", num: 8, gen: 0 }]]),
+      dictionary: new Map([["Length", { kind: "ref", objectNumber: 8, generationNumber: 0 }]]),
       start: head.length,
       length: 5,
     });
@@ -559,9 +570,9 @@ describe("§7.3.8 streams", () => {
     const head = "3 0 obj<</Length 2/Filter/FlateDecode/DecodeParms<</Predictor 12/Columns 4>>/X 9 0 R>>stream\n";
     const r = parseIndirectObject(stream(head, "AB"), 0, noLength);
     expect(r.value.kind).toBe("stream");
-    const d = r.value.kind === "stream" ? r.value.dict : new Map<string, PdfValue>();
+    const d = r.value.kind === "stream" ? r.value.dictionary : new Map<string, PdfValue>();
     expect(d.get("Filter")).toEqual(name("FlateDecode"));
-    expect(d.get("X")).toEqual({ kind: "ref", num: 9, gen: 0 });
+    expect(d.get("X")).toEqual({ kind: "ref", objectNumber: 9, generationNumber: 0 });
     expect(d.get("DecodeParms")?.kind).toBe("dict");
   });
   it("§7.3.8.1: a dictionary object not followed by stream is a plain dict, not a stream", () => {
@@ -792,7 +803,7 @@ describe("review cleanups of slice A1 (24/10/2026)", () => {
   });
 
   it("Annex C: generation 65535 is read, 65536 is refused", () => {
-    expect(val("5 65535 R")).toEqual({ kind: "ref", num: 5, gen: 65535 });
+    expect(val("5 65535 R")).toEqual({ kind: "ref", objectNumber: 5, generationNumber: 65535 });
     expect(refusalOf(() => val("5 65536 R")).reason).toBe("syntax");
   });
 });

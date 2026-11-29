@@ -27,13 +27,13 @@ export const openPdfSource = async (
     // ONE SINGLE READING OF THE DOCUMENT, BEHIND THE BOUNDARY: the detector receives the SAME reading, and the glyphs
     // are rebuilt on already-named operations.
     //
-    // `wantOps` names the operators of the pages WITH text, and of a page without text when another page has some: that
+    // `shouldKeepOperators` names the operators of the pages WITH text, and of a page without text when another page has some: that
     // page is no scan, its pictures are published (`pdf-scanned.ts`). A scan (no page with text) still pays for no
     // operator at all. Known cost, accepted: when a caller replaces a scanned page by its own reading of it, the
     // pictures of that page were read for nothing; and a scan carrying an OCR layer on one page and no text on the
     // others pays the same for nothing, as does a PDF whose pages hold only control characters (a font without a
     // character map).
-    // The glyphs are rebuilt on exactly the pages whose operators are named (`wantGlyphs` implies `wantOps`): one predicate.
+    // The glyphs are rebuilt on exactly the pages whose operators are named (`shouldKeepGlyphs` implies `shouldKeepOperators`): one predicate.
     const wantsPage = (
       _pageIndex: number,
       runs: readonly PdfTextRun[],
@@ -52,8 +52,8 @@ export const openPdfSource = async (
           });
         }
       },
-      wantOps: wantsPage,
-      wantGlyphs: wantsPage,
+      shouldKeepOperators: wantsPage,
+      shouldKeepGlyphs: wantsPage,
       firstPages,
     });
     items = source.pages.map((page) => page.runs);
@@ -78,12 +78,12 @@ export const openPdfSource = async (
   return { source, items };
 };
 
-/** The glyph positions of ONE page: what `readPdfSource` rebuilt for it under `wantGlyphs`.
+/** The glyph positions of ONE page: what `readPdfSource` rebuilt for it under `shouldKeepGlyphs`.
  *
- *  One path only: `openPdfSource` passes the same predicate for `wantGlyphs` as for `wantOps` (the pages that carry
+ *  One path only: `openPdfSource` passes the same predicate for `shouldKeepGlyphs` as for `shouldKeepOperators` (the pages that carry
  *  text, or any page of a document that has some), so a scan still pays for no operator, and `glyphFragments` is
  *  counted by `readPdfSource`. A page whose glyphs could not be rebuilt (`buildGlyphFragments` refuses LOUDLY an operator it
- *  does not cover rather than guess) reads as `[]` here and keeps its reason in `PdfSourcePage.glyphsUnavailable`.
+ *  does not cover rather than guess) reads as `[]` here and keeps its reason in `PdfSourcePage.glyphsUnavailableReason`.
  *
  *  BIAS, chosen and written: the page never fails the document, but it has NO text at all — its words are not
  *  published, only its pictures. The loss is said: `pdf.ts` turns the page's closed reason into a `pdf-text-unread`
@@ -92,7 +92,7 @@ export const createGlyphReader =
   (source: PdfSource) =>
   (pageIndex: number): GlyphFragment[] => {
     const page = source.pages[pageIndex];
-    return page === undefined || page.glyphsUnavailable !== undefined ? [] : page.glyphs;
+    return page === undefined || page.glyphsUnavailableReason !== undefined ? [] : page.glyphs;
   };
 
 /** The table and scan signals of the pages. The same pass finds the tables AND the pages carrying an invisible OCR layer,

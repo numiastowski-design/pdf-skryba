@@ -11,25 +11,22 @@ export interface ReferenceTextRun {
   text: string;
   /** Marked content tagged `/Artifact` (ISO 32000-1 §14.8.2.2): its letters are counted, but it has no place in the
    *  reading order. */
-  artifact?: boolean;
+  isArtifact?: boolean;
   /** Vertical centre (`y + height / 2`, y going up): what decides whether a line belongs to a table band or to the
    *  prose. */
-  middle?: number;
+  verticalCentre?: number;
   /** Marked-content identifier (MCID, ISO 32000-1 §14.7.4.2), to sort a page published in the structure tree's order. */
   markedContentId?: string;
   /** Rotated text: a pool of letters the page may publish, outside the upright count and the order; counted apart when
    *  it is not published. */
-  rotated?: boolean;
+  isRotated?: boolean;
   /** Invisible text (text rendering mode 3, ISO 32000-1 §9.3.6, or a hidden optional content layer): left out of the
    *  reference. The reader already filters such runs out, so it never sets this. */
-  hidden?: boolean;
+  isHidden?: boolean;
   /** Marked content under a `Note` structure element (a footnote): read at the end of the page when it sits below
    *  everything else. It moves the reference order only, never the counts. */
-  note?: true;
+  isInNote?: true;
 }
-
-/** @deprecated Since 0.11.0: use {@link ReferenceTextRun}, the same type. Removed in 1.0. */
-export type ReferenceCycle = ReferenceTextRun;
 
 /** The shape the PDF reader's second reading produces, beside the shape the declared formats produce. A PDF keeps a
  *  geometry-based shape because it declares no reading order of its own. */
@@ -42,7 +39,7 @@ export interface PdfConservationSource {
    *  own page alone. Absent: the whole document is checked at once. */
   deliberateRemovalsByPage?: readonly (readonly string[])[] | undefined;
   /** The second, letter-level reading: it runs beside the word verdict and decides nothing. */
-  letters?:
+  letterReading?:
     | {
         pages: readonly (readonly ReferenceTextRun[])[];
         structureOrderByPage?: ReadonlyMap<number, readonly string[]>;

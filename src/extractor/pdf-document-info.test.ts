@@ -63,7 +63,7 @@ describe("documentInfoOf: linearized", () => {
       false,
       "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n137 0 obj\n<</Linearized 1 /L 999999 >>\nendobj",
     );
-    expect(infoOf(made)).not.toHaveProperty("linearized");
+    expect(infoOf(made)).not.toHaveProperty("isLinearized");
   });
 
   it("is linearized when /L equals the real size, even if /L is not the first key", () => {
@@ -77,7 +77,7 @@ describe("documentInfoOf: linearized", () => {
     const size = build("0000000").length;
     const bytes = build(String(size).padStart(7, "0"));
     expect(bytes.length).toBe(size);
-    expect(infoOf({ bytes })).toMatchObject({ linearized: true });
+    expect(infoOf({ bytes })).toMatchObject({ isLinearized: true });
   });
 });
 
@@ -87,7 +87,7 @@ describe("documentInfoOf: form (as pdf.js did: fields, and not only invisible si
       1: "<< /Type /Catalog /AcroForm << /Fields [3 0 R] /SigFlags 3 >> >>",
       3: "<< /FT /Sig /Rect [0 0 0 0] >>",
     });
-    expect(infoOf(made)).not.toHaveProperty("form");
+    expect(infoOf(made)).not.toHaveProperty("hasForm");
   });
 
   it("has one when there is a text field", () => {
@@ -95,10 +95,10 @@ describe("documentInfoOf: form (as pdf.js did: fields, and not only invisible si
       1: "<< /Type /Catalog /AcroForm << /Fields [3 0 R] >> >>",
       3: "<< /FT /Tx /T (nom) /Rect [0 0 50 20] >>",
     });
-    expect(infoOf(made)).toMatchObject({ form: true });
+    expect(infoOf(made)).toMatchObject({ hasForm: true });
   });
 
   it("has none when /Fields is empty", () => {
-    expect(infoOf(pdfWith({ 1: "<< /Type /Catalog /AcroForm << /Fields [] >> >>" }))).not.toHaveProperty("form");
+    expect(infoOf(pdfWith({ 1: "<< /Type /Catalog /AcroForm << /Fields [] >> >>" }))).not.toHaveProperty("hasForm");
   });
 });

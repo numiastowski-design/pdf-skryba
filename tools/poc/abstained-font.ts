@@ -26,7 +26,7 @@ function paintedCodes(data: Uint8Array, fonts: PdfDictionary | undefined): Map<s
   for (const { operator: op, operands } of readContentOperators(data)) {
     if (op === "Tf") {
       current = nameOf(operands[0]);
-      const font = current === undefined ? undefined : doc.dictOf(fonts?.get(current));
+      const font = current === undefined ? undefined : doc.resolveDictionary(fonts?.get(current));
       perGlyph = nameOf(doc.resolve(font?.get("Subtype"))) === "Type0" ? 2 : 1;
       continue;
     }
@@ -55,16 +55,16 @@ function paintedCodes(data: Uint8Array, fonts: PdfDictionary | undefined): Map<s
   return byFont;
 }
 
-for (const [index, page] of doc.pages().entries()) {
-  const contents = doc.resolve(page.dict.get("Contents"));
+for (const [index, page] of doc.readPages().entries()) {
+  const contents = doc.resolve(page.dictionary.get("Contents"));
   const streams = contents?.kind === "array" ? contents.items.map((i) => doc.resolve(i)) : [contents];
   const parts: Buffer[] = [];
   for (const stream of streams)
-    if (stream?.kind === "stream") parts.push(Buffer.from(doc.streamBytes(stream)), Buffer.from("\n", "latin1"));
-  const fonts = doc.dictOf(page.resources?.get("Font"));
+    if (stream?.kind === "stream") parts.push(Buffer.from(doc.readStreamBytes(stream)), Buffer.from("\n", "latin1"));
+  const fonts = doc.resolveDictionary(page.resources?.get("Font"));
 
   for (const [name, codes] of paintedCodes(new Uint8Array(Buffer.concat(parts)), fonts)) {
-    const font = doc.dictOf(fonts?.get(name));
+    const font = doc.resolveDictionary(fonts?.get(name));
     if (font === undefined) {
       // The case that was skipped silently, and the most interesting one: the stream paints with a font name that
       // the page's resources do NOT declare. Nothing can then say what the codes paint.
@@ -78,7 +78,7 @@ for (const [index, page] of doc.pages().entries()) {
     let table: ReadonlyMap<number, string> | undefined;
     if (stream?.kind === "stream") {
       try {
-        table = readToUnicode(doc.streamBytes(stream)).text;
+        table = readToUnicode(doc.readStreamBytes(stream)).text;
       } catch {
         table = undefined;
       }

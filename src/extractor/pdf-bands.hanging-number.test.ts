@@ -27,7 +27,7 @@ const page = (lone: PositionedItem[]): PositionedItem[] => [
 
 const columns = (items: readonly PositionedItem[]): string[][] =>
   readingBands(items, [300])
-    .filter((s) => s.column)
+    .filter((s) => s.isColumn)
     .map((s) => s.lines.flat().map((it) => it.text));
 
 describe("a line that opens with its number belongs to its column", () => {
