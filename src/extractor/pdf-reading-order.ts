@@ -258,26 +258,125 @@ const tieBlocksOf = <T extends PositionedItem>(entries: readonly RankedGroup<T>[
   return blocks;
 };
 
+/** A horizontal extent of one line, with the INPUT segment it came from. */
+interface SegmentExtent {
+  readonly segment: number;
+  readonly left: number;
+  readonly right: number;
+}
+
+/** The active lines of one input segment during the sweep of `tieOverlapComponents`. */
+interface SegmentSweep {
+  active: number;
+  /** Active lines not yet known to share one component with the other active lines of this segment. */
+  readonly loose: Set<number>;
+  /** Active lines that do: all of them are in the component of `mergedRep`. */
+  mergedActive: number;
+  mergedRep: number;
+}
+
+/** Orders numbers without subtracting them (`-Infinity - -Infinity` is NaN, which a comparator must never return). */
+const compareNumbers = (a: number, b: number): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The connected components of `extents`, where two extents of DIFFERENT segments are joined when
+ * `min(right) - max(left) > threshold`; each component lists its members by increasing index, and the components come
+ * in the order of their first member.
+ *
+ * A sweep by left edge, n log n (the pairwise test it replaced was squared in the lines, and a hostile tagged page can
+ * put every line under one rank). With the lines sorted by left edge, the overlap of an earlier line A with the
+ * current line X is `min(A.right, X.right) - X.left`: A is ACTIVE while `A.right - X.left > threshold`, and once it
+ * fails it fails for every later X. Every active line contains the same stretch past `X.left`, so two active lines of
+ * different segments always overlap enough, and were joined when the later one came in. Hence, at X's arrival: when the
+ * active lines span two segments or more, they are all one component and X joins it through any one of a segment other
+ * than its own; when they all belong to X's own segment, X joins none; when they all belong to ONE other segment, X joins
+ * each of them, and from then on they are known to be one component (`loose` → merged), so no line is walked twice.
+ * A line no wider than the threshold (or with a non-finite width) joins nothing.
+ */
+export const tieOverlapComponents = (extents: readonly SegmentExtent[], threshold: number): number[][] => {
+  const parent = extents.map((_, index) => index);
+  const join = (a: number, b: number): void => {
+    parent[rootOf(parent, b)] = rootOf(parent, a);
+  };
+  const candidates = extents.flatMap((extent, index) => (extent.right - extent.left > threshold ? [index] : []));
+  const byLeft = [...candidates].sort((a, b) => compareNumbers(extents[a]!.left, extents[b]!.left));
+  const byRight = [...candidates].sort((a, b) => compareNumbers(extents[a]!.right, extents[b]!.right));
+  const inserted = new Uint8Array(extents.length);
+  const merged = new Uint8Array(extents.length);
+  const sweeps = new Map<number, SegmentSweep>();
+  const activeSegments = new Set<number>();
+  const sweepOf = (segment: number): SegmentSweep => {
+    let sweep = sweeps.get(segment);
+    if (sweep === undefined) {
+      sweep = { active: 0, loose: new Set(), mergedActive: 0, mergedRep: -1 };
+      sweeps.set(segment, sweep);
+    }
+    return sweep;
+  };
+  const expire = (gone: number): void => {
+    const sweep = sweepOf(extents[gone]!.segment);
+    sweep.active--;
+    if (merged[gone] === 1) sweep.mergedActive--;
+    else sweep.loose.delete(gone);
+    if (sweep.active === 0) activeSegments.delete(extents[gone]!.segment);
+  };
+  /** Any active line of `sweep`'s segment (or a line of their common component). */
+  const anyActiveOf = (sweep: SegmentSweep): number => {
+    for (const line of sweep.loose) return line;
+    return sweep.mergedRep;
+  };
+  let cursor = 0;
+  for (const line of byLeft) {
+    const { left, segment } = extents[line]!;
+    while (cursor < byRight.length && !(extents[byRight[cursor]!]!.right - left > threshold)) {
+      const gone = byRight[cursor++]!;
+      if (inserted[gone] === 1) expire(gone);
+    }
+    if (activeSegments.size >= 2) {
+      for (const other of activeSegments)
+        if (other !== segment) {
+          join(anyActiveOf(sweepOf(other)), line);
+          break;
+        }
+    } else {
+      for (const other of activeSegments) {
+        if (other === segment) continue;
+        const sweep = sweepOf(other);
+        if (sweep.mergedActive > 0) join(sweep.mergedRep, line);
+        for (const looseLine of sweep.loose) {
+          join(looseLine, line);
+          merged[looseLine] = 1;
+          sweep.mergedActive++;
+          sweep.mergedRep = looseLine;
+        }
+        sweep.loose.clear();
+      }
+    }
+    const own = sweepOf(segment);
+    own.active++;
+    own.loose.add(line);
+    activeSegments.add(segment);
+    inserted[line] = 1;
+  }
+  const byRoot = new Map<number, number[]>();
+  extents.forEach((_, index) => {
+    const root = rootOf(parent, index);
+    const component = byRoot.get(root);
+    if (component === undefined) byRoot.set(root, [index]);
+    else component.push(index);
+  });
+  return [...byRoot.values()];
+};
+
 /** The connected components of the inked blocks: two blocks of DIFFERENT input segments whose extents overlap join one. */
 const tieComponents = <T extends PositionedItem>(
   blocks: readonly TieBlock<T>[],
 ): { block: TieBlock<T>; ink: { left: number; right: number; y: number }; place: number }[][] => {
   const members = blocks.flatMap((block, place) => (block.ink === undefined ? [] : [{ block, ink: block.ink, place }]));
-  const parent = members.map((_, index) => index);
-  for (let i = 0; i < members.length; i++)
-    for (let j = i + 1; j < members.length; j++) {
-      const first = members[i]!;
-      const second = members[j]!;
-      const overlap = Math.min(first.ink.right, second.ink.right) - Math.max(first.ink.left, second.ink.left);
-      if (first.block.segment !== second.block.segment && overlap > TIE_OVERLAP_THRESHOLD_PT)
-        parent[rootOf(parent, j)] = rootOf(parent, i);
-    }
-  const byRoot = new Map<number, typeof members>();
-  members.forEach((member, index) => {
-    const root = rootOf(parent, index);
-    byRoot.set(root, [...(byRoot.get(root) ?? []), member]);
-  });
-  return [...byRoot.values()];
+  const extents = members.map((member) => ({ segment: member.block.segment, ...member.ink }));
+  return tieOverlapComponents(extents, TIE_OVERLAP_THRESHOLD_PT).map((component) =>
+    component.map((index) => members[index]!),
+  );
 };
 
 /** Reorders `out[start..end)`, one run of equal rank, as `breakRankTies` says: BLOCKS of one ranked, inked leader plus
