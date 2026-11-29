@@ -16,9 +16,10 @@ import type { GlyphFragment } from "./glyph-positions";
 /** The most glyphs of a page that are read: past it, the page keeps the text of its first `MAX_FILTERED_GLYPHS` glyphs in
  *  paint order, the rest is never decoded (`pdf-glyph-source.ts#appendStringGlyphs`, which closes the page's operators
  *  with `pdf-ops-ours.ts#GLYPHS_CUT_OPERATOR`), and the page says so (`PdfSourcePage.hasCutText`, a
- *  `pdf-text-unread` notice of reason `limit`). The glyph objects cost hundreds of bytes each, so a hostile page of
- *  hundreds of thousands of glyphs would exhaust the memory of a hosted function. Starting value, to be calibrated: the
- *  largest real page we know holds about nine thousand characters. */
+ *  `pdf-text-unread` notice of reason `limit`). The glyph objects cost hundreds of bytes each. Starting value, to be
+ *  calibrated, between two populations: the real pages — the largest we know holds about nine thousand characters, eleven
+ *  times below the bound — and the hostile page, a content-stream bomb of about 70 KB that paints tens of millions of
+ *  codes (`(AAAA…) Tj`), which would exhaust the memory of a hosted function. */
 export const MAX_FILTERED_GLYPHS = 100_000;
 
 /** Are the mode 3 glyphs of this page dropped? Only when the page also paints visible text (`glyphs` is `readGlyphs`'s
