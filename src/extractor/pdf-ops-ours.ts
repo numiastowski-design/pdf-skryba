@@ -24,7 +24,6 @@ import {
   chargeFormCall,
   appendStringGlyphs,
   createGlyphMemo,
-  MAX_STATE_DEPTH,
   buildFontCodeReader,
   DEFAULT_FONT_CODE_READER,
   type GlyphBudget,
@@ -33,7 +32,7 @@ import {
   type FontCodeReader,
 } from "./pdf-glyph-source";
 import { PathBuilder, PATH_OPERATORS } from "./pdf-paths-ours";
-import type { PdfOperator } from "./pdf-ops";
+import { GRAPHICS_STATE_MAX_DEPTH, type PdfOperator } from "./pdf-ops";
 import type { Matrix2D } from "../layout/geometry";
 
 /** A form nested deeper than this is not inlined: its operators are not read. Same value as `pdf-font-bridge.ts` and
@@ -244,14 +243,14 @@ function readExtGStateEntries(doc: PdfObjectsDocument, frame: StreamFrame, name:
 
 /** The non-stroking colour SPACE follows the very same stack as the font: `q` saves it, `Q` restores it (§8.4.2). */
 const trackSavedFillSpace = (frame: StreamFrame, op: string): void => {
-  if (op === "q" && frame.fill.saved.length < MAX_STATE_DEPTH) frame.fill.saved.push(frame.fill.components);
+  if (op === "q" && frame.fill.saved.length < GRAPHICS_STATE_MAX_DEPTH) frame.fill.saved.push(frame.fill.components);
   else if (op === "Q" && frame.fill.saved.length > 0) frame.fill.components = frame.fill.saved.pop();
 };
 
 /** `q` saves the text state's font, `Q` restores it; both go on to the table like any other operator. */
 function trackSavedFont(frame: StreamFrame, op: string): void {
   trackSavedFillSpace(frame, op);
-  if (op === "q" && frame.text.saved.length < MAX_STATE_DEPTH) frame.text.saved.push(frame.text.font);
+  if (op === "q" && frame.text.saved.length < GRAPHICS_STATE_MAX_DEPTH) frame.text.saved.push(frame.text.font);
   if (op !== "Q") return;
   const restored = frame.text.saved.pop();
   if (restored !== undefined) frame.text.font = restored;

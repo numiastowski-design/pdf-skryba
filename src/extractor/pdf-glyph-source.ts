@@ -22,6 +22,7 @@ import { readFontDeclaredText, readFontText, type FontTextMemo } from "./pdf-fon
 import type { TableBudget } from "./pdf-fonts/table-budget";
 import { findUnicodeCodeForm, splitUnicodeCodes } from "./pdf-fonts/predefined-cmaps";
 import { readFontWidths } from "./pdf-fonts/widths";
+import { GRAPHICS_STATE_MAX_DEPTH } from "./pdf-ops";
 
 /** A painted glyph, reduced to what the position layer reads. `undefined` text = we abstain. */
 export interface DecodedGlyph {
@@ -43,8 +44,6 @@ export interface DecodedGlyph {
 
 /** §8.10: forms nested deeper are not followed. */
 export const MAX_FORM_DEPTH = 8;
-/** The deepest `q` nesting kept (§8.4.2): the same bound as `pdf-ops.ts#GRAPHICS_STATE_MAX_DEPTH`. */
-export const MAX_STATE_DEPTH = 256;
 /** Glyphs ONE page may paint.
  *  🔴 WHY: one object is made per painted byte. `MAX_CONTENT_NODES` cannot see it — a painted string is ONE node whatever
  *  its length, so a `Tj` costs two nodes whether it paints two bytes or sixty-four megabytes. A page whose stream
@@ -276,7 +275,7 @@ interface PageWalk {
 /** `q` saves the state (up to the depth ceiling), `Q` restores the last one saved; returns the state in force. */
 function applyGraphicsStateOperator(op: string, state: FontCodeReader, saved: FontCodeReader[]): FontCodeReader {
   if (op === "q") {
-    if (saved.length < MAX_STATE_DEPTH) saved.push(state);
+    if (saved.length < GRAPHICS_STATE_MAX_DEPTH) saved.push(state);
     return state;
   }
   return saved.pop() ?? state;

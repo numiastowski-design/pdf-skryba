@@ -33,7 +33,7 @@ const MAX_WIDTH_RATIO = 1.2;
 /** The same ratio on the number of characters set in each column.
  *  Limit: the two populations are not cleanly apart (real columns 1.05 to 2.70, one single column 4.63, nothing
  *  measured in between), so this signal is no discriminant; it is here to be compared by eye. */
-const MAX_CHARS_RATIO = 3;
+const MAX_CHARACTERS_RATIO = 3;
 
 /** What the grid knows of a column: where it starts, where it ends (median right edge), what it holds. */
 interface GridColumn {
@@ -44,7 +44,7 @@ interface GridColumn {
 }
 
 /** What proves the grid: equal widths, or close character counts. */
-type GridEvidence = "width" | "chars";
+type GridEvidence = "width" | "characters";
 
 const median = (values: readonly number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
@@ -92,7 +92,7 @@ export function findGridCuts(items: readonly GutterItem[], evidence: GridEvidenc
   if (smallest <= 0) return [];
   if (
     computeMaximum(measures, (measure) => measure) / smallest >
-    (evidence === "width" ? MAX_WIDTH_RATIO : MAX_CHARS_RATIO)
+    (evidence === "width" ? MAX_WIDTH_RATIO : MAX_CHARACTERS_RATIO)
   )
     return [];
 
