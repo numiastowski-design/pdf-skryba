@@ -136,6 +136,30 @@ describe("what the decryptor is built from is read without it (ISO 32000-1 §7.6
     expect(shownText(bytes)).toBe("Hello secret");
   });
 
+  /** The first string of object 90 (the `/ID` array), in hex. */
+  const idHex = (doc: ReturnType<typeof openPdfObjects>): string => {
+    const id = doc.resolve(ref(90));
+    const first = id?.kind === "array" ? id.items[0] : undefined;
+    return first?.kind === "string" ? Buffer.from(first.bytes).toString("hex") : "";
+  };
+  const ID_HEX = "0102030405060708090a0b0c0d0e0f10";
+
+  it("an indirect trailer /ID is plain for good: read before and after the pages, the same bytes (§7.6.1, §14.4)", () => {
+    const bytes = relaid(encryptedHello(), (objects, trailer) => {
+      objects.set(90, /\/ID\s*(\[[^\]]*\])/.exec(trailer)![1]!);
+      return trailer.replace(/\/ID\s*\[[^\]]*\]/, "/ID 90 0 R");
+    });
+    const before = openPdfObjects(bytes);
+    expect(idHex(before)).toBe(ID_HEX);
+    // Resolved FIRST, the /ID must not ask for the decryptor: the document still reads.
+    before.readPages();
+    expect(idHex(before)).toBe(ID_HEX);
+    expect(shownText(bytes)).toBe("Hello secret");
+    const after = openPdfObjects(bytes);
+    after.readPages();
+    expect(idHex(after)).toBe(ID_HEX);
+  });
+
   it("indirect /O and /U values of the /Encrypt dictionary read", () => {
     const original = encryptedHello();
     const doc = openPdfObjects(original);
@@ -152,6 +176,15 @@ describe("what the decryptor is built from is read without it (ISO 32000-1 §7.6
       return trailer;
     });
     expect(shownText(bytes)).toBe("Hello secret");
+    // Plain for good: read after the build, the same bytes, never decrypted.
+    const after = openPdfObjects(bytes);
+    after.readPages();
+    const bytesOf = (num: number): string => {
+      const value = after.resolve(ref(num));
+      return value?.kind === "string" ? Buffer.from(value.bytes).toString("hex") : "";
+    };
+    expect(bytesOf(91)).toBe(Buffer.from(string("O")).toString("hex"));
+    expect(bytesOf(92)).toBe(Buffer.from(string("U")).toString("hex"));
   });
 });
 
@@ -249,5 +282,20 @@ describe("a genuine loop — decrypting needed to read what the decryptor needs 
     );
     const doc = openPdfObjects(bytes);
     expect(reasonOf(() => doc.resolve(ref(1)))).toBe("encrypt-reentrant");
+  });
+
+  it("a /Length loop met during the build, the decryptor not in it, stays length-unresolved", () => {
+    // `/V 4 0 R`, object 4 a stream whose `/Length` is itself: a loop of lengths, read for the build.
+    const bytes = pdfOf(
+      [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [] /Count 0 >>",
+        "<< /Filter /Standard /V 4 0 R /R 2 /O (o) /U (u) /P -4 >>",
+        "<< /Length 4 0 R >>\nstream\nq Q\nendstream",
+      ],
+      " /Encrypt 3 0 R /ID [<0102> <0102>]",
+    );
+    const doc = openPdfObjects(bytes);
+    expect(reasonOf(() => doc.resolve(ref(1)))).toBe("length-unresolved");
   });
 });
