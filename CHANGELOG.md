@@ -343,6 +343,7 @@ publishing. It is not a release.
 
 [Unreleased]: https://github.com/numiastowski-design/pdf-skryba
 
+[2.0.0]: https://www.npmjs.com/package/pdf-skryba/v/2.0.0
 [1.0.2]: https://www.npmjs.com/package/pdf-skryba/v/1.0.2
 [1.0.1]: https://www.npmjs.com/package/pdf-skryba/v/1.0.1
 [1.0.0]: https://www.npmjs.com/package/pdf-skryba/v/1.0.0
