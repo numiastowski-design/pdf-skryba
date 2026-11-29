@@ -500,7 +500,10 @@ describe("imagesPerCell: the images of a cell are gathered in linear time, and a
 
   it("🔴 30 000 images in one cell are gathered in well under a second", () => {
     // Each image in the same box: the cell's list grows by one image each time.
-    const images = Array.from({ length: 30_000 }, () => ({ ...imageAt(205, 690, "i"), read: () => undefined }));
+    const images: CellImage[] = Array.from({ length: 30_000 }, () => ({
+      ...imageAt(205, 690, "i"),
+      read: () => undefined,
+    }));
     images[0] = imageAt(205, 690, "first");
     const started = performance.now();
     const table = renderTableRegion(grid, sides, undefined, images)?.[0] as TableBlock | undefined;
