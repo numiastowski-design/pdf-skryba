@@ -47,6 +47,7 @@ vi.mock("./pdf-objects/parse", async (importActual) => {
 import { openGlyphSource } from "./pdf-glyph-source";
 import { openPdfObjects } from "./pdf-objects/document";
 import { readPageOperators, UNREADABLE_XOBJECT_OPERATOR } from "./pdf-ops-ours";
+import { readPageFontFacts } from "./pdf-symbol-page";
 
 /** A one-page PDF whose page draws the form `/F` `calls` times; the form has no resources of its own. */
 function pdfDrawingForm(calls: number, formBody: string): Uint8Array {
@@ -102,6 +103,13 @@ describe("a form drawn many times is walked once, not once per call", () => {
     source.glyphsOfPage(0);
     expect(counted.reads).toBeLessThanOrEqual(2 * SILENT_OPERATORS);
   });
+
+  it("the font walk reads each operator of the form once for the page", () => {
+    const doc = openPdfObjects(pdfDrawingForm(CALLS, SILENT_FORM));
+    counted.reads = 0;
+    readPageFontFacts(doc, doc.readPages()[0]!);
+    expect(counted.reads).toBeLessThanOrEqual(2 * SILENT_OPERATORS);
+  });
 });
 
 describe("a form too big for the document's cache is tokenized once, not once per call", () => {
@@ -120,6 +128,13 @@ describe("a form too big for the document's cache is tokenized once, not once pe
     const source = openGlyphSource(big);
     counted.tokenized = 0;
     source.glyphsOfPage(0);
+    expect(counted.tokenized).toBe(1);
+  });
+
+  it("by the font walk", () => {
+    const doc = openPdfObjects(big);
+    counted.tokenized = 0;
+    readPageFontFacts(doc, doc.readPages()[0]!);
     expect(counted.tokenized).toBe(1);
   });
 });
@@ -141,6 +156,14 @@ describe("a `Do` whose read FAILED is not taken for silent: it is read again at 
     const source = openGlyphSource(stale);
     counted.staleReads = 0;
     source.glyphsOfPage(0);
+    expect(counted.staleReads).toBe(3);
+  });
+
+  it("by the font walk, which ignores it", () => {
+    const doc = openPdfObjects(stale);
+    doc.readPages();
+    counted.staleReads = 0;
+    readPageFontFacts(doc, doc.readPages()[0]!);
     expect(counted.staleReads).toBe(3);
   });
 });

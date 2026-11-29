@@ -6,6 +6,11 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { collectFontNames } from "./pdf-font-bridge";
+import { collectFontNames as oracleCollectFontNames } from "./pdf-font-bridge.oracle.test.support";
+import { readContentOperators } from "./pdf-objects/content";
+import { readPageFontFacts } from "./pdf-symbol-page";
+import { readPageFontFacts as oracleReadPageFontFacts } from "./pdf-symbol-page.oracle.test.support";
 import { openGlyphSource } from "./pdf-glyph-source";
 import { oracleGlyphsOfPage } from "./pdf-glyph-source.oracle.test.support";
 import { openPdfObjects } from "./pdf-objects/document";
@@ -178,6 +183,41 @@ describe("a form walked from its program gives what the walk of every operator g
           const expected = outcomeOf(() => oracleGlyphsOfPage(bytes, index));
           expect(outcomeOf(() => source.glyphsOfPage(index))).toEqual(expected);
         }
+      }),
+      { numRuns: 400 },
+    );
+  });
+
+  it("the font walk: same font objects, page after page of one document", () => {
+    fc.assert(
+      fc.property(documentArb, (model) => {
+        const bytes = pdfOf(model);
+        const ours = openPdfObjects(bytes);
+        const oracle = openPdfObjects(bytes);
+        for (const [index, page] of ours.readPages().entries()) {
+          const expected = outcomeOf(() => oracleReadPageFontFacts(oracle, oracle.readPages()[index]!));
+          expect(outcomeOf(() => readPageFontFacts(ours, page))).toEqual(expected);
+        }
+      }),
+      { numRuns: 400 },
+    );
+  });
+
+  it("the font-name bridge with a resolver of its caller: same keys", () => {
+    const enc = (s: string): Uint8Array => Uint8Array.from(Buffer.from(s, "latin1"));
+    const index: Readonly<Record<string, number>> = { A: 0, B: 1, C: 2 };
+    fc.assert(
+      fc.property(documentArb, fc.boolean(), (model, asOperators) => {
+        const resolve = (name: string, scope: string) => {
+          const form = Object.hasOwn(index, name) ? model.forms[index[name]!] : undefined;
+          if (form === undefined) return undefined;
+          const data = enc(form.body.join(" "));
+          const child = scope === "" ? `form:${name}` : `${scope}/form:${name}`;
+          return asOperators ? { ops: readContentOperators(data), scope: child } : { data, scope: child };
+        };
+        const page = enc(model.pages[0]!.body.join(" "));
+        const expected = outcomeOf(() => oracleCollectFontNames(page, resolve));
+        expect(outcomeOf(() => collectFontNames(page, resolve))).toEqual(expected);
       }),
       { numRuns: 400 },
     );

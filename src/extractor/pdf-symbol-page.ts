@@ -4,13 +4,21 @@
  *  Decides: nothing. NOT here: the verdict of a font (`./pdf-symbol-verdict.ts`), the fields of a font object
  *  (`./pdf-font-objects.ts`), the key's parts (`./pdf-font-bridge.ts`). */
 
-import { collectFontNames, SCOPE_SEPARATOR, type FormResolver } from "./pdf-font-bridge";
+import {
+  collectFontNames,
+  fontProgramOf,
+  SCOPE_SEPARATOR,
+  UNREAD_FORM,
+  type FontStep,
+  type FormResolver,
+  type ResolvedForm,
+} from "./pdf-font-bridge";
 import { readFontFacts, type FontFacts } from "./pdf-font-objects";
+import { createSilentCalls, type FormProgram } from "./pdf-form-program";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import type { PdfDictionary } from "./pdf-objects/objects";
 import { readOptionalPart } from "./pdf-objects/refusal";
-import type { ContentOperator } from "./pdf-objects/content";
-import { pageContentOf, parsedFormOf } from "./pdf-page-content";
+import { pageContentOf } from "./pdf-page-content";
 
 /** The font objects of a page, by our font key. A font that cannot be read is left out (ignorance: no verdict, no weight). */
 export function readPageFontFacts(doc: PdfObjectsDocument, page: PdfPageEntry): ReadonlyMap<string, FontFacts> {
@@ -21,31 +29,44 @@ export function readPageFontFacts(doc: PdfObjectsDocument, page: PdfPageEntry): 
   return collectFontObjects(doc, resourcesOf);
 }
 
-/** Resolves a form called from a scope, and records the resources of the form's own scope in `resourcesOf`. */
+/** Resolves a form called from a scope, and records the resources of the form's own scope in `resourcesOf`. It answers
+ *  `undefined` only for a `Do` that does nothing every time (not a stream, not a form), so the walk may skip it for the
+ *  page (`silentScopeOf`); a read that failed is `UNREAD_FORM`, tried again at each call as it always was. */
 function createFormResolver(
   doc: PdfObjectsDocument,
   resourcesOf: Map<string, PdfDictionary | undefined>,
 ): FormResolver {
-  return (name, scope) => {
+  const xobjectsOf = (scope: string): PdfDictionary | undefined =>
+    doc.resolveDictionary(resourcesOf.get(scope)?.get("XObject"));
+  const silent = createSilentCalls();
+  const resolve = (name: string, scope: string): ResolvedForm | typeof UNREAD_FORM | undefined => {
     const parent = resourcesOf.get(scope);
-    const xobjects = doc.resolveDictionary(parent?.get("XObject"));
+    const xobjects = xobjectsOf(scope);
     // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
     // `UNREADABLE_XOBJECT_OPERATOR`).
-    const target = readOptionalPart(() => doc.resolve(xobjects?.get(name)));
+    const read = readOptionalPart(() => ({ target: doc.resolve(xobjects?.get(name)) }));
+    if (read === undefined) return UNREAD_FORM;
+    const { target } = read;
     if (target?.kind !== "stream") return undefined;
     if ((doc.resolve(target.dictionary.get("Subtype")) as { value?: string } | undefined)?.value !== "Form")
       return undefined;
-    let ops: readonly ContentOperator[];
+    let program: FormProgram<FontStep>;
     try {
-      ops = parsedFormOf(doc, target);
+      program = fontProgramOf(doc, target);
     } catch {
       // A refusal of our reader on ONE form: it is not walked, and its fonts stay unknown.
-      return undefined;
+      return UNREAD_FORM;
     }
     const childScope = scope === "" ? `form:${name}` : `${scope}/form:${name}`;
     resourcesOf.set(childScope, doc.resolveDictionary(target.dictionary.get("Resources")) ?? parent);
-    return { ops, scope: childScope };
+    return { program, scope: childScope };
   };
+  return Object.assign(resolve, {
+    silentScopeOf: (scope: string) => {
+      const xobjects = xobjectsOf(scope);
+      return xobjects === undefined ? undefined : silent.scopeOf(xobjects);
+    },
+  });
 }
 
 /** The font objects declared in the resources of every scope, by our font key. */
