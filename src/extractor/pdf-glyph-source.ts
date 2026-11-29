@@ -14,7 +14,17 @@
 
 import { MAX_FORM_CALLS_PER_PAGE } from "./pdf-objects/bounds";
 import { readContentOperators, type ContentOperator } from "./pdf-objects/content";
-import { pageContentOf, parsedFormOf } from "./pdf-page-content";
+import { pageContentOf } from "./pdf-page-content";
+import {
+  compileProgram,
+  createSilentCalls,
+  formProgramOf,
+  priceOfOperator,
+  walkProgram,
+  type CompiledOperator,
+  type FormProgram,
+  type SilentCalls,
+} from "./pdf-form-program";
 import { openPdfObjects, type PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDictionary, PdfValue } from "./pdf-objects/objects";
 import { readOptionalPart, PdfObjectsRefusal } from "./pdf-objects/refusal";
@@ -272,11 +282,13 @@ const MAX_CODE_BYTES = 4;
 /** A text operator of a page: the glyphs it paints, in stream order. */
 export type ShownGlyphs = readonly DecodedGlyph[];
 
-/** What `walkContentStream` shares across a page's streams: the document, the output, the memo and the page's glyph budget. */
+/** What `walkContentStream` shares across a page's streams: the document, the output, the memo, the page's glyph budget
+ *  and the `Do` found to do nothing. */
 interface PageWalk {
   readonly doc: PdfObjectsDocument;
   readonly into: ShownGlyphs[];
   readonly memo: GlyphMemo;
+  readonly silent: SilentCalls;
   readonly budget: GlyphBudget;
 }
 
@@ -325,32 +337,54 @@ function selectFontState(
   );
 }
 
-/** A `Do` of a Form XObject: its own stream, walked one level deeper. Anything else is ignored. */
+/** A `Do` of a Form XObject: its own stream, walked one level deeper. Anything else is ignored. True when the `Do` did
+ *  something: walked a form, or tried to read an XObject that failed — a failed read is tried again at each `Do`, as
+ *  it always was (it costs the document's budget each time). */
 function walkForm(
   pageWalk: PageWalk,
-  operands: readonly PdfValue[],
+  name: string,
   scope: { readonly resources: PdfDictionary | undefined; readonly xobjects: PdfDictionary | undefined },
   depth: number,
   state: FontCodeReader,
-): void {
+): boolean {
   const { doc } = pageWalk;
   const { resources, xobjects } = scope;
-  const name = readName(operands[0]);
   // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
   // `UNREADABLE_XOBJECT_OPERATOR`).
-
-  const target = name === undefined ? undefined : readOptionalPart(() => doc.resolve(xobjects?.get(name)));
-  if (target?.kind !== "stream" || readName(doc.resolve(target.dictionary.get("Subtype"))) !== "Form") return;
+  const read = readOptionalPart(() => ({ target: doc.resolve(xobjects?.get(name)) }));
+  if (read === undefined) return true;
+  const { target } = read;
+  if (target?.kind !== "stream" || readName(doc.resolve(target.dictionary.get("Subtype"))) !== "Form") return false;
   // §8.10.1: the form carries its own resources, or the page's when it declares none.
   const own = doc.resolveDictionary(target.dictionary.get("Resources")) ?? resources;
   chargeFormCall(pageWalk.budget);
-  walkContentStream(pageWalk, parsedFormOf(doc, target), own, depth + 1, state);
+  walkContentStream(
+    pageWalk,
+    formProgramOf(doc, target, GLYPH_PROGRAM, () => compileGlyphOperator, priceOfOperator),
+    own,
+    depth + 1,
+    state,
+  );
+  return true;
+}
+
+/** The operators this reader acts on: the graphics state, the font, the text shown, and the `Do` that name something. */
+const GLYPH_OPERATORS = new Set(["q", "Q", "Tf", "Tj", "'", '"', "TJ"]);
+
+/** The kind of a form's program for this reader, in the document's cache. */
+const GLYPH_PROGRAM = Symbol("form program of the glyph reader");
+
+/** What an operator becomes for this reader; every other operator does nothing here, and is dropped once. */
+function compileGlyphOperator(operator: ContentOperator): CompiledOperator<ContentOperator> {
+  if (GLYPH_OPERATORS.has(operator.operator)) return { step: operator };
+  const name = operator.operator === "Do" ? readName(operator.operands[0]) : undefined;
+  return name === undefined ? undefined : { call: name };
 }
 
 /** The text operators of a stream, in order, form XObjects unrolled where they are painted (§8.10.1). */
 function walkContentStream(
   pageWalk: PageWalk,
-  ops: readonly ContentOperator[],
+  program: FormProgram<ContentOperator>,
   resources: PdfDictionary | undefined,
   depth: number,
   inherited: FontCodeReader,
@@ -360,23 +394,20 @@ function walkContentStream(
   let state = inherited;
   const saved: FontCodeReader[] = [];
 
-  for (const { operator, operands } of ops) {
-    if (operator === "q" || operator === "Q") {
-      state = applyGraphicsStateOperator(operator, state, saved);
-      continue;
-    }
-    if (operator === "Tf") {
-      state = selectFontState(pageWalk, fonts, operands);
-      continue;
-    }
-    const glyphs = readShownGlyphs(operator, operands, state, pageWalk.budget);
-    if (glyphs !== undefined) {
-      pageWalk.into.push(glyphs);
-      continue;
-    }
-    if (operator === "Do" && depth < MAX_FORM_DEPTH)
-      walkForm(pageWalk, operands, { resources, xobjects }, depth, state);
-  }
+  walkProgram(program, {
+    before: () => undefined,
+    step: ({ operator, operands }) => {
+      if (operator === "q" || operator === "Q") state = applyGraphicsStateOperator(operator, state, saved);
+      else if (operator === "Tf") state = selectFontState(pageWalk, fonts, operands);
+      else {
+        const glyphs = readShownGlyphs(operator, operands, state, pageWalk.budget);
+        if (glyphs !== undefined) pageWalk.into.push(glyphs);
+      }
+    },
+    // Past the depth ceiling no `Do` is walked: none is visited, and none is taken for silent.
+    scope: () => (xobjects === undefined || depth >= MAX_FORM_DEPTH ? undefined : pageWalk.silent.scopeOf(xobjects)),
+    call: (name) => walkForm(pageWalk, name, { resources, xobjects }, depth, state),
+  });
 }
 
 /** The glyphs of a document, ONE PAGE AT A TIME. */
@@ -412,8 +443,8 @@ export function openGlyphSource(bytes: Uint8Array): GlyphSource {
       if (page === undefined) throw new PdfObjectsRefusal("page-missing");
       const into: ShownGlyphs[] = [];
       walkContentStream(
-        { doc, into, memo, budget: { painted: 0, cut: false, forms: 0 } },
-        readContentOperators(pageContentOf(doc, page)),
+        { doc, into, memo, budget: { painted: 0, cut: false, forms: 0 }, silent: createSilentCalls() },
+        compileProgram(readContentOperators(pageContentOf(doc, page)), compileGlyphOperator),
         page.resources,
         0,
         DEFAULT_FONT_CODE_READER,

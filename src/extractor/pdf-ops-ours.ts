@@ -13,10 +13,20 @@
  *  NOT here: what the operators mean (`glyph-positions.ts`, `pdf-table-detector.ts`), the fonts (`pdf-font-*.ts`). */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
-import { MAX_CONTENT_OPERATORS } from "./pdf-objects/bounds";
+import { HEAP_BYTES_PER_NODE, MAX_CONTENT_OPERATORS } from "./pdf-objects/bounds";
 import { readContentOperators, type ContentOperator } from "./pdf-objects/content";
 import { readOptionalPart, PdfObjectsRefusal } from "./pdf-objects/refusal";
-import { pageContentOf, parsedFormOf } from "./pdf-page-content";
+import { pageContentOf } from "./pdf-page-content";
+import {
+  compileProgram,
+  createSilentCalls,
+  formProgramOf,
+  priceOfOperator,
+  walkProgram,
+  type CompiledOperator,
+  type FormProgram,
+  type SilentCalls,
+} from "./pdf-form-program";
 import { formatReferenceKey, type PdfDictionary, type PdfStream, type PdfValue } from "./pdf-objects/objects";
 import { SCOPE_SEPARATOR } from "./pdf-font-bridge";
 import { formatCmykHex, formatGreyHex, formatRgbHex } from "./pdf-colour-ours";
@@ -32,7 +42,7 @@ import {
   type FontCodeReader,
 } from "./pdf-glyph-source";
 import { PathBuilder, PATH_OPERATORS } from "./pdf-paths-ours";
-import { GRAPHICS_STATE_MAX_DEPTH, type PdfOperator } from "./pdf-ops";
+import { GRAPHICS_STATE_MAX_DEPTH, type PdfOperator, type PdfPathOperand } from "./pdf-ops";
 import type { Matrix2D } from "../layout/geometry";
 
 /** A form nested deeper than this is not inlined: its operators are not read. Same value as `pdf-font-bridge.ts` and
@@ -78,11 +88,13 @@ const createMatrix = (values: readonly number[]): Matrix2D => ({
 /** The key of a resource in a scope: the page's scope is empty, a form's scope is `form:<name>` (nested with `/`). */
 const resourceKeyOf = (scope: string, name: string): string => `${scope}${SCOPE_SEPARATOR}${name}`;
 
-/** What one page's reading shares: the fonts and tables read so far, and the glyph budget of the page. */
+/** What one page's reading shares: the fonts and tables read so far, the glyph budget of the page, and the `Do` found
+ *  to do nothing — apart for the streams nested at `MAX_FORM_DEPTH`, where a form does nothing either. */
 interface PageContext {
   readonly doc: PdfObjectsDocument;
   readonly memo: GlyphMemo;
   readonly budget: GlyphBudget;
+  readonly silent: { readonly shallow: SilentCalls; readonly deep: SilentCalls };
 }
 
 /** The font a stream shows with: its glyph reader, and whether it writes vertically. */
@@ -112,8 +124,8 @@ const verticalGlyphs = (glyphs: readonly DecodedGlyph[]): DecodedGlyph[] =>
 
 /** One content stream being read: a page's or a form's, with its resources, its scope and its saved states. */
 interface StreamFrame {
-  /** The bytes of a page's content (tokenized here), or the operators of a form (tokenized once for the document, `parsedFormOf`). */
-  readonly content: Uint8Array | readonly ContentOperator[];
+  /** What the stream does: a page's compiled at each reading, a form's once for the document (`formProgramOf`). */
+  readonly program: FormProgram<OpsStep>;
   readonly resources: PdfDictionary | undefined;
   readonly scope: string;
   readonly depth: number;
@@ -132,11 +144,16 @@ export function readPageOperators(
 ): PdfOperator[] {
   const out: PdfOperator[] = [];
   const bytes = pageContentOf(doc, page);
-  const context: PageContext = { doc, memo, budget: { painted: 0, cut: false, forms: 0 } };
+  const context: PageContext = {
+    doc,
+    memo,
+    budget: { painted: 0, cut: false, forms: 0 },
+    silent: { shallow: createSilentCalls(), deep: createSilentCalls() },
+  };
   emitContentStream(
     context,
     {
-      content: bytes,
+      program: compileProgram(readContentOperators(bytes), createOpsCompiler()),
       resources: page.resources,
       scope: "",
       depth: 0,
@@ -153,20 +170,82 @@ export function readPageOperators(
  *  nothing, and every text-showing operator after the cut carries no glyph. */
 export const GLYPHS_CUT_OPERATOR = "glyphsCut";
 
-/** Reads one content stream into `out`, inlining the forms it draws. */
-function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOperator[]): void {
+/** What an operator of a stream becomes for this reader: an operator to emit, or a painted path, built once. */
+type OpsStep = { readonly operator: ContentOperator } | { readonly path: PdfPathOperand };
+
+/** The kind of a form's program for this reader, in the document's cache. */
+const OPS_PROGRAM = Symbol("form program of the operator reader");
+
+/** The program of one stream for this reader. A path is built ONCE: a stream's path builder starts empty and is fed
+ *  only that stream's path operators, so what it paints does not depend on who draws the form. The operators that emit
+ *  nothing whatever the state (`emitsWhateverTheState`), and the path operators that paint nothing, are dropped. */
+function createOpsCompiler(): (operator: ContentOperator) => CompiledOperator<OpsStep> {
   const builder = new PathBuilder();
-  for (const operator of frame.content instanceof Uint8Array ? readContentOperators(frame.content) : frame.content) {
-    // The ceiling holds while the forms unroll, not after: a form drawn many times would otherwise be allocated in full first.
-    // The `glyphsCut` marker a cut page ends with may add one operator past it: one, never more.
-    if (out.length >= MAX_CONTENT_OPERATORS) throw new PdfObjectsRefusal("content-too-long");
+  return (operator) => {
     if (PATH_OPERATORS.has(operator.operator)) {
       const painted = builder.feed(operator.operator, operator.operands);
-      if (painted !== undefined) out.push({ operator: "constructPath", operands: painted });
-      continue;
+      return painted === undefined ? undefined : { step: { path: painted } };
     }
-    emitOperator(context, frame, operator, out);
-  }
+    if (operator.operator === "Do") {
+      const name = readName(operator.operands[0]);
+      return name === undefined ? undefined : { call: name };
+    }
+    return emitsWhateverTheState(operator) ? { step: { operator } } : undefined;
+  };
+}
+
+/** The operators `emitOperator` emits whatever their operands and the state. */
+const ALWAYS_EMITTED = new Set(["Tj", "'", '"', "TJ", "EMC", "BDC", "BMC", "gs", "cs", "sc", "scn"]);
+
+/** The device colour operators and their number of operands (`readDeviceFillColour`). */
+const DEVICE_COLOUR_OPERANDS: Readonly<Record<string, number>> = { g: 1, rg: 3, k: 4 };
+
+/** Whether `emitOperator` emits something for this operator. Read from its operands only: an operator for which this
+ *  is false does nothing in any state (`q` and `Q`, the only ones that change it, always emit), and is never walked.
+ *  Mirrors `emitOperator`: `pdf-form-calls-equivalence.test.ts` compares every output with the walk of every operator. */
+function emitsWhateverTheState({ operator, operands }: ContentOperator): boolean {
+  const allNumbers = operands.every((value) => value.kind === "number");
+  if (operator === "cm" || operator === "Tm") return allNumbers && operands.length === 6;
+  if (operator === "Tf") return readName(operands[0]) !== undefined && readNumber(operands[1]) !== undefined;
+  // `Object.hasOwn`, never a bare lookup: the operator comes from the FILE (see `emitOperator`).
+  if (Object.hasOwn(DEVICE_COLOUR_OPERANDS, operator))
+    return allNumbers && operands.length === DEVICE_COLOUR_OPERANDS[operator];
+  return ALWAYS_EMITTED.has(operator) || Object.hasOwn(DIRECTLY_MAPPED_OPERATORS, operator);
+}
+
+/** What a step retains in the cache: an operator's price, or the nodes of a painted path (a point is three). */
+function priceOfStep(step: OpsStep): number {
+  if ("operator" in step) return priceOfOperator(step.operator);
+  const points = step.path.subpaths.reduce((total, subpath) => total + subpath.length, 0);
+  return (points * 3 + 8) * HEAP_BYTES_PER_NODE;
+}
+
+/** Reads one content stream into `out`, inlining the forms it draws. */
+function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOperator[]): void {
+  walkProgram(frame.program, {
+    // The ceiling holds while the forms unroll, not after: a form drawn many times would otherwise be allocated in full first.
+    // The `glyphsCut` marker a cut page ends with may add one operator past it: one, never more.
+    before: () => {
+      if (out.length >= MAX_CONTENT_OPERATORS) throw new PdfObjectsRefusal("content-too-long");
+    },
+    // A path painted once is given to each call as its own copy: no two operators share an object.
+    step: (step) => {
+      if ("path" in step) out.push({ operator: "constructPath", operands: structuredClone(step.path) });
+      else emitOperator(context, frame, step.operator, out);
+    },
+    // The dictionary each `Do` of `emitXObject` resolves first: resolved here where the first `Do` stands.
+    scope: () => {
+      const xobjects = context.doc.resolveDictionary(frame.resources?.get("XObject"));
+      const silent = frame.depth >= MAX_FORM_DEPTH ? context.silent.deep : context.silent.shallow;
+      return xobjects === undefined ? undefined : silent.scopeOf(xobjects);
+    },
+    // Every `Do` that does something emits at least one operator (a form's begin, an image, the unreadable marker).
+    call: (name) => {
+      const before = out.length;
+      emitXObject(context, frame, name, out);
+      return out.length !== before;
+    },
+  });
 }
 
 /** `cs`, then `sc`/`scn`: the non-stroking colour, read in the space the stream NAMED. True when the operator was one
@@ -509,7 +588,7 @@ function emitForm(context: PageContext, frame: StreamFrame, name: string, form: 
   out.push({ operator: "paintFormXObjectBegin", operands: [readFormMatrixValues(context.doc, form), undefined] });
   // A form starts from the text state of the stream that draws it, and leaves the outer one as it was (§8.10.1).
   const child: StreamFrame = {
-    content: parsedFormOf(context.doc, form),
+    program: formProgramOf(context.doc, form, OPS_PROGRAM, createOpsCompiler, priceOfStep),
     resources,
     scope: childScope,
     depth: frame.depth + 1,
