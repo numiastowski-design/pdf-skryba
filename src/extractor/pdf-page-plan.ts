@@ -195,14 +195,18 @@ const capsOfColumn = (
  * are removing. The reported `opensLine` is the line's index AFTER that removal.
  *
  * BOUNDED as `liftDropCaps`: each candidate searches every line of its column, so past `MAX_DROP_CAP_CANDIDATES`
- * candidates in the slice nothing is seated on it — the segments come back as given (copied), with no drop cap.
+ * candidates in the slice nothing is seated on it — the segments come back as given (copied, empty lines dropped as on
+ * the normal path), with no drop cap.
  */
 export const seatDropCaps = (
   segments: readonly (readonly PdfTextRun[][])[],
   slice: number,
 ): { segments: PdfTextRun[][][]; dropCaps: DropCapPlace[] } => {
   if (hasTooManyCandidates(segments))
-    return { segments: segments.map((lines) => lines.map((line) => [...line])), dropCaps: [] };
+    return {
+      segments: segments.map((lines) => lines.filter((line) => line.length > 0).map((line) => [...line])),
+      dropCaps: [],
+    };
   const dropCaps: DropCapPlace[] = [];
   const out: PdfTextRun[][][] = [];
   segments.forEach((original, segment) => {

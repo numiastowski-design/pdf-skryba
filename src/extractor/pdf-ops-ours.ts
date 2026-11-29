@@ -158,6 +158,7 @@ function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOpe
   const builder = new PathBuilder();
   for (const operator of frame.content instanceof Uint8Array ? readContentOperators(frame.content) : frame.content) {
     // The ceiling holds while the forms unroll, not after: a form drawn many times would otherwise be allocated in full first.
+    // The `glyphsCut` marker a cut page ends with may add one operator past it: one, never more.
     if (out.length >= MAX_CONTENT_OPERATORS) throw new PdfObjectsRefusal("content-too-long");
     if (PATH_OPERATORS.has(operator.operator)) {
       const painted = builder.feed(operator.operator, operator.operands);
