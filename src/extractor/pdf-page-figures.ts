@@ -1,7 +1,7 @@
 /** The block images of ONE page: whether they are read at all, and how their bytes are recovered. A QR code is published
  *  as the picture it is, like any image: QR codes are not decoded, and no shape or colour pre-filter tells a QR code
  *  from the many pictures that are black and white too. Nothing is added after the picture.
- *  Also walks the IR tree (tables, columns, lists) to register the images placed inside containers.
+ *  Also walks the IR tree (every container block) to register the images placed inside containers.
  *  NOT here: where an image sits in the reading order (`extractor/pdf-image-anchors.ts`), nor which images are page
  *  furniture, which the caller decides. */
 
@@ -28,8 +28,8 @@ export interface PageFigures {
   lost: () => { slow: number; unreadable: number; places: readonly LostPlace[] };
 }
 
-/** The block lists nested in a block that `placeDocumentImages` walks: the cells of a table and of columns, the items of
- *  a list. `footnote`, `section` and `tabs` are not walked (a limit, written). */
+/** The block lists nested in a block that `placeDocumentImages` walks: every IR block kind that holds child blocks —
+ *  the cells of a table and of columns, the items of a list, the blocks of a footnote, of a section and of each tab. */
 function nestedBlockListsOf(block: IRBlock): readonly (readonly IRBlock[])[] {
   switch (block.kind) {
     case "table":
@@ -38,15 +38,17 @@ function nestedBlockListsOf(block: IRBlock): readonly (readonly IRBlock[])[] {
       return block.cells;
     case "list":
       return block.items;
+    case "footnote":
+    case "section":
+      return [block.blocks];
+    case "tabs":
+      return block.tabs.map((tab) => tab.blocks);
     case "heading":
     case "paragraph":
     case "image":
     case "chart":
-    case "footnote":
     case "equation":
     case "toc":
-    case "section":
-    case "tabs":
     case "diagramText":
       return [];
     default: {
