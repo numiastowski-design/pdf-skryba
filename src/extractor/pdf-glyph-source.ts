@@ -57,7 +57,9 @@ export const MAX_SHOWN_GLYPHS_PER_PAGE = 1_000_000;
 const readName = (value: PdfValue | undefined): string | undefined =>
   value?.kind === "name" ? value.value : undefined;
 
-/** The text state that `q`/`Q` saves and restores — the font IS PART OF IT (§8.4.1, Table 52). */
+/** How the codes of the current font are read: their text, their widths, their code space. NOT the text state of the
+ *  norm (§9.3.1, all its parameters): only what we derive from the one parameter that names the font (`Tf`), which
+ *  `q`/`Q` save and restore with the rest of the graphics state (§8.4.1, Table 52). */
 export interface FontCodeReader {
   text: (code: number) => string | undefined;
   width: (code: number) => number | undefined;
