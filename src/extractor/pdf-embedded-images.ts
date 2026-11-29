@@ -17,7 +17,7 @@ import { inflateSync } from "node:zlib";
 import { encodePngDeflate } from "doc-ir/internal";
 import { unfilterPngRows } from "doc-ir/internal";
 import { readImageFilter, openPdfObjects, readSingleFilter, type PdfObjectsDocument } from "./pdf-objects/document";
-import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
+import { readImagePart, rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import type { PdfDictionary, PdfStream, PdfValue } from "./pdf-objects/objects";
 import {
   countColourSpaceComponents,
@@ -200,7 +200,8 @@ export async function openEmbeddedImages(source: Uint8Array | PdfObjectsDocument
       EMBEDDED_IMAGE_KEY,
       refMatch === null ? `raw:${ref}` : `${Number(refMatch[1])}`,
       (image) => (image === undefined || image.isViewOfFile === true ? 0 : image.bytes.length),
-      () => readImage(ref),
+      // One image read alone: a bound it trips on its own objects skips it (decision of 29/11/2026, `readImagePart`).
+      () => readImagePart(() => readImage(ref)),
     );
   };
 

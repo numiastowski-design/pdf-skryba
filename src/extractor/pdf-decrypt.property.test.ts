@@ -239,16 +239,17 @@ function expectDamagedOutcome(
 
 describe("decryption - the real encrypted fixture, damaged", () => {
   // Replay of the weekly ×100 run (28/11/2026): 26 bytes 0x01 over `64 /Length 1349 >>\nstream\n` of the image 7 run
-  // into its JPEG data as one token longer than `MAX_TOKEN_BYTES`: a bound bit, so the whole file is refused for
-  // security, as `readOptionalPart` decides; the property had expected an image never to refuse.
-  it("replay: an image damaged into an over-long token is refused for security (7.3.2, the reader's bound)", async () => {
+  // into its JPEG data as one token longer than `MAX_TOKEN_BYTES`: a bound bit in the XObject's own dictionary. Since the
+  // owner's decision of 29/11/2026 (`pdf-objects/refusal.ts#readResourcePart`) that object is skipped as an unread part,
+  // and the document is published with the same words.
+  it("replay: an image damaged into an over-long token is an unread part, the same words published (7.3.2)", async () => {
     const bytes = fixture(ENCRYPTED);
     const targets = agreedTargets(bytes).agreed;
     const target = targets[372981553 % targets.length] as Target;
     expect(target).toMatchObject({ num: 7, kind: "image" });
     const outcome = await settle(damaged(bytes, target, { kind: "fill", at: 663628740, length: 26, byte: 1 }));
-    expect(expectDamagedOutcome(target, outcome, readingOf(await extractPdf(bytes)).words)).toBe("refused");
-    expect(outcome.error).toMatchObject({ reason: "token-too-long", objectNumber: 7 });
+    expect(expectDamagedOutcome(target, outcome, readingOf(await extractPdf(bytes)).words)).toBe("read");
+    expect(outcome.error).toBeUndefined();
   });
 
   it("our reader and a naive scan locate the same objects, the /Encrypt dictionary among them", () => {

@@ -101,7 +101,7 @@ describe("an ordinary line spacing is a line break, a real blank is a new paragr
 
   it("two lines an ordinary spacing apart are ONE paragraph, on two lines", () => {
     // Failure value: two paragraphs — what the product published until this lot,
-    // and what Confluence separated with a paragraph blank.
+    // and what the publishing app separated with a paragraph blank.
     expect(grouped([line("FRANCAIS", 100), line("Mme FINELLE", 90)])).toEqual([
       { text: "FRANCAIS\nMme FINELLE", middle: 100 },
     ]);

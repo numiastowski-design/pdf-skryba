@@ -17,7 +17,7 @@
  *     OCR — whereas its visual rendering is intact and OCR is
  *     exactly the tool that can recover it.
  *  3. Seventeen control characters reached the **published XHTML**, hence
- *     the body of a request to the Confluence API. C0 characters are **forbidden in
+ *     the body of a request the publishing app sends. C0 characters are **forbidden in
  *     XML 1.0** (§2.2): an invalid document was being sent.
  *
  * TWO FIXES, AND ONE POINT THAT REMAINS OPEN

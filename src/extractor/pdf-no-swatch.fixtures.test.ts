@@ -1,6 +1,6 @@
 /**
- * A PDF's colour discs and panels are never published as pictures (07/10/2026). Colour carries nothing for Confluence
- * search or Rovo, and a word turned into an image kept its text only in the alt attribute: not searchable. Fixture 38 has an
+ * A PDF's colour discs and panels are never published as pictures (07/10/2026). Colour carries nothing for a
+ * consumer's search, and a word turned into an image kept its text only in the alt attribute: not searchable. Fixture 38 has an
  * orange panel behind its headings on 8 pages (49 words came out as `image/svg+xml` inlines); fixture 30 has legend and cell discs.
  * Every such word is published as plain text, in place. Pictures that ARE the document's own (the two 16x16 bitmap legend badges
  * of a real school report) are not colour discs and stay: that counter-proof needs the real document, which stays in the

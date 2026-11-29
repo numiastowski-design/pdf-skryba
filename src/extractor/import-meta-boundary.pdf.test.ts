@@ -1,16 +1,16 @@
 /**
- * Boundary (05/10/2026): every `import.meta` in shipped source takes a form Forge's webpack supports.
+ * Boundary (05/10/2026): every `import.meta` in shipped source takes a form a consumer's webpack supports.
  *
- * Since 05/10/2026 esbuild bundles the functions (manual packaging, in the application); in
+ * Since 05/10/2026 the publishing app bundles the functions with esbuild; in
  * CommonJS output it empties `import.meta`, so the same forms behave the same. The boundary stays for a
- * way back to Forge's webpack (removing `app.package` from the application's manifest), which rewrites
+ * consumer that bundles with webpack, which rewrites
  * `import.meta.url` and a destructuring `const { x } = import.meta`; any other use, such as
  * `import.meta.resolve(...)`, becomes `({})` and prints « Critical dependency: Accessing import.meta
  * directly is unsupported » on every deploy (a measured platform fact). That warning came from
  * `pdfjs-module.ts` alone (deleted with pdf.js, see git history) and hid any new one behind it.
  *
  * This is a text check, not a bundle: it does not run webpack. The rewrite itself was measured once with
- * the webpack of Forge CLI 13.4.0 (destructuring: no warning, `resolve: undefined` in the bundle).
+ * the webpack of a consumer's build (destructuring: no warning, `resolve: undefined` in the bundle).
  *
  * SWEEPS the source tree this file lives in. This copy is the PDF reader's; the declared formats carry their own
  * (`import-meta-boundary.docs.test.ts`), so that each package keeps the guard when the tree is split in two.
@@ -35,7 +35,7 @@ function sourceFiles(dir: string): string[] {
 const SUPPORTED = /import\.meta\.url\b|\}\s*=\s*import\.meta\s*;/g;
 
 describe("import.meta in shipped source", () => {
-  it("only takes the forms Forge's webpack rewrites without a warning", () => {
+  it("only takes the forms webpack rewrites without a warning", () => {
     const offenders: string[] = [];
     for (const file of sourceFiles(SRC_DIR)) {
       readFileSync(file, "utf8")

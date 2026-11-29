@@ -114,7 +114,7 @@ describe("21 — Matterhorn 15-004: a coloured box declared as a table", () => {
   // out as a `#dbebff` panel comes out flat, as its content. The test used to check the
   // panel and its colour; it now checks that no `bgColor` is written and nothing is lost.
   it("ACCEPTED BEHAVIOUR (22/09/2026): the box comes out flat, no panel and no one-cell table", async () => {
-    // Not a defect for this product: the criterion is that Confluence search and Rovo find
+    // Not a defect for this product: the criterion is that a consumer's search finds
     // the page, and "A retenir" is indexed whether it lives in a table or in a panel
     // (decision of 15/09/2026, STATUS). Both forms are accepted; the test pins the current
     // one so that it does not change unnoticed.

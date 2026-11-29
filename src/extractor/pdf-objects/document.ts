@@ -30,7 +30,7 @@ import {
   readObjectStream,
   type ObjectStreamMembers,
 } from "./streams";
-import { readXref, type Xref } from "./xref";
+import { readXref, type Xref, type XrefEntry } from "./xref";
 
 /** One page of the tree, with what it inherited already applied. */
 export interface PdfPageEntry {
@@ -340,25 +340,45 @@ export function remember<K, V>(cache: Map<K, V>, key: K, value: V, max: number):
 
 /** The decryptor read ONCE, its refusal KEPT: without keeping it, the second call would find no decryptor, take the
  *  clear-document path and decode ciphertext as if it were plain — plausible-looking wrong bytes, the one thing this
- *  module promises never to produce. */
-function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): () => Decryptor | undefined {
+ *  module promises never to produce.
+ *  What the key is derived from is read PLAIN FOR GOOD, before, during and after the build, and never asks for the
+ *  decryptor (`openPdfObjects#isPlainForGood`): the `/Encrypt` dictionary's own object, the object a trailer `/ID`
+ *  reference names (or the indirect elements of a direct `/ID` array), and the objects behind the dictionary's string
+ *  entries (`/O`, `/U`, `/OE`, `/UE`, `/Perms`) — ISO 32000-1 §7.6.1 (the strings of the encryption dictionary are not
+ *  encrypted), §7.5.5 and §14.4 (`/ID`, which enters the key, §7.6.3.3). Any OTHER object the build reads (an entry
+ *  such as `/EncryptMetadata` may name any object) is read without decryption for THE BUILD ONLY (`buildObjects`), and
+ *  decrypted when read after it. Only a
+ *  GENUINE LOOP refuses (`encrypt-reentrant`, a refusal for security: a file shaped so that decrypting is needed to
+ *  read what the decryptor needs, not one that wants a password): a stream of the file decoded while the decryptor is
+ *  built (an object stream holding one of those values), or the object whose read asked for the decryptor reached
+ *  again (`readObject`). */
+function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): DecryptorAccess {
   let hasRead = false;
+  let building = false;
   let decryptor: Decryptor | undefined;
   let refusal: unknown;
-  return () => {
+  const get = (): Decryptor | undefined => {
+    if (building) throw new PdfObjectsRefusal("encrypt-reentrant");
     if (!hasRead) {
       hasRead = true;
+      building = true;
       try {
         decryptor = readDecryptor(lookups, trailer);
       } catch (error) {
         refusal = error;
+      } finally {
+        building = false;
       }
     }
     // eslint-disable-next-line @typescript-eslint/only-throw-error -- the refusal caught on the first call, thrown again as caught (`allowRethrowing` covers only a throw inside the catch).
     if (refusal !== undefined) throw refusal;
     return decryptor;
   };
+  return Object.assign(get, { isBuilding: () => building });
 }
+
+/** The decryptor of a document, read once (`memoizeDecryptor`), and whether it is being built at this moment. */
+type DecryptorAccess = (() => Decryptor | undefined) & { readonly isBuilding: () => boolean };
 
 /** The decryptor of an encrypted document. A user password we do not have, or an algorithm `pdf-decrypt.ts` does not
  *  implement, is a REFUSAL: we never half-read a document. */
@@ -433,6 +453,12 @@ function createStreamReaders(
   return { readStreamBytes, readRawStreamBytes, readImageStream };
 }
 
+/** The one refusal of a read that depends on the path the object was reached by, never remembered as the object's
+ *  failure (`objectOf`): `ref-hops` — a chain of `/Length` reads too deep from where it started, which a shorter path
+ *  to the same object does not meet. Every other refusal is fixed by the file, the `reading` guard's
+ *  `length-unresolved` included: a `/Length` loop fails the same way from wherever it is entered. */
+const isContextRefusal = (error: PdfObjectsRefusal): boolean => error.reason === "ref-hops";
+
 /** A fresh cumulative budget: each call adds to what was spent, and past `MAX_DOCUMENT_BYTES` it refuses. */
 function createDocumentBudget(): (count: number) => void {
   let spent = 0;
@@ -464,6 +490,13 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
   const spend = createDocumentBudget();
   const xref: Xref = readXref(bytes, spend);
   const objects = new Map<number, PdfValue | undefined>();
+  /** The objects read WITHOUT decryption while the decryptor is built (`memoizeDecryptor`), for that build only: once
+   *  the decryptor exists, a read of the same object reads and decrypts it again. Kept apart from `objects`, because
+   *  an `/Encrypt` entry may name ANY object (`/EncryptMetadata 6 0 R`, a reader falling back on a wrong type), and its
+   *  plain read must never become that object (fourth counter-review of formes-1.0.2). */
+  const buildObjects = new Map<number, PdfValue | undefined>();
+  /** The objects whose read failed, and the refusal each threw (`objectOf`). */
+  const failed = new Map<number, PdfObjectsRefusal>();
   const containers = new Map<number, ObjectStreamMembers>();
   /** Objects whose reading is under way, so a `/Length` that points back at one is refused, never followed. */
   const reading = new Set<number>();
@@ -486,6 +519,52 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
   /** The object that HOLDS the `/Encrypt` dictionary, whose own strings are never encrypted (§7.6.1). */
   const encryptRef = xref.trailer.get("Encrypt");
   const encryptObjectNumber = encryptRef?.kind === "ref" ? encryptRef.objectNumber : undefined;
+  /** The objects read plain FOR GOOD (`isPlainForGood`), as they are found. */
+  const plainForGood = new Set<number>();
+  /** The objects whose read is waiting on the decryptor: reached again, that is the loop `encrypt-reentrant`. */
+  const awaitingDecryptor = new Set<number>();
+  let plainReferences:
+    { readonly id: ReadonlyMap<number, PdfValue["kind"]>; readonly strings: Set<number> } | undefined;
+
+  /** The references the decryptor's key is derived from, with the kind each must have to be plain for good: a trailer
+   *  `/ID` reference (an array) or the indirect elements of a direct `/ID` array (strings), and the `/Encrypt`
+   *  dictionary's STRING entries (`/O`, `/U`, `/OE`, `/UE`, `/Perms`, strings). Read once; a dictionary that cannot be
+   *  read gives none (the decryptor's build then says why). */
+  function readPlainReferences(): NonNullable<typeof plainReferences> {
+    if (plainReferences !== undefined) return plainReferences;
+    const id = new Map<number, PdfValue["kind"]>();
+    const strings = new Set<number>();
+    const idEntry = xref.trailer.get("ID");
+    if (idEntry?.kind === "ref") id.set(idEntry.objectNumber, "array");
+    if (idEntry?.kind === "array")
+      for (const item of idEntry.items) if (item.kind === "ref") id.set(item.objectNumber, "string");
+    plainReferences = { id, strings };
+    try {
+      const encrypt = encryptRef?.kind === "dict" ? encryptRef.entries : resolveDictionary(encryptRef);
+      for (const key of ["O", "U", "OE", "UE", "Perms"]) {
+        const entry = encrypt?.get(key);
+        if (entry?.kind === "ref") strings.add(entry.objectNumber);
+      }
+    } catch {
+      // No string entry is known: none is plain for good.
+    }
+    return plainReferences;
+  }
+
+  /** Whether an object is read plain FOR GOOD, never asking the decryptor: the key is derived from it — ISO 32000-1
+   *  §7.6.1 (the strings of the encryption dictionary are not encrypted), §7.5.5 and §14.4 (the trailer's `/ID`, which
+   *  enters the key, §7.6.3.3). Only when it has the kind its place requires: an `/Encrypt` entry pointing at the catalog
+   *  does not make the catalog plain. */
+  function isPlainForGood(objectNumber: number, value: PdfValue): boolean {
+    if (objectNumber === encryptObjectNumber) return true;
+    const references = readPlainReferences();
+    const idKind = references.id.get(objectNumber);
+    // §14.4 and §7.5.5: `/ID` is an array of TWO byte strings; any other array is not the file identifier.
+    if (idKind === "array")
+      return value.kind === "array" && value.items.length === 2 && value.items.every((item) => item.kind === "string");
+    if (idKind !== undefined) return value.kind === idKind;
+    return references.strings.has(objectNumber) && value.kind === "string";
+  }
   const { readStreamBytes, readRawStreamBytes, readImageStream } = createStreamReaders(bytes, spend, owners, decryptor);
 
   /** §7.3.8.2: the integer a `/Length` reference names, or `undefined` when it cannot be had. */
@@ -508,7 +587,12 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
 
   function objectAtOffset(objectNumber: number, offset: number, generation: number): PdfValue {
     if (offset >= bytes.length) throw new PdfObjectsRefusal("xref-stale", objectNumber);
-    const parsed = parseIndirectObject(bytes, offset, resolveLength);
+    // A parse that FAILED read bytes too: the ones IT read are charged (`spend`), once, since `objectOf` remembers the
+    // failure; a `/Length` object it read on the way was charged by its own parse.
+    // ⚠️ BOUNDED LIMIT, written: a `/Length` object written INSIDE this object's stream bytes is charged twice — once by
+    // its own parse, once within this object's span. At most twice per byte, since each object is read once; not worth
+    // a map of byte ranges.
+    const parsed = parseIndirectObject(bytes, offset, resolveLength, spend);
     // The bytes read AND the nodes retained: two source bytes can retain one node, and the node is what weighs.
     spend(parsed.end - offset + parsed.nodes * HEAP_BYTES_PER_NODE);
     // THE CHECK that no byte scan makes: the table promised this object, GENERATION included — §7.3.10 makes the
@@ -522,9 +606,20 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
         objectNumber: parsed.objectNumber,
         generationNumber: parsed.generationNumber,
       });
-    // The `/Encrypt` dictionary is read to BUILD the decryptor, and its own strings are in the clear.
-    if (objectNumber === encryptObjectNumber) return parsed.value;
-    const activeDecryptor = decryptor();
+    // What the key is derived from is plain for good (`isPlainForGood`); any other object read while the decryptor is
+    // built is read plain FOR THE BUILD only (`buildObjects`), and decrypted when read after it.
+    if (isPlainForGood(objectNumber, parsed.value)) {
+      plainForGood.add(objectNumber);
+      return parsed.value;
+    }
+    if (decryptor.isBuilding()) return parsed.value;
+    awaitingDecryptor.add(objectNumber);
+    let activeDecryptor: Decryptor | undefined;
+    try {
+      activeDecryptor = decryptor();
+    } finally {
+      awaitingDecryptor.delete(objectNumber);
+    }
     return activeDecryptor === undefined
       ? parsed.value
       : decryptStrings(parsed.value, parsed.objectNumber, parsed.generationNumber, activeDecryptor);
@@ -544,12 +639,42 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
     return member.value;
   }
 
-  /** One object by number, read once. `undefined` when the table does not place it. */
+  /** One object by number, read once — and a read that FAILED, failed once: the same refusal is thrown again without
+   *  reading again. Since an unreadable XObject is skipped instead of refusing the document (decisions of 24/11 and
+   *  29/11/2026), a page drawing it two hundred times parsed it two hundred times, uncharged (12 s for a 1 MB object).
+   *  Keyed by number: the table gives each number one entry, its generation included. NOT remembered: a refusal that
+   *  depends on what else is being read at that moment (`isContextRefusal`), nor anything that is not a refusal of
+   *  ours. */
   function objectOf(objectNumber: number): PdfValue | undefined {
     if (objects.has(objectNumber)) return objects.get(objectNumber);
+    if (decryptor.isBuilding()) {
+      if (buildObjects.has(objectNumber)) return buildObjects.get(objectNumber);
+    } else if (buildObjects.size > 0) {
+      // The build is over: its plain reads go, and the next read of each object decrypts it.
+      buildObjects.clear();
+    }
+    const failure = failed.get(objectNumber);
+    if (failure !== undefined) throw failure;
     const entry = xref.entries.get(objectNumber);
     if (entry === undefined) return undefined;
-    if (reading.has(objectNumber)) throw new PdfObjectsRefusal("length-unresolved", objectNumber);
+    try {
+      return readObject(objectNumber, entry);
+    } catch (error) {
+      if (error instanceof PdfObjectsRefusal && !isContextRefusal(error)) failed.set(objectNumber, error);
+      throw error;
+    }
+  }
+
+  /** The reading of one object the table places, guarded against cycles and a descent too deep. */
+  function readObject(objectNumber: number, entry: XrefEntry): PdfValue {
+    // An object reached again while being read: a `/Length` loop (`length-unresolved`, during the build too) — or the
+    // object whose read is waiting on the decryptor, named by `/Encrypt` (`/O 1 0 R`): decryption needed to read what
+    // the decryptor needs (`encrypt-reentrant`).
+    if (reading.has(objectNumber))
+      throw new PdfObjectsRefusal(
+        awaitingDecryptor.has(objectNumber) ? "encrypt-reentrant" : "length-unresolved",
+        objectNumber,
+      );
     // §7.3.8.2: an indirect `/Length` goes back down into `objectOf`, and that descent is RECURSIVE. Without this
     // count, a thousand streams each of whose `/Length` points at the next would overflow the CALL STACK — a
     // `RangeError`, not a refusal. `MAX_REFERENCE_HOPS` in `resolve` counts only its own hops, and `reading` only cycles.
@@ -560,7 +685,9 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
         entry.kind === "offset"
           ? objectAtOffset(objectNumber, entry.offset, entry.generationNumber)
           : objectInContainer(objectNumber, entry.container);
-      objects.set(objectNumber, value);
+      // Read for the decryptor, without it: kept for its build only — unless plain for good (`isPlainForGood`).
+      if (decryptor.isBuilding() && !plainForGood.has(objectNumber)) buildObjects.set(objectNumber, value);
+      else objects.set(objectNumber, value);
       return value;
     } finally {
       reading.delete(objectNumber);

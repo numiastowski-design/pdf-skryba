@@ -165,12 +165,15 @@ describe("a refusal for security is never absorbed by a part (decision of 25/10/
     expect(refusal?.reason).toBe("stream-too-large");
   });
 
-  it("an XObject nested past the parser's ceiling refuses the whole document", async () => {
+  // Superseded by the owner's decision of 29/11/2026: a parser bound in an XObject's OWN dictionary, reached by a `Do`,
+  // skips that object as an unread part (`pdf-objects/refusal.ts#readResourcePart`).
+  it("an XObject nested past the parser's ceiling is an unread part: the same words, the document published", async () => {
     const deep = `/Deep ${"[".repeat(MAX_NESTING_DEPTH + 1)}${"]".repeat(MAX_NESTING_DEPTH + 1)}`;
-    const refusal = await refusalOfRead(
-      pageWithPicture({ dict: `${RGB} /Width 2 /Height 2 ${deep}`, data: new Uint8Array(1) }),
-    );
-    expect(refusal?.reason).toBe("nesting-too-deep");
+    const bytes = pageWithPicture({ dict: `${RGB} /Width 2 /Height 2 ${deep}`, data: new Uint8Array(1) });
+    expect(await refusalOfRead(bytes)).toBeUndefined();
+    const result = await extractPdf(bytes);
+    expect(publishedWords(result.pages)).toEqual(["Hello", "world"]);
+    expect(result.notices).toContainEqual({ kind: "pdf-part-unread", count: 1, pages: [{ from: 1, to: 1 }], more: 0 });
   });
 });
 

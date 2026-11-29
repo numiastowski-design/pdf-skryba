@@ -12,7 +12,7 @@ import { ReaderError } from "doc-ir";
 import type { PdfTextUnreadReason, PictureRefusal } from "doc-ir";
 import { findPictureRefusal } from "./pdf-image-refusal";
 import { decodeStencilImageObject } from "./pdf-stencil-images";
-import { readOptionalPart, PdfObjectsRefusal, IS_BOUND_REFUSAL } from "./pdf-objects/refusal";
+import { readImagePart, readOptionalPart, PdfObjectsRefusal, IS_BOUND_REFUSAL } from "./pdf-objects/refusal";
 import { count, type ExtractionCost } from "./extraction-cost";
 import type { FontWeight } from "./font-weight";
 import { readImageObject, readImageRef, type PdfImageData } from "./pdf-images";
@@ -651,8 +651,9 @@ function decodePagePictures(
       continue;
     }
     // §8.9.5: a picture carries no text. One we cannot read fails alone: it is counted as
-    // unread, `shape` (a declaration we cannot read), and the page goes on.
-    const read = readOptionalPart(() => decodePicture(ctx, name, painted));
+    // unread, `shape` (a declaration we cannot read), and the page goes on — even when it trips a bound on its own
+    // objects (decision of 29/11/2026, `readImagePart`).
+    const read = readImagePart(() => decodePicture(ctx, name, painted));
     if (read === undefined) refusals.set(name, "shape");
     else if ("image" in read) decoded.set(name, read.image);
     else refusals.set(name, read.refusal);
