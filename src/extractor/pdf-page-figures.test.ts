@@ -26,7 +26,12 @@ const keptWhenPlacedIn = (wrap: (image: IRBlock) => IRBlock): number => {
     blockImages: [
       { xMin: 0, xMax: 100, yMin: 0, yMax: 100, ref: "5R", name: "img_1", drawnWidth: 100, isArtifact: false },
     ],
-    readEmbedded: () => ({ bytes: Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 1, 2, 3), mimeType: "image/png" }),
+    readEmbedded: () => ({
+      bytes: Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 1, 2, 3),
+      mimeType: "image/png",
+      width: 1,
+      height: 1,
+    }),
   });
   const [image] = figures.candidates[0]!.read() ?? [];
   figures.place([wrap(image!)]);
