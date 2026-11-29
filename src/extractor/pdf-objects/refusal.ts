@@ -41,6 +41,9 @@ export type PdfObjectsRefusalReason =
   | "inline-image"
   // Encryption (§7.6).
   | "encrypted"
+  // An object the `/Encrypt` dictionary names, read while the decryptor is being built (`document.ts#memoizeDecryptor`):
+  // a file shaped to be read unencrypted, not one that wants a password.
+  | "encrypt-reentrant"
   // The `/ToUnicode` CMap (§9.10.3).
   | "to-unicode"
   // What a hostile file makes us work on.
@@ -100,6 +103,7 @@ export const IS_BOUND_REFUSAL: Record<PdfObjectsRefusalReason, boolean> = {
   "content-too-long": true,
   "inline-image": false,
   encrypted: false,
+  "encrypt-reentrant": true,
   "to-unicode": false,
   "value-too-large": true,
   "document-too-large": true,

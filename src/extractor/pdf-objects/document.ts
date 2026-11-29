@@ -343,14 +343,15 @@ export function remember<K, V>(cache: Map<K, V>, key: K, value: V, max: number):
  *  module promises never to produce.
  *  🔴 RE-ENTRANCE REFUSES: an object the `/Encrypt` dictionary names (`/O 3 0 R`) is read WHILE the decryptor is being
  *  built, and asks for the decryptor in turn. It used to get `undefined` — no decryption — and was kept as if plain
- *  (second counter-review of formes-1.0.2). It is refused (`encrypted`), and the document with it. */
+ *  (second counter-review of formes-1.0.2). It is refused (`encrypt-reentrant`, a refusal for security: the file is
+ *  shaped to be read unencrypted, it does not want a password), and the document with it. */
 function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): () => Decryptor | undefined {
   let hasRead = false;
   let building = false;
   let decryptor: Decryptor | undefined;
   let refusal: unknown;
   return () => {
-    if (building) throw new PdfObjectsRefusal("encrypted");
+    if (building) throw new PdfObjectsRefusal("encrypt-reentrant");
     if (!hasRead) {
       hasRead = true;
       building = true;

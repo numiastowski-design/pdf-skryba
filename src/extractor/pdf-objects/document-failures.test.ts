@@ -67,6 +67,6 @@ describe("an object read while the decryptor is being built is not read without 
   it("the object is refused, never handed back as plain", () => {
     const doc = openPdfObjects(bytes);
     reasonOf(() => doc.resolve(ref(1)));
-    expect(reasonOf(() => doc.resolve(ref(3)))).toBe("encrypted");
+    expect(reasonOf(() => doc.resolve(ref(3)))).toBe("encrypt-reentrant");
   });
 });
