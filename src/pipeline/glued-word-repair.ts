@@ -103,6 +103,9 @@ const findSpaceInsertions = (blocks: readonly string[], respacing: Respacing): n
   const token = findGluedToken(blocks, respacing);
   if (token === undefined) return undefined;
   const sourceKeys = respacing.sourceWords.map(conservationKey);
+  // A source word with no letter marks no boundary of its own: first, its boundary would fall before the token's first
+  // code point (no character to put a space after); between two words, it would double the space of its neighbour's.
+  if (sourceKeys.some((key) => key.length === 0)) return undefined;
   const tokenKey = conservationKey(token.map((codePoint) => codePoint.text).join(""));
   // Code point by code point, the letters must add up to the token's own (NFKC can join across characters), and the
   // token must be exactly the source words.

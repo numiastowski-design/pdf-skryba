@@ -208,3 +208,23 @@ describe("respaceGluedWords — the zero-width space before a superscript (PLATF
     expect(out).toMatchObject({ blocks: ["Money ​2"], repaired: 1 });
   });
 });
+
+describe("a source word with no letter proposes nothing for its token", () => {
+  it("🔴 an empty source word ahead of the token's letters leaves the token alone instead of throwing", () => {
+    // The token « ab » is exactly the source words "" + "ab": the first boundary falls before the first code point,
+    // and the space would have gone after code point -1.
+    expect(gluedWordEdits(paragraphs("ab"), [glued(0, 0, ["", "ab"])])).toEqual({ edits: [], repaired: 0 });
+  });
+
+  it("an empty source word between two others leaves the token alone too (it marks no boundary of its own)", () => {
+    // Without the abstention: two spaces at the same place for one boundary, "ab" + "" + "cd".
+    expect(gluedWordEdits(paragraphs("abcd"), [glued(0, 0, ["ab", "", "cd"])])).toEqual({ edits: [], repaired: 0 });
+  });
+
+  it("the same token with letter-bearing source words still gets its space", () => {
+    expect(gluedWordEdits(paragraphs("abcd"), [glued(0, 0, ["ab", "cd"])])).toEqual({
+      edits: [{ kind: "insert-space", block: 0, atChar: 2 }],
+      repaired: 1,
+    });
+  });
+});
