@@ -341,16 +341,19 @@ export function remember<K, V>(cache: Map<K, V>, key: K, value: V, max: number):
 /** The decryptor read ONCE, its refusal KEPT: without keeping it, the second call would find no decryptor, take the
  *  clear-document path and decode ciphertext as if it were plain — plausible-looking wrong bytes, the one thing this
  *  module promises never to produce.
- *  🔴 RE-ENTRANCE REFUSES: an object the `/Encrypt` dictionary names (`/O 3 0 R`) is read WHILE the decryptor is being
- *  built, and asks for the decryptor in turn. It used to get `undefined` — no decryption — and was kept as if plain
- *  (second counter-review of formes-1.0.2). It is refused (`encrypt-reentrant`, a refusal for security: the file is
- *  shaped to be read unencrypted, it does not want a password), and the document with it. */
-function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): () => Decryptor | undefined {
+ *  WHILE IT IS BUILT (`isBuilding`), what it is built from is read WITHOUT it: the `/Encrypt` dictionary's values and
+ *  the trailer's `/ID`, direct or indirect, since the key is derived from them — ISO 32000-1 §7.6.1 (the strings of
+ *  the encryption dictionary are not encrypted), §7.5.5 and §14.4 (`/ID`, which enters the key, §7.6.3.3). Only a
+ *  GENUINE LOOP refuses (`encrypt-reentrant`, a refusal for security: a file shaped so that decrypting is needed to
+ *  read what the decryptor needs, not one that wants a password): a stream of the file decoded while the decryptor is
+ *  built (an object stream holding one of those values), or the object whose read asked for the decryptor reached
+ *  again (`readObject`). */
+function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): DecryptorAccess {
   let hasRead = false;
   let building = false;
   let decryptor: Decryptor | undefined;
   let refusal: unknown;
-  return () => {
+  const get = (): Decryptor | undefined => {
     if (building) throw new PdfObjectsRefusal("encrypt-reentrant");
     if (!hasRead) {
       hasRead = true;
@@ -367,7 +370,11 @@ function memoizeDecryptor(lookups: ObjectLookups, trailer: PdfDictionary): () =>
     if (refusal !== undefined) throw refusal;
     return decryptor;
   };
+  return Object.assign(get, { isBuilding: () => building });
 }
+
+/** The decryptor of a document, read once (`memoizeDecryptor`), and whether it is being built at this moment. */
+type DecryptorAccess = (() => Decryptor | undefined) & { readonly isBuilding: () => boolean };
 
 /** The decryptor of an encrypted document. A user password we do not have, or an algorithm `pdf-decrypt.ts` does not
  *  implement, is a REFUSAL: we never half-read a document. */
@@ -544,8 +551,9 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
         objectNumber: parsed.objectNumber,
         generationNumber: parsed.generationNumber,
       });
-    // The `/Encrypt` dictionary is read to BUILD the decryptor, and its own strings are in the clear.
-    if (objectNumber === encryptObjectNumber) return parsed.value;
+    // The `/Encrypt` dictionary is read to BUILD the decryptor, and its own strings are in the clear; so is every object
+    // read while the decryptor is built — the values it is built from (`memoizeDecryptor`, §7.6.1, §14.4).
+    if (objectNumber === encryptObjectNumber || decryptor.isBuilding()) return parsed.value;
     const activeDecryptor = decryptor();
     return activeDecryptor === undefined
       ? parsed.value
@@ -588,7 +596,10 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
 
   /** The reading of one object the table places, guarded against cycles and a descent too deep. */
   function readObject(objectNumber: number, entry: XrefEntry): PdfValue {
-    if (reading.has(objectNumber)) throw new PdfObjectsRefusal("length-unresolved", objectNumber);
+    // An object reached again while being read: a `/Length` loop — or, while the decryptor is built, the object whose
+    // read asked for it, named by `/Encrypt` (`/O 1 0 R`): decryption needed to read what the decryptor needs.
+    if (reading.has(objectNumber))
+      throw new PdfObjectsRefusal(decryptor.isBuilding() ? "encrypt-reentrant" : "length-unresolved", objectNumber);
     // §7.3.8.2: an indirect `/Length` goes back down into `objectOf`, and that descent is RECURSIVE. Without this
     // count, a thousand streams each of whose `/Length` points at the next would overflow the CALL STACK — a
     // `RangeError`, not a refusal. `MAX_REFERENCE_HOPS` in `resolve` counts only its own hops, and `reading` only cycles.
