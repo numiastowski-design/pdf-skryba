@@ -163,7 +163,7 @@ function encryptedStrings(model: ValueModel, encrypt: (bytes: Uint8Array) => Uin
 
 const isStructure = (value: PdfValue): boolean => {
   if (value.kind !== "stream") return false;
-  const type = value.dict.get("Type");
+  const type = value.dictionary.get("Type");
   return type?.kind === "name" && (type.value === "XRef" || type.value === "ObjStm");
 };
 
@@ -178,8 +178,8 @@ interface ClearObject {
 function clearObjects(bytes: Uint8Array): { objects: ClearObject[]; trailer: ReadonlyMap<string, PdfValue> } {
   const doc = openPdfObjects(bytes);
   const xref = readXref(bytes);
-  const lengthOf = (ref: { readonly num: number; readonly gen: number }): number | undefined => {
-    const value = doc.resolve({ kind: "ref", num: ref.num, gen: ref.gen });
+  const lengthOf = (ref: { readonly objectNumber: number; readonly generationNumber: number }): number | undefined => {
+    const value = doc.resolve({ kind: "ref", objectNumber: ref.objectNumber, generationNumber: ref.generationNumber });
     return value?.kind === "number" ? value.value : undefined;
   };
   const objects: ClearObject[] = [];
@@ -190,7 +190,7 @@ function clearObjects(bytes: Uint8Array): { objects: ClearObject[]; trailer: Rea
       const data = value.kind === "stream" ? bytes.slice(value.start, value.start + value.length) : undefined;
       objects.push({ num, gen: entry.generationNumber, value, data });
     } else {
-      const value = doc.resolve({ kind: "ref", num, gen: 0 });
+      const value = doc.resolve({ kind: "ref", objectNumber: num, generationNumber: 0 });
       if (value !== undefined) objects.push({ num, gen: 0, value, data: undefined });
     }
   }
@@ -217,7 +217,7 @@ export function encryptPdf(bytes: Uint8Array, security: Rc4Security | undefined,
     const encrypt = (data: Uint8Array): Uint8Array => (cipher === undefined ? data : rc4(cipher, data));
     if (object.value.kind === "stream") {
       const data = encrypt(object.data as Uint8Array);
-      const entries = new Map(object.value.dict);
+      const entries = new Map(object.value.dictionary);
       entries.set("Length", { kind: "number", value: data.length });
       const dict = encryptedStrings(modelOf({ kind: "dict", entries }), encrypt);
       push(

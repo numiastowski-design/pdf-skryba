@@ -67,8 +67,8 @@ export function shownOf(
   depth = 0,
   inherited: TextState = { font: "?", perGlyph: 1, fontValue: undefined },
 ): Shown[] {
-  const fonts = doc.dictOf(resources?.get("Font"));
-  const xobjects = doc.dictOf(resources?.get("XObject"));
+  const fonts = doc.resolveDictionary(resources?.get("Font"));
+  const xobjects = doc.resolveDictionary(resources?.get("XObject"));
   // The state the stream starts in is the one its caller was in (a form inherits the state of the `Do`).
   let state: TextState = { ...inherited };
   const saved: TextState[] = [];
@@ -93,7 +93,7 @@ export function shownOf(
     if (op === "Tf") {
       const name = nameOf(operands[0]) ?? "?";
       const fontValue = fonts?.get(name);
-      state = { font: name, perGlyph: bytesPerGlyph(doc, doc.dictOf(fontValue)), fontValue };
+      state = { font: name, perGlyph: bytesPerGlyph(doc, doc.resolveDictionary(fontValue)), fontValue };
       continue;
     }
     if (op === "Tj" || op === "'" || op === '"') {
@@ -131,10 +131,10 @@ export function shownOf(
     if (op === "Do" && depth < MAX_FORM_DEPTH) {
       const name = nameOf(operands[0]);
       const resolved = doc.resolve(name === undefined ? undefined : xobjects?.get(name));
-      if (resolved?.kind !== "stream" || nameOf(doc.resolve(resolved.dict.get("Subtype"))) !== "Form") continue;
+      if (resolved?.kind !== "stream" || nameOf(doc.resolve(resolved.dictionary.get("Subtype"))) !== "Form") continue;
       // §8.10.1: the form's own resources, or the page's when it declares none.
-      const own = doc.dictOf(resolved.dict.get("Resources")) ?? resources;
-      shownOf(doc, doc.streamBytes(resolved), own, into, depth + 1, state);
+      const own = doc.resolveDictionary(resolved.dictionary.get("Resources")) ?? resources;
+      shownOf(doc, doc.readStreamBytes(resolved), own, into, depth + 1, state);
     }
   }
   return into;
@@ -143,14 +143,14 @@ export function shownOf(
 /** The content of one page as ONE stream. §7.7.3.3 is explicit: an array of streams « shall be treated as a
  *  single stream », concatenated with white space between them — so the graphics state carries from one to the
  *  next, and reading them separately would reset the font at each boundary. */
-export function contentsOf(doc: PdfObjectsDocument, page: { dict: PdfDictionary }): Uint8Array {
-  const contents = doc.resolve(page.dict.get("Contents"));
+export function contentsOf(doc: PdfObjectsDocument, page: { dictionary: PdfDictionary }): Uint8Array {
+  const contents = doc.resolve(page.dictionary.get("Contents"));
   if (contents === undefined) return new Uint8Array(0);
   const streams = contents.kind === "array" ? contents.items.map((item) => doc.resolve(item)) : [contents];
   const parts: Buffer[] = [];
   for (const stream of streams) {
     if (stream?.kind !== "stream") continue;
-    parts.push(Buffer.from(doc.streamBytes(stream)), Buffer.from("\n", "latin1"));
+    parts.push(Buffer.from(doc.readStreamBytes(stream)), Buffer.from("\n", "latin1"));
   }
   return new Uint8Array(Buffer.concat(parts));
 }

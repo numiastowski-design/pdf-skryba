@@ -22,6 +22,7 @@ import { readFontDeclaredText, readFontText, type FontTextMemo } from "./pdf-fon
 import type { TableBudget } from "./pdf-fonts/table-budget";
 import { findUnicodeCodeForm, splitUnicodeCodes } from "./pdf-fonts/predefined-cmaps";
 import { readFontWidths } from "./pdf-fonts/widths";
+import { GRAPHICS_STATE_MAX_DEPTH } from "./pdf-ops";
 
 /** A painted glyph, reduced to what the position layer reads. `undefined` text = we abstain. */
 export interface DecodedGlyph {
@@ -43,8 +44,6 @@ export interface DecodedGlyph {
 
 /** §8.10: forms nested deeper are not followed. */
 export const MAX_FORM_DEPTH = 8;
-/** The deepest `q` nesting kept (§8.4.2): the same bound as `pdf-ops.ts#GRAPHICS_STATE_MAX_DEPTH`. */
-export const MAX_STATE_DEPTH = 256;
 /** Glyphs ONE page may paint.
  *  🔴 WHY: one object is made per painted byte. `MAX_CONTENT_NODES` cannot see it — a painted string is ONE node whatever
  *  its length, so a `Tj` costs two nodes whether it paints two bytes or sixty-four megabytes. A page whose stream
@@ -276,7 +275,7 @@ interface PageWalk {
 /** `q` saves the state (up to the depth ceiling), `Q` restores the last one saved; returns the state in force. */
 function applyGraphicsStateOperator(op: string, state: FontCodeReader, saved: FontCodeReader[]): FontCodeReader {
   if (op === "q") {
-    if (saved.length < MAX_STATE_DEPTH) saved.push(state);
+    if (saved.length < GRAPHICS_STATE_MAX_DEPTH) saved.push(state);
     return state;
   }
   return saved.pop() ?? state;
@@ -313,7 +312,7 @@ function selectFontState(
   const name = readName(operands[0]);
   return buildFontCodeReader(
     pageWalk.doc,
-    name === undefined ? undefined : pageWalk.doc.dictOf(fonts?.get(name)),
+    name === undefined ? undefined : pageWalk.doc.resolveDictionary(fonts?.get(name)),
     pageWalk.memo,
   );
 }
@@ -333,9 +332,9 @@ function walkForm(
   // `UNREADABLE_XOBJECT_OPERATOR`).
 
   const target = name === undefined ? undefined : readOptionalPart(() => doc.resolve(xobjects?.get(name)));
-  if (target?.kind !== "stream" || readName(doc.resolve(target.dict.get("Subtype"))) !== "Form") return;
+  if (target?.kind !== "stream" || readName(doc.resolve(target.dictionary.get("Subtype"))) !== "Form") return;
   // §8.10.1: the form carries its own resources, or the page's when it declares none.
-  const own = doc.dictOf(target.dict.get("Resources")) ?? resources;
+  const own = doc.resolveDictionary(target.dictionary.get("Resources")) ?? resources;
   chargeFormCall(pageWalk.budget);
   walkContentStream(pageWalk, parsedFormOf(doc, target), own, depth + 1, state);
 }
@@ -348,8 +347,8 @@ function walkContentStream(
   depth: number,
   inherited: FontCodeReader,
 ): void {
-  const fonts = pageWalk.doc.dictOf(resources?.get("Font"));
-  const xobjects = pageWalk.doc.dictOf(resources?.get("XObject"));
+  const fonts = pageWalk.doc.resolveDictionary(resources?.get("Font"));
+  const xobjects = pageWalk.doc.resolveDictionary(resources?.get("XObject"));
   let state = inherited;
   const saved: FontCodeReader[] = [];
 
@@ -392,7 +391,7 @@ export interface GlyphSource {
  *  Throws what our reader throws if the structure itself cannot be read. */
 export function openGlyphSource(bytes: Uint8Array): GlyphSource {
   const doc = openPdfObjects(bytes);
-  const pages = doc.pages();
+  const pages = doc.readPages();
   const memo = createGlyphMemo();
 
   return {

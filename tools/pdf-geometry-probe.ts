@@ -98,19 +98,19 @@ function walkPaintedPaths(ops: readonly PdfOperator[]): { paths: PaintedPath[]; 
   const segments: SourcedLine[] = [];
   const stack: GraphicsState[] = [{ matrix: IDENTITY_MATRIX, lineWidth: 1 }];
 
-  for (const { op, args } of ops) {
+  for (const { operator, operands } of ops) {
     const top = stack[stack.length - 1]!;
 
-    if (op === "save") {
+    if (operator === "save") {
       stack.push({ ...top });
-    } else if (op === "restore") {
+    } else if (operator === "restore") {
       if (stack.length > 1) stack.pop();
-    } else if (op === "transform") {
-      top.matrix = composeMatrix(args as Matrix2D, top.matrix);
-    } else if (op === "setLineWidth") {
-      top.lineWidth = (args as number[])[0] ?? top.lineWidth;
-    } else if (op === "constructPath") {
-      const { paint: paintOp, subpaths } = args as PdfPathOperand;
+    } else if (operator === "transform") {
+      top.matrix = composeMatrix(operands as Matrix2D, top.matrix);
+    } else if (operator === "setLineWidth") {
+      top.lineWidth = (operands as number[])[0] ?? top.lineWidth;
+    } else if (operator === "constructPath") {
+      const { paint: paintOp, subpaths } = operands as PdfPathOperand;
       const paint: PaintKind | undefined =
         paintOp === undefined
           ? undefined
@@ -236,7 +236,7 @@ async function main(): Promise<void> {
   // Reads through the reader's own entry: a probe that opens the document
   // another way probes something else.
   const source = await readPdfSource(new Uint8Array(readFileSync(file)), {
-    wantOps: (i) => onlyPage === undefined || i === onlyPage - 1,
+    shouldKeepOperators: (i) => onlyPage === undefined || i === onlyPage - 1,
   });
 
   console.log(`Fichier : ${file}`);
@@ -244,7 +244,7 @@ async function main(): Promise<void> {
 
   for (let p = 1; p <= source.pages.length; p++) {
     if (onlyPage !== undefined && p !== onlyPage) continue;
-    const { paths, segments } = walkPaintedPaths(source.pages[p - 1]!.ops);
+    const { paths, segments } = walkPaintedPaths(source.pages[p - 1]!.operators);
 
     console.log(`\n${"=".repeat(78)}\nPAGE ${p} — ${paths.length} chemins peints, ${segments.length} segments d'axe`);
 
@@ -364,7 +364,7 @@ async function main(): Promise<void> {
       );
     }
 
-    const glyphs = buildGlyphFragments(source.pages[p - 1]!.ops);
+    const glyphs = buildGlyphFragments(source.pages[p - 1]!.operators);
     const overpainted = glyphs.filter((g) => g.paintCount > 1).length;
     console.log(`\n-- PEINTURE DE "${needle}"  (${glyphs.length} glyphes sur la page, dont ${overpainted} sur-peints)`);
     const occurrences = findNeedle(glyphs, needle);

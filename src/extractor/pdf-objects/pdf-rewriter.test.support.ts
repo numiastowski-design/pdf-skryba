@@ -52,7 +52,7 @@ export interface Source {
 
 const isStructureStream = (value: PdfValue): boolean => {
   if (value.kind !== "stream") return false;
-  const type = value.dict.get("Type");
+  const type = value.dictionary.get("Type");
   return type?.kind === "name" && (type.value === "XRef" || type.value === "ObjStm");
 };
 
@@ -60,8 +60,8 @@ const isStructureStream = (value: PdfValue): boolean => {
 export function sourceOf(bytes: Uint8Array): Source {
   const doc = openPdfObjects(bytes);
   const xref = readXref(bytes);
-  const lengthOf = (ref: { readonly num: number; readonly gen: number }): number | undefined => {
-    const value = doc.resolve({ kind: "ref", num: ref.num, gen: ref.gen });
+  const lengthOf = (ref: { readonly objectNumber: number; readonly generationNumber: number }): number | undefined => {
+    const value = doc.resolve({ kind: "ref", objectNumber: ref.objectNumber, generationNumber: ref.generationNumber });
     return value?.kind === "number" ? value.value : undefined;
   };
   const objects: SourceObject[] = [];
@@ -76,7 +76,7 @@ export function sourceOf(bytes: Uint8Array): Source {
         value: parsed.value.kind === "stream" ? undefined : parsed.value,
       });
     } else {
-      const value = doc.resolve({ kind: "ref", num, gen: 0 });
+      const value = doc.resolve({ kind: "ref", objectNumber: num, generationNumber: 0 });
       if (value !== undefined) objects.push({ num, gen: 0, raw: undefined, value });
     }
   }
@@ -92,11 +92,11 @@ export function sourceOf(bytes: Uint8Array): Source {
 // What "the same document" means.
 
 /** A value with its stream (if it is one) replaced by its dictionary and decoded bytes — up to an image filter, whose
- *  bytes stay as they are (`document.ts#imageStreamOf`): where the stream sits is not part of the document. */
+ *  bytes stay as they are (`document.ts#readImageStream`): where the stream sits is not part of the document. */
 function normalized(doc: PdfObjectsDocument, value: PdfValue | undefined): unknown {
   if (value?.kind !== "stream") return value;
-  const { imageFilter, data } = doc.imageStreamOf(value);
-  return { dict: value.dict, imageFilter, data: Uint8Array.from(data) };
+  const { imageFilter, data } = doc.readImageStream(value);
+  return { dictionary: value.dictionary, imageFilter, data: Uint8Array.from(data) };
 }
 
 export interface Graph {
@@ -112,20 +112,24 @@ export function graphOf(bytes: Uint8Array): Graph {
   const xref = readXref(bytes);
   const objects = new Map<number, unknown>();
   for (const [num, entry] of [...xref.entries].sort(([a], [b]) => a - b)) {
-    const value = doc.resolve({ kind: "ref", num, gen: entry.kind === "offset" ? entry.generationNumber : 0 });
+    const value = doc.resolve({
+      kind: "ref",
+      objectNumber: num,
+      generationNumber: entry.kind === "offset" ? entry.generationNumber : 0,
+    });
     if (value !== undefined && isStructureStream(value)) continue;
     objects.set(num, normalized(doc, value));
   }
   const trailer = new Map<string, PdfValue>();
   for (const key of ["Root", "Info", "ID"]) {
-    const value = doc.trailer().get(key);
+    const value = doc.readTrailer().get(key);
     if (value !== undefined) trailer.set(key, value);
   }
-  const pages = doc.pages().map((page) => ({
-    ref: page.ref,
-    dict: page.dict,
-    view: page.view,
-    rotate: page.rotate,
+  const pages = doc.readPages().map((page) => ({
+    reference: page.reference,
+    dictionary: page.dictionary,
+    visibleBox: page.visibleBox,
+    rotation: page.rotation,
     resources: page.resources,
   }));
   return { objects, trailer, pages };

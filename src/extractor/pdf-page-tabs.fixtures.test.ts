@@ -86,8 +86,8 @@ describe("deliberate removals are kept per page (30-Bulletin-Fusion-Et-Couleur)"
 describe("05d-Dossier-Mixte — a scanned page not read has its own tab, holding the page image", () => {
   it("AI off: tab 1 has the text, tabs 2 and 3 are one image each", async () => {
     const vision = new FakeVisionPort();
-    const { doc } = await extractPdfWithVision(fixture(MIXED), vision, { ocr: false });
-    const tabs = tabsOf(doc.blocks);
+    const { document } = await extractPdfWithVision(fixture(MIXED), vision, { canUseOcr: false });
+    const tabs = tabsOf(document.blocks);
     expect(tabs.map((t) => t.pageNumber)).toEqual([1, 2, 3]);
     expect(tabs[0]!.blocks.some((b) => b.kind === "paragraph" || b.kind === "heading")).toBe(true);
     expect(tabs[1]!.blocks.map((b) => b.kind)).toEqual(["image"]);
@@ -102,8 +102,8 @@ describe("05d-Dossier-Mixte — a scanned page not read has its own tab, holding
         text: `ocr page ${i}`,
         confidence: 0.95,
       }));
-    const { doc } = await extractPdfWithVision(fixture(MIXED), vision);
-    const tabs = tabsOf(doc.blocks);
+    const { document } = await extractPdfWithVision(fixture(MIXED), vision);
+    const tabs = tabsOf(document.blocks);
     expect(tabs.map((t) => t.pageNumber)).toEqual([1, 2, 3]);
     expect(tabs[1]!.blocks.map(textOf)).toEqual(["ocr page 0"]);
     expect(tabs[2]!.blocks.map(textOf)).toEqual(["ocr page 1"]);

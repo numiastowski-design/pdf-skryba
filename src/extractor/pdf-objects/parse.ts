@@ -298,7 +298,7 @@ function readReferenceAfter(bytes: Uint8Array, firstText: string, firstEnd: numb
   const objectNumber = Number(firstText);
   const generation = Number(second.text);
   if (objectNumber < 1 || objectNumber > MAX_OBJECT_NUMBER || generation > MAX_GENERATION) return refuse("syntax");
-  return { value: { kind: "ref", num: objectNumber, gen: generation }, end: third.end };
+  return { value: { kind: "ref", objectNumber: objectNumber, generationNumber: generation }, end: third.end };
 }
 
 /** §7.3.3: optional sign, then digits with at most one period, at least one digit. No exponent, no radix (NOTE 1). */
@@ -555,7 +555,7 @@ function readObjectBody(bytes: Uint8Array, header: ObjectHeader, resolveLength: 
   return {
     objectNumber: objectNumber,
     generationNumber: generation,
-    value: { kind: "stream", dict: parsed.value.entries, start, length },
+    value: { kind: "stream", dictionary: parsed.value.entries, start, length },
     end,
     nodes: parsed.nodes,
   };

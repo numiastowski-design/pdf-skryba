@@ -34,7 +34,7 @@ function objectStream(data: string): { bytes: Uint8Array; stream: PdfStream; dec
     ["N", { kind: "number", value: 1 }],
     ["First", { kind: "number", value: 4 }],
   ]);
-  return { bytes: enc(""), stream: { kind: "stream", dict, start: 0, length: 0 }, decode: () => enc(data) };
+  return { bytes: enc(""), stream: { kind: "stream", dictionary: dict, start: 0, length: 0 }, decode: () => enc(data) };
 }
 
 /** A file whose `startxref` points at `body`, where a cross-reference stream would be. */

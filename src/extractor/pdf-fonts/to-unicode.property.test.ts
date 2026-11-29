@@ -255,11 +255,11 @@ const caseArb = fc.record({ model: tableArb, draws: drawsArb });
 
 /** A font reader over one stream: what `readFontText` needs of a document. */
 function readerOver(data: Uint8Array): { reader: FontReader; stream: PdfStream } {
-  const stream: PdfStream = { kind: "stream", dict: new Map(), start: 0, length: data.length };
+  const stream: PdfStream = { kind: "stream", dictionary: new Map(), start: 0, length: data.length };
   const reader: FontReader = {
     resolve: (value) => value,
-    dictOf: (value) => (value?.kind === "dict" ? value.entries : undefined),
-    streamBytes: () => data,
+    resolveDictionary: (value) => (value?.kind === "dict" ? value.entries : undefined),
+    readStreamBytes: () => data,
   };
   return { reader, stream };
 }
@@ -312,9 +312,9 @@ describe("readToUnicode - generated tables written as a CMap (9.10.3)", () => {
         const read = readToUnicode(writeCMap(model, new Choices(draws)));
         const texts = [...read.text.values()];
         const placed = buildGlyphFragments([
-          { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
-          { op: "setFont", args: ["f1", 10] },
-          { op: "showText", args: [texts.map((unicode) => ({ unicode, width: 500, isSpace: false }))] },
+          { operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 } },
+          { operator: "setFont", operands: ["f1", 10] },
+          { operator: "showText", operands: [texts.map((unicode) => ({ unicode, width: 500, isSpace: false }))] },
         ]);
         for (const frag of placed) expect(frag.text).not.toMatch(CONTROL);
         // A glyph places nothing only when its text was empty or all control.
@@ -335,12 +335,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 function realCMaps(file: string): Uint8Array[] {
   const doc = openPdfObjects(new Uint8Array(readFileSync(join(here, "../../../fixtures/pdf", file))));
   const found = new Map<number, Uint8Array>();
-  for (const page of doc.pages()) {
-    for (const [, font] of doc.dictOf(page.resources?.get("Font")) ?? []) {
-      const stream = doc.resolve(doc.dictOf(font)?.get("ToUnicode"));
+  for (const page of doc.readPages()) {
+    for (const [, font] of doc.resolveDictionary(page.resources?.get("Font")) ?? []) {
+      const stream = doc.resolve(doc.resolveDictionary(font)?.get("ToUnicode"));
       // Copied: a decoded stream may be a Buffer, whose `slice` is a view, and the damage must never reach the seed.
       if (stream?.kind === "stream" && !found.has(stream.start))
-        found.set(stream.start, Uint8Array.from(doc.streamBytes(stream)));
+        found.set(stream.start, Uint8Array.from(doc.readStreamBytes(stream)));
     }
   }
   return [...found.values()];

@@ -40,7 +40,7 @@ describe("declaredStructureOf : l'arbre de structure est parcouru une fois par d
 
   it("chaque page reçoit ses contenus, dans l'ordre de l'arbre", () => {
     const doc = openPdfObjects(pdfOfTaggedPages(PAGES));
-    const pages = doc.pages();
+    const pages = doc.readPages();
     expect(readDeclaredStructure(doc, pages[0]!)?.declaredOrder).toEqual(["p5R_mc0", "p5R_mc1"]);
     expect(readDeclaredStructure(doc, pages[PAGES - 1]!)?.declaredOrder).toEqual([
       `p${5 + PAGES - 1}R_mc0`,
@@ -55,7 +55,7 @@ describe("declaredStructureOf : l'arbre de structure est parcouru une fois par d
       ...doc,
       resolve: (value: Parameters<typeof doc.resolve>[0]) => ((resolves += 1), doc.resolve(value)),
     };
-    for (const page of doc.pages()) readDeclaredStructure(counting, page);
+    for (const page of doc.readPages()) readDeclaredStructure(counting, page);
     expect(resolves, "un parcours par page ferait des dizaines de milliers de résolutions").toBeLessThan(PAGES * 40);
   });
 });

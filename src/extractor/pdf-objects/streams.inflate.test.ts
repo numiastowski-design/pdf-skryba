@@ -19,7 +19,7 @@ describe("un flux dont la référence arrière dépasse le morceau de décodage"
     // a byte.
     const bomb = deflateSync(Buffer.alloc(MAX_DECODED_STREAM_BYTES + 1_000_000));
     const dict = new Map<string, PdfValue>([["Filter", { kind: "name", value: "FlateDecode" }]]);
-    const stream: PdfStream = { kind: "stream", dict, start: 0, length: bomb.length };
+    const stream: PdfStream = { kind: "stream", dictionary: dict, start: 0, length: bomb.length };
     expect(() => decodeStream(new Uint8Array(bomb), stream)).toThrow(/stream-too-large/u);
   }, 60_000);
 });

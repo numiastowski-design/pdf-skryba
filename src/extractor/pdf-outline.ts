@@ -63,17 +63,17 @@ export function flattenOutline(tree: readonly OutlineNode[] | null | undefined):
 /** The bookmark tree of our document, read from the dictionary. A structure we cannot follow gives
  *  `undefined`: no bookmarks, hence no comparison — an ignorance, never a verdict. */
 export function readOutlineTree(doc: PdfObjectsDocument): OutlineNode[] | undefined {
-  const catalog = doc.dictOf(doc.trailer().get("Root"));
+  const catalog = doc.resolveDictionary(doc.readTrailer().get("Root"));
   // §12.3.3: the outline is a part that carries no text. A node we cannot read is absent, and the read goes on: its
   // `/Next` and `/First` are inside it, so its children and the siblings after it go too.
-  const root = readOptionalPart(() => doc.dictOf(catalog?.get("Outlines")));
+  const root = readOptionalPart(() => doc.resolveDictionary(catalog?.get("Outlines")));
   if (root === undefined) return undefined;
   // Is a node already seen? A bookmark does not repeat, and a /Next loop must not turn forever.
   const seen = new Set<PdfDictionary>();
   let count = 0;
   const readSiblings = (first: PdfValue | undefined): OutlineNode[] | undefined => {
     const siblings: OutlineNode[] = [];
-    let node = readOptionalPart(() => doc.dictOf(first));
+    let node = readOptionalPart(() => doc.resolveDictionary(first));
     while (node !== undefined && !seen.has(node)) {
       seen.add(node);
       count += 1;
@@ -85,7 +85,7 @@ export function readOutlineTree(doc: PdfObjectsDocument): OutlineNode[] | undefi
       const children = readSiblings(node.get("First"));
       if (children === undefined) return undefined;
       siblings.push({ title, items: children });
-      node = readOptionalPart(() => doc.dictOf(current.get("Next")));
+      node = readOptionalPart(() => doc.resolveDictionary(current.get("Next")));
     }
     return siblings;
   };

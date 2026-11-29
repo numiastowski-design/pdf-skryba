@@ -76,9 +76,9 @@ const computeMinMax = (packed: readonly number[]): [number, number, number, numb
  *  path when the operator paints (`f`, `S`, `n`…), `undefined` otherwise. Clipping (`W`, `W*`) paints nothing: nothing
  *  consumes a clipping path. */
 export class PathBuilder {
-  private packed: number[] = [];
-  private current = { x: 0, y: 0 };
-  private start: { x: number; y: number } | undefined;
+  #packed: number[] = [];
+  #current = { x: 0, y: 0 };
+  #start: { x: number; y: number } | undefined;
 
   feed(operator: string, operands: readonly PdfValue[]): PdfPathOperand | undefined {
     const numbers = operands.map(numberOf);
@@ -86,37 +86,37 @@ export class PathBuilder {
     const coordinates = numbers.every((value): value is number => value !== undefined)
       ? numbers.map((value) => Math.fround(value))
       : [];
-    if (coordinates.length !== numbers.length) return this.paint(operator);
+    if (coordinates.length !== numbers.length) return this.#paint(operator);
     switch (operator) {
       case "m":
-        this.packed.push(MOVE, coordinates[0]!, coordinates[1]!);
-        this.current = { x: coordinates[0]!, y: coordinates[1]! };
-        this.start = { ...this.current };
+        this.#packed.push(MOVE, coordinates[0]!, coordinates[1]!);
+        this.#current = { x: coordinates[0]!, y: coordinates[1]! };
+        this.#start = { ...this.#current };
         return undefined;
       case "l":
-        this.packed.push(LINE, coordinates[0]!, coordinates[1]!);
-        this.current = { x: coordinates[0]!, y: coordinates[1]! };
+        this.#packed.push(LINE, coordinates[0]!, coordinates[1]!);
+        this.#current = { x: coordinates[0]!, y: coordinates[1]! };
         return undefined;
       case "c":
-        this.packed.push(CURVE, ...coordinates.slice(0, 6));
-        this.current = { x: coordinates[4]!, y: coordinates[5]! };
+        this.#packed.push(CURVE, ...coordinates.slice(0, 6));
+        this.#current = { x: coordinates[4]!, y: coordinates[5]! };
         return undefined;
       case "v":
         // §8.5.2.2: `v` takes the current point as its first control point.
-        this.packed.push(
+        this.#packed.push(
           CURVE,
-          this.current.x,
-          this.current.y,
+          this.#current.x,
+          this.#current.y,
           coordinates[0]!,
           coordinates[1]!,
           coordinates[2]!,
           coordinates[3]!,
         );
-        this.current = { x: coordinates[2]!, y: coordinates[3]! };
+        this.#current = { x: coordinates[2]!, y: coordinates[3]! };
         return undefined;
       case "y":
         // §8.5.2.2: `y` takes its end point as its second control point.
-        this.packed.push(
+        this.#packed.push(
           CURVE,
           coordinates[0]!,
           coordinates[1]!,
@@ -125,27 +125,27 @@ export class PathBuilder {
           coordinates[2]!,
           coordinates[3]!,
         );
-        this.current = { x: coordinates[2]!, y: coordinates[3]! };
+        this.#current = { x: coordinates[2]!, y: coordinates[3]! };
         return undefined;
       case "h":
-        this.packed.push(CLOSE);
-        if (this.start !== undefined) this.current = { ...this.start };
+        this.#packed.push(CLOSE);
+        if (this.#start !== undefined) this.#current = { ...this.#start };
         return undefined;
       case "re":
-        this.rectangle(numbers as number[]);
+        this.#rectangle(numbers as number[]);
         return undefined;
       case "W":
       case "W*":
         return undefined;
       default:
-        return this.paint(operator);
+        return this.#paint(operator);
     }
   }
 
   /** `x y width height re` (§8.5.2.1). The sides are added in double precision, from the operands as read, and only then
    *  is each corner stored as a Float32 value: the sum is taken before the rounding, not after it (the reference
    *  reader's arithmetic, kept for identical output). */
-  private rectangle(operands: readonly number[]): void {
+  #rectangle(operands: readonly number[]): void {
     const [operandX, operandY, width, height] = [operands[0], operands[1], operands[2], operands[3]];
     if (operandX === undefined || operandY === undefined || width === undefined || height === undefined) return;
     const x = Math.fround(operandX);
@@ -153,28 +153,28 @@ export class PathBuilder {
     const right = Math.fround(operandX + width);
     const top = Math.fround(operandY + height);
     // A zero side draws the diagonal only; otherwise the four sides, closed.
-    if (width === 0 || height === 0) this.packed.push(MOVE, x, y, LINE, right, top, CLOSE);
-    else this.packed.push(MOVE, x, y, LINE, right, y, LINE, right, top, LINE, x, top, CLOSE);
-    this.current = { x, y };
-    this.start = { x, y };
+    if (width === 0 || height === 0) this.#packed.push(MOVE, x, y, LINE, right, top, CLOSE);
+    else this.#packed.push(MOVE, x, y, LINE, right, y, LINE, right, top, LINE, x, top, CLOSE);
+    this.#current = { x, y };
+    this.#start = { x, y };
   }
 
-  private paint(op: string): PdfPathOperand | undefined {
+  #paint(op: string): PdfPathOperand | undefined {
     // `Object.hasOwn` here too, not only the caller's `PATH_OPERATORS` check: the operator comes from the FILE.
     if (!Object.hasOwn(PAINT_NAME, op)) return undefined;
     const paint = PAINT_NAME[op];
     if (paint === undefined) return undefined;
     // `s`, `b` and `b*` close the subpath first (§8.5.3.1, Table 60), so the close is packed too.
-    if (CLOSING_PAINT_OPERATORS.has(op)) this.packed.push(CLOSE);
-    const minMax = computeMinMax(this.packed);
+    if (CLOSING_PAINT_OPERATORS.has(op)) this.#packed.push(CLOSE);
+    const minMax = computeMinMax(this.#packed);
     const painted: PdfPathOperand = {
       paintOperator: 0,
       paint,
-      subpaths: decodePathSubpaths(this.packed),
+      subpaths: decodePathSubpaths(this.#packed),
       ...(minMax === undefined ? {} : { minMax }),
     };
-    this.packed = [];
-    this.start = undefined;
+    this.#packed = [];
+    this.#start = undefined;
     return painted;
   }
 }

@@ -57,7 +57,7 @@ function pdfWithImages(images: readonly PdfObject[]): Uint8Array {
 const KINDS = { rgb: 1, rgba: 2 };
 const sceneOf = (bytes: Uint8Array) => {
   const doc = openPdfObjects(bytes);
-  return { doc, scope: { resources: doc.pages()[0]!.resources } };
+  return { doc, scope: { resources: doc.readPages()[0]!.resources } };
 };
 
 /** 5 100 x 5 100 = 26.01 M pixels: just over the ceiling. */
@@ -101,7 +101,7 @@ describe("images CCITT : taille bornée", () => {
   const FIXTURE = new Uint8Array(readFileSync(join(__dirname, "../../fixtures/pdf/60-Image-CCITT-Groupe4.pdf")));
   const rawOfFixtureImage = (): Uint8Array => {
     const doc = openPdfObjects(FIXTURE);
-    const stream = doc.resolve(doc.dictOf(doc.pages()[0]!.resources?.get("XObject"))?.get("Im1"));
+    const stream = doc.resolve(doc.resolveDictionary(doc.readPages()[0]!.resources?.get("XObject"))?.get("Im1"));
     if (stream?.kind !== "stream") throw new Error("fixture has no Im1");
     return FIXTURE.slice(stream.start, stream.start + stream.length);
   };

@@ -25,7 +25,7 @@ const glyph = (text: string, over: Partial<GlyphFragment> = {}): GlyphFragment =
   runId: 1,
   isSpace: false,
   paintCount: 1,
-  stroked: false,
+  isStroked: false,
   font: "F15",
   ...over,
 });

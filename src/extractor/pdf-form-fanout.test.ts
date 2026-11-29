@@ -81,7 +81,7 @@ describe("MAX_FORM_CALLS_PER_PAGE : les formulaires qui s'appellent les uns les 
 
   it("les opérateurs d'une page : refusés (forms-too-many)", () => {
     const doc = openPdfObjects(hostile);
-    expect(refusalOf(() => readPageOperators(doc, doc.pages()[0]!)).reason).toBe("forms-too-many");
+    expect(refusalOf(() => readPageOperators(doc, doc.readPages()[0]!)).reason).toBe("forms-too-many");
   });
 
   it("les glyphes d'une page : refusés (forms-too-many)", () => {
@@ -103,7 +103,7 @@ describe("MAX_FORM_CALLS_PER_PAGE : les formulaires qui s'appellent les uns les 
 
   it("un vrai document (16 appels de formulaire sur une page) n'est pas refusé", () => {
     const doc = openPdfObjects(pdfOfForms(2, 16));
-    expect(() => readPageOperators(doc, doc.pages()[0]!)).not.toThrow();
+    expect(() => readPageOperators(doc, doc.readPages()[0]!)).not.toThrow();
   });
 });
 
@@ -112,7 +112,7 @@ describe("les opérateurs d'une page sont bornés PENDANT le déroulement des fo
     const doc = openPdfObjects(pdfOfForms(2, 30, "q Q ".repeat(40_000).trim()));
     let longest = 0;
     const refusal = refusalOf(() => {
-      const ops = readPageOperators(doc, doc.pages()[0]!);
+      const ops = readPageOperators(doc, doc.readPages()[0]!);
       longest = ops.length;
     });
     expect(refusal.reason).toBe("content-too-long");
@@ -126,12 +126,12 @@ describe("un formulaire dessiné plusieurs fois est décodé une fois par page (
     let decodes = 0;
     const counting = {
       ...doc,
-      streamBytes: (stream: Parameters<typeof doc.streamBytes>[0]) => {
+      readStreamBytes: (stream: Parameters<typeof doc.readStreamBytes>[0]) => {
         decodes += 1;
-        return doc.streamBytes(stream);
+        return doc.readStreamBytes(stream);
       },
     };
-    readPageOperators(counting, doc.pages()[0]!);
+    readPageOperators(counting, doc.readPages()[0]!);
     expect(decodes).toBeLessThanOrEqual(3);
   });
 });
@@ -142,13 +142,13 @@ describe("le formulaire décodé est gardé pour le DOCUMENT, pas pour la page (
     let decodes = 0;
     const counting = {
       ...doc,
-      streamBytes: (stream: Parameters<typeof doc.streamBytes>[0]) => {
+      readStreamBytes: (stream: Parameters<typeof doc.readStreamBytes>[0]) => {
         decodes += 1;
-        return doc.streamBytes(stream);
+        return doc.readStreamBytes(stream);
       },
     };
-    readPageOperators(counting, doc.pages()[0]!);
-    readPageOperators(counting, doc.pages()[0]!);
+    readPageOperators(counting, doc.readPages()[0]!);
+    readPageOperators(counting, doc.readPages()[0]!);
     expect(decodes).toBeLessThanOrEqual(4);
   });
 });
@@ -157,8 +157,8 @@ describe("un formulaire est tokenisé une fois par document (revue de performanc
   it("🔴 un formulaire dessiné 50 fois, la page lue deux fois : 4 tokenisations (la page deux fois, les deux formulaires une fois), pas 104", () => {
     const doc = openPdfObjects(pdfOfForms(2, 50));
     tokenized.count = 0;
-    const first = readPageOperators(doc, doc.pages()[0]!);
-    const second = readPageOperators(doc, doc.pages()[0]!);
+    const first = readPageOperators(doc, doc.readPages()[0]!);
+    const second = readPageOperators(doc, doc.readPages()[0]!);
     expect(second).toHaveLength(first.length);
     expect(tokenized.count).toBeLessThanOrEqual(4);
     expect(parsedFormOf(doc, formOf(doc, 5))).toBe(parsedFormOf(doc, formOf(doc, 5)));
@@ -167,7 +167,7 @@ describe("un formulaire est tokenisé une fois par document (revue de performanc
 
 /** The form stream of object `num`. */
 function formOf(doc: ReturnType<typeof openPdfObjects>, num: number) {
-  const stream = doc.resolve({ kind: "ref", num, gen: 0 });
+  const stream = doc.resolve({ kind: "ref", objectNumber: num, generationNumber: 0 });
   if (stream?.kind !== "stream") throw new Error("not a stream");
   return stream;
 }
@@ -189,7 +189,7 @@ describe("ce que le cache compte (contre-revue de performance du 02/11/2026)", (
 
   it("🔴 le contenu d'une page à un seul flux sans filtre est une vue du fichier : il ne coûte rien au cache", () => {
     const doc = openPdfObjects(pdfOfForms(1, 1));
-    pageContentOf(doc, doc.pages()[0]!);
+    pageContentOf(doc, doc.readPages()[0]!);
     expect(resolveDocumentCache(doc).size).toBe(0);
   });
 });

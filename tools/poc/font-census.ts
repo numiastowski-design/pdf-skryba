@@ -51,11 +51,14 @@ const STANDARD_14 = new Set([
 ]);
 
 /** §9.6.6: an encoding is a name, or a dictionary with `/BaseEncoding` and `/Differences`. */
-function encodingKind(doc: PdfObjectsDocument, font: PdfDictionary): { named?: string; differences: boolean; base?: string } {
+function encodingKind(
+  doc: PdfObjectsDocument,
+  font: PdfDictionary,
+): { named?: string; differences: boolean; base?: string } {
   const encoding = doc.resolve(font.get("Encoding"));
   if (encoding === undefined) return { differences: false };
   if (encoding.kind === "name") return { named: encoding.value, differences: false };
-  const dict = doc.dictOf(encoding);
+  const dict = doc.resolveDictionary(encoding);
   if (dict === undefined) return { differences: false };
   const differences = doc.resolve(dict.get("Differences"))?.kind === "array";
   const base = nameOf(doc.resolve(dict.get("BaseEncoding")));
@@ -65,8 +68,8 @@ function encodingKind(doc: PdfObjectsDocument, font: PdfDictionary): { named?: s
 /** A font's descriptor: its symbolic flag (§9.8.2, bit 3) and whether its program is embedded. */
 function descriptorOf(doc: PdfObjectsDocument, font: PdfDictionary): { symbolic: boolean; embedded: boolean } {
   const descendants = doc.resolve(font.get("DescendantFonts"));
-  const descendant = descendants?.kind === "array" ? doc.dictOf(descendants.items[0]) : undefined;
-  const descriptor = doc.dictOf((descendant ?? font).get("FontDescriptor"));
+  const descendant = descendants?.kind === "array" ? doc.resolveDictionary(descendants.items[0]) : undefined;
+  const descriptor = doc.resolveDictionary((descendant ?? font).get("FontDescriptor"));
   if (descriptor === undefined) return { symbolic: false, embedded: false };
   const flags = doc.resolve(descriptor.get("Flags"));
   const symbolic = flags?.kind === "number" ? (flags.value & 4) !== 0 && (flags.value & 32) === 0 : false;
@@ -111,7 +114,7 @@ function censusOf(path: string, root: string): FileCensus {
   const bytes = new Uint8Array(readFileSync(path));
   try {
     const doc = openPdfObjects(bytes);
-    const pages = doc.pages();
+    const pages = doc.readPages();
     const uses = new Map<string, FontUse>();
     for (const page of pages) {
       // The stream walk (`./shown-glyphs.ts`) honours the `q`/`Q` stack: without it the bytes go to the font of
@@ -121,7 +124,7 @@ function censusOf(path: string, root: string): FileCensus {
         if (painted === 0) continue;
         // The font comes from the stream's own resources (the form's, inside a form): `shownOf` carries it.
         const ref = shown.fontValue;
-        const font = doc.dictOf(ref);
+        const font = doc.resolveDictionary(ref);
         if (font === undefined) {
           // A painted font those resources do not resolve: counted apart, unclassified, so that an unknown never
           // passes for an easy case.
@@ -138,7 +141,7 @@ function censusOf(path: string, root: string): FileCensus {
           uses.set(key, unknown);
           continue;
         }
-        const key = ref?.kind === "ref" ? `#${ref.num}` : `${file}:${shown.font}`;
+        const key = ref?.kind === "ref" ? `#${ref.objectNumber}` : `${file}:${shown.font}`;
         const known = uses.get(key) ?? { key, ...classify(doc, font), bytes: 0 };
         known.bytes += painted;
         uses.set(key, known);

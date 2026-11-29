@@ -39,8 +39,8 @@ const FONT_FILE_KEYS = ["FontFile", "FontFile2", "FontFile3"] as const;
 /** A font's descriptor, that of its descendant for a Type0 (§9.7.4: it is the one that carries it). */
 function readFontDescriptor(doc: PdfObjectsDocument, font: PdfDictionary): PdfDictionary | undefined {
   const descendants = doc.resolve(font.get("DescendantFonts"));
-  const descendant = descendants?.kind === "array" ? doc.dictOf(descendants.items[0]) : undefined;
-  return doc.dictOf((descendant ?? font).get("FontDescriptor"));
+  const descendant = descendants?.kind === "array" ? doc.resolveDictionary(descendants.items[0]) : undefined;
+  return doc.resolveDictionary((descendant ?? font).get("FontDescriptor"));
 }
 
 /** §9.6.5: a Type 3's font matrix, six numbers, returned as is. */

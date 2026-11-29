@@ -71,7 +71,7 @@ describe("documentInfoOf : un formulaire hostile ne fait ni boucler ni déborder
         "<< /FT /Sig /V << /Type /Sig >> /Rect [10 10 100 40] >>",
       ]),
     );
-    expect(readDocumentInfo(doc).form).toBe(true);
+    expect(readDocumentInfo(doc).hasForm).toBe(true);
     expect(readDocumentInfo(doc).signatures).toBe(1);
   });
 });

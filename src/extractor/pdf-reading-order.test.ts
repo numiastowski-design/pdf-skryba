@@ -22,11 +22,10 @@ const run = (text: string, markedContentId: string | undefined, artifact = false
   matrix: { a: 10, b: 0, c: 0, d: 10, e: 0, f: 0 },
   fontId: undefined,
   weight: "normal",
-  rotated: false,
+  isRotated: false,
   hasEOL: false,
-  dir: "ltr",
   markedContentId,
-  artifact,
+  isArtifact: artifact,
 });
 
 const page = (runs: PdfTextRun[], declaredOrder?: readonly string[]): PdfSourcePage => ({
@@ -34,12 +33,12 @@ const page = (runs: PdfTextRun[], declaredOrder?: readonly string[]): PdfSourceP
   height: 842,
   runs,
   hasText: runs.some((r) => r.text.trim() !== ""),
-  ops: [],
+  operators: [],
   links: [],
   readImage: () => undefined,
-  imageFailure: () => undefined,
-  imageRefusal: () => undefined,
-  imageRef: () => undefined,
+  findImageFailure: () => undefined,
+  findImageRefusal: () => undefined,
+  findImageReference: () => undefined,
   glyphs: [],
   ...(declaredOrder !== undefined ? { declaredOrder } : {}),
 });

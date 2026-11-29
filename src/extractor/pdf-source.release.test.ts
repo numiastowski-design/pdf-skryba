@@ -73,9 +73,9 @@ describe("readPageText : le contenu d'une page est décodé une fois (revue de p
     let decodes = 0;
     const counting = {
       ...ours.document,
-      streamBytes: (stream: Parameters<typeof ours.document.streamBytes>[0]) => (
+      readStreamBytes: (stream: Parameters<typeof ours.document.readStreamBytes>[0]) => (
         (decodes += 1),
-        ours.document.streamBytes(stream)
+        ours.document.readStreamBytes(stream)
       ),
     };
     const ctx = {

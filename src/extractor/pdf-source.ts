@@ -60,7 +60,7 @@ export interface PdfTextRun {
   x: number;
   y: number;
   /** Width and height. ⚠️ The width is a HORIZONTAL box: for a rotated run it does not describe its extent.
-   *  `matrix` carries the rotation, and `rotated` flags it. */
+   *  `matrix` carries the rotation, and `isRotated` flags it. */
   width: number;
   height: number;
   /** `Math.hypot(c, d)` of the text rendering matrix: the rendered height of the glyphs. */
@@ -74,15 +74,14 @@ export interface PdfTextRun {
   weight: FontWeight;
   /** The run is not aligned on the axes. Today these runs are
    *  LEFT OUT of the geometry: their bounding box is wrong. */
-  rotated: boolean;
+  isRotated: boolean;
   /** Italic, from the font (`pdf-font-objects.ts#classifyItalic`) or the text matrix's shear (`glyph-runs.ts`), resolved by
    *  `resolveRunWeights`. Absent or false: upright, or unknown. */
-  italic?: boolean;
+  isItalic?: boolean;
   /** The run was written letter-spaced and was recomposed from its glyphs (`pdf-letter-spacing.ts`). Kept on
    *  purpose although no rule reads it. */
-  letterSpaced?: true;
+  isLetterSpaced?: true;
   hasEOL: boolean;
-  dir: string;
   /**
    * The MARKED-CONTENT identifier this cycle is painted under
    * (`p<page>_mc<n>`), `undefined` when it is painted outside any marked
@@ -108,11 +107,11 @@ export interface PdfTextRun {
    * a page title, postal addresses — real content
    * (`pdf-artifact-furniture.fixtures.test.ts`).
    */
-  artifact: boolean;
+  isArtifact: boolean;
 }
 
 export interface PdfSourcePage {
-  /** The page's view box (`PdfPageEntry.view`, `[x0, y0, x1, y1]`): its width and height. */
+  /** The page's view box (`PdfPageEntry.visibleBox`, `[x0, y0, x1, y1]`): its width and height. */
   width: number;
   height: number;
   /** The y of the view's bottom edge in user space (`view[1]`, the CropBox may start above 0): runs and bands are in user space. */
@@ -120,8 +119,8 @@ export interface PdfSourcePage {
   runs: PdfTextRun[];
   /** Whether `runs` hold one printable character (`hasReadableText(linesFromItems(runs))`), read once per page. */
   hasText: boolean;
-  /** The page's operations, named. Empty when `wantOps` did not keep the page: a cost choice the caller makes. */
-  ops: PdfOperator[];
+  /** The page's operations, named. Empty when `shouldKeepOperators` did not keep the page: a cost choice the caller makes. */
+  operators: PdfOperator[];
   /** The verdict of the document's optional-content layers, set when the page's hidden text was filtered: a layer switched off shows nothing. */
   isLayerVisible?: (group: unknown) => boolean;
   /**
@@ -129,7 +128,7 @@ export interface PdfSourcePage {
    * soon as anything is missing (see `./pdf-images`).
    *
    * ⚠️ **A FUNCTION INSIDE A DATA MODEL, the same deliberate deviation as
-   * `wantGlyphs`.** Every image painted on a page whose operators are named is
+   * `shouldKeepGlyphs`.** Every image painted on a page whose operators are named is
    * decoded here, so its pixels are already in memory.
    * `readImage` only converts their format, on demand: a character-sized image
    * to copy it, a large PLACED image re-encoded when pdf-lib cannot copy its stream (`pdf-page-figures.ts`).
@@ -138,16 +137,16 @@ export interface PdfSourcePage {
    */
   readImage: (name: string) => PdfImageData | undefined;
   /** The number of the PDF object of the picture painted under this name. */
-  imageRef: (name: string) => string | undefined;
+  findImageReference: (name: string) => string | undefined;
   /** Why our reader has no pixels under this object name: "unreadable" when the picture is painted but `readImage` gives
    *  nothing, `undefined` when `readImage` works. "slow" is never given any more; the value stays in the published type. */
-  imageFailure: (name: string) => "slow" | "unreadable" | undefined;
+  findImageFailure: (name: string) => "slow" | "unreadable" | undefined;
   /** WHY the picture `name` is not read, in the eight words of `pdf-image-refusal.ts`, or `undefined` when it IS read
-   *  (and when the page's operators were not asked for, so nothing was looked at). Beside `imageFailure`, which says
+   *  (and when the page's operators were not asked for, so nothing was looked at). Beside `findImageFailure`, which says
    *  only that it failed: a count with nowhere to look is not a report. */
-  imageRefusal: (name: string) => PictureRefusal | undefined;
-  /** Empty when `wantGlyphs` did not keep the page (a choice of cost, not an absence of data: see the header). Empty
-   *  ALSO when the rebuild failed — `glyphsUnavailable` then says why. */
+  findImageRefusal: (name: string) => PictureRefusal | undefined;
+  /** Empty when `shouldKeepGlyphs` did not keep the page (a choice of cost, not an absence of data: see the header). Empty
+   *  ALSO when the rebuild failed — `glyphsUnavailableReason` then says why. */
   glyphs: GlyphFragment[];
   /**
    * Why the glyphs of THIS page are missing, when they are missing for a
@@ -163,12 +162,12 @@ export interface PdfSourcePage {
    * `pdf-text-unread` notice, so the loss is said to the person instead of looking
    * like a page without text.
    */
-  glyphsUnavailable?: PdfTextUnreadReason;
+  glyphsUnavailableReason?: PdfTextUnreadReason;
   /** Set when the page's glyphs WERE built and at least one glyph in a font we could not read (`pdf-glyph-source.ts`,
    *  `DecodedGlyph.read === "not-ours"`) would have been PUBLISHED, its font readable: the filter of the published text decides
    *  (`glyph-positions.ts#isUnreadFontKept`), so an invisible one counts for nothing. That font's words are missing, the rest is read.
-   *  `pdf.ts` turns it into a `pdf-text-unread` notice of reason `font`. Never set beside `glyphsUnavailable`. */
-  fontUnread?: true;
+   *  `pdf.ts` turns it into a `pdf-text-unread` notice of reason `font`. Never set beside `glyphsUnavailableReason`. */
+  hasUnreadFont?: true;
   /** How many XObjects of the page could not be read (their `/Subtype` with them, so a picture or a form): published
    *  without them. Absent when none. */
   unreadObjects?: number;
@@ -224,8 +223,8 @@ export interface PdfDocumentInfo {
   producer?: string;
   creator?: string;
   pdfVersion?: string;
-  linearized?: boolean;
-  form?: boolean;
+  isLinearized?: boolean;
+  hasForm?: boolean;
   /** The files attached to the document (its /Names /EmbeddedFiles tree), counted, never read. Absent at zero. */
   attachedFiles?: number;
   /** The digital signatures the file carries (the /FT /Sig form fields holding a signature dictionary),
@@ -238,12 +237,12 @@ export interface PdfDocumentInfo {
 export interface PdfReferenceTextRun {
   text: string;
   /** `y + height / 2`: the vertical centre, the table stage's own rule to give a line to a table band. */
-  middle: number;
-  artifact?: true;
+  verticalCentre: number;
+  isArtifact?: true;
   markedContentId?: string;
-  rotated?: true;
+  isRotated?: true;
   /** Marked content under a `Note` node of the structure tree (a footnote), set when the page's tree is read. */
-  note?: true;
+  isInNote?: true;
 }
 
 export interface PdfSource {
@@ -272,7 +271,7 @@ export const placeNotesAfterText = (
   let highestNote = -Infinity;
   let lowestOther = Infinity;
   for (const run of runs) {
-    if (run.rotated || run.artifact || run.text.trim().length === 0) continue;
+    if (run.isRotated || run.isArtifact || run.text.trim().length === 0) continue;
     const middle = run.y + run.height / 2;
     if (run.markedContentId !== undefined && noteIds.has(run.markedContentId))
       highestNote = Math.max(highestNote, middle);
@@ -297,7 +296,7 @@ interface IdGeometry {
 const measureIdGeometry = (runs: readonly PdfTextRun[]): Map<string, IdGeometry> => {
   const geometry = new Map<string, IdGeometry>();
   runs.forEach((run, index) => {
-    if (run.markedContentId === undefined || run.rotated || run.artifact || run.text.trim().length === 0) return;
+    if (run.markedContentId === undefined || run.isRotated || run.isArtifact || run.text.trim().length === 0) return;
     const box: IdGeometry = {
       firstIndex: index,
       lastIndex: index,
@@ -442,7 +441,7 @@ interface ReadPdfSourceOptions {
    * pictures of its pages without text, `pdf-open.ts`). The text of all pages is therefore read before
    * any operator list is built. `allHasText` is `PdfSourcePage.hasText` of every page, computed once here.
    */
-  wantOps?:
+  shouldKeepOperators?:
     | ((
         pageIndex: number,
         runs: readonly PdfTextRun[],
@@ -450,8 +449,8 @@ interface ReadPdfSourceOptions {
         allHasText: readonly boolean[],
       ) => boolean)
     | undefined;
-  /** Which pages pay for the rebuilding of their glyphs. Implies `wantOps`. */
-  wantGlyphs?:
+  /** Which pages pay for the rebuilding of their glyphs. Implies `shouldKeepOperators`. */
+  shouldKeepGlyphs?:
     | ((
         pageIndex: number,
         runs: readonly PdfTextRun[],
@@ -482,7 +481,7 @@ interface ReadContext {
   /** The glyph memo of the document, shared by every page (the font-table budget is the document's). */
   memo: GlyphMemo;
   readLayerConfig: () => LayerConfig | undefined;
-  /** The caller gave a `wantOps` or `wantGlyphs` predicate. */
+  /** The caller gave a `shouldKeepOperators` or `shouldKeepGlyphs` predicate. */
   keepOps: boolean;
   keepGlyphs: boolean;
 }
@@ -499,9 +498,9 @@ interface PageText {
   hide?: HidePolicy;
   /** The page's glyphs. Released after the second pass unless the caller asked for them. */
   glyphs: GlyphFragment[];
-  /** Why building the glyphs failed, when it did (`PdfSourcePage.glyphsUnavailable`). */
+  /** Why building the glyphs failed, when it did (`PdfSourcePage.glyphsUnavailableReason`). */
   glyphsUnavailable?: PdfTextUnreadReason;
-  /** A glyph in a font we could not read would have been published (`PdfSourcePage.fontUnread`). */
+  /** A glyph in a font we could not read would have been published (`PdfSourcePage.hasUnreadFont`). */
   fontUnread?: true;
   /** The XObjects of the page that could not be read (`PdfSourcePage.unreadObjects`). */
   unreadObjects?: number;
@@ -513,8 +512,8 @@ interface PageText {
 
 /** What the second pass asks the caller about a page. `allRuns` and `allHasText` span the whole document. */
 interface PageWants {
-  wantOps: ReadPdfSourceOptions["wantOps"];
-  wantGlyphs: ReadPdfSourceOptions["wantGlyphs"];
+  shouldKeepOperators: ReadPdfSourceOptions["shouldKeepOperators"];
+  shouldKeepGlyphs: ReadPdfSourceOptions["shouldKeepGlyphs"];
   allRuns: readonly (readonly PdfTextRun[])[];
   allHasText: readonly boolean[];
 }
@@ -538,7 +537,7 @@ function countCachedPictureBytes(image: DecodedImageObject): number {
  *  implicitly): otherwise a form that sets a colour without its own `q`/`Q` leaks it onto the page, and a stencil
  *  painted afterwards comes out in that colour. */
 function trackFillColour(state: GraphicsStateStack<{ colour: string | undefined }>, op: PdfOperator): void {
-  switch (op.op) {
+  switch (op.operator) {
     case "save":
       state.save();
       return;
@@ -550,8 +549,8 @@ function trackFillColour(state: GraphicsStateStack<{ colour: string | undefined 
       state.form((top) => ({ ...top }));
       return;
     case "setFillRGBColor":
-      if (Array.isArray(op.args))
-        state.current.colour = typeof op.args[0] === "string" ? op.args[0] : state.current.colour;
+      if (Array.isArray(op.operands))
+        state.current.colour = typeof op.operands[0] === "string" ? op.operands[0] : state.current.colour;
       return;
     case "setFillColourUnknown":
       state.current.colour = undefined;
@@ -584,17 +583,18 @@ function splitStencilsByColour(ops: PdfOperator[]): PdfOperator[] {
   const coloursOf = new Map<string, Set<string | undefined>>();
   ops.forEach((op, i) => {
     trackFillColour(state, op);
-    if (op.op !== "paintImageMaskXObject" || !Array.isArray(op.args) || typeof op.args[0] !== "string") return;
+    if (op.operator !== "paintImageMaskXObject" || !Array.isArray(op.operands) || typeof op.operands[0] !== "string")
+      return;
     colourAt.set(i, state.current.colour);
-    addToSetOf(coloursOf, op.args[0], state.current.colour);
+    addToSetOf(coloursOf, op.operands[0], state.current.colour);
   });
   if (![...coloursOf.values()].some((colours) => colours.size > 1)) return ops;
   return ops.map((op, i) => {
     if (!colourAt.has(i)) return op;
-    const args = op.args as unknown[];
+    const args = op.operands as unknown[];
     const name = args[0] as string;
     if (coloursOf.get(name)!.size < 2) return op;
-    return { ...op, args: [`${name}${STENCIL_COLOUR_SEPARATOR}${colourAt.get(i) ?? "unknown"}`, ...args.slice(1)] };
+    return { ...op, operands: [`${name}${STENCIL_COLOUR_SEPARATOR}${colourAt.get(i) ?? "unknown"}`, ...args.slice(1)] };
   });
 }
 
@@ -616,9 +616,9 @@ function readPaintedPictures(ops: readonly PdfOperator[]): {
   const state = new GraphicsStateStack<{ colour: string | undefined }>({ colour: "#000000" });
   for (const op of ops) {
     trackFillColour(state, op);
-    const stencil = op.op === "paintImageMaskXObject";
-    if ((op.op !== "paintImageXObject" && !stencil) || !Array.isArray(op.args)) continue;
-    const [name, resources] = op.args as [unknown, PdfDictionary | undefined];
+    const stencil = op.operator === "paintImageMaskXObject";
+    if ((op.operator !== "paintImageXObject" && !stencil) || !Array.isArray(op.operands)) continue;
+    const [name, resources] = op.operands as [unknown, PdfDictionary | undefined];
     if (typeof name !== "string") continue;
     addToSetOf(scopesByName, name, resources);
     paintedByName.set(name, { resources, stencil, colour: state.current.colour });
@@ -669,14 +669,14 @@ function decodePicture(
 ): { image: DecodedImageObject } | { refusal: PictureRefusal } {
   const scope = { resources: painted.resources };
   const rawName = painted.stencil ? resourceNameOf(name) : name;
-  const stream = ctx.ourDoc.resolve(ctx.ourDoc.dictOf(painted.resources?.get("XObject"))?.get(rawName));
+  const stream = ctx.ourDoc.resolve(ctx.ourDoc.resolveDictionary(painted.resources?.get("XObject"))?.get(rawName));
   if (stream?.kind !== "stream") return { refusal: "absent" };
   // 🔴 A STENCIL IS NOT CACHED: its pixels depend on the FILL COLOUR, which is not in the stream. Cached by its stream,
   // the same stamp painted red then blue would come back red.
   const image = painted.stencil
     ? decodeStencilImageObject(ctx.ourDoc, scope, rawName, { rgba: IMAGE_KIND.RGBA_32BPP }, painted.colour)
     : decodeCachedPicture(ctx, scope, name, stream);
-  return image === undefined ? { refusal: findPictureRefusal(ctx.ourDoc, stream.dict) } : { image };
+  return image === undefined ? { refusal: findPictureRefusal(ctx.ourDoc, stream.dictionary) } : { image };
 }
 
 /** A picture that is not a stencil, decoded by the first decoder that reads it.
@@ -722,21 +722,24 @@ function scanHiddenCandidates(ops: readonly PdfOperator[]): { candidate: boolean
 
 /** `Tr` with an invisible text rendering mode (`INVISIBLE_TEXT_MODES`). */
 function setsInvisibleTextMode(op: PdfOperator): boolean {
-  if (op.op !== "setTextRenderingMode") return false;
-  const mode = Array.isArray(op.args) ? ((op.args[0] as number | undefined) ?? 0) : 0;
+  if (op.operator !== "setTextRenderingMode") return false;
+  const mode = Array.isArray(op.operands) ? ((op.operands[0] as number | undefined) ?? 0) : 0;
   return INVISIBLE_TEXT_MODES.has(mode);
 }
 
 /** A non-stroking colour set to white. */
 const setsWhiteFill = (op: PdfOperator): boolean =>
-  op.op === "setFillRGBColor" &&
-  Array.isArray(op.args) &&
-  typeof op.args[0] === "string" &&
-  op.args[0].toLowerCase() === "#ffffff";
+  op.operator === "setFillRGBColor" &&
+  Array.isArray(op.operands) &&
+  typeof op.operands[0] === "string" &&
+  op.operands[0].toLowerCase() === "#ffffff";
 
 /** A `BDC /OC` that names an optional-content group (§8.11.3.2). */
 const namesOptionalContent = (op: PdfOperator): boolean =>
-  op.op === "beginMarkedContentProps" && Array.isArray(op.args) && op.args[0] === "OC" && op.args[1] != null;
+  op.operator === "beginMarkedContentProps" &&
+  Array.isArray(op.operands) &&
+  op.operands[0] === "OC" &&
+  op.operands[1] != null;
 
 /** The document's optional-content configuration, read the first time a page asks for it, then kept. */
 function createLayerConfigReader(document: PdfObjectsDocument): () => LayerConfig | undefined {
@@ -785,24 +788,24 @@ function resolveRunWeights(fontObjectOf: (name: string) => FontFacts | undefined
     styleByFont.set(run.fontId, style);
     run.weight = style.weight;
     // The font's italic, or the matrix's (`glyph-runs.ts#shearedItalic`): the PDF says it one way or the other.
-    run.italic = style.italic || run.italic === true;
+    run.isItalic = style.italic || run.isItalic === true;
   }
 }
 
 /** The pdf object number of a page, the prefix of its marked-content ids (`p<num>R[<gen>]`). */
-const pageObjectIdOf = (entry: PdfPageEntry): string => `p${formatReferenceKey(entry.ref)}`;
+const pageObjectIdOf = (entry: PdfPageEntry): string => `p${formatReferenceKey(entry.reference)}`;
 
 /** The normalisation of the published text: NFKC, which folds the compatibility characters (ligatures, widths). */
 const normalizeUnicode = (text: string): string => text.normalize("NFKC");
 
 /** The first pass over one page: its operators, its fonts, its glyphs and its runs, all read from our document. */
 export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
-  const entry = ctx.ourDoc.pages()[pageIndex]!;
+  const entry = ctx.ourDoc.readPages()[pageIndex]!;
   const ops = readPageOperators(ctx.ourDoc, entry, ctx.memo);
   if (ops.length > PDF_MAX_OPERATORS_PER_PAGE)
     throw new ReaderError("FILE_UNSAFE", "the PDF has a page with too many drawing operations to be read");
   count(ctx.cost, "operatorsWalked", ops.length);
-  const unreadObjects = ops.filter((op) => op.op === UNREADABLE_XOBJECT_OPERATOR).length;
+  const unreadObjects = ops.filter((op) => op.operator === UNREADABLE_XOBJECT_OPERATOR).length;
 
   const fonts = readPageFontFacts(ctx.ourDoc, entry);
   const fontObjectOf = (name: string): FontFacts | undefined => fonts.get(name);
@@ -813,7 +816,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const fontScaleOf = createFontScaleReader(fontObjectOf);
   const symbolFontOf = createSymbolFontReader(symbolVerdict);
   const pageObjectId = pageObjectIdOf(entry);
-  const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = entry.view;
+  const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = entry.visibleBox;
 
   const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf);
   const sameFont = createSameFontTest(fonts);
@@ -925,11 +928,11 @@ function readPagePictures(
   if (!wantsOps) return { ops: [], decoded: new Map(), painted: new Set(), refusals: new Map() };
   const ops = splitStencilsByColour(text.ops);
   // A stencil (`paintImageMaskXObject`) counts as painted: a picture that leaves the page must be able to SAY why
-  // (`imageRefusal`).
+  // (`findImageRefusal`).
   const painted = new Set(
     ops
-      .filter((op) => op.op === "paintImageXObject" || op.op === "paintImageMaskXObject")
-      .map((op) => String((op.args as unknown[])[0])),
+      .filter((op) => op.operator === "paintImageXObject" || op.operator === "paintImageMaskXObject")
+      .map((op) => String((op.operands as unknown[])[0])),
   );
   return { ...decodePagePictures(ctx, ops), painted, ops };
 }
@@ -948,7 +951,9 @@ function readPageStructure(
 }
 
 const markNoteCycle = (cycle: PdfReferenceTextRun, noteIds: ReadonlySet<string>): PdfReferenceTextRun =>
-  cycle.markedContentId !== undefined && noteIds.has(cycle.markedContentId) ? { ...cycle, note: true as const } : cycle;
+  cycle.markedContentId !== undefined && noteIds.has(cycle.markedContentId)
+    ? { ...cycle, isInNote: true as const }
+    : cycle;
 
 /** What the caller asked for this page: its glyphs (which imply its operators), or its operators. */
 function readPageWants(
@@ -956,14 +961,15 @@ function readPageWants(
   pageIndex: number,
   wants: PageWants,
 ): { wantsGlyphs: boolean; wantsOps: boolean } {
-  const wantsGlyphs = wants.wantGlyphs?.(pageIndex, text.runs, wants.allRuns, wants.allHasText) === true;
-  const wantsOps = wantsGlyphs || wants.wantOps?.(pageIndex, text.runs, wants.allRuns, wants.allHasText) === true;
+  const wantsGlyphs = wants.shouldKeepGlyphs?.(pageIndex, text.runs, wants.allRuns, wants.allHasText) === true;
+  const wantsOps =
+    wantsGlyphs || wants.shouldKeepOperators?.(pageIndex, text.runs, wants.allRuns, wants.allHasText) === true;
   return { wantsGlyphs, wantsOps };
 }
 
 /** The page box of the view, as the page's `width`, `height` and `bottom`. */
 function readPageBox(entry: PdfPageEntry): { width: number; height: number; bottom: number } {
-  const [vx0 = 0, vy0 = 0, vx1 = 0, vy1 = 0] = entry.view;
+  const [vx0 = 0, vy0 = 0, vx1 = 0, vy1 = 0] = entry.visibleBox;
   return { width: Math.abs(vx1 - vx0), height: Math.abs(vy1 - vy0), bottom: Math.min(vy0, vy1) };
 }
 
@@ -973,7 +979,7 @@ export function readPageSource(text: PageText, pageIndex: number, wants: PageWan
   const { runs, hide } = text;
   const { wantsGlyphs, wantsOps } = readPageWants(text, pageIndex, wants);
   const { ops, decoded, painted, refusals } = readPagePictures(text, ctx, wantsOps);
-  const entry = ctx.ourDoc.pages()[pageIndex]!;
+  const entry = ctx.ourDoc.readPages()[pageIndex]!;
   const { declaredOrder, noteIds, reference } = readPageStructure(text, ctx, entry);
   const links = runs.length === 0 ? [] : readPageLinkAnnotations(ctx.ourDoc, entry);
   const glyphs = wantsGlyphs ? text.glyphs : [];
@@ -984,16 +990,16 @@ export function readPageSource(text: PageText, pageIndex: number, wants: PageWan
     ...readPageBox(entry),
     runs,
     hasText: hasReadableText(linesFromItems(runs)),
-    ops: wantsOps ? ops : [],
+    operators: wantsOps ? ops : [],
     ...(hide !== undefined ? { isLayerVisible: hide.isLayerVisible } : {}),
     readImage: (name: string) => readImageObject(store, name, IMAGE_KIND),
-    imageFailure: (name: string) =>
+    findImageFailure: (name: string) =>
       painted.has(name) && readImageObject(store, name, IMAGE_KIND) === undefined ? "unreadable" : undefined,
-    imageRefusal: (name: string) => (painted.has(name) ? refusals.get(name) : undefined),
-    imageRef: (name: string) => readImageRef(store, name),
+    findImageRefusal: (name: string) => (painted.has(name) ? refusals.get(name) : undefined),
+    findImageReference: (name: string) => readImageRef(store, name),
     glyphs,
-    ...(text.glyphsUnavailable !== undefined ? { glyphsUnavailable: text.glyphsUnavailable } : {}),
-    ...(text.fontUnread === true ? { fontUnread: true as const } : {}),
+    ...(text.glyphsUnavailable !== undefined ? { glyphsUnavailableReason: text.glyphsUnavailable } : {}),
+    ...(text.fontUnread === true ? { hasUnreadFont: true as const } : {}),
     ...(text.unreadObjects !== undefined ? { unreadObjects: text.unreadObjects } : {}),
     ...(declaredOrder.length > 0 ? { declaredOrder: hoistAgainstTree(declaredOrder, runs) } : {}),
     ...(noteIds.size > 0 ? { noteIds } : {}),
@@ -1028,10 +1034,10 @@ function openDocumentOrRefuse(bytes: Uint8Array): ReturnType<typeof openGlyphSou
 
 /** The pages of a document, with what the caller's predicates ask of each, its outline and its facts. */
 export async function readPdfSource(bytes: Uint8Array, options: ReadPdfSourceOptions = {}): Promise<PdfSource> {
-  const { onOpen, wantOps, wantGlyphs, cost, firstPages } = options;
-  count(cost, "docOpens");
+  const { onOpen, shouldKeepOperators, shouldKeepGlyphs, cost, firstPages } = options;
+  count(cost, "documentOpens");
   const opened = openDocumentOrRefuse(bytes);
-  const pageCount = opened.document.pages().length;
+  const pageCount = opened.document.readPages().length;
   // Before any page is read — see `onOpen`.
   onOpen?.(pageCount);
 
@@ -1045,8 +1051,8 @@ export async function readPdfSource(bytes: Uint8Array, options: ReadPdfSourceOpt
     ourDoc: opened.document,
     memo: opened.memo,
     readLayerConfig: createLayerConfigReader(opened.document),
-    keepOps: wantOps !== undefined || wantGlyphs !== undefined,
-    keepGlyphs: wantGlyphs !== undefined,
+    keepOps: shouldKeepOperators !== undefined || shouldKeepGlyphs !== undefined,
+    keepGlyphs: shouldKeepGlyphs !== undefined,
   };
 
   const texts: PageText[] = [];
@@ -1055,7 +1061,7 @@ export async function readPdfSource(bytes: Uint8Array, options: ReadPdfSourceOpt
 
   const allRuns = texts.map((text) => text.runs);
   const allHasText = allRuns.map((runs) => hasReadableText(linesFromItems(runs)));
-  const wants: PageWants = { wantOps, wantGlyphs, allRuns, allHasText };
+  const wants: PageWants = { shouldKeepOperators, shouldKeepGlyphs, allRuns, allHasText };
   const pages: PdfSourcePage[] = texts.map((text, pageIndex) => {
     const page = readPageSource(text, pageIndex, wants, ctx);
     // The page holds what it was given; the first pass's copy goes, so a page the caller dropped is freed before the next is read.

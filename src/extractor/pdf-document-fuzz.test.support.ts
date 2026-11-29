@@ -93,8 +93,8 @@ export function readerTargets(bytes: Uint8Array): Target[] {
   const xref = readXref(bytes);
   const info = xref.trailer.get("Info");
   const encrypt = xref.trailer.get("Encrypt");
-  const lengthOf = (ref: { readonly num: number; readonly gen: number }): number | undefined => {
-    const value = doc.resolve({ kind: "ref", num: ref.num, gen: ref.gen });
+  const lengthOf = (ref: { readonly objectNumber: number; readonly generationNumber: number }): number | undefined => {
+    const value = doc.resolve({ kind: "ref", objectNumber: ref.objectNumber, generationNumber: ref.generationNumber });
     return value?.kind === "number" ? value.value : undefined;
   };
   const targets: Target[] = [];
@@ -102,11 +102,11 @@ export function readerTargets(bytes: Uint8Array): Target[] {
     if (entry.kind !== "offset") continue;
     const parsed = parseIndirectObject(bytes, entry.offset, lengthOf);
     const value = parsed.value;
-    const dict = value.kind === "stream" ? value.dict : value.kind === "dict" ? value.entries : undefined;
+    const dict = value.kind === "stream" ? value.dictionary : value.kind === "dict" ? value.entries : undefined;
     const fromTrailer =
-      info?.kind === "ref" && info.num === num
+      info?.kind === "ref" && info.objectNumber === num
         ? "info"
-        : encrypt?.kind === "ref" && encrypt.num === num
+        : encrypt?.kind === "ref" && encrypt.objectNumber === num
           ? "encrypt"
           : undefined;
     const kind = fromTrailer ?? (dict === undefined ? undefined : kindOfDict(dict));

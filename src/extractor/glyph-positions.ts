@@ -50,7 +50,7 @@
  *
  * Everything else that looks like a text operator THROWS, naming it, and so does a glyph of a vertical font (its advance
  * runs down the page). Made-up coordinates returned in silence would be worse than a page that says it is unread. The
- * page then keeps no text at all, `PdfSourcePage.glyphsUnavailable` says why (`unsupported`), and a `pdf-text-unread`
+ * page then keeps no text at all, `PdfSourcePage.glyphsUnavailableReason` says why (`unsupported`), and a `pdf-text-unread`
  * notice names the page.
  *
  * `width` stays the ADVANCE, spacing included. Tried and set aside: the ink width alone (`w0` without `Tc`/`Tw`), which
@@ -145,7 +145,7 @@ export interface GlyphFragment {
    * Mode 1 (outline ONLY) is deliberately excluded: that is hollow text,
    * a drop cap or a title effect, not bold.
    */
-  stroked: boolean;
+  isStroked: boolean;
   /** The link this glyph's words are tied to (`pdf-links.ts#buildPageLinkTie`), set on a copy by `pdf.ts`; what a table
    *  cell, built from glyphs, reads. Absent on a glyph without a link. */
   href?: string;
@@ -158,10 +158,10 @@ export interface GlyphFragment {
    * `"size"` marks a glyph under `MIN_VISIBLE_HEIGHT`, `"clip"` a mode 7 glyph through which nothing was painted.
    * The rule is "nothing invisible is published".
    */
-  hidden?: "mode" | "layer" | "paint" | "size" | "clip";
+  hiddenReason?: "mode" | "layer" | "paint" | "size" | "clip";
   /** Set ONLY by `readGlyphs`, on a glyph in a `NOT_PAINTED_MODES` mode that is NOT hidden (mode 7): published, but
    *  not counted as visible text of the page. */
-  unpainted?: true;
+  isUnpainted?: true;
   /** The `Tf` font name in force (the name our reader gives its font object; `PdfTextRun.fontId`). Set by `readGlyphs`. */
   font?: string;
   /** What the text rise (`Ts`) added to `x`, `y`, in page space: `{ x: 0, y: 0 }` without a rise. The baseline of the
@@ -173,11 +173,11 @@ export interface GlyphFragment {
   /** The innermost marked-content `/MCID` open at this glyph (`BDC`), if any. */
   mcid?: number;
   /** Is any open marked-content level an `/Artifact`? */
-  artifact?: boolean;
+  isArtifact?: boolean;
   /** Set ONLY by `readGlyphs`, on the stand-in of a glyph whose font could not be read (`read: "not-ours"`): its
    *  text is empty, `filterGlyphs` never publishes it. It is placed and marked like any other glyph so that ONE filter
    *  says whether that glyph would have been published (`isUnreadFontKept`). */
-  unreadFont?: true;
+  isFontUnread?: true;
 }
 
 /** The glyph-space scale of a font, `FontMatrix[0]`, for a font whose advance is NOT in thousandths of an em (Type 3);
@@ -300,7 +300,7 @@ const CLIP_ONLY_MODE = 7;
 export const INVISIBLE_TEXT_MODES: ReadonlySet<number> = new Set([3]);
 
 /** Is a glyph a viewer does not show left out? A hidden layer always; a mode 3 glyph only when `shouldDropModeHidden`. */
-export const isGlyphDropped = (hidden: GlyphFragment["hidden"], shouldDropModeHidden: boolean): boolean =>
+export const isGlyphDropped = (hidden: GlyphFragment["hiddenReason"], shouldDropModeHidden: boolean): boolean =>
   hidden === "layer" || hidden === "paint" || (hidden === "mode" && shouldDropModeHidden);
 
 /** How `buildGlyphFragments` treats glyphs a viewer does not show ("nothing invisible is published"). */
@@ -308,7 +308,7 @@ export interface HidePolicy {
   /** Whether an optional-content group (`pdf-layers.ts`, ISO 32000-1 §8.11) is shown. */
   isLayerVisible: (group: unknown) => boolean;
   /** Drop mode 3 glyphs. False on a page whose every glyph is invisible: that is an OCR layer over a scan, which
-   *  stays published (the `ocrLayer` verdict of `pdf-table-detector.ts`). */
+   *  stays published (the `hasOcrLayer` verdict of `pdf-table-detector.ts`). */
   shouldDropModeHidden: boolean;
 }
 
@@ -368,12 +368,12 @@ export function buildGlyphFragments(
 export function filterGlyphs(all: GlyphFragment[], hide?: HidePolicy): GlyphFragment[] {
   const readable = hasVisibleText(all);
   const kept: GlyphFragment[] = [];
-  // `unpainted` is a marker for the filter only: it is taken out of the published glyph. `hidden` too — and it is
+  // `isUnpainted` is a marker for the filter only: it is taken out of the published glyph. `hiddenReason` too — and it is
   // stripped on BOTH paths, since a size mark is set whether or not the page has a hiding policy.
   // eslint-disable-next-line sonarjs/no-unused-vars -- rest-destructure to omit a key from the published glyph
-  for (const { hidden, unpainted: _unpainted, ...glyph } of all) {
+  for (const { hiddenReason, isUnpainted: _unpainted, ...glyph } of all) {
     // The stand-in of an unreadable font's glyph is never published: it only feeds `isUnreadFontKept`.
-    if (glyph.unreadFont === true || isFilteredOut(hidden, readable, hide)) continue;
+    if (glyph.isFontUnread === true || isFilteredOut(hiddenReason, readable, hide)) continue;
     kept.push(glyph);
   }
   return composeAccents(dropDoubleDraws(collapseOverpaint(kept)));
@@ -384,7 +384,7 @@ export function filterGlyphs(all: GlyphFragment[], hide?: HidePolicy): GlyphFrag
  *  invisible in the source is published nor expected, so an invisible glyph of such a font is no missing word). */
 export function isUnreadFontKept(all: readonly GlyphFragment[], hide?: HidePolicy): boolean {
   const readable = hasVisibleText(all);
-  return all.some((glyph) => glyph.unreadFont === true && !isFilteredOut(glyph.hidden, readable, hide));
+  return all.some((glyph) => glyph.isFontUnread === true && !isFilteredOut(glyph.hiddenReason, readable, hide));
 }
 
 /** Decided at page level, like the mode 3 rule and for the same reason: a page whose whole text is under the floor
@@ -394,12 +394,16 @@ export function isUnreadFontKept(all: readonly GlyphFragment[], hide?: HidePolic
 const hasVisibleText = (all: readonly GlyphFragment[]): boolean =>
   all.some(
     (glyph) =>
-      glyph.hidden === undefined && glyph.unpainted === undefined && !glyph.isSpace && glyph.text.trim() !== "",
+      glyph.hiddenReason === undefined && glyph.isUnpainted === undefined && !glyph.isSpace && glyph.text.trim() !== "",
   );
 
 /** Is a glyph with this mark left out of the published text? `size` and `clip` hold without a hiding policy:
  *  neither a size nor an empty clip shows in an operator, so no pre-scan can announce them. */
-const isFilteredOut = (hidden: GlyphFragment["hidden"], readable: boolean, hide: HidePolicy | undefined): boolean =>
+const isFilteredOut = (
+  hidden: GlyphFragment["hiddenReason"],
+  readable: boolean,
+  hide: HidePolicy | undefined,
+): boolean =>
   hidden === "size" || hidden === "clip"
     ? readable
     : hide !== undefined && isGlyphDropped(hidden, hide.shouldDropModeHidden);
@@ -479,7 +483,7 @@ function settleClipGlyphs(walk: GlyphWalk, toDepth: number): void {
     }
     if (walk.paintsSoFar === clip.paintsAt) {
       const glyph = walk.glyphs[clip.index];
-      if (glyph !== undefined) glyph.hidden = "clip";
+      if (glyph !== undefined) glyph.hiddenReason = "clip";
     }
   }
   walk.clipGlyphs = pending;
@@ -772,14 +776,14 @@ function applyOperator(
 const isUnsupportedTextOperator = (op: string): boolean =>
   UNSUPPORTED_MOVING_OPERATORS.has(op) || (looksLikeTextOperator(op) && !IGNORED_TEXT_OPERATORS.has(op));
 
-/** The marks a glyph carries when the caller asked to know what a viewer does not show (`GlyphFragment.hidden`). */
+/** The marks a glyph carries when the caller asked to know what a viewer does not show (`GlyphFragment.hiddenReason`). */
 const NO_MARK = {};
-const LAYER_MARK = { hidden: "layer" as const };
-const MODE_MARK = { hidden: "mode" as const };
-const PAINT_MARK = { hidden: "paint" as const };
-const SIZE_MARK = { hidden: "size" as const };
-const UNPAINTED_MARK = { unpainted: true as const };
-const UNREAD_FONT_MARK = { unreadFont: true as const };
+const LAYER_MARK = { hiddenReason: "layer" as const };
+const MODE_MARK = { hiddenReason: "mode" as const };
+const PAINT_MARK = { hiddenReason: "paint" as const };
+const SIZE_MARK = { hiddenReason: "size" as const };
+const UNPAINTED_MARK = { isUnpainted: true as const };
+const UNREAD_FONT_MARK = { isFontUnread: true as const };
 /** A glyph's mark, in the order of the verdicts: its size first (it holds without a hiding policy), then its layer,
  *  its mode, and white on white. `isWhiteOnBarePageAt` costs a search, so it is evaluated in its branch only. */
 function readGlyphMark(
@@ -788,7 +792,7 @@ function readGlyphMark(
   textRenderMode: number,
   height: number,
   origin: { x: number; y: number },
-): Pick<GlyphFragment, "hidden" | "unpainted"> {
+): Pick<GlyphFragment, "hiddenReason" | "isUnpainted"> {
   if (height < MIN_VISIBLE_HEIGHT) return SIZE_MARK;
   if (isLayerVisible === undefined) return NO_MARK;
   return readHiddenMark(walk.layers.isHidden, textRenderMode, isWhiteOnBarePageAt(walk, origin.x, origin.y));
@@ -798,7 +802,7 @@ function readHiddenMark(
   layerHidden: boolean,
   textRenderMode: number,
   whiteOnPage: boolean,
-): Pick<GlyphFragment, "hidden" | "unpainted"> {
+): Pick<GlyphFragment, "hiddenReason" | "isUnpainted"> {
   if (layerHidden) return LAYER_MARK;
   if (INVISIBLE_TEXT_MODES.has(textRenderMode)) return MODE_MARK;
   if (NOT_PAINTED_MODES.has(textRenderMode)) return UNPAINTED_MARK;
@@ -846,7 +850,7 @@ const withoutControls = (text: string): string => text.replace(CONTROL_CHARACTER
  *  (`read: "not-ours"`) — a stand-in with no text, placed and marked like the others so the filter of the
  *  published text can judge it (`isUnreadFontKept`); `undefined` for a glyph that places nothing (no text, or only
  *  invented control characters). */
-function readPlacedText(shown: GlyphLike, inSymbolFont: boolean): { text: string; unreadFont?: true } | undefined {
+function readPlacedText(shown: GlyphLike, inSymbolFont: boolean): { text: string; isFontUnread?: true } | undefined {
   const unicode = readGlyphUnicode(shown.unicode, inSymbolFont);
   if (unicode.length === 0) return shown.read === "not-ours" ? { text: "", ...UNREAD_FONT_MARK } : undefined;
   const kept = withoutControls(unicode);
@@ -886,7 +890,7 @@ function showGlyphs(
   const fontScale = readFontScale(walk, fontName);
   const inSymbolFont = isSymbolFontInWalk(walk, fontName);
   const mcid = walk.markedContent.innermostMcid;
-  const artifact = walk.markedContent.isInArtifact;
+  const isArtifact = walk.markedContent.isInArtifact;
   for (const item of items) {
     if (typeof item === "number") {
       // Kerning of a TJ: a NEGATIVE number moves to the right.
@@ -923,14 +927,14 @@ function showGlyphs(
         height,
         matrix: textRenderingMatrix,
         runId,
-        stroked: STROKED_TEXT_MODES.has(textRenderMode),
+        isStroked: STROKED_TEXT_MODES.has(textRenderMode),
         isSpace: shown.isSpace === true,
         paintCount: 1,
         font: fontName,
         rise: riseShift,
         section: walk.section,
         ...(mcid === undefined ? {} : { mcid }),
-        artifact,
+        isArtifact,
         ...readGlyphMark(walk, isLayerVisible, textRenderMode, height, origin),
       });
       // Its verdict waits for what gets painted: `settleClipGlyphs` gives it at the `Q` that closes its clip.
@@ -943,7 +947,7 @@ function showGlyphs(
 
 /**
  * Every glyph of the page, in paint order, BEFORE the overpaint merge. With `isLayerVisible` given, a glyph a viewer
- * does not show carries `hidden` (see `GlyphFragment.hidden`); without it nothing is flagged. The marked-content
+ * does not show carries `hiddenReason` (see `GlyphFragment.hiddenReason`); without it nothing is flagged. The marked-content
  * stack is independent of `q`/`Q` (ISO 32000-1 §14.6), so it has its own stack: a `BDC /OC` hides every glyph until
  * its `EMC`, whatever the graphics state does meanwhile.
  */
@@ -955,13 +959,13 @@ export function readGlyphs(
 ): GlyphFragment[] {
   const walk = createGlyphWalk(fontScaleOf, symbolFontOf);
   for (let i = 0; i < ops.length; i++) {
-    const { op, args } = ops[i]!;
-    if (op === "showText" || op === "showSpacedText") {
-      showGlyphs(args, i, walk, isLayerVisible);
+    const { operator, operands } = ops[i]!;
+    if (operator === "showText" || operator === "showSpacedText") {
+      showGlyphs(operands, i, walk, isLayerVisible);
       continue;
     }
-    if (applyOperator(op, args, walk, isLayerVisible)) continue;
-    if (isUnsupportedTextOperator(op)) throw new GlyphBuilderAbstention("text-operator", op);
+    if (applyOperator(operator, operands, walk, isLayerVisible)) continue;
+    if (isUnsupportedTextOperator(operator)) throw new GlyphBuilderAbstention("text-operator", operator);
   }
 
   settleClipGlyphs(walk, -1);

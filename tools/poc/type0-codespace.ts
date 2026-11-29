@@ -45,7 +45,7 @@ function examine(doc: PdfObjectsDocument, font: PdfDictionary, file: string): { 
   if (encoding?.kind === "stream") {
     // An embedded CMap states its own code space.
     try {
-      return { encoding: "<CMap embarquée>", widths: codespaceWidths(doc.streamBytes(encoding)) };
+      return { encoding: "<CMap embarquée>", widths: codespaceWidths(doc.readStreamBytes(encoding)) };
     } catch {
       return { encoding: "<CMap embarquée, illisible>", widths: [] };
     }
@@ -74,11 +74,12 @@ async function main(): Promise<void> {
     const file = relative(root, path).split("\\").join("/");
     try {
       const doc = openPdfObjects(new Uint8Array(readFileSync(path)));
-      for (const page of doc.pages()) {
+      for (const page of doc.readPages()) {
         for (const shown of shownOf(doc, contentsOf(doc, page), page.resources)) {
-          const font = doc.dictOf(shown.fontValue);
+          const font = doc.resolveDictionary(shown.fontValue);
           if (font === undefined || nameOf(doc.resolve(font.get("Subtype"))) !== "Type0") continue;
-          const key = shown.fontValue?.kind === "ref" ? `#${shown.fontValue.num}:${file}` : `${file}:${shown.font}`;
+          const key =
+            shown.fontValue?.kind === "ref" ? `#${shown.fontValue.objectNumber}:${file}` : `${file}:${shown.font}`;
           const known = uses.get(key) ?? { file, ...examine(doc, font, file), bytes: 0 };
           known.bytes += shown.codes.length / 2;
           uses.set(key, known);

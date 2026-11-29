@@ -53,7 +53,9 @@ describe("a part that carries no text fails alone (decision of 24/11/2026)", () 
     const intact = fixture(WORD_TOR);
     const damaged = broken(intact, 51, "outline");
     expect(publishedWords((await extractPdf(damaged)).pages)).toEqual(publishedWords((await extractPdf(intact)).pages));
-    const title = openPdfObjects(intact).dictOf({ kind: "ref", num: 51, gen: 0 })?.get("Title");
+    const title = openPdfObjects(intact)
+      .resolveDictionary({ kind: "ref", objectNumber: 51, generationNumber: 0 })
+      ?.get("Title");
     const itemTitle = title?.kind === "string" ? decodePdfTextString(title.bytes).normalize("NFKC").trim() : "";
     const before = (await readPdfSource(intact)).outline ?? [];
     const after = (await readPdfSource(damaged)).outline ?? [];

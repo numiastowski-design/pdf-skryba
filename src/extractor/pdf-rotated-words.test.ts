@@ -18,7 +18,7 @@ const glyph = (text: string, x: number, y: number, up: boolean | undefined, runI
   runId,
   isSpace: false,
   paintCount: 1,
-  stroked: false,
+  isStroked: false,
 });
 /** A word turned a quarter: letter k lies 5 pt further along the axis (up: higher; down: lower). */
 const turned = (word: string, x: number, up: boolean): GlyphFragment[] =>
@@ -112,7 +112,7 @@ describe("a synthetic italic (sheared matrix) keeps its place in the reading ord
       runId: 1,
       isSpace: false,
       paintCount: 1,
-      stroked: false,
+      isStroked: false,
     });
     const glyphs = [...["c", "o", "u", "r"].map((ch, k) => sheared(ch, 10 + 5 * k))];
     expect(gatherRotatedWords(glyphs)).toBe(glyphs);

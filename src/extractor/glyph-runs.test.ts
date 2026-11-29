@@ -20,16 +20,16 @@ const glyph = (unicode: string, width: number, isSpace = false): Record<string, 
 });
 
 const show = (text: string, width = 500): NamedOperator => ({
-  op: "showText",
-  args: [[...text].map((c) => glyph(c, width, c === " "))],
+  operator: "showText",
+  operands: [[...text].map((c) => glyph(c, width, c === " "))],
 });
-const font = (name: string, size = 10): NamedOperator => ({ op: "setFont", args: [name, size] });
+const font = (name: string, size = 10): NamedOperator => ({ operator: "setFont", operands: [name, size] });
 const at = (x: number, y: number): NamedOperator => ({
-  op: "setTextMatrix",
-  args: { a: 1, b: 0, c: 0, d: 1, e: x, f: y },
+  operator: "setTextMatrix",
+  operands: { a: 1, b: 0, c: 0, d: 1, e: x, f: y },
 });
-const BT: NamedOperator = { op: "beginText", args: null };
-const ET: NamedOperator = { op: "endText", args: null };
+const BT: NamedOperator = { operator: "beginText", operands: null };
+const ET: NamedOperator = { operator: "endText", operands: null };
 
 const textsOf = (ops: NamedOperator[]): string[] => readRunsFromOperators([BT, ...ops, ET]).map((r) => r.text);
 
@@ -67,9 +67,9 @@ describe("glyphRuns — where a run closes", () => {
       font("f1"),
       at(100, 700),
       show("18"),
-      { op: "setTextRise", args: [3] },
+      { operator: "setTextRise", operands: [3] },
       show("th"),
-      { op: "setTextRise", args: [0] },
+      { operator: "setTextRise", operands: [0] },
       show(" May"),
     ]);
     expect(runs).toEqual(["18th May"]);
@@ -80,13 +80,13 @@ describe("glyphRuns — where a run closes", () => {
       BT,
       font("f1"),
       at(100, 700),
-      { op: "beginMarkedContentProps", args: ["Artifact", null] },
+      { operator: "beginMarkedContentProps", operands: ["Artifact", null] },
       show("12"),
-      { op: "endMarkedContent", args: null },
+      { operator: "endMarkedContent", operands: null },
       show("ab"),
       ET,
     ]);
-    expect(runs.map((r) => [r.text, r.artifact])).toEqual([
+    expect(runs.map((r) => [r.text, r.isArtifact])).toEqual([
       ["12", true],
       ["ab", false],
     ]);
@@ -182,8 +182,7 @@ describe("glyphRuns — what a run carries", () => {
       y: 700,
       fontSize: 10,
       fontId: "g_d0_f1",
-      rotated: false,
-      dir: "ltr",
+      isRotated: false,
     });
     expect(run!.width).toBeCloseTo(20, 6);
   });
@@ -197,9 +196,9 @@ describe("glyphRuns — what a run carries", () => {
       textsOf([
         font("f1"),
         at(100, 700),
-        { op: "setTextRenderingMode", args: 3 },
+        { operator: "setTextRenderingMode", operands: 3 },
         show("hidden"),
-        { op: "setTextRenderingMode", args: 0 },
+        { operator: "setTextRenderingMode", operands: 0 },
         at(200, 700),
         show("shown"),
       ]),
@@ -211,8 +210,8 @@ describe("SYNTHETIC italic: a shear of the text matrix (05/11/2026)", () => {
   // A caption written in the same font as the rest and slanted by the text matrix: an italic the PDF declares by its
   // geometry, not by its font. A rotation (b ≠ 0) is not one.
   const sheared = (x: number, y: number, c: number, b = 0): NamedOperator => ({
-    op: "setTextMatrix",
-    args: { a: 1, b, c, d: 1, e: x, f: y },
+    operator: "setTextMatrix",
+    operands: { a: 1, b, c, d: 1, e: x, f: y },
   });
 
   it("🔴 a sheared fragment is italic, an upright one is not", () => {
@@ -225,17 +224,17 @@ describe("SYNTHETIC italic: a shear of the text matrix (05/11/2026)", () => {
       show("Adieu"),
       ET,
     ]);
-    expect(runs.map((r) => `${r.text}:${String(r.italic)}`)).toEqual(["dont:false", "Adieu:true"]);
+    expect(runs.map((r) => `${r.text}:${String(r.isItalic)}`)).toEqual(["dont:false", "Adieu:true"]);
   });
 
   it("a rotation is not an italic", () => {
     const runs = readRunsFromOperators([
       BT,
       font("F5", 8),
-      { op: "setTextMatrix", args: { a: 0, b: 1, c: -1, d: 0, e: 10, f: 100 } },
+      { operator: "setTextMatrix", operands: { a: 0, b: 1, c: -1, d: 0, e: 10, f: 100 } },
       show("vertical"),
       ET,
     ]);
-    expect(runs.map((r) => r.italic)).toEqual([false]);
+    expect(runs.map((r) => r.isItalic)).toEqual([false]);
   });
 });

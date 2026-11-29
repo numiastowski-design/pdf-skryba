@@ -134,7 +134,7 @@ function encoded(
   const dict = chainDict(steps, choices);
   return {
     bytes: concat([prefix, body, suffix]),
-    stream: { kind: "stream", dict, start: prefix.length, length: body.length },
+    stream: { kind: "stream", dictionary: dict, start: prefix.length, length: body.length },
     data: plain,
   };
 }
@@ -264,9 +264,9 @@ describe("decodeStream - chains of filters encoded after ISO 32000-1 §7.4", () 
           Object.entries(wildParms).map(([key, value]) => [key, { kind: "number", value }]),
         );
         const parms: PdfValue = { kind: "dict", entries };
-        const dict = new Map(stream.dict);
+        const dict = new Map(stream.dictionary);
         dict.set("DecodeParms", steps.length === 1 ? parms : { kind: "array", items: steps.map(() => parms) });
-        seen[settle(() => decodeStream(bytes, { ...stream, dict }))] += 1;
+        seen[settle(() => decodeStream(bytes, { ...stream, dictionary: dict }))] += 1;
       }),
       params(200),
     );
@@ -322,7 +322,7 @@ function objectStream(model: ObjectStreamCase, steps: readonly FilterStep[], cho
   dict.set("Type", { kind: "name", value: "ObjStm" });
   dict.set("N", { kind: "number", value: model.numbers.length });
   dict.set("First", { kind: "number", value: first });
-  const stream: PdfStream = { kind: "stream", dict, start: 0, length: body.length };
+  const stream: PdfStream = { kind: "stream", dictionary: dict, start: 0, length: body.length };
   return { bytes: body, stream, data, first };
 }
 
@@ -355,7 +355,7 @@ describe("readObjectStream - generated object streams (7.5.7)", () => {
       fc.property(objectStreamCaseArb, damageArb, countsArb, ({ model, steps, draws }, damage, counts) => {
         const { stream, data } = objectStream(model, steps, new Choices(draws));
         const damaged = damagedBody(data, damage);
-        const dict = new Map(stream.dict);
+        const dict = new Map(stream.dictionary);
         dict.delete("Filter");
         dict.delete("DecodeParms");
         if (counts.n !== null) dict.set("N", { kind: "number", value: counts.n });
@@ -363,7 +363,7 @@ describe("readObjectStream - generated object streams (7.5.7)", () => {
         try {
           const members = readObjectStream(
             damaged,
-            { kind: "stream", dict, start: 0, length: damaged.length },
+            { kind: "stream", dictionary: dict, start: 0, length: damaged.length },
             decodeStream,
           );
           for (const num of members.numbers) members.readMemberValue(num);

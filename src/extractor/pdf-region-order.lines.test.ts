@@ -19,11 +19,10 @@ const run = (text: string, x: number, y: number): PdfTextRun => ({
   matrix: { a: 10, b: 0, c: 0, d: 10, e: x, f: y },
   fontId: undefined,
   weight: "regular" as PdfTextRun["weight"],
-  rotated: false,
+  isRotated: false,
   hasEOL: false,
-  dir: "ltr",
   markedContentId: undefined,
-  artifact: false,
+  isArtifact: false,
 });
 
 const shape = (lines: readonly PdfTextRun[][]): string[][] =>

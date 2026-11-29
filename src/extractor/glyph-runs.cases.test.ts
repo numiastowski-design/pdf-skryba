@@ -8,10 +8,10 @@ import type { NamedOperator } from "./glyph-positions";
 import { readRunsFromOperators } from "./glyph-runs";
 
 const at = (x: number, y: number): NamedOperator => ({
-  op: "setTextMatrix",
-  args: { a: 1, b: 0, c: 0, d: 1, e: x, f: y },
+  operator: "setTextMatrix",
+  operands: { a: 1, b: 0, c: 0, d: 1, e: x, f: y },
 });
-const font: NamedOperator = { op: "setFont", args: ["f1", 10] };
+const font: NamedOperator = { operator: "setFont", operands: ["f1", 10] };
 
 describe("glyphRuns — cases measured on the fixtures", () => {
   it("a glyph flagged `isSpace` (character code 32) but whose text is a letter is not blank: « » » of fixture 31, page 1", () => {
@@ -20,10 +20,10 @@ describe("glyphRuns — cases measured on the fixtures", () => {
     const runs = readRunsFromOperators([
       at(100, 700),
       font,
-      { op: "showText", args: [[{ unicode: "0", width: 500, isSpace: false }, guillemet]] },
+      { operator: "showText", operands: [[{ unicode: "0", width: 500, isSpace: false }, guillemet]] },
     ]);
     expect(runs.map((r) => r.text)).toEqual(["0»"]);
-    const alone = readRunsFromOperators([at(100, 700), font, { op: "showText", args: [[guillemet]] }]);
+    const alone = readRunsFromOperators([at(100, 700), font, { operator: "showText", operands: [[guillemet]] }]);
     expect(alone.map((r) => r.text)).toEqual(["»"]);
   });
 
@@ -33,7 +33,7 @@ describe("glyphRuns — cases measured on the fixtures", () => {
     width: c === " " ? 250 : 500,
     isSpace: c === " ",
   });
-  const show = (text: string): NamedOperator => ({ op: "showText", args: [[...text].map(glyph)] });
+  const show = (text: string): NamedOperator => ({ operator: "showText", operands: [[...text].map(glyph)] });
 
   it("a run neither starts nor ends with a blank, as pdf.js's cycles did: its origin is the first letter, its width ends with the last (the blank is spacing, not text)", () => {
     const [run] = readRunsFromOperators([at(100, 700), font, show(" ab ")]);

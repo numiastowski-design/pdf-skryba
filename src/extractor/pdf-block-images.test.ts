@@ -178,7 +178,7 @@ describe("images and rendered tables: beside in place, inside in their cell", ()
     isSpace: false,
     matrix: { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 },
     runId: 0,
-    stroked: false,
+    isStroked: false,
     paintCount: 1,
   });
   // Grid: rows 700 / 650 / 600, columns 100 / 200 / 300.
@@ -551,9 +551,8 @@ describe("l'ordre du texte autour d'une image se décide à sa médiane", () => 
       matrix: [1, 0, 0, 1, x, y],
       fontId: undefined,
       weight: "unknown",
-      rotated: false,
+      isRotated: false,
       hasEOL: false,
-      dir: "ltr",
     }) as never;
   /** The published order, as "text" or "IMAGE". */
   const ordre = (...lignes: ReturnType<typeof ligne>[]): string[] =>
@@ -640,9 +639,8 @@ describe("une image qui couvre plusieurs lignes passe avant le bloc", () => {
       matrix: [1, 0, 0, 1, x, y],
       fontId: undefined,
       weight: "unknown",
-      rotated: false,
+      isRotated: false,
       hasEOL: false,
-      dir: "ltr",
     }) as never;
   const ordre = (...lignes: ReturnType<typeof ligne>[]): string[] =>
     interleaveImages(lignes, [image], (items) =>

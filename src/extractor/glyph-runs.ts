@@ -60,7 +60,7 @@ export interface GlyphRunOptions {
   /** The page's object id (`p<num>R<gen>`): a marked-content id is `<pageObjectId>_mc<n>`. Without it a run
    *  has no `markedContentId`. */
   pageObjectId?: string | undefined;
-  /** The page's view box `[x0, y0, x1, y1]` (`page.view`); glyphs outside it make no run. Without it nothing is cut. */
+  /** The page's view box `[x0, y0, x1, y1]` (`page.visibleBox`); glyphs outside it make no run. Without it nothing is cut. */
   view?: readonly [number, number, number, number] | undefined;
   /** The Unicode normalisation (NFKC in `pdf-source.ts`). Without it the text stays as the glyphs gave it (ligatures already decomposed). */
   normalize?: ((text: string) => string) | undefined;
@@ -149,7 +149,7 @@ function findCutBefore(
   if (
     !sameFont(glyph.font, previous.font) ||
     glyph.section !== previous.section ||
-    glyph.artifact !== previous.artifact
+    glyph.isArtifact !== previous.isArtifact
   )
     return { cut: "cut", gap: 0 };
   if (Math.abs(glyph.height - run.size) > SAME_RELATIVE * Math.max(run.size, glyph.height) + 1e-9)
@@ -353,13 +353,12 @@ function buildTextRun(
     fontId: first.font === undefined || first.font === "" ? undefined : first.font,
     // Resolved by `pdf-source.ts#resolveRunWeights`, once the font objects exist.
     weight: "unknown",
-    italic: isShearedItalic(first.matrix),
-    rotated: isWritingDirectionTurned(first.matrix),
+    isItalic: isShearedItalic(first.matrix),
+    isRotated: isWritingDirectionTurned(first.matrix),
     hasEOL,
-    dir: "ltr",
     markedContentId:
       first.mcid !== undefined && pageObjectId !== undefined ? `${pageObjectId}_mc${first.mcid}` : undefined,
-    artifact: first.artifact === true,
+    isArtifact: first.isArtifact === true,
   };
 }
 

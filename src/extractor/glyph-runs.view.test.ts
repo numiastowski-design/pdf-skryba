@@ -11,11 +11,11 @@ import { readRunsFromOperators } from "./glyph-runs";
 
 const glyph = (unicode: string): Record<string, unknown> => ({ unicode, width: 500, isSpace: unicode === " " });
 const page = (x: number, y: number, text: string): NamedOperator[] => [
-  { op: "beginText", args: null },
-  { op: "setFont", args: ["f1", 10] },
-  { op: "setTextMatrix", args: { a: 1, b: 0, c: 0, d: 1, e: x, f: y } },
-  { op: "showText", args: [[...text].map(glyph)] },
-  { op: "endText", args: null },
+  { operator: "beginText", operands: null },
+  { operator: "setFont", operands: ["f1", 10] },
+  { operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: x, f: y } },
+  { operator: "showText", operands: [[...text].map(glyph)] },
+  { operator: "endText", operands: null },
 ];
 
 describe("glyphRuns — the view box", () => {

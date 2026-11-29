@@ -90,7 +90,7 @@ interface ImageBox {
    *  image; for a quarter-turned one the box width is its drawn HEIGHT, while the published bytes are never rotated. */
   drawnWidth: number;
   /** Painted inside an `/Artifact` marked-content sequence — see `walkPage`. */
-  artifact: boolean;
+  isArtifact: boolean;
 }
 
 /** Beyond this height, expressed in multiples of the page's body text, an image is no longer a marker within a sentence
@@ -157,8 +157,8 @@ export interface BlockImage {
   name: string;
   /** See `ImageBox.drawnWidth`. */
   drawnWidth: number;
-  /** See `ImageBox.artifact`. */
-  artifact: boolean;
+  /** See `ImageBox.isArtifact`. */
+  isArtifact: boolean;
 }
 
 /** A FILLED rectangle with its colour. Data bars are nothing but a run of these, and nothing in the text signals them.
@@ -179,7 +179,7 @@ interface PageWalk {
   imageBoxes: ImageBox[];
   /** The page carries text AND all that text is invisible AND an image
    *  covers the page. All three together, never one alone. */
-  ocrLayer: boolean;
+  hasOcrLayer: boolean;
 }
 
 /** The path-painting operators (ISO 32000-1 §8.5.3), BY the names our operator decoding gives them: `S`, `s`, `f`/`F`,
@@ -371,7 +371,7 @@ function recordImage(walker: PageWalker, args: unknown): void {
       yMin: Math.min(origin.y, corner.y),
       yMax: Math.max(origin.y, corner.y),
       drawnWidth: Math.hypot(a, b),
-      artifact: walker.artifactDepth > 0,
+      isArtifact: walker.artifactDepth > 0,
     });
   }
 }
@@ -480,10 +480,10 @@ export function walkPage(
     maxImageCoverage: 0,
   };
 
-  for (const { op, args } of ops) {
-    switch (op) {
+  for (const { operator, operands } of ops) {
+    switch (operator) {
       case "constructPath":
-        recordPath(walker, args);
+        recordPath(walker, operands);
         break;
       case "showText":
       case "showSpacedText":
@@ -495,15 +495,15 @@ export function walkPage(
       case "paintImageXObject":
       case "paintInlineImageXObject":
       case "paintImageMaskXObject":
-        recordImage(walker, args);
+        recordImage(walker, operands);
         break;
       case "beginMarkedContent":
       case "beginMarkedContentProps":
       case "endMarkedContent":
-        applyMarkedContentOp(op, args, walker, isLayerVisible);
+        applyMarkedContentOp(operator, operands, walker, isLayerVisible);
         break;
       default:
-        applyStateOp(op, args, walker);
+        applyStateOp(operator, operands, walker);
     }
   }
 
@@ -511,7 +511,7 @@ export function walkPage(
     segments: withoutHiddenRepaintHorizontals(walker),
     filled: walker.filled,
     imageBoxes: walker.imageBoxes,
-    ocrLayer:
+    hasOcrLayer:
       walker.invisibleTextOps > 0 && walker.visibleTextOps === 0 && walker.maxImageCoverage >= FULL_PAGE_IMAGE_COVERAGE,
   };
 }
@@ -566,7 +566,7 @@ export interface PdfPageSignals {
    *  read. Absent for a page without any. */
   blockImagesByPage: Map<number, BlockImage[]>;
   /** Per page, the large images the detector left out because our reader gave no reference for them, counted by
-   *  cause (`PdfSourcePage.imageFailure`). Added to what `findPageFigures` loses at reading time (`extractPdf`). */
+   *  cause (`PdfSourcePage.findImageFailure`). Added to what `findPageFigures` loses at reading time (`extractPdf`). */
   droppedImagesByPage: Map<number, { slow: number; unreadable: number; places: LostPlace[] }>;
   /** Every closed rectangle drawn on a page (`findCellsByIntersection` over all its strokes). Absent for a page without
    *  any. */
@@ -683,7 +683,7 @@ function fragmentsInRowExtent(grid: TableGrid, fragments: readonly Fragment[]): 
 type ImageSignals = Pick<PdfPageSignals, "inlineImagesByPage" | "blockImagesByPage" | "droppedImagesByPage">;
 
 /** A large image of the page, without its object: counted as dropped, by cause, and named by its ORDER among the page's
- *  pictures — this is the very case where our reader gave no object (`imageRef`), so there is no object number to give,
+ *  pictures — this is the very case where our reader gave no object (`findImageReference`), so there is no object number to give,
  *  and the resource name is written by the file (document content, never in a notice). The cause comes from the
  *  boundary, which read the dictionary. */
 function recordDroppedImage(
@@ -694,8 +694,8 @@ function recordDroppedImage(
   order: number,
 ): void {
   const dropped = images.droppedImagesByPage.get(pageIndex) ?? { slow: 0, unreadable: 0, places: [] };
-  dropped[page.imageFailure(box.name) ?? "unreadable"] += 1;
-  dropped.places.push({ id: `#${String(order + 1)}`, why: page.imageRefusal(box.name) ?? "bytes" });
+  dropped[page.findImageFailure(box.name) ?? "unreadable"] += 1;
+  dropped.places.push({ id: `#${String(order + 1)}`, why: page.findImageRefusal(box.name) ?? "bytes" });
   images.droppedImagesByPage.set(pageIndex, dropped);
 }
 
@@ -709,7 +709,7 @@ function blockImageOf(box: ImageBox, ref: string): BlockImage {
     ref,
     name: box.name,
     drawnWidth: box.drawnWidth,
-    artifact: box.artifact,
+    isArtifact: box.isArtifact,
   };
 }
 
@@ -727,7 +727,7 @@ function classifyImages(
   for (const [order, box] of imageBoxes.entries()) {
     if (box.yMax - box.yMin > inlineMaxHeight) {
       // A BLOCK, NOT A MARKER: read from the PDF structure by its object (`pdf-embedded-images`), never re-encoded here.
-      const ref = page.imageRef(box.name);
+      const ref = page.findImageReference(box.name);
       if (ref === undefined) recordDroppedImage(images, pageIndex, page, box, order);
       else blockImages.push(blockImageOf(box, ref));
       continue;
@@ -784,7 +784,8 @@ export async function detectPdfPageSignals(
 ): Promise<PdfPageSignals> {
   // THE BOUNDARY IS THE ONLY READING: runs that already carry their weight and their rotation, and operators that are
   // already decoded.
-  const source = sharedSource ?? (await readPdfSource(bytes, { cost, wantOps: (_pageIndex, runs) => runs.length > 0 }));
+  const source =
+    sharedSource ?? (await readPdfSource(bytes, { cost, shouldKeepOperators: (_pageIndex, runs) => runs.length > 0 }));
 
   const grids: PageTableGrid[] = [];
   const ocrLayerPages: number[] = [];
@@ -807,12 +808,12 @@ export async function detectPdfPageSignals(
       // page has none, so a marker would be neither published nor counted. Tried then dropped: sorting against the
       // DOCUMENT's body size. Ugly and visible (a thin rule published as a picture) rather than wrong and invisible. A
       // scan's page has no decoded operator (`pdf-open.ts`): it walks nothing and pays nothing.
-      if (page.ops.length > 0)
+      if (page.operators.length > 0)
         classifyImages(
           images,
           pageIndex,
           page,
-          walkPage(page.ops, page.width, page.height, page.isLayerVisible).imageBoxes,
+          walkPage(page.operators, page.width, page.height, page.isLayerVisible).imageBoxes,
           0,
         );
       continue;
@@ -827,7 +828,7 @@ export async function detectPdfPageSignals(
     if (bold.size > 0) boldByPage.set(pageIndex, bold);
     // Rotated runs come out BEFORE any geometric reading: their bounding box is wrong, and the gutter is the entry guard
     // of the column discriminant.
-    const rotated = new Set(page.runs.filter((run) => run.rotated).map((run) => positionKey(run.x, run.y, run.text)));
+    const rotated = new Set(page.runs.filter((run) => run.isRotated).map((run) => positionKey(run.x, run.y, run.text)));
     const fragmentsByLine = groupFragmentsIntoVisualLines(
       rotated.size === 0
         ? allFragments
@@ -839,8 +840,8 @@ export async function detectPdfPageSignals(
       segments: rawSegments,
       filled,
       imageBoxes,
-      ocrLayer,
-    } = walkPage(page.ops, page.width, page.height, page.isLayerVisible);
+      hasOcrLayer,
+    } = walkPage(page.operators, page.width, page.height, page.isLayerVisible);
     if (filled.length > 0) filledByPage.set(pageIndex, filled);
 
     // IMAGES THE SIZE OF A CHARACTER: badges on a legend line, right before their labels. They are neither paths nor
@@ -850,7 +851,7 @@ export async function detectPdfPageSignals(
     const body = findDominantTextSize(allFragments);
     if (body !== undefined && body > 0)
       classifyImages(images, pageIndex, page, imageBoxes, INLINE_IMAGE_MAX_HEIGHT_RATIO * body);
-    if (ocrLayer) ocrLayerPages.push(pageIndex);
+    if (hasOcrLayer) ocrLayerPages.push(pageIndex);
     const classified = rawSegments
       .map(classifyLineSegment)
       .filter((line): line is ClassifiedLine => line !== undefined);

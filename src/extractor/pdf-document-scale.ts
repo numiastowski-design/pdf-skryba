@@ -50,10 +50,10 @@ export interface DocumentScale {
 
 /** Which signal says "columns". The column cut is decided for the whole document, never per page: page by page, two
  *  pages of identical geometry came out one split and the other braided. Furniture is removed first.
- *  `gutter` is the white band nothing crosses, blind as soon as a piece of furniture closes it. `width` and `chars`
+ *  `gutter` is the white band nothing crosses, blind as soon as a piece of furniture closes it. `width` and `characters`
  *  read the repeated left edges of the blocks, proven by equal widths or by close character counts.
  *  `gutter` stays the default until the three have been compared on published pages. */
-export type ColumnEvidence = "gutter" | "width" | "chars";
+export type ColumnEvidence = "gutter" | "width" | "characters";
 
 /** The document's dominant column cut, and all its cuts ascending. */
 interface DocumentCuts {
@@ -121,7 +121,7 @@ const letterCount = (text: string): number => {
 const lettersBySizeOf = (items: readonly PdfTextRun[]): Map<number, number> => {
   const charsBySize = new Map<number, number>();
   for (const run of items) {
-    if (run.rotated || run.text.trim().length === 0) continue;
+    if (run.isRotated || run.text.trim().length === 0) continue;
     const letters = letterCount(run.text);
     const size = roundToQuarterPoint(run.fontSize);
     charsBySize.set(size, (charsBySize.get(size) ?? 0) + letters);
@@ -238,7 +238,7 @@ const bodyTextAreaOf = (
   for (const [pageIndex, pageItems] of items.entries()) {
     const bands = bandsByPage[pageIndex] ?? [];
     for (const run of pageItems) {
-      if (furniture.has(run) || run.rotated || run.text.trim().length === 0 || !isBodySize(run.fontSize)) continue;
+      if (furniture.has(run) || run.isRotated || run.text.trim().length === 0 || !isBodySize(run.fontSize)) continue;
       if (isInBand(run.y + run.fontSize / 2, bands)) continue;
       areaLeft = Math.min(areaLeft, run.x);
       areaRight = Math.max(areaRight, run.x + run.width);

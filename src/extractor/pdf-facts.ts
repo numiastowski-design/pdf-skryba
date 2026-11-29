@@ -26,9 +26,9 @@ export interface PdfDocumentFacts {
   tool?: PdfToolLabel;
   toolVersion?: string;
   /** The file declares a structure that carries content (our reader finds a content leaf on some page). */
-  tagged: boolean;
-  linearized?: true;
-  form?: true;
+  isTagged: boolean;
+  isLinearized?: true;
+  hasForm?: true;
 }
 
 interface ToolRule {
@@ -150,8 +150,8 @@ export function describePdf(
     ...(info.pdfVersion !== undefined && PDF_VERSION.test(info.pdfVersion) ? { pdfVersion: info.pdfVersion } : {}),
     ...(tool !== undefined ? { tool } : {}),
     ...(toolVersion !== undefined ? { toolVersion } : {}),
-    tagged: source.pages.some((page) => page.declaredOrder !== undefined),
-    ...(info.linearized === true ? { linearized: true as const } : {}),
-    ...(info.form === true ? { form: true as const } : {}),
+    isTagged: source.pages.some((page) => page.declaredOrder !== undefined),
+    ...(info.isLinearized === true ? { isLinearized: true as const } : {}),
+    ...(info.hasForm === true ? { hasForm: true as const } : {}),
   };
 }

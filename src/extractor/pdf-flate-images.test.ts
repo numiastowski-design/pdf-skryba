@@ -22,7 +22,7 @@ describe("flateImageObjectOf: a Flate image with a soft mask, in RGBA as pdf.js 
     "%s (RGB 8 × 6 with a 4 × 3 mask; indexed; 1-bit indexed with its 1-bit mask) gives the bytes pdf.js gave",
     (name, prefix) => {
       const doc = openPdfObjects(FILE);
-      const image = decodeFlateImageObject(doc, doc.pages()[0]!, name, KINDS)!;
+      const image = decodeFlateImageObject(doc, doc.readPages()[0]!, name, KINDS)!;
       expect(image.kind).toBe(RGBA_32);
       expect(image.data.length).toBe(image.width * image.height * 4);
       expect(createHash("sha256").update(image.data).digest("hex").slice(0, 16)).toBe(prefix);
@@ -44,7 +44,7 @@ const withChange = async (change: (ctx: ChangeContext) => void): Promise<ReturnT
   const mask = pdf.context.lookup(maskRef) as import("@cantoo/pdf-lib").PDFRawStream;
   change({ pdf, PDFName, PDFRawStream, picture, mask, maskRef });
   const doc = openPdfObjects(await pdf.save());
-  return decodeFlateImageObject(doc, doc.pages()[0]!, "Im1", KINDS);
+  return decodeFlateImageObject(doc, doc.readPages()[0]!, "Im1", KINDS);
 };
 
 interface ChangeContext {

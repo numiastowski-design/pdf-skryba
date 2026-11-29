@@ -139,14 +139,14 @@ export const findPageFigures = (
   const readBlockImage = (blockImage: BlockImage, order: number): IRBlock[] | undefined => {
     const image = readEmbedded?.(blockImage.ref) ?? encodeOurPixels(blockImage.name);
     if (image === undefined) {
-      lostPlacements[sourcePage?.imageFailure(blockImage.name) ?? "unreadable"] += 1;
+      lostPlacements[sourcePage?.findImageFailure(blockImage.name) ?? "unreadable"] += 1;
       // The PDF object names the picture best: unique in the file, and what a probe takes. The fallback, for a picture
       // the detector kept without one, is its ORDER on the page, composed here: the resource name is written by the file,
       // so it is client content and never goes in a notice. `bytes` when the boundary has no reason to give: the shape
       // was ours to read and the reading failed, which is exactly what that word means.
       lostPlacements.places.push({
         id: blockImage.ref.length > 0 ? blockImage.ref : `#${String(order + 1)}`,
-        why: sourcePage?.imageRefusal(blockImage.name) ?? "bytes",
+        why: sourcePage?.findImageRefusal(blockImage.name) ?? "bytes",
       });
       return undefined;
     }

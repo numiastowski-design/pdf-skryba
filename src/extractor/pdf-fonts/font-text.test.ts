@@ -23,7 +23,7 @@ const CMAP = `begincmap\n1 beginbfchar\n<0001> <005A>\nendbfchar\nendcmap`;
 
 const stream = (text: string): PdfStream => ({
   kind: "stream",
-  dict: new Map(),
+  dictionary: new Map(),
   start: 0,
   length: text.length,
 });
@@ -31,8 +31,9 @@ const stream = (text: string): PdfStream => ({
 /** The double: it returns the values as they are (nothing indirect here) and the bytes of the test's only CMap. */
 const reader: FontReader = {
   resolve: (value) => value,
-  dictOf: (value) => (value?.kind === "dict" ? value.entries : value?.kind === "stream" ? value.dict : undefined),
-  streamBytes: () => Uint8Array.from(Buffer.from(CMAP, "latin1")),
+  resolveDictionary: (value) =>
+    value?.kind === "dict" ? value.entries : value?.kind === "stream" ? value.dictionary : undefined,
+  readStreamBytes: () => Uint8Array.from(Buffer.from(CMAP, "latin1")),
 };
 
 const fontOf = (entries: Record<string, PdfValue>): PdfDictionary => new Map(Object.entries(entries));
@@ -115,8 +116,9 @@ describe("fontText: the encoding declared by the program of a Type1 font", () =>
 
   const readerOf = (program: string): FontReader => ({
     resolve: (value) => value,
-    dictOf: (value) => (value?.kind === "dict" ? value.entries : value?.kind === "stream" ? value.dict : undefined),
-    streamBytes: () => Uint8Array.from(Buffer.from(program, "latin1")),
+    resolveDictionary: (value) =>
+      value?.kind === "dict" ? value.entries : value?.kind === "stream" ? value.dictionary : undefined,
+    readStreamBytes: () => Uint8Array.from(Buffer.from(program, "latin1")),
   });
 
   /** A symbolic Type1 font with an embedded program and no `/Encoding` of its own: exactly the Computer Modern case. */
@@ -148,7 +150,7 @@ describe("fontText: the encoding declared by the program of a Type1 font", () =>
 describe("the two catch-alls of the font text, narrowed to our refusals", () => {
   const failing = (error: () => unknown): FontReader => ({
     ...reader,
-    streamBytes: () => {
+    readStreamBytes: () => {
       throw error();
     },
   });

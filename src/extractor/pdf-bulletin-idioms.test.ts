@@ -64,8 +64,8 @@ let runs: readonly PdfTextRun[];
 let glyphs: GlyphFragment[];
 
 beforeAll(async () => {
-  const source = await readPdfSource(bytes, { wantOps: () => true });
-  ops = source.pages[0]!.ops;
+  const source = await readPdfSource(bytes, { shouldKeepOperators: () => true });
+  ops = source.pages[0]!.operators;
   runs = source.pages[0]!.runs;
   glyphs = buildGlyphFragments(ops);
   blocks = (await extractPdf(bytes)).pages[0]!;
@@ -85,7 +85,9 @@ describe("30 — a grid whose rules are FILLED rectangles, never strokes", () =>
   it("the page paints no stroke at all: every rule is a fill", () => {
     // Fixture integrity. Drop this and the next expectation would also pass on
     // a document with ordinary stroked borders, i.e. on nothing new.
-    const paints = ops.filter((op) => op.op === "constructPath").map((op) => (op.args as PdfPathOperand).paint);
+    const paints = ops
+      .filter((op) => op.operator === "constructPath")
+      .map((op) => (op.operands as PdfPathOperand).paint);
     expect(paints.filter((paint) => paint !== undefined && STROKE_OPS.has(paint))).toEqual([]);
     expect(paints.filter((paint) => paint === "fill").length).toBeGreaterThan(50);
   });

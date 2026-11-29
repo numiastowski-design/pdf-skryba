@@ -74,7 +74,7 @@ describe("la preuve de la grille : des largeurs égales, ou des caractères en n
       ...Array.from({ length: 10 }, () => f(399, 150)),
     ];
     expect(findGridCuts(presqueVide, "width")).toHaveLength(2);
-    expect(findGridCuts(presqueVide, "chars")).toEqual([]);
+    expect(findGridCuts(presqueVide, "characters")).toEqual([]);
   });
 
   it("…et la largeur voit ce que les caractères ne voient pas : deux blocs inégaux au texte équilibré", () => {
@@ -82,7 +82,7 @@ describe("la preuve de la grille : des largeurs égales, ou des caractères en n
       ...Array.from({ length: 12 }, () => f(46, 40, "douze caractères")),
       ...Array.from({ length: 12 }, () => f(120, 300, "douze caractères")),
     ];
-    expect(findGridCuts(inegal, "chars")).toHaveLength(1);
+    expect(findGridCuts(inegal, "characters")).toHaveLength(1);
     expect(findGridCuts(inegal, "width")).toEqual([]);
   });
 

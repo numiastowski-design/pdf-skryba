@@ -17,7 +17,7 @@ function glyph(text: string, runId: number, over: Partial<GlyphFragment> = {}): 
     runId,
     isSpace: false,
     paintCount: 1,
-    stroked: false,
+    isStroked: false,
     ...over,
   };
 }
@@ -33,11 +33,11 @@ describe("referenceOfGlyphs: la seconde lecture, depuis notre géométrie", () =
       [glyph("A", 0, { y: 100, height: 10 }), glyph("B", 0, { y: 104, height: 10 })],
       undefined,
     );
-    expect(cycles[0]!.middle).toBe((100 + 5 + (104 + 5)) / 2);
+    expect(cycles[0]!.verticalCentre).toBe((100 + 5 + (104 + 5)) / 2);
   });
 
   it("un texte masqué ne compte pas", () => {
-    const cycles = buildReferenceTextRuns([glyph("X", 0, { hidden: "layer" }), glyph("Y", 0)], undefined);
+    const cycles = buildReferenceTextRuns([glyph("X", 0, { hiddenReason: "layer" }), glyph("Y", 0)], undefined);
     expect(cycles.map((c) => c.text)).toEqual(["Y"]);
   });
 
@@ -47,12 +47,12 @@ describe("referenceOfGlyphs: la seconde lecture, depuis notre géométrie", () =
   });
 
   it("un artefact et un texte tourné sont marqués", () => {
-    const [artifact] = buildReferenceTextRuns([glyph("A", 0, { artifact: true })], undefined);
-    expect(artifact!.artifact).toBe(true);
+    const [artifact] = buildReferenceTextRuns([glyph("A", 0, { isArtifact: true })], undefined);
+    expect(artifact!.isArtifact).toBe(true);
     const [rotated] = buildReferenceTextRuns(
       [glyph("R", 0, { matrix: { a: 0, b: 10, c: -10, d: 0, e: 0, f: 0 } })],
       undefined,
     );
-    expect(rotated!.rotated).toBe(true);
+    expect(rotated!.isRotated).toBe(true);
   });
 });

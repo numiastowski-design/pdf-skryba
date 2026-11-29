@@ -58,14 +58,14 @@ describe("the letters control is told the bands of the tables the table stage re
 
 describe("the reference cycles carry the structure tree's notes", () => {
   it("fixture 40 (Word 365, tagged): page 1 holds cycles under a Note node, flagged note", async () => {
-    // FAILS WITH: 0 (no cycle carries `note`).
+    // FAILS WITH: 0 (no cycle carries `isInNote`).
     const { textSource } = await extractPdf(bytesOf("40-School-Improvement-Planning-Word365.pdf"));
-    expect(textSource.reference?.pages[0]?.filter((c) => c.note === true).length).toBeGreaterThan(0);
+    expect(textSource.reference?.pages[0]?.filter((c) => c.isInNote === true).length).toBeGreaterThan(0);
   });
 
   it("control: 11-Brochure-Deux-Colonnes, untagged, no note", async () => {
     // FAILS WITH: a cycle flagged note on a PDF with no structure tree.
     const { textSource } = await extractPdf(bytesOf("11-Brochure-Deux-Colonnes.pdf"));
-    expect(textSource.reference?.pages.flat().some((c) => c.note === true)).toBe(false);
+    expect(textSource.reference?.pages.flat().some((c) => c.isInNote === true)).toBe(false);
   });
 });

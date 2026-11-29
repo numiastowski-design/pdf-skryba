@@ -13,12 +13,12 @@ export interface ExtractOptions {
   /** The one language the page's labels are written in. */
   pageLanguage?: PageLanguage;
   /** `false` forbids the AI reading of a scanned page outright. */
-  ocr?: boolean;
-  /** With `ocr: false`, a PDF whose every page is scanned comes back as page images instead of being refused
+  canUseOcr?: boolean;
+  /** With `canUseOcr: false`, a PDF whose every page is scanned comes back as page images instead of being refused
    *  (`SCANNED_PDF_NEEDS_AI_OCR`): only the caller knows whether such a file is acceptable. */
-  scanAsImages?: boolean;
+  shouldReturnScansAsImages?: boolean;
   /** Read every page, not only the first ones. */
-  readAll?: boolean;
+  shouldReadAllPages?: boolean;
   /** The ceilings the caller moves. */
   limits?: ReaderLimits;
   /** The caller's own wording for the page labels. */

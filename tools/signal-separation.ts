@@ -101,7 +101,7 @@ async function main(): Promise<void> {
 
   // Reads through the reader's own entry: a measuring tool that opens the
   // document another way measures something else.
-  const source = await readPdfSource(new Uint8Array(readFileSync(file)), { wantGlyphs: () => true });
+  const source = await readPdfSource(new Uint8Array(readFileSync(file)), { shouldKeepGlyphs: () => true });
 
   const cas: Cas[] = [];
   let marge = 0;

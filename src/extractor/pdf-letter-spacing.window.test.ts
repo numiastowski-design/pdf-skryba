@@ -17,11 +17,10 @@ const run = (text: string, x: number, width: number): PdfTextRun => ({
   matrix: { a: FONT, b: 0, c: 0, d: FONT, e: x, f: 700 },
   fontId: undefined,
   weight: "normal",
-  rotated: false,
+  isRotated: false,
   hasEOL: false,
-  dir: "ltr",
   markedContentId: undefined,
-  artifact: false,
+  isArtifact: false,
 });
 
 const glyph = (text: string, x: number, width: number, i: number): GlyphFragment => ({
@@ -34,7 +33,7 @@ const glyph = (text: string, x: number, width: number, i: number): GlyphFragment
   runId: i,
   isSpace: false,
   paintCount: 1,
-  stroked: false,
+  isStroked: false,
 });
 
 describe("respacedText — the glyph window is anchored on the glyph start", () => {

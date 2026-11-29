@@ -58,10 +58,10 @@ async function readPage(path: string, pageIndex: number): Promise<{ ops: NamedOp
   // glyph reconstruction to the text of the page's runs; it must therefore READ
   // as production reads, otherwise it validates a configuration that is not
   // its own.
-  const source = await readPdfSource(new Uint8Array(readFileSync(path)), { wantGlyphs: (i) => i === pageIndex });
+  const source = await readPdfSource(new Uint8Array(readFileSync(path)), { shouldKeepGlyphs: (i) => i === pageIndex });
   const page = source.pages[pageIndex]!;
   return {
-    ops: page.ops,
+    ops: page.operators,
     items: page.runs
       .filter((r) => r.text.trim().length > 0)
       .map((r) => ({

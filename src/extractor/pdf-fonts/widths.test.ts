@@ -22,8 +22,8 @@ const dict = (entries: Record<string, PdfValue>): PdfValue => ({
 
 const reader: FontReader = {
   resolve: (value) => value,
-  dictOf: (value) => (value?.kind === "dict" ? value.entries : undefined),
-  streamBytes: () => new Uint8Array(0),
+  resolveDictionary: (value) => (value?.kind === "dict" ? value.entries : undefined),
+  readStreamBytes: () => new Uint8Array(0),
 };
 
 const fontOf = (entries: Record<string, PdfValue>): PdfDictionary => new Map(Object.entries(entries));

@@ -12,7 +12,7 @@ import { encodePng } from "doc-ir/internal";
 const state = vi.hoisted(() => ({
   glyphFailure: undefined as string | undefined,
   maxFiltered: 100_000,
-  extraOps: undefined as { op: string; args: unknown }[] | undefined,
+  extraOps: undefined as { operator: string; operands: unknown }[] | undefined,
 }));
 
 vi.mock("./pdf-ops", async (importOriginal) => {
@@ -114,8 +114,8 @@ describe("readPdfSource: the best-effort reads", () => {
     made.setCreator("C");
     const source = await readPdfSource(await made.save());
     expect(source.info).toEqual({ producer: "P", creator: "C", pdfVersion: "1.7" });
-    expect(source.info && "linearized" in source.info).toBe(false);
-    expect(source.info && "form" in source.info).toBe(false);
+    expect(source.info && "isLinearized" in source.info).toBe(false);
+    expect(source.info && "hasForm" in source.info).toBe(false);
   }, 60_000);
 
   it("a file our reader refuses is refused whole: there is no second reader", async () => {
@@ -138,10 +138,10 @@ describe("readPdfSource: the best-effort reads", () => {
     const withForm = await PDFDocument.create();
     withForm.addPage([612, 792]);
     withForm.getForm().createTextField("name");
-    expect((await readPdfSource(await withForm.save())).info).toMatchObject({ form: true });
+    expect((await readPdfSource(await withForm.save())).info).toMatchObject({ hasForm: true });
     const plain = await PDFDocument.create();
     plain.addPage([612, 792]);
-    expect((await readPdfSource(await plain.save())).info).not.toHaveProperty("form");
+    expect((await readPdfSource(await plain.save())).info).not.toHaveProperty("hasForm");
   }, 60_000);
 
   it("the attachment count: kept when positive, left out at zero", async () => {
@@ -183,19 +183,19 @@ describe("readPdfSource: the best-effort reads", () => {
 
   it("glyphs are rebuilt only where the caller asks; a page whose rebuild fails has no glyphs and no runs, and says why", async () => {
     const plain = await readPdfSource(bytes);
-    expect(plain.pages.every((p) => p.glyphs.length === 0 && !("glyphsUnavailable" in p))).toBe(true);
+    expect(plain.pages.every((p) => p.glyphs.length === 0 && !("glyphsUnavailableReason" in p))).toBe(true);
 
     const cost = createExtractionCost();
-    const asked = await readPdfSource(bytes, { cost, wantGlyphs: () => true });
-    expect(asked.pages.every((p) => p.glyphs.length > 0 && !("glyphsUnavailable" in p))).toBe(true);
+    const asked = await readPdfSource(bytes, { cost, shouldKeepGlyphs: () => true });
+    expect(asked.pages.every((p) => p.glyphs.length > 0 && !("glyphsUnavailableReason" in p))).toBe(true);
     expect(cost.glyphFragments).toBe(asked.pages.reduce((n, p) => n + p.glyphs.length, 0));
 
     // Security review of 02/11/2026, finding 10: the reason is ours, a word of a closed list (16/11/2026). The text of a native error can carry what the
     // file chose (a property name read off a malformed dictionary), so it is read to classify and never stored.
     state.glyphFailure = "boom with a title from the client's file";
     const failedCost = createExtractionCost();
-    const failed = await readPdfSource(bytes, { cost: failedCost, wantGlyphs: () => true });
-    expect(failed.pages.map((p) => p.glyphsUnavailable)).toEqual(["unexpected", "unexpected"]);
+    const failed = await readPdfSource(bytes, { cost: failedCost, shouldKeepGlyphs: () => true });
+    expect(failed.pages.map((p) => p.glyphsUnavailableReason)).toEqual(["unexpected", "unexpected"]);
     expect(failed.pages.every((p) => p.glyphs.length === 0 && p.runs.length === 0)).toBe(true);
     expect(failedCost.glyphFragments).toBe(0);
   }, 60_000);
@@ -203,24 +203,24 @@ describe("readPdfSource: the best-effort reads", () => {
   it("operators are kept where a predicate asks, and every page's are counted (our reader names them all); a predicate for glyphs implies operators", async () => {
     const cost = createExtractionCost();
     const none = await readPdfSource(bytes, { cost });
-    expect(none.pages.every((p) => p.ops.length === 0)).toBe(true);
+    expect(none.pages.every((p) => p.operators.length === 0)).toBe(true);
     expect(cost.operatorsWalked).toBeGreaterThan(0);
 
     const ops = createExtractionCost();
-    const second = await readPdfSource(bytes, { cost: ops, wantOps: (i) => i === 1 });
-    expect(second.pages[0]!.ops).toEqual([]);
-    expect(second.pages[1]!.ops.length).toBeGreaterThan(0);
+    const second = await readPdfSource(bytes, { cost: ops, shouldKeepOperators: (i) => i === 1 });
+    expect(second.pages[0]!.operators).toEqual([]);
+    expect(second.pages[1]!.operators.length).toBeGreaterThan(0);
     expect(ops.operatorsWalked).toBe(cost.operatorsWalked);
 
-    const viaGlyphs = await readPdfSource(bytes, { wantGlyphs: (i) => i === 0 });
-    expect(viaGlyphs.pages[0]!.ops.length).toBeGreaterThan(0);
-    expect(viaGlyphs.pages[1]!.ops).toEqual([]);
+    const viaGlyphs = await readPdfSource(bytes, { shouldKeepGlyphs: (i) => i === 0 });
+    expect(viaGlyphs.pages[0]!.operators.length).toBeGreaterThan(0);
+    expect(viaGlyphs.pages[1]!.operators).toEqual([]);
   }, 60_000);
 
   it("the predicates see the page index, its runs, and the runs and text flags of the whole document", async () => {
     const seen: [number, string, number, boolean[]][] = [];
     await readPdfSource(bytes, {
-      wantOps: (i, runs, all, hasText) => {
+      shouldKeepOperators: (i, runs, all, hasText) => {
         seen.push([i, runs.map((r) => r.text).join("|"), all.length, [...hasText]]);
         return false;
       },
@@ -261,8 +261,8 @@ describe("readPdfSource: the best-effort reads", () => {
 
   it("a page past the glyph cap builds no glyphs; exactly at the cap the hidden-text filter still runs", async () => {
     const { countShownGlyphs } = await import("./pdf-hidden-text");
-    const open = await readPdfSource(bytes, { wantOps: () => true });
-    const shownGlyphs = countShownGlyphs(open.pages[0]!.ops);
+    const open = await readPdfSource(bytes, { shouldKeepOperators: () => true });
+    const shownGlyphs = countShownGlyphs(open.pages[0]!.operators);
     expect(shownGlyphs).toBeGreaterThan(10);
     state.maxFiltered = shownGlyphs;
     const atCap = await readPdfSource(bytes);
@@ -271,7 +271,7 @@ describe("readPdfSource: the best-effort reads", () => {
     const pastCap = await readPdfSource(bytes);
     // Past the cap our reader builds no glyph at all: the page has no runs and says why.
     expect(pastCap.pages[0]!.runs).toEqual([]);
-    expect(pastCap.pages[0]!.glyphsUnavailable).toBe("limit");
+    expect(pastCap.pages[0]!.glyphsUnavailableReason).toBe("limit");
     expect(pastCap.pages[0]!.isLayerVisible).toBeUndefined();
   }, 60_000);
 
@@ -287,20 +287,20 @@ describe("readPdfSource: the best-effort reads", () => {
     page.drawImage(second, { x: 40, y: 300, width: 100, height: 100 });
     return doc.save();
   };
-  const imageNames = (ops: readonly { op: string; args: unknown }[]): string[] =>
-    ops.filter((o) => o.op === "paintImageXObject").map((o) => String((o.args as unknown[])[0]));
+  const imageNames = (ops: readonly { operator: string; operands: unknown }[]): string[] =>
+    ops.filter((o) => o.operator === "paintImageXObject").map((o) => String((o.operands as unknown[])[0]));
 
   it("each paint of an image is one named operator", async () => {
     const pictures = await imagePdf();
-    const read = await readPdfSource(pictures, { wantOps: () => true });
-    expect(imageNames(read.pages[0]!.ops)).toHaveLength(3);
+    const read = await readPdfSource(pictures, { shouldKeepOperators: () => true });
+    expect(imageNames(read.pages[0]!.operators)).toHaveLength(3);
   }, 60_000);
 
   it("an image nobody painted is not a failure and reads as nothing", async () => {
     const pictures = await imagePdf();
-    const [page] = (await readPdfSource(pictures, { wantOps: () => true })).pages;
-    expect(imageNames(page!.ops)).toHaveLength(3);
-    expect(page!.imageFailure("never_painted")).toBeUndefined();
+    const [page] = (await readPdfSource(pictures, { shouldKeepOperators: () => true })).pages;
+    expect(imageNames(page!.operators)).toHaveLength(3);
+    expect(page!.findImageFailure("never_painted")).toBeUndefined();
     expect(page!.readImage("never_painted")).toBeUndefined();
   }, 60_000);
 });

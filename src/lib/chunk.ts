@@ -5,6 +5,3 @@ export function splitIntoChunks<T>(items: readonly T[], size: number): T[][] {
   for (let start = 0; start < items.length; start += size) groups.push(items.slice(start, start + size));
   return groups;
 }
-
-/** @deprecated Since 0.11.0: use {@link splitIntoChunks}, the same function. Removed in 1.0. */
-export const chunk = splitIntoChunks;

@@ -370,8 +370,8 @@ const groupBandRuns = <T>(segments: readonly ReadSegment<T>[]): BandRun<T>[] => 
   const runs: BandRun<T>[] = [];
   for (const segment of segments) {
     const last = runs[runs.length - 1];
-    if (last !== undefined && last.column && segment.column) last.bands.push(segment.lines);
-    else runs.push({ column: segment.column, bands: [segment.lines] });
+    if (last !== undefined && last.column && segment.isColumn) last.bands.push(segment.lines);
+    else runs.push({ column: segment.isColumn, bands: [segment.lines] });
   }
   return runs;
 };

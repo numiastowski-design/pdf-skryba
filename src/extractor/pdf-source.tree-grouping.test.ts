@@ -15,8 +15,8 @@ const run = (
     width: opts.width ?? 400,
     height: opts.height ?? 11,
     text: opts.text ?? "words",
-    rotated: false,
-    artifact: false,
+    isRotated: false,
+    isArtifact: false,
   }) as unknown as PdfTextRun;
 
 describe("hoistAgainstTree: the content stream and the geometry agree against the structure tree (26/10/2026)", () => {
@@ -139,8 +139,8 @@ describe("hoistAgainstTree: the content stream and the geometry agree against th
     const runs = [
       run("h", 731),
       run("l1", 713),
-      { ...run("l1", 900), rotated: true } as PdfTextRun,
-      { ...run("l1", 950), artifact: true } as PdfTextRun,
+      { ...run("l1", 900), isRotated: true } as PdfTextRun,
+      { ...run("l1", 950), isArtifact: true } as PdfTextRun,
     ];
     expect(hoistAgainstTree(["l1", "h"], runs)).toEqual(["h", "l1"]);
   });

@@ -44,7 +44,7 @@ function streamObject(dict: string, data: string): { bytes: Uint8Array; stream: 
   // that this test fixes only the decoding contract.
   if (value.kind !== "dict") throw new Error("fixture is not a dictionary");
   const start = body.indexOf("stream\n") + "stream\n".length;
-  return { bytes, stream: { kind: "stream", dict: value.entries, start, length: data.length } };
+  return { bytes, stream: { kind: "stream", dictionary: value.entries, start, length: data.length } };
 }
 
 /** §7.5.4: one entry of a classic cross-reference table, ten digits of offset and five of generation. */
@@ -177,7 +177,7 @@ describe("decodeStream: FlateDecode (7.4.4)", () => {
       it(`decodeToImageFilter undoes the predictor of a chain ending in /${last}`, () => {
         const { bytes, stream } = streamObject(dict, body);
         const raw = bytes.subarray(stream.start, stream.start + stream.length);
-        expect([...decodeToImageFilter(raw, stream.dict).data]).toEqual([...plain]);
+        expect([...decodeToImageFilter(raw, stream.dictionary).data]).toEqual([...plain]);
       });
     }
   });
@@ -339,7 +339,11 @@ describe("readXref: a cross-reference STREAM where a table would be (7.5.8)", ()
   });
 
   it("takes the stream's own dictionary as the trailer", () => {
-    expect(readXref(fileWithXrefStream()).trailer.get("Root")).toEqual({ kind: "ref", num: 1, gen: 0 });
+    expect(readXref(fileWithXrefStream()).trailer.get("Root")).toEqual({
+      kind: "ref",
+      objectNumber: 1,
+      generationNumber: 0,
+    });
   });
 
   it("CHARGE ses octets décompressés au budget du document (revue sécurité du 31/10/2026)", () => {

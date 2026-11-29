@@ -29,11 +29,11 @@ export type PositionedItem = {
   fontSize: number;
   /** The parts of `text` a link covers (`pdf-links.ts`). Absent on an item without a link. */
   links?: readonly PdfLinkSpan[];
-  /** Italic, from the font (`pdf-source.ts#PdfTextRun.italic`). Absent on an item whose font said nothing. */
-  italic?: boolean;
-  /** Written in a turned direction (`pdf-source.ts#PdfTextRun.rotated`): a line of its own in the page flow, never part
+  /** Italic, from the font (`pdf-source.ts#PdfTextRun.isItalic`). Absent on an item whose font said nothing. */
+  isItalic?: boolean;
+  /** Written in a turned direction (`pdf-source.ts#PdfTextRun.isRotated`): a line of its own in the page flow, never part
    *  of a horizontal line (`pdf-lines.ts#groupItemsIntoLines`). Absent on an item that says nothing: horizontal. */
-  rotated?: boolean;
+  isRotated?: boolean;
 };
 
 /** One placement lost on a page: the PDF object the picture is (or its resource name, when our reader gave no object)
@@ -174,7 +174,7 @@ export interface PdfExtractResult {
    *  replaced and composes the notice again (`pdfPartUnreadNotices`). Empty when none. */
   unreadObjectsByPage: ReadonlyMap<number, number>;
   /** What the file says about itself, reduced (`pdf-facts.ts`): tool from our table, versions, tagging, page count. */
-  docFacts: PdfDocumentFacts;
+  documentFacts: PdfDocumentFacts;
   /** What this extraction cost in work: calls and volumes, never time, so that it is a deterministic regression
    *  detector (`extraction-cost.ts`). */
   cost: ExtractionCost;

@@ -14,8 +14,8 @@ export interface DeclaredDocumentInfo {
   producer?: string;
   creator?: string;
   pdfVersion?: string;
-  linearized?: true;
-  form?: true;
+  isLinearized?: true;
+  hasForm?: true;
   attachedFiles?: number;
   signatures?: number;
 }
@@ -69,7 +69,7 @@ function readFieldType(doc: PdfObjectsDocument, field: PdfDictionary): string | 
   for (let depth = 0; node !== undefined && depth < MAX_FORM_TREE_DEPTH; depth += 1) {
     const type = readName(doc.resolve(node.get("FT")));
     if (type !== undefined) return type;
-    node = doc.dictOf(node.get("Parent"));
+    node = doc.resolveDictionary(node.get("Parent"));
   }
   return undefined;
 }
@@ -88,7 +88,7 @@ function hasOnlyInvisibleSignatures(
     // A field reached twice was judged the first time: a `false` would already have ended the `every`. Without this, nine
     // levels that each list the next one five times make 5^9 visits.
     if (isSeenBefore(item, seen)) return true;
-    const field = doc.dictOf(item);
+    const field = doc.resolveDictionary(item);
     if (field === undefined) return false;
     if (field.has("Kids"))
       return depth < MAX_FORM_TREE_DEPTH && hasOnlyInvisibleSignatures(doc, field.get("Kids"), depth + 1, seen);
@@ -137,7 +137,7 @@ function collectFields(doc: PdfObjectsDocument, acroForm: PdfDictionary | undefi
     const resolved = doc.resolve(list);
     if (resolved?.kind !== "array") return;
     for (const item of resolved.items) {
-      const field = doc.dictOf(item);
+      const field = doc.resolveDictionary(item);
       if (field === undefined || seen.has(field)) continue;
       seen.add(field);
       fields.push(field);
@@ -151,13 +151,13 @@ function collectFields(doc: PdfObjectsDocument, acroForm: PdfDictionary | undefi
 /** The signatures: `/FT /Sig` fields that carry a `/V` dictionary (§12.8). An empty field is not signed. */
 function countSignatures(doc: PdfObjectsDocument, acroForm: PdfDictionary | undefined): number {
   return collectFields(doc, acroForm).filter(
-    (field) => readName(doc.resolve(field.get("FT"))) === "Sig" && doc.dictOf(field.get("V")) !== undefined,
+    (field) => readName(doc.resolve(field.get("FT"))) === "Sig" && doc.resolveDictionary(field.get("V")) !== undefined,
   ).length;
 }
 
 /** The attachments: leaves of the /Names /EmbeddedFiles tree (§7.9.6 name trees, §7.11.4), name + specification pairs. */
 function countAttachments(doc: PdfObjectsDocument, names: PdfDictionary | undefined): number {
-  const tree = doc.dictOf(names?.get("EmbeddedFiles"));
+  const tree = doc.resolveDictionary(names?.get("EmbeddedFiles"));
   if (tree === undefined) return 0;
   let count = 0;
   const seen = new Set<PdfDictionary>();
@@ -168,7 +168,7 @@ function countAttachments(doc: PdfObjectsDocument, names: PdfDictionary | undefi
     if (leaves?.kind === "array") count += Math.floor(leaves.items.length / 2);
     const kids = doc.resolve(node.get("Kids"));
     if (kids?.kind === "array" && depth < MAX_FORM_TREE_DEPTH)
-      for (const kid of kids.items) visit(doc.dictOf(kid), depth + 1);
+      for (const kid of kids.items) visit(doc.resolveDictionary(kid), depth + 1);
   };
   visit(tree, 0);
   return count;
@@ -176,10 +176,10 @@ function countAttachments(doc: PdfObjectsDocument, names: PdfDictionary | undefi
 
 /** The document's facts, as the facts card shows them. */
 export function readDocumentInfo(doc: PdfObjectsDocument, bytes?: Uint8Array): DeclaredDocumentInfo {
-  const info = doc.dictOf(doc.trailer().get("Info"));
-  const catalog = doc.dictOf(doc.trailer().get("Root"));
-  const acroForm = doc.dictOf(catalog?.get("AcroForm"));
-  const names = doc.dictOf(catalog?.get("Names"));
+  const info = doc.resolveDictionary(doc.readTrailer().get("Info"));
+  const catalog = doc.resolveDictionary(doc.readTrailer().get("Root"));
+  const acroForm = doc.resolveDictionary(catalog?.get("AcroForm"));
+  const names = doc.resolveDictionary(catalog?.get("Names"));
   const facts: DeclaredDocumentInfo = {};
   const producer = readTextString(doc, info, "Producer");
   const creator = readTextString(doc, info, "Creator");
@@ -188,9 +188,9 @@ export function readDocumentInfo(doc: PdfObjectsDocument, bytes?: Uint8Array): D
   if (bytes !== undefined) {
     const version = readFormatVersion(doc, catalog, bytes);
     if (version !== undefined) facts.pdfVersion = version;
-    if (isLinearized(bytes)) facts.linearized = true;
+    if (isLinearized(bytes)) facts.isLinearized = true;
   }
-  if (hasAcroForm(doc, acroForm)) facts.form = true;
+  if (hasAcroForm(doc, acroForm)) facts.hasForm = true;
   const attachmentCount = countAttachments(doc, names);
   if (attachmentCount > 0) facts.attachedFiles = attachmentCount;
   const signatureCount = countSignatures(doc, acroForm);

@@ -46,8 +46,8 @@ describe("decodeOps — the numeric fnArray of pdf.js → named operations", () 
         OPS,
       ),
     ).toEqual<PdfOperator[]>([
-      { op: "save", args: null },
-      { op: "restore", args: null },
+      { operator: "save", operands: null },
+      { operator: "restore", operands: null },
     ]);
   });
 
@@ -63,7 +63,7 @@ describe("decodeOps — the numeric fnArray of pdf.js → named operations", () 
         ]),
         OPS,
       ),
-    ).toEqual<PdfOperator[]>([{ op: "save", args: null }]);
+    ).toEqual<PdfOperator[]>([{ operator: "save", operands: null }]);
   });
 });
 
@@ -71,7 +71,7 @@ describe("decodeOps — THE NORMALISATION OF MATRICES, the decoding that produce
   const six = { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6 };
 
   it("six flat numbers", () => {
-    expect(decodeOperators(list([[12, [1, 2, 3, 4, 5, 6]]]), OPS)[0]).toEqual({ op: "transform", args: six });
+    expect(decodeOperators(list([[12, [1, 2, 3, 4, 5, 6]]]), OPS)[0]).toEqual({ operator: "transform", operands: six });
   });
 
   it("MEASURED: an object with numeric keys WRAPPED in an array", () => {
@@ -80,13 +80,13 @@ describe("decodeOps — THE NORMALISATION OF MATRICES, the decoding that produce
     // `args as number[]` gives `undefined` everywhere there — one of the two causes
     // of the `NaN`s of the first reconstruction (09/09/2026).
     const wrapped = [{ 0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6 }];
-    expect(decodeOperators(list([[42, wrapped]]), OPS)[0]).toEqual({ op: "setTextMatrix", args: six });
+    expect(decodeOperators(list([[42, wrapped]]), OPS)[0]).toEqual({ operator: "setTextMatrix", operands: six });
   });
 
   it("a Float32Array, wrapped or not", () => {
     const f32 = Float32Array.from([1, 2, 3, 4, 5, 6]);
-    expect(decodeOperators(list([[12, f32]]), OPS)[0]).toEqual({ op: "transform", args: six });
-    expect(decodeOperators(list([[12, [f32]]]), OPS)[0]).toEqual({ op: "transform", args: six });
+    expect(decodeOperators(list([[12, f32]]), OPS)[0]).toEqual({ operator: "transform", operands: six });
+    expect(decodeOperators(list([[12, [f32]]]), OPS)[0]).toEqual({ operator: "transform", operands: six });
   });
 
   it("THE READING IS INDEXED, NEVER BASED ON `.length`", () => {
@@ -94,7 +94,10 @@ describe("decodeOps — THE NORMALISATION OF MATRICES, the decoding that produce
     // and both shapes are met. We check what we need — six
     // numbers at indices 0 to 5 — not the type of the container. An array of more
     // than six numbers is therefore accepted on its first six.
-    expect(decodeOperators(list([[12, [1, 2, 3, 4, 5, 6, 7, 8]]]), OPS)[0]).toEqual({ op: "transform", args: six });
+    expect(decodeOperators(list([[12, [1, 2, 3, 4, 5, 6, 7, 8]]]), OPS)[0]).toEqual({
+      operator: "transform",
+      operands: six,
+    });
   });
 
   it("THROWS on an unrecognised shape, rather than returning a partial matrix", () => {
@@ -116,8 +119,8 @@ describe("decodeOps — THE NORMALISATION OF MATRICES, the decoding that produce
         OPS,
       ),
     ).toEqual<PdfOperator[]>([
-      { op: "moveText", args: [763, -90] },
-      { op: "setFont", args: ["g_d0_f1", 75] },
+      { operator: "moveText", operands: [763, -90] },
+      { operator: "setFont", operands: ["g_d0_f1", 75] },
     ]);
   });
 });
@@ -195,8 +198,8 @@ describe("readPathArg — the shape of `constructPath`, unwrapping included", ()
   it("`decodeOperators` normalises `constructPath` as it normalises matrices", () => {
     const decoded = decodeOperators({ fnArray: [91], argsArray: [[20, [[0, 1, 2]], undefined]] }, OPS)[0];
     expect(decoded).toEqual({
-      op: "constructPath",
-      args: { paintOperator: 20, paint: "stroke", subpaths: [[{ x: 1, y: 2 }]] },
+      operator: "constructPath",
+      operands: { paintOperator: 20, paint: "stroke", subpaths: [[{ x: 1, y: 2 }]] },
     });
   });
 });

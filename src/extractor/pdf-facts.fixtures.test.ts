@@ -73,14 +73,14 @@ const CASES: {
 describe("the facts of a real PDF", () => {
   for (const c of CASES) {
     it(`${c.path} (${c.strings})`, async () => {
-      const { docFacts } = await extracted(c.path);
-      expect(docFacts, "extractPdf must hand the document's facts back").toBeDefined();
-      expect(docFacts?.tool).toBe(c.tool);
-      expect(docFacts?.toolVersion).toBe(c.toolVersion);
-      expect(docFacts?.pdfVersion).toBe(c.pdfVersion);
-      expect(docFacts?.tagged).toBe(c.tagged);
-      expect(docFacts?.linearized).toBe(c.linearized);
-      expect(docFacts?.form).toBe(c.form);
+      const { documentFacts } = await extracted(c.path);
+      expect(documentFacts, "extractPdf must hand the document's facts back").toBeDefined();
+      expect(documentFacts?.tool).toBe(c.tool);
+      expect(documentFacts?.toolVersion).toBe(c.toolVersion);
+      expect(documentFacts?.pdfVersion).toBe(c.pdfVersion);
+      expect(documentFacts?.isTagged).toBe(c.tagged);
+      expect(documentFacts?.isLinearized).toBe(c.linearized);
+      expect(documentFacts?.hasForm).toBe(c.form);
     });
   }
 
@@ -94,24 +94,24 @@ describe("the facts of a real PDF", () => {
   });
 
   it("counts the pages of the file", async () => {
-    const { docFacts, pages } = await extracted("pdf/05d-Dossier-Mixte.pdf");
-    expect(docFacts?.pages).toBe(3);
+    const { documentFacts, pages } = await extracted("pdf/05d-Dossier-Mixte.pdf");
+    expect(documentFacts?.pages).toBe(3);
     expect(pages.length).toBe(3);
   });
 
   it("carries no producer when the file writes none", async () => {
-    const { docFacts } = await extracted("pdf/22-Tableau-Balise-En-Tetes-Faux.pdf");
-    expect(docFacts).toBeDefined();
-    expect("producer" in (docFacts ?? {})).toBe(false);
+    const { documentFacts } = await extracted("pdf/22-Tableau-Balise-En-Tetes-Faux.pdf");
+    expect(documentFacts).toBeDefined();
+    expect("producer" in (documentFacts ?? {})).toBe(false);
   });
 
   it("names which pages are scans (no text), which carry an invisible text layer, in 0-based order", async () => {
     const mixed = await extracted("pdf/05d-Dossier-Mixte.pdf");
-    expect(mixed.docFacts?.scannedPageIndices).toEqual([1, 2]);
-    expect(mixed.docFacts?.invisibleTextPageIndices).toEqual([]);
+    expect(mixed.documentFacts?.scannedPageIndices).toEqual([1, 2]);
+    expect(mixed.documentFacts?.invisibleTextPageIndices).toEqual([]);
     const layered = await extracted("pdf/12-Archive-OCR-Ancien.pdf");
-    expect(layered.docFacts?.scannedPageIndices).toEqual([]);
-    expect(layered.docFacts?.invisibleTextPageIndices).toEqual([0]);
+    expect(layered.documentFacts?.scannedPageIndices).toEqual([]);
+    expect(layered.documentFacts?.invisibleTextPageIndices).toEqual([0]);
   });
 });
 
@@ -120,21 +120,21 @@ describe("the facts of a real PDF", () => {
 // carry a signature dictionary /V, §12.7.4.5 and §12.8), now by our reader (`pdf-document-info.ts`). Real files of the pdf.js test corpus (`fixtures/pdf/pdfjs-tests/PROVENANCE.md`).
 describe("attached files and digital signatures", () => {
   it("a PDF with one attached file counts it, and no signature", async () => {
-    const { docFacts } = await extracted("pdf/pdfjs-tests/attachment.pdf");
-    expect(docFacts?.attachedFiles).toBe(1);
-    expect("signatures" in (docFacts ?? {})).toBe(false);
+    const { documentFacts } = await extracted("pdf/pdfjs-tests/attachment.pdf");
+    expect(documentFacts?.attachedFiles).toBe(1);
+    expect("signatures" in (documentFacts ?? {})).toBe(false);
   });
 
   it("a signed PDF counts its signature, and no attached file", async () => {
-    const { docFacts } = await extracted("pdf/pdfjs-tests/signed_verified.pdf");
-    expect(docFacts?.signatures).toBe(1);
-    expect("attachedFiles" in (docFacts ?? {})).toBe(false);
+    const { documentFacts } = await extracted("pdf/pdfjs-tests/signed_verified.pdf");
+    expect(documentFacts?.signatures).toBe(1);
+    expect("attachedFiles" in (documentFacts ?? {})).toBe(false);
   });
 
   it("a plain PDF carries neither: nothing is said when it is zero", async () => {
-    const { docFacts } = await extracted("pdf/05a-Rapport-Annuel-Digital.pdf");
-    expect(docFacts).toBeDefined();
-    expect("attachedFiles" in (docFacts ?? {})).toBe(false);
-    expect("signatures" in (docFacts ?? {})).toBe(false);
+    const { documentFacts } = await extracted("pdf/05a-Rapport-Annuel-Digital.pdf");
+    expect(documentFacts).toBeDefined();
+    expect("attachedFiles" in (documentFacts ?? {})).toBe(false);
+    expect("signatures" in (documentFacts ?? {})).toBe(false);
   });
 });

@@ -51,10 +51,10 @@ function pdfOfPagesWithLogo(pages: number, side: number): Uint8Array {
 describe("readPdfSource : une image peinte sur chaque page est décodée une fois", () => {
   it("🔴 un logo à masque de 16 Mo décodés sur 16 pages (256 Mo facturés sans mémo) reste lisible à la dernière page", async () => {
     const pages = 16;
-    const source = await readPdfSource(pdfOfPagesWithLogo(pages, 2000), { wantOps: () => true });
+    const source = await readPdfSource(pdfOfPagesWithLogo(pages, 2000), { shouldKeepOperators: () => true });
     expect(source.pages).toHaveLength(pages);
     expect(source.pages[0]!.readImage("Im0"), "la première page lit l'image").toBeDefined();
     expect(source.pages[pages - 1]!.readImage("Im0"), "la dernière aussi").toBeDefined();
-    expect(source.pages[pages - 1]!.imageFailure("Im0")).toBeUndefined();
+    expect(source.pages[pages - 1]!.findImageFailure("Im0")).toBeUndefined();
   }, 120_000);
 });

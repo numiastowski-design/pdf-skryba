@@ -17,7 +17,7 @@ const glyph = (text: string, x: number, width: number): GlyphFragment => ({
   runId: 0,
   isSpace: text === " ",
   paintCount: 1,
-  stroked: false,
+  isStroked: false,
 });
 
 describe("firstWordWidthReader — leading spaces", () => {

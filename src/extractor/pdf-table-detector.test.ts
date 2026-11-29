@@ -413,8 +413,8 @@ describe("la conservation décide AVANT la détection, pas au rendu (14/09/2026)
  *  it red. */
 describe("walkPage — la couleur de remplissage fait partie de l'état graphique", () => {
   const rect = (x: number, y: number) => ({
-    op: "constructPath",
-    args: {
+    operator: "constructPath",
+    operands: {
       paintOperator: 23,
       paint: "eoFill",
       subpaths: [
@@ -431,11 +431,11 @@ describe("walkPage — la couleur de remplissage fait partie de l'état graphiqu
   it("une couleur posée dans un save/restore ne survit pas au restore", () => {
     const { filled } = walkPage(
       [
-        { op: "setFillRGBColor", args: ["#ffffff"] },
+        { operator: "setFillRGBColor", operands: ["#ffffff"] },
         rect(89, 268),
-        { op: "save", args: null },
-        { op: "setFillRGBColor", args: ["#ff0000"] },
-        { op: "restore", args: null },
+        { operator: "save", operands: null },
+        { operator: "setFillRGBColor", operands: ["#ff0000"] },
+        { operator: "restore", operands: null },
         rect(380, 221),
       ],
       595,
@@ -452,8 +452,8 @@ describe("walkPage — la couleur de remplissage fait partie de l'état graphiqu
  */
 describe("walkPage — a fill at ca 0 is no fill", () => {
   const rect = (x: number, y: number) => ({
-    op: "constructPath",
-    args: {
+    operator: "constructPath",
+    operands: {
       paintOperator: 23,
       paint: "fill",
       subpaths: [
@@ -470,10 +470,10 @@ describe("walkPage — a fill at ca 0 is no fill", () => {
   it("a rectangle filled under ca 0 records no fill; ca comes back with restore", () => {
     const { filled } = walkPage(
       [
-        { op: "save", args: null },
-        { op: "setGState", args: [[["ca", 0]]] },
+        { operator: "save", operands: null },
+        { operator: "setGState", operands: [[["ca", 0]]] },
         rect(51, 278),
-        { op: "restore", args: null },
+        { operator: "restore", operands: null },
         rect(200, 400),
       ],
       595,
@@ -483,7 +483,7 @@ describe("walkPage — a fill at ca 0 is no fill", () => {
   });
 
   it("a partial opacity still records the fill: only exactly 0 is decided", () => {
-    const { filled } = walkPage([{ op: "setGState", args: [[["ca", 0.5]]] }, rect(51, 278)], 595, 842);
+    const { filled } = walkPage([{ operator: "setGState", operands: [[["ca", 0.5]]] }, rect(51, 278)], 595, 842);
     expect(filled).toHaveLength(1);
   });
 });

@@ -18,8 +18,8 @@ function readDecryptedStreams(doc: PdfObjectsDocument, region: string): Uint8Arr
   const streams: Uint8Array[] = [];
   for (const header of region.matchAll(OBJECT_HEADER)) {
     try {
-      const value = doc.resolve({ kind: "ref", num: Number(header[1]), gen: Number(header[2]) });
-      if (value?.kind === "stream") streams.push(doc.rawStreamBytes(value));
+      const value = doc.resolve({ kind: "ref", objectNumber: Number(header[1]), generationNumber: Number(header[2]) });
+      if (value?.kind === "stream") streams.push(doc.readRawStreamBytes(value));
     } catch (error) {
       if (error instanceof PdfObjectsRefusal) throw error;
     }
@@ -30,7 +30,7 @@ function readDecryptedStreams(doc: PdfObjectsDocument, region: string): Uint8Arr
 /** The reader's view of a file, as the gate needs it. Without a document — a file our reader could not open — nothing is
  *  decrypted and nothing is declared encrypted. */
 export const createObjectStreamSource = (doc?: PdfObjectsDocument): ObjectStreamSource => ({
-  isEncrypted: doc?.trailer().has("Encrypt") === true,
+  isEncrypted: doc?.readTrailer().has("Encrypt") === true,
   maxDecodedStreamBytes: MAX_DECODED_STREAM_BYTES,
   maxDocumentBytes: MAX_DOCUMENT_BYTES,
   decryptedStreams: (region) => (doc === undefined ? [] : readDecryptedStreams(doc, region)),

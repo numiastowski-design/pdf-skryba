@@ -95,7 +95,7 @@ export function countColourSpaceComponents(doc: PdfObjectsDocument, space: PdfVa
   if (family === "DeviceGray") return 1;
   const spaceArray = space?.kind === "array" ? space.items : undefined;
   if (spaceArray === undefined || readName(doc.resolve(spaceArray[0])) !== "ICCBased") return undefined;
-  const iccComponents = readNumber(doc.resolve(doc.dictOf(spaceArray[1])?.get("N")));
+  const iccComponents = readNumber(doc.resolve(doc.resolveDictionary(spaceArray[1])?.get("N")));
   return iccComponents === 3 || iccComponents === 1 ? iccComponents : undefined;
 }
 
@@ -242,7 +242,7 @@ function readLookupTable(doc: PdfObjectsDocument, table: PdfValue | undefined): 
   if (table?.kind === "string") return table.bytes;
   if (table?.kind !== "stream") return undefined;
   try {
-    return doc.streamBytes(table);
+    return doc.readStreamBytes(table);
   } catch (error) {
     // A refusal for security refuses the document; the others leave the picture unread.
     rethrowSecurityRefusal(error);

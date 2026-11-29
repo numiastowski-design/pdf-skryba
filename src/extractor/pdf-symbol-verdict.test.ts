@@ -31,8 +31,8 @@ function fontOf(font: string) {
     ),
   );
   const doc = openPdfObjects(bytes);
-  const fonts = doc.dictOf(doc.pages()[0]?.resources?.get("Font"));
-  const dict = doc.dictOf(fonts?.get("F1"));
+  const fonts = doc.resolveDictionary(doc.readPages()[0]?.resources?.get("Font"));
+  const dict = doc.resolveDictionary(fonts?.get("F1"));
   if (dict === undefined) throw new Error("police absente");
   return readFontFacts(doc, dict);
 }

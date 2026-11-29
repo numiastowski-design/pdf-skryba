@@ -204,9 +204,9 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
     const encrypted = pdfWithStream("/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode", noise);
     const stream = { kind: "stream" };
     const doc = {
-      trailer: () => new Map([["Encrypt", {}]]),
+      readTrailer: () => new Map([["Encrypt", {}]]),
       resolve: () => stream,
-      rawStreamBytes: () => new Uint8Array(bomb(OVER)),
+      readRawStreamBytes: () => new Uint8Array(bomb(OVER)),
     } as never;
     expect((await refusalOf(() => assertObjectStreamsBounded(encrypted, createObjectStreamSource(doc))))?.reason).toBe(
       "document-too-large",
@@ -302,9 +302,9 @@ describe("assertObjectStreamsBounded : le garde lui-même se lit en temps linéa
       "latin1",
     );
     const doc = {
-      trailer: () => new Map([["Encrypt", {}]]),
+      readTrailer: () => new Map([["Encrypt", {}]]),
       resolve: () => undefined,
-      rawStreamBytes: () => new Uint8Array(),
+      readRawStreamBytes: () => new Uint8Array(),
     } as never;
     const started = performance.now();
     await refusalOf(() => assertObjectStreamsBounded(new Uint8Array(file), createObjectStreamSource(doc)));

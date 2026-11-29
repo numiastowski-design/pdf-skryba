@@ -69,7 +69,7 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
 
   it("AI off: refused, nothing sent; AI on: the whole document is sent and the page holds the reading, never the layer", async () => {
     const off = answering(TRUTH);
-    await expect(extractPdfWithVision(archive(), off.port, { ocr: false })).rejects.toMatchObject({
+    await expect(extractPdfWithVision(archive(), off.port, { canUseOcr: false })).rejects.toMatchObject({
       code: "SCANNED_PDF_NEEDS_AI_OCR",
     });
     expect(off.batchSizes, "no vision call").toEqual([]);
@@ -77,7 +77,7 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
     const read = await extractPdfWithVision(archive(), port);
     expect(batchSizes).toEqual([1]);
     expect(read.scannedPages).toBe(1);
-    const text = textOf(flatBlocks(read.doc.blocks));
+    const text = textOf(flatBlocks(read.document.blocks));
     expect(text, "the AI's reading is in the document").toContain(TRUTH);
     expect(text, "never the scanner's layer").not.toContain(LAYER);
   });
@@ -89,7 +89,7 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
     expect(ocrLayerPageIndices).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(textOf(pages.flat()).length, "the layer's words are there").toBeGreaterThan(1000);
 
-    await expect(extractPdfWithVision(bytes, new FakeVisionPort(), { ocr: false })).rejects.toMatchObject({
+    await expect(extractPdfWithVision(bytes, new FakeVisionPort(), { canUseOcr: false })).rejects.toMatchObject({
       code: "SCANNED_PDF_NEEDS_AI_OCR",
       pageCount: 11,
       scannedPageCount: 11,
@@ -113,7 +113,7 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
     expect(batchSizes, "one batch of TWO pages").toEqual([2]);
     expect(read.scannedPages).toBe(2);
     expect(read.pageCount).toBe(2);
-    const text = textOf(flatBlocks(read.doc.blocks));
+    const text = textOf(flatBlocks(read.document.blocks));
     expect(text, "the invisible layer is not kept").not.toContain(LAYER);
     expect(text).toContain("the page read by the model");
   });
