@@ -147,17 +147,53 @@ const sideWithoutBlankEnds = <T extends PositionedItem>(group: readonly T[], isO
   return items.slice(first, last + 1);
 };
 
-/** A column's text edge: the most frequent line start, seen at least twice; `undefined` when no start repeats. */
-const columnEdge = <T extends PositionedItem>(segments: readonly T[][]): number | undefined => {
-  const starts = segments.map((segment) => computeMinimum(segment, (item) => item.x));
+/**
+ * The most frequent of `starts`, seen at least twice; `undefined` when no start repeats. Each start joins the FIRST
+ * known start (in the order met) within `SAME_LINE_PT`, else becomes a known start of its own.
+ *
+ * Known starts are kept in buckets one tolerance wide, so a start looks at a few buckets instead of every known start
+ * (that scan was squared in the distinct starts, and a hostile page can start every line elsewhere). Two known starts
+ * are more than a tolerance apart, so a bucket holds one in practice; it is a list only so that a rounding at huge
+ * coordinates cannot lose one. A non-finite start matches no known start (`Math.abs` of it is NaN or infinite) and
+ * joins only an identical one, through the counts map.
+ */
+export const mostFrequentStart = (starts: readonly number[]): number | undefined => {
   const counts = new Map<number, number>();
+  const buckets = new Map<number, number[]>();
+  const metAt = new Map<number, number>();
+  const bucketOf = (x: number): number => Math.floor(x / SAME_LINE_PT);
+  const firstKnownNear = (x: number): number | undefined => {
+    if (!Number.isFinite(x)) return undefined;
+    let found: number | undefined;
+    // One bucket of margin each side: `x ± SAME_LINE_PT` may round. At most five buckets, counted by an offset: at a
+    // huge coordinate `bucket + 1 === bucket`, and a loop stepping the bucket itself would never end.
+    const low = bucketOf(x - SAME_LINE_PT) - 1;
+    const high = bucketOf(x + SAME_LINE_PT) + 1;
+    const seen = new Set<number>();
+    for (let offset = 0; offset <= 4 && low + offset <= high; offset++) seen.add(low + offset);
+    for (const bucket of seen)
+      for (const known of buckets.get(bucket) ?? [])
+        if (Math.abs(known - x) <= SAME_LINE_PT && (found === undefined || metAt.get(known)! < metAt.get(found)!))
+          found = known;
+    return found;
+  };
   for (const x of starts) {
-    const key = [...counts.keys()].find((known) => Math.abs(known - x) <= SAME_LINE_PT) ?? x;
+    const key = firstKnownNear(x) ?? x;
+    if (!counts.has(key) && Number.isFinite(key)) {
+      metAt.set(key, metAt.size);
+      const bucket = buckets.get(bucketOf(key));
+      if (bucket === undefined) buckets.set(bucketOf(key), [key]);
+      else bucket.push(key);
+    }
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   const edge = findMode(counts, "smallest");
   return edge !== undefined && counts.get(edge)! >= 2 ? edge : undefined;
 };
+
+/** A column's text edge: the most frequent line start, seen at least twice; `undefined` when no start repeats. */
+const columnEdge = <T extends PositionedItem>(segments: readonly T[][]): number | undefined =>
+  mostFrequentStart(segments.map((segment) => computeMinimum(segment, (item) => item.x)));
 
 /** Whether one inked fragment of the line spans the column edge (see the edge rule in `bandedSplit`). */
 const crossesEdge = <T extends PositionedItem>(group: readonly T[], edge: number | undefined): boolean =>
