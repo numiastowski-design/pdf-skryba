@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReaderError } from "doc-ir";
 import { MAX_NOTICE_PAGE_RANGES } from "doc-ir/internal";
 import type { DocumentNotice, PdfTextUnreadReason } from "doc-ir";
-import type { VisionPort } from "doc-ir";
+import type { PageTextReader } from "doc-ir";
 
 const state = vi.hoisted(() => ({
   /** The error thrown on a page whose glyphs spell `FAILME`, or none. */
@@ -162,8 +162,8 @@ describe("pdf-text-unread: the reading says which pages lost their text", () => 
   it("pages the AI reading replaced leave the notice; the others stay", async () => {
     state.failure = () => new Error("boom");
     // One page is sent (the page without text): one answer.
-    const vision: VisionPort = {
-      analyzeDocument: () => Promise.resolve([{ text: "Read by the model", confidence: 0.99 }]),
+    const vision: PageTextReader = {
+      readPages: () => Promise.resolve([{ text: "Read by the model", confidence: 0.99 }]),
     };
     const withAi = await extractPdfWithVision(await threePages([2]), vision, { canUseOcr: true });
     expect(unreadOf(withAi.notices)).toEqual([]);
@@ -178,7 +178,7 @@ describe("pdf-text-unread: the reading says which pages lost their text", () => 
 // never a scan; a PDF where, after the reading (the AI's included), NO page gave text and at least one page is unread is
 // refused as a file that could not be read; a PDF partly unread is published with its notice; a scan alone keeps its rules.
 describe("a PDF no page of which could be read is refused as unreadable, never as a scan", () => {
-  const notAsked: VisionPort = { analyzeDocument: () => Promise.reject(new Error("not asked")) };
+  const notAsked: PageTextReader = { readPages: () => Promise.reject(new Error("not asked")) };
   const outcomeOf = (promise: Promise<unknown>) =>
     promise.then(
       () => ({ published: true }),
@@ -239,8 +239,8 @@ describe("a PDF no page of which could be read is refused as unreadable, never a
   }, 60_000);
 
   it("every page unread, the AI on and reading them: published, the AI's text counts as read", async () => {
-    const vision: VisionPort = {
-      analyzeDocument: () => Promise.resolve([1, 2, 3].map(() => ({ text: "Read by the model", confidence: 0.99 }))),
+    const vision: PageTextReader = {
+      readPages: () => Promise.resolve([1, 2, 3].map(() => ({ text: "Read by the model", confidence: 0.99 }))),
     };
     const read = await extractPdfWithVision(await pdfWithVerticalPages(3, [1, 2, 3]), vision, { canUseOcr: true });
     expect(JSON.stringify(read.document)).toContain("Read by the model");
@@ -346,7 +346,7 @@ describe("pdfTextUnreadNotices: the folding, a pure unit", () => {
 // published, raises no `font` notice. The layer page is the real fixture `12-Archive-OCR-Ancien.pdf` (one page).
 describe("a scan with an OCR layer: unread pages are not scans, its never-published layer says no font", () => {
   const archive = () => new Uint8Array(readFileSync("fixtures/pdf/12-Archive-OCR-Ancien.pdf"));
-  const notAsked: VisionPort = { analyzeDocument: () => Promise.reject(new Error("not asked")) };
+  const notAsked: PageTextReader = { readPages: () => Promise.reject(new Error("not asked")) };
   /** The PDF `first`'s pages, then `rest`'s. */
   const joined = async (first: Uint8Array, rest: Uint8Array): Promise<Uint8Array> => {
     const doc = await PDFDocument.load(first);

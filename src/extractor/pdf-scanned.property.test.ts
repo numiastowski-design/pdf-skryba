@@ -1,6 +1,6 @@
 /**
  * Fuzz testing — extractors, priority 1, vision path: the output of the model is what is deformed, through
- * FakeVisionPort.
+ * FakePageTextReader.
  *
  * Real finding, FIXED same day (read, not guessed, then confirmed by direct
  * evaluation before writing a test around it, then fixed): `ocrScannedPages`'s
@@ -9,7 +9,7 @@
  * `Infinity < 0.6` both evaluate to `false` in JS, so a vision result with
  * `confidence: NaN` or `confidence: Infinity` (or any value `> 1`, e.g. a
  * numeric-overflow artifact) used to SILENTLY PASS the low-confidence gate
- * as "confident enough" — degraded content published in silence. `GeminiVisionPort`'s own schema check (`typeof
+ * as "confident enough" — degraded content published in silence. A reader's own schema check (`typeof
  * parsed.confidence !== "number"`) doesn't catch this either — `typeof NaN`
  * and `typeof Infinity` are both `"number"` in JS, and `1e400` is valid
  * JSON syntax that parses straight to `Infinity`. Fix: the gate now checks
@@ -20,7 +20,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "doc-ir";
-import { FakeVisionPort } from "./pdf-fake-vision.test.support";
+import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
 import { ocrScannedPages } from "./pdf-scanned";
 import { fuzzRuns } from "../lib/pdf-fuzz-runs.test.support";
 
@@ -38,7 +38,7 @@ describe("ocrScannedPages - regression: fixed silent accept of NaN/out-of-range 
   it("a NaN or out-of-range confidence (Infinity, >1) is now correctly rejected via OCR_LOW_CONFIDENCE, never silently accepted", async () => {
     const bytes = await onePagePdfBytes();
     for (const badConfidence of [Number.NaN, Number.POSITIVE_INFINITY, 2, 1e400]) {
-      const vision = new FakeVisionPort();
+      const vision = new FakePageTextReader();
       // Override directly (pdf-scanned.test.ts's own established pattern) -
       // `buildBatchPdf` re-serializes via pdf-lib, so the batch bytes
       // `ocrScannedPages` actually sends are never byte-identical to the
@@ -46,7 +46,7 @@ describe("ocrScannedPages - regression: fixed silent accept of NaN/out-of-range 
       // never fire, silently falling back to its own empty-array default
       // and testing nothing (found this exact way while first writing this
       // test - a test bug, not a second real one).
-      vision.analyzeDocument = async () => [{ text: "some transcribed text", confidence: badConfidence }];
+      vision.readPages = async () => [{ text: "some transcribed text", confidence: badConfidence }];
       await expect(ocrScannedPages(bytes, [0], vision)).rejects.toBeInstanceOf(ReaderError);
     }
   });
@@ -65,8 +65,8 @@ describe("ocrScannedPages - confidence gate, fuzzed (fuzz: extractors priority 1
     );
     await fc.assert(
       fc.asyncProperty(confidenceArbitrary, fc.string({ minLength: 1, maxLength: 20 }), async (confidence, text) => {
-        const vision = new FakeVisionPort();
-        vision.analyzeDocument = async () => [{ text, confidence }]; // see the test above for why not setDocumentResult
+        const vision = new FakePageTextReader();
+        vision.readPages = async () => [{ text, confidence }]; // see the test above for why not setDocumentResult
         const LOW_CONFIDENCE_THRESHOLD = 0.6; // mirrors pdf-scanned.ts's own constant
         // "Non-empty" means after `trim()`: `fc.string({ minLength: 1 })` produces strings of blanks, and a blank is
         // not OCR text (accepting it would publish an empty page as read).
@@ -85,8 +85,8 @@ describe("ocrScannedPages - confidence gate, fuzzed (fuzz: extractors priority 1
     // Pinned rather than left to the day's seed: the counter-example of the property above.
     const bytes = await onePagePdfBytes();
     for (const blanc of [" ", "\t", "\n", "   \t  "]) {
-      const vision = new FakeVisionPort();
-      vision.analyzeDocument = async () => [{ text: blanc, confidence: 1 }];
+      const vision = new FakePageTextReader();
+      vision.readPages = async () => [{ text: blanc, confidence: 1 }];
       await expect(ocrScannedPages(bytes, [0], vision), JSON.stringify(blanc)).rejects.toBeInstanceOf(ReaderError);
     }
   });

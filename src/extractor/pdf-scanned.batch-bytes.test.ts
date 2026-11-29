@@ -6,7 +6,7 @@
 import { PDFDocument, PDFName } from "@cantoo/pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 
-import { FakeVisionPort } from "./pdf-fake-vision.test.support";
+import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
 import { OCR_BATCH_MAX_BYTES, ocrScannedPages } from "./pdf-scanned";
 
 /** Deterministic incompressible filler (LCG, no Math.random): the saved size tracks the byte count. */
@@ -31,11 +31,11 @@ const documentOf = async (weights: number[]): Promise<Uint8Array> => {
   return pdf.save();
 };
 
-/** Records every batch the vision port receives: its saved size and the identities of its pages, in order. */
+/** Records every batch the page text reader receives: its saved size and the identities of its pages, in order. */
 const recordingVision = () => {
   const batches: { size: number; pages: number[] }[] = [];
-  const vision = new FakeVisionPort();
-  vision.analyzeDocument = async (doc) => {
+  const vision = new FakePageTextReader();
+  vision.readPages = async (doc) => {
     const loaded = await PDFDocument.load(doc.bytes);
     const pages = loaded.getPages().map((p) => p.getWidth() - 100);
     batches.push({ size: doc.bytes.length, pages });
@@ -85,8 +85,8 @@ describe("ocrScannedPages — batches cut by bytes", () => {
     const bytes = await documentOf(weights);
     // The fake port parses each batch with the real `load`, captured before the spy so only the module under test is counted.
     const realLoad = PDFDocument.load.bind(PDFDocument);
-    const vision = new FakeVisionPort();
-    vision.analyzeDocument = async (doc) => {
+    const vision = new FakePageTextReader();
+    vision.readPages = async (doc) => {
       const pages = (await realLoad(doc.bytes)).getPages().map((p) => p.getWidth() - 100);
       return pages.map((p) => ({ text: `page ${p}`, confidence: 0.9 }));
     };

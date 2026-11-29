@@ -6,19 +6,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { IRBlock, Inline } from "doc-ir";
-import type { PageLanguage } from "doc-ir";
 import { extractPdf } from "./pdf";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** The published pages (blocks per page, 0-based) of a corpus case. `lang` is the corpus.csv language of the entry. */
 export const publishedPagesOf = async (file: string, lang: string): Promise<IRBlock[][]> =>
-  (
-    await extractPdf(
-      new Uint8Array(readFileSync(join(here, "../../fixtures/pdf-corpus-cases", file))),
-      lang as PageLanguage,
-    )
-  ).pages;
+  (await extractPdf(new Uint8Array(readFileSync(join(here, "../../fixtures/pdf-corpus-cases", file))), lang)).pages;
 
 /** An inline's text as a reader or a search index sees it: a superscript is a token of its own, so a space stands before it. */
 const inlineText = (i: Inline, first: boolean): string => (!first && i.marks?.includes("sup") ? ` ${i.text}` : i.text);

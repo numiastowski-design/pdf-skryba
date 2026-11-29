@@ -1,6 +1,6 @@
 /** The vision half of the PDF path: the pages with no digital text sent to a vision reader in batches, and the result
  *  merged back in page order.
- *  NOT here: the digital text layer (`extractor/pdf.ts`), the vision reader itself (the `VisionPort` the caller passes),
+ *  NOT here: the digital text layer (`extractor/pdf.ts`), the vision reader itself (the `PageTextReader` the caller passes),
  *  nor any budget that may refuse it (the publisher's application). */
 
 /**
@@ -10,7 +10,7 @@
  * The vision reader reads PDF pages natively: no page-to-image rasterization, which would need a native canvas addon.
  * `pdf-lib` (pure JavaScript) only slices out page *ranges* as small PDFs; the vision reader does the actual reading.
  *
- * The confidence and empty-text gates live HERE, not in the vision port itself: `VisionPort.analyzeDocument` has no way
+ * The confidence and empty-text gates live HERE, not in the page text reader itself: `PageTextReader.readPages` has no way
  * to express "this is a whole scanned page, an empty result is a failure" against "a standalone image can legitimately
  * be mute" — that distinction only exists at this call site.
  */
@@ -23,7 +23,7 @@ import type { ExtractOptions } from "../lib/reader-options";
 import type { DocumentNotice } from "doc-ir";
 import type { PdfTableDetection } from "../layout/geometry";
 import type { IRBlock, IRDoc } from "doc-ir";
-import type { VisionPort } from "doc-ir";
+import type { PageTextReader } from "doc-ir";
 // The PDF shape, not the union of the three: naming the union would pull the declared formats' types into the
 // published PDF package.
 import type { PdfConservationSource } from "../pipeline/pdf-conservation-source";
@@ -43,7 +43,7 @@ const BATCH_SIZE = 10;
  *  empty. Starting value to calibrate. */
 const LOW_CONFIDENCE_THRESHOLD = 0.6;
 
-/** 🔴 SECURITY BOUND: the largest saved size of one batch PDF sent to the vision port, kept below the vision service's
+/** 🔴 SECURITY BOUND: the largest saved size of one batch PDF sent to the page text reader, kept below the vision service's
  *  limits (base64 inflates the payload by a third). A single page above it still goes alone. Starting value to
  *  calibrate. */
 export const OCR_BATCH_MAX_BYTES = 12_000_000;
@@ -119,13 +119,13 @@ const planBatches = async (
 export const ocrScannedPages = async (
   bytes: Uint8Array,
   pageIndices: number[],
-  vision: VisionPort,
+  vision: PageTextReader,
   opts?: { languages?: string[] },
 ): Promise<Map<number, IRBlock[]>> => {
   const results = new Map<number, IRBlock[]>();
   const visionOpts = opts?.languages ? { languages: opts.languages } : undefined;
   for (const { pages: batch, bytes: batchBytes } of await planBatches(bytes, pageIndices)) {
-    const pageResults = await vision.analyzeDocument({ bytes: batchBytes, mimeType: "application/pdf" }, visionOpts);
+    const pageResults = await vision.readPages({ bytes: batchBytes, mimeType: "application/pdf" }, visionOpts);
     if (pageResults.length !== batch.length) {
       throw new ReaderError(
         "OCR_LOW_CONFIDENCE",
@@ -222,7 +222,7 @@ const keptAfterAiReading = (
  *  only (a scanned page has none, so it never contributes one), never recomputed here. */
 export const extractPdfWithVision = async (
   bytes: Uint8Array,
-  vision: VisionPort,
+  vision: PageTextReader,
   opts?: ExtractOptions,
 ): Promise<{
   document: IRDoc;

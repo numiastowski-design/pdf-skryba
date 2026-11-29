@@ -228,7 +228,7 @@ describe("assertObjectStreamsBounded : les flux d'objets d'un fichier, lus dans 
   it("🔴 la lecture IA d'un scan refuse le fichier AVANT de le donner à pdf-lib, et n'appelle pas l'IA", async () => {
     let calls = 0;
     const vision = {
-      analyzeDocument: async () => {
+      readPages: async () => {
         calls += 1;
         return [];
       },

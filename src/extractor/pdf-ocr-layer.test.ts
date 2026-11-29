@@ -21,7 +21,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "./pdf";
-import { FakeVisionPort } from "./pdf-fake-vision.test.support";
+import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
 import { extractPdfWithVision } from "./pdf-scanned";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -34,11 +34,11 @@ const publicScan = () => fixture("pdf/scans-publics/Dominion-Saw-Works-1886.pdf"
 const TRUTH = "TOTAL 42 000 EUROS";
 const LAYER = "TOTAL 12 OOO EUROS";
 
-/** A vision port that answers every page of the batch with the same result and records each batch's page count. */
+/** A page text reader that answers every page of the batch with the same result and records each batch's page count. */
 const answering = (text: string) => {
   const batchSizes: number[] = [];
-  const port = new FakeVisionPort();
-  port.analyzeDocument = async (doc) => {
+  const port = new FakePageTextReader();
+  port.readPages = async (doc) => {
     const pages = (await PDFDocument.load(doc.bytes)).getPageCount();
     batchSizes.push(pages);
     return Array.from({ length: pages }, () => ({ text, confidence: 0.95 }));
@@ -89,7 +89,7 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
     expect(ocrLayerPageIndices).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(textOf(pages.flat()).length, "the layer's words are there").toBeGreaterThan(1000);
 
-    await expect(extractPdfWithVision(bytes, new FakeVisionPort(), { canUseOcr: false })).rejects.toMatchObject({
+    await expect(extractPdfWithVision(bytes, new FakePageTextReader(), { canUseOcr: false })).rejects.toMatchObject({
       code: "SCANNED_PDF_NEEDS_AI_OCR",
       pageCount: 11,
       scannedPageCount: 11,
@@ -120,8 +120,8 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
 
   it("a scan whose reading fails still fails loudly (no fallback, not even on a layer)", async () => {
     const unreadable = fixture("pdf/05c-Scan-Illisible.pdf");
-    const port = new FakeVisionPort();
-    port.analyzeDocument = async () => [{ text: "x", confidence: 0.1 }];
+    const port = new FakePageTextReader();
+    port.readPages = async () => [{ text: "x", confidence: 0.1 }];
     await expect(extractPdfWithVision(unreadable, port)).rejects.toMatchObject({ code: "OCR_LOW_CONFIDENCE" });
   });
 });
