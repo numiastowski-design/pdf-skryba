@@ -18,6 +18,8 @@ const state = vi.hoisted(() => ({
   /** The error thrown on a page whose glyphs spell `FAILME`, or none. */
   failure: undefined as (() => unknown) | undefined,
   maxFiltered: 100_000,
+  /** The most glyphs one call of the glyph filter received. */
+  largestFiltered: 0,
 }));
 
 vi.mock("./pdf-hidden-text", async (importOriginal) => {
@@ -35,6 +37,7 @@ vi.mock("./glyph-positions", async (importOriginal) => {
   return {
     ...actual,
     filterGlyphs: (...args: Parameters<typeof actual.filterGlyphs>) => {
+      state.largestFiltered = Math.max(state.largestFiltered, args[0].length);
       if (
         state.failure !== undefined &&
         args[0]
@@ -122,7 +125,15 @@ describe("pdf-text-unread: the reading says which pages lost their text", () => 
     60_000,
   );
 
-  it("the glyph bound that bites is `limit`, and three pages in a row fold into one range", async () => {
+  it("🔴 past the glyph bound, the glyph filter receives no more glyphs than the bound (no work for the cut ones)", async () => {
+    state.maxFiltered = 5;
+    state.largestFiltered = 0;
+    await extractPdf(await threePages([]));
+    // Each page paints about 20 glyphs: a filter that saw them all would receive 20.
+    expect(state.largestFiltered).toBe(5);
+  }, 60_000);
+
+  it("the glyph bound that cuts is `limit`, and three pages in a row fold into one range", async () => {
     state.maxFiltered = 3;
     const result = await extractPdf(await threePages([]));
     expect(unreadOf(result.notices)).toEqual([
@@ -240,8 +251,8 @@ describe("a PDF no page of which could be read is refused as unreadable, never a
 describe("classifyTextUnreadReason: the error is classified, then dropped", () => {
   it.each([
     [
-      "the page's glyph bound (ours)",
-      () => new ReaderError("FILE_UNSAFE", "the page has too many shown glyphs to be read"),
+      "a FILE_UNSAFE bound of ours",
+      () => new ReaderError("FILE_UNSAFE", "the page has too many drawing operations to be read"),
       "limit",
     ],
     ["another refusal of ours", () => new ReaderError("EXTRACT_FAILED", "x"), "damaged"],

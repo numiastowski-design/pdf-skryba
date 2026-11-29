@@ -558,8 +558,9 @@ const toTextSourceRun = (run: PdfTextRun): TextSourceRun => ({
   hasEOL: run.hasEOL,
 });
 
-/** Per page, why its text is unread. A page whose whole text is unread keeps its reason; one that only lost a font's
- *  words says `font` — but not an OCR layer of a scan, whose text is never published (`pdf-page-stages.ts`), so none of
+/** Per page, why its text is unread. A page whose whole text is unread keeps its reason; one whose glyphs past the bound
+ *  were cut says `limit` (a page holds one reason: the cut, which loses more, wins over a font); one that only lost a
+ *  font's words says `font` — but not an OCR layer of a scan, whose text is never published (`pdf-page-stages.ts`), so none of
  *  its words is missing. */
 const textUnreadReasons = (
   source: PdfSource,
@@ -569,6 +570,7 @@ const textUnreadReasons = (
   source.pages.forEach((page, pageIndex) => {
     const reason =
       page.glyphsUnavailableReason ??
+      (page.hasCutText === true ? "limit" : undefined) ??
       (page.hasUnreadFont === true && !ocrLayerPageIndices.includes(pageIndex) ? "font" : undefined);
     if (reason !== undefined) textUnreadByPage.set(pageIndex, reason);
   });

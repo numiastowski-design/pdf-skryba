@@ -34,7 +34,7 @@ import {
   type SymbolFontOf,
 } from "./glyph-positions";
 import { groupGlyphsIntoRuns } from "./glyph-runs";
-import { countShownGlyphs, shouldDropModeHidden, MAX_FILTERED_GLYPHS } from "./pdf-hidden-text";
+import { opsWithinGlyphBound, shouldDropModeHidden, MAX_FILTERED_GLYPHS } from "./pdf-hidden-text";
 import { hasReadableText, linesFromItems } from "./pdf-lines";
 import { openGlyphSource, type GlyphMemo } from "./pdf-glyph-source";
 import { readPageFontFacts } from "./pdf-symbol-page";
@@ -168,6 +168,10 @@ export interface PdfSourcePage {
    *  (`glyph-positions.ts#isUnreadFontKept`), so an invisible one counts for nothing. That font's words are missing, the rest is read.
    *  `pdf.ts` turns it into a `pdf-text-unread` notice of reason `font`. Never set beside `glyphsUnavailableReason`. */
   hasUnreadFont?: true;
+  /** Set when the page painted more glyphs than `MAX_FILTERED_GLYPHS`: its text is that of its first glyphs in paint
+   *  order, the rest was cut (`pdf-hidden-text.ts#opsWithinGlyphBound`). `pdf.ts` turns it into a `pdf-text-unread`
+   *  notice of reason `limit`. Never set beside `glyphsUnavailableReason`. */
+  hasCutText?: true;
   /** How many XObjects of the page could not be read (their `/Subtype` with them, so a picture or a form): published
    *  without them. Absent when none. */
   unreadObjects?: number;
@@ -502,6 +506,8 @@ interface PageText {
   glyphsUnavailable?: PdfTextUnreadReason;
   /** A glyph in a font we could not read would have been published (`PdfSourcePage.hasUnreadFont`). */
   fontUnread?: true;
+  /** The page's glyphs past the bound were cut (`PdfSourcePage.hasCutText`). */
+  textCut?: true;
   /** The XObjects of the page that could not be read (`PdfSourcePage.unreadObjects`). */
   unreadObjects?: number;
   /** The text runs of the page, built from its glyphs. */
@@ -818,7 +824,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const pageObjectId = pageObjectIdOf(entry);
   const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = entry.visibleBox;
 
-  const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf);
+  const { glyphs, hide, fontUnread, cut, glyphsUnavailable } = readPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf);
   const sameFont = createSameFontTest(fonts);
   const runs =
     glyphsUnavailable === undefined
@@ -841,6 +847,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
     glyphs: ctx.keepGlyphs ? glyphs : [],
     ...(glyphsUnavailable !== undefined ? { glyphsUnavailable } : {}),
     ...(fontUnread ? { fontUnread: true as const } : {}),
+    ...(cut ? { textCut: true as const } : {}),
     ...(unreadObjects > 0 ? { unreadObjects } : {}),
     runs,
     reference,
@@ -859,6 +866,7 @@ function readPageGlyphs(
   glyphs: GlyphFragment[];
   hide: HidePolicy | undefined;
   fontUnread: boolean;
+  cut: boolean;
   glyphsUnavailable: PdfTextUnreadReason | undefined;
 } {
   try {
@@ -866,7 +874,13 @@ function readPageGlyphs(
   } catch (error) {
     // NOT narrowed: the page is published without its text rather than failing the document, and the loss
     // is SAID — the error is classified into a closed word, then dropped (a native error can carry what the file chose).
-    return { glyphs: [], hide: undefined, fontUnread: false, glyphsUnavailable: classifyTextUnreadReason(error) };
+    return {
+      glyphs: [],
+      hide: undefined,
+      fontUnread: false,
+      cut: false,
+      glyphsUnavailable: classifyTextUnreadReason(error),
+    };
   }
 }
 
@@ -902,16 +916,15 @@ function buildPageGlyphs(
   ctx: ReadContext,
   fontScaleOf: FontScaleOf,
   symbolFontOf: SymbolFontOf,
-): { glyphs: GlyphFragment[]; hide: HidePolicy | undefined; fontUnread: boolean } {
-  // Counted before building: a hostile page must not allocate its glyph objects just to be refused.
-  if (countShownGlyphs(ops) > MAX_FILTERED_GLYPHS)
-    throw new ReaderError("FILE_UNSAFE", "the page has too many shown glyphs to be read");
-  const { candidate, namesLayer } = scanHiddenCandidates(ops);
+): { glyphs: GlyphFragment[]; hide: HidePolicy | undefined; fontUnread: boolean; cut: boolean } {
+  // Cut before building: a hostile page must not allocate the glyph objects of what is cut.
+  const bounded = opsWithinGlyphBound(ops, MAX_FILTERED_GLYPHS);
+  const { candidate, namesLayer } = scanHiddenCandidates(bounded.ops);
   const isLayerVisible = candidate ? createLayerVisibility(ctx, namesLayer) : undefined;
-  const all = readGlyphs(ops, isLayerVisible, fontScaleOf, symbolFontOf);
+  const all = readGlyphs(bounded.ops, isLayerVisible, fontScaleOf, symbolFontOf);
   const hide: HidePolicy | undefined =
     isLayerVisible === undefined ? undefined : { isLayerVisible, shouldDropModeHidden: shouldDropModeHidden(all) };
-  return { glyphs: filterGlyphs(all, hide), hide, fontUnread: isUnreadFontKept(all, hide) };
+  return { glyphs: filterGlyphs(all, hide), hide, fontUnread: isUnreadFontKept(all, hide), cut: bounded.cut };
 }
 
 /** The pictures of a page the caller asked for: those we decode, and the names painted (an unpainted name is not a failure). */
@@ -1000,6 +1013,7 @@ export function readPageSource(text: PageText, pageIndex: number, wants: PageWan
     glyphs,
     ...(text.glyphsUnavailable !== undefined ? { glyphsUnavailableReason: text.glyphsUnavailable } : {}),
     ...(text.fontUnread === true ? { hasUnreadFont: true as const } : {}),
+    ...(text.textCut === true ? { hasCutText: true as const } : {}),
     ...(text.unreadObjects !== undefined ? { unreadObjects: text.unreadObjects } : {}),
     ...(declaredOrder.length > 0 ? { declaredOrder: hoistAgainstTree(declaredOrder, runs) } : {}),
     ...(noteIds.size > 0 ? { noteIds } : {}),

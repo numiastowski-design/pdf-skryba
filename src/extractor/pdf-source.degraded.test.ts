@@ -259,20 +259,28 @@ describe("readPdfSource: the best-effort reads", () => {
     ]);
   }, 60_000);
 
-  it("a page past the glyph cap builds no glyphs; exactly at the cap the hidden-text filter still runs", async () => {
-    const { countShownGlyphs } = await import("./pdf-hidden-text");
+  it("a page past the glyph cap keeps the text of its first glyphs and says it was cut; at the cap nothing is cut", async () => {
+    // Changed 29/11/2026 by the product owner's decision: past the cap the page used to keep NO text (reason `limit`).
     const open = await readPdfSource(bytes, { shouldKeepOperators: () => true });
-    const shownGlyphs = countShownGlyphs(open.pages[0]!.operators);
+    const shownGlyphs = open.pages[0]!.operators.filter(
+      (op) => op.operator === "showText" || op.operator === "showSpacedText",
+    )
+      .flatMap((op) => (op.operands as unknown[][])[0]!)
+      .filter((item) => typeof item !== "number").length;
     expect(shownGlyphs).toBeGreaterThan(10);
     state.maxFiltered = shownGlyphs;
     const atCap = await readPdfSource(bytes);
+    expect(texts(atCap.pages[0]!)).toContain("uniqvisone");
     expect(texts(atCap.pages[0]!)).not.toContain(HIDDEN);
+    expect(atCap.pages[0]!.hasCutText).toBeUndefined();
     state.maxFiltered = shownGlyphs - 1;
     const pastCap = await readPdfSource(bytes);
-    // Past the cap our reader builds no glyph at all: the page has no runs and says why.
-    expect(pastCap.pages[0]!.runs).toEqual([]);
-    expect(pastCap.pages[0]!.glyphsUnavailableReason).toBe("limit");
-    expect(pastCap.pages[0]!.isLayerVisible).toBeUndefined();
+    // Past the cap the visible line is still read, the hidden-text filter still runs, and the page says it was cut.
+    expect(texts(pastCap.pages[0]!)).toContain("uniqvisone");
+    expect(texts(pastCap.pages[0]!)).not.toContain(HIDDEN.slice(0, -1));
+    expect(pastCap.pages[0]!.glyphsUnavailableReason).toBeUndefined();
+    expect(pastCap.pages[0]!.hasCutText).toBe(true);
+    expect(pastCap.pages[0]!.isLayerVisible).toBeDefined();
   }, 60_000);
 
   const imagePdf = async (): Promise<Uint8Array> => {
