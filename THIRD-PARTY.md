@@ -91,7 +91,7 @@ out.
 ## Code page tables (WinAnsi, MacRoman)
 
 The glyph names of `WinAnsiEncoding` and `MacRomanEncoding` are derived from two mapping tables published
-by the Unicode Consortium: `CP1252.TXT` (cp1252 to Unicode, Microsoft) and `ROMAN.TXT` (Mac OS Roman to
+by the Unicode Consortium: `tools/poc/data/CP1252.TXT` (cp1252 to Unicode, Microsoft) and `tools/poc/data/ROMAN.TXT` (Mac OS Roman to
 Unicode, © 1994-2002, 2005 Apple Computer, Inc.). Neither file is in the package: each code was turned into
 a glyph name through the Adobe Glyph List. The repository keeps both whole, as the generator's input
 (`tools/poc/data/`), with the Unicode License v3 that covers the data files the Consortium publishes
