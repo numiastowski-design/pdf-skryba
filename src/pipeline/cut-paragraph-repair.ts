@@ -1,6 +1,6 @@
 /**
  * Proves where two adjacent paragraphs of a published page should be one: the render cut a sentence between them.
- * The edits go back to the caller, who applies them and re-checks the page with `noWorse`.
+ * The edits go back to the caller, who applies them and re-checks the page with `isParagraphJoinNoWorse`.
  *
  * THE RULE. Two units of the page, adjacent and both joinable, become one only when two independent readings agree:
  *  - the shape of the published text: the first does not end a sentence and the second starts with a word all in
@@ -86,12 +86,15 @@ const hasContinuationShape = (firstText: string, secondText: string): boolean =>
 /** Whether the re-checked page is no worse than the original in any way. The caller applies the joins and re-checks,
  *  because it writes the page; the rule for keeping or undoing them stays here, so that no caller keeps a page that
  *  lost a letter. */
-export const noWorse = (before: ConservationVerdict, after: ConservationVerdict): boolean =>
+export const isParagraphJoinNoWorse = (before: ConservationVerdict, after: ConservationVerdict): boolean =>
   after.decision !== "abstain" &&
   (after.decision !== "lost" || before.decision === "lost") &&
   after.lostLetters <= before.lostLetters &&
   after.gluedWords <= before.gluedWords &&
   after.unmatchedPageWords <= before.unmatchedPageWords;
+
+/** @deprecated Since 0.11.0: use {@link isParagraphJoinNoWorse}, the same function. Removed in 1.0. */
+export const joinNoWorse = isParagraphJoinNoWorse;
 
 /**
  * The joins this rule proves, as edits for the caller to apply to its own page; it writes nothing, since joining two

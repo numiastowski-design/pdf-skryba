@@ -15,7 +15,7 @@
  * be mute" — that distinction only exists at this call site.
  */
 
-import { chunk } from "../lib/chunk";
+import { splitIntoChunks } from "../lib/chunk";
 import { PDFDocument } from "@cantoo/pdf-lib";
 
 import { ReaderError } from "doc-ir";
@@ -103,7 +103,7 @@ const planBatches = async (
   await assertObjectStreamsBounded(bytes, objectStreamSource(openPdfObjects(bytes)));
   const source = await PDFDocument.load(bytes, { password: "" });
   const batches: { pages: number[]; bytes: Uint8Array }[] = [];
-  for (const group of chunk(pageIndices, BATCH_SIZE)) batches.push(...(await boundedBatches(source, group)));
+  for (const group of splitIntoChunks(pageIndices, BATCH_SIZE)) batches.push(...(await boundedBatches(source, group)));
   return batches;
 };
 

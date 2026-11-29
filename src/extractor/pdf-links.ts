@@ -22,7 +22,7 @@
  *     punctuation BETWEEN two characters of the same link carry it too: « Data Protection Act » is one link.
  *  5. A run whose glyphs do not read as its text (the two readings of `pdf-letter-spacing.ts`) or a rotated run
  *     cannot be placed: every link touching it abstains.
- * Only the targets the page may publish are kept (`lib/link-schemes.ts#PUBLISHED_SCHEME`: http, https, mailto); another
+ * Only the targets the page may publish are kept (`lib/link-schemes.ts#PUBLISHED_LINK_SCHEME_PATTERN`: http, https, mailto); another
  * target — `javascript:`, `file:`, `tel:`, `ftp:`, internal forms — leaves the text plain.
  *
  * A TABLE CELL is built from glyphs, not runs (`pdf-table-render.ts`): it reads the same tie, per glyph
@@ -35,7 +35,7 @@
 import type { GlyphFragment } from "./glyph-positions";
 import { CENTRE_WINDOW, glyphsOfRun, sortedByBaseline } from "./glyph-window";
 import type { PdfLinkSpan } from "./pdf-model";
-import { PUBLISHED_SCHEME } from "../lib/link-schemes";
+import { PUBLISHED_LINK_SCHEME_PATTERN } from "../lib/link-schemes";
 import type { PdfLinkAnnotation, PdfTextRun } from "./pdf-source";
 
 /** 🔴 SECURITY BOUND: the most kept links one page may carry; beyond it the page gets none (its text is unchanged).
@@ -280,7 +280,7 @@ export const linkTieOfPage = <T extends PdfTextRun>(
 ): { spansByRun: Map<T, PdfLinkSpan[]>; hrefByGlyph: Map<GlyphFragment, string> } => {
   const spansByRun = new Map<T, PdfLinkSpan[]>();
   const hrefByGlyph = new Map<GlyphFragment, string>();
-  const links = annotations.filter((link) => PUBLISHED_SCHEME.test(link.url));
+  const links = annotations.filter((link) => PUBLISHED_LINK_SCHEME_PATTERN.test(link.url));
   if (links.length === 0 || links.length > PDF_MAX_LINKS_PER_PAGE) return { spansByRun, hrefByGlyph };
 
   // No space glyph, and the glyph CENTRE decides (same rule as the tie above): `glyph-window.ts` says why letter-spacing differs.

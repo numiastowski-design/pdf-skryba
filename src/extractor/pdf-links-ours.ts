@@ -4,7 +4,7 @@
  *  - a target `www.x.y` gets `http://`, then goes through WHATWG parsing (`URL`); it is kept only if its protocol is
  *    http, https, ftp, mailto or tel;
  *  - an action with a `/NewWindow` entry is dropped.
- *  NOT here: the final filter of publishable targets (`lib/link-schemes.ts#PUBLISHED_SCHEME`), the binding to words
+ *  NOT here: the final filter of publishable targets (`lib/link-schemes.ts#PUBLISHED_LINK_SCHEME_PATTERN`), the binding to words
  *  (`pdf-links.ts`). */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";

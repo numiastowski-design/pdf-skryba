@@ -20,9 +20,10 @@ export type {
   SourceWordLink,
 } from "doc-ir";
 
-/** The three repairs, as DECISIONS: each says what to change and where, and writes nothing. */
-export { gluedWordEdits, noWorse } from "../pipeline/glued-word-repair";
-export { cutParagraphEdits, noWorse as joinNoWorse } from "../pipeline/cut-paragraph-repair";
+/** The three repairs, as DECISIONS: each says what to change and where, and writes nothing. `noWorse` and
+ *  `joinNoWorse` are the deprecated names of the two checks, kept as aliases until 1.0. */
+export { gluedWordEdits, isGluedRepairNoWorse, noWorse } from "../pipeline/glued-word-repair";
+export { cutParagraphEdits, isParagraphJoinNoWorse, joinNoWorse } from "../pipeline/cut-paragraph-repair";
 export { placeLostPassages } from "../pipeline/lost-text-repair";
 export type { LostPassage } from "doc-ir";
 export type { LostTextAbstention, LostTextInsertion } from "../pipeline/lost-text-repair";

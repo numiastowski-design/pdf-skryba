@@ -1,5 +1,5 @@
 /**
- * The cut-paragraph join AS THE PACKAGE PUBLISHES IT (`cutParagraphEdits`, `joinNoWorse`): two adjacent units become
+ * The cut-paragraph join AS THE PACKAGE PUBLISHES IT (`cutParagraphEdits`, `isParagraphJoinNoWorse`): two adjacent units become
  * one ONLY when both are joinable, the shape says « cut in mid-sentence » AND the PDF reads their edge words in a
  * row, at one size; and the rule that keeps or undoes a join refuses a re-check that is worse in anything. Every case
  * names the value a broken join would give; each fixture is built so it differs from the expected one.
@@ -24,7 +24,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   cutParagraphEdits,
-  joinNoWorse,
+  isParagraphJoinNoWorse,
   textConservation,
   type ConservationRun,
   type ConservationVerdict,
@@ -89,7 +89,7 @@ const joined = (runs: ConservationRun[], page: PublishedPage) => {
   const { edits, joined: count } = cutParagraphEdits(page, before);
   const blocks = joinedBlocks(page, edits);
   const after = textConservation([runs], { blocks });
-  return { edits, joined: count, blocks, before, after, kept: joinNoWorse(before, after) };
+  return { edits, joined: count, blocks, before, after, kept: isParagraphJoinNoWorse(before, after) };
 };
 
 const CUT = lines("Alpha beta gamma", "delta epsilon.");
@@ -205,9 +205,9 @@ describe("joinCutParagraphs — re-checked like every repair", () => {
   });
 
   it("a re-check that comes out worse in anything undoes the whole join", () => {
-    // Failure value: `joinNoWorse` answering true on a page that carries a word the PDF lacks.
+    // Failure value: `isParagraphJoinNoWorse` answering true on a page that carries a word the PDF lacks.
     const r = joined(CUT, CUT_PAGE);
     expect(r.kept).toBe(true);
-    expect(joinNoWorse(r.before, { ...r.after, unmatchedPageWords: 1 })).toBe(false);
+    expect(isParagraphJoinNoWorse(r.before, { ...r.after, unmatchedPageWords: 1 })).toBe(false);
   });
 });

@@ -10,6 +10,18 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [Unreleased]
+
+### Deprecated
+
+- Five exported names take the standard vocabulary; each old name stays as a deprecated alias of the same value
+  until 1.0, so a 0.10 caller changes nothing:
+  - `pdf-skryba/light`: `noWorse` → `isGluedRepairNoWorse`, `joinNoWorse` → `isParagraphJoinNoWorse`;
+  - `pdf-skryba/first-party`: `chunk` → `splitIntoChunks`, `PUBLISHED_SCHEME` → `PUBLISHED_LINK_SCHEME_PATTERN`,
+    `ReferenceCycle` → `ReferenceTextRun`, and `noWorse` as above.
+- The property names of the published objects (`ExtractOptions`, `PdfDocumentFacts`, `ReferenceTextRun`…) keep
+  their names until 1.0.
+
 ## [0.10.2] - 2026-11-28
 
 ### Fixed
@@ -242,7 +254,6 @@ The registry also lists `0.0.0-stage` for each name, a placeholder npm creates f
 publishing. It is not a release.
 
 [Unreleased]: https://github.com/numiastowski-design/pdf-skryba
-
 [0.10.2]: https://www.npmjs.com/package/pdf-skryba/v/0.10.2
 [0.10.1]: https://www.npmjs.com/package/pdf-skryba/v/0.10.1
 [0.10.0]: https://www.npmjs.com/package/pdf-skryba/v/0.10.0
