@@ -17,7 +17,7 @@ import { readFontFacts, type FontFacts } from "./pdf-font-objects";
 import { createSilentCalls, type FormProgram } from "./pdf-form-program";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import type { PdfDictionary } from "./pdf-objects/objects";
-import { readOptionalPart } from "./pdf-objects/refusal";
+import { readResourcePart } from "./pdf-objects/refusal";
 import { pageContentOf } from "./pdf-page-content";
 
 /** The font objects of a page, by our font key. A font that cannot be read is left out (ignorance: no verdict, no weight). */
@@ -44,7 +44,7 @@ function createFormResolver(
     const xobjects = xobjectsOf(scope);
     // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
     // `UNREADABLE_XOBJECT_OPERATOR`).
-    const read = readOptionalPart(() => ({ target: doc.resolve(xobjects?.get(name)) }));
+    const read = readResourcePart(() => ({ target: doc.resolve(xobjects?.get(name)) }));
     if (read === undefined) return UNREAD_FORM;
     const { target } = read;
     if (target?.kind !== "stream") return undefined;

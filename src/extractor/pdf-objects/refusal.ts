@@ -141,9 +141,26 @@ const isParserBound = (error: PdfObjectsRefusal): boolean => PARSER_BOUNDS.has(e
  *  the whole document for security; only that image is skipped, and the page says so. The bound still stops the reading
  *  at once: only its consequence changes. A bound tripped outside an image (page content, fonts, cross-reference,
  *  structure) still refuses the document; so do a decoding bound and the document's budget.
- *  NOT reached (left refusing, to be decided): a bound in the XObject's OWN object, whose `/Subtype` is then unknown — it
- *  may be a form carrying text (decision of 24/11/2026) — and an inline image's header, never published nor counted. */
+ *  🔴 LIMIT, decided by the owner 29/11/2026: an INLINE image (`BI … ID … EI`) whose header trips a bound still refuses
+ *  the document. It is never published nor counted (`BI` maps to no operator), and skipping a header that did not
+ *  parse means finding its `EI` by scanning binary data, where a stray ` EI ` would turn pixels into words: zero
+ *  invented words wins. */
 export function readImagePart<T>(read: () => T): T | undefined {
+  return readAbsorbingParserBounds(read);
+}
+
+/** The object an XObject entry names, read where a `Do` reaches it as a page resource, BEFORE its `/Subtype` is known:
+ *  a refusal of ours, a parser bound (`PARSER_BOUNDS`) included, gives `undefined`, and the caller counts it as an
+ *  unread part (`pdf-part-unread`); the rest of the page and of the document is published.
+ *  🔴 DECISION OF THE OWNER, 29/11/2026: such an object may be an image or a form carrying text — its kind is in the bytes
+ *  that did not parse (decision of 24/11/2026) — and either way it is skipped as an unread part instead of refusing the
+ *  document. Outside that (page content, fonts, cross-reference, structure tree, catalog) a bound still refuses. */
+export function readResourcePart<T>(read: () => T): T | undefined {
+  return readAbsorbingParserBounds(read);
+}
+
+/** `read`, a refusal of ours giving `undefined` when it is not for security or is a parser bound. */
+function readAbsorbingParserBounds<T>(read: () => T): T | undefined {
   try {
     return read();
   } catch (error) {

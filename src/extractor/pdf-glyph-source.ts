@@ -27,7 +27,7 @@ import {
 } from "./pdf-form-program";
 import { openPdfObjects, type PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDictionary, PdfValue } from "./pdf-objects/objects";
-import { readOptionalPart, PdfObjectsRefusal } from "./pdf-objects/refusal";
+import { readResourcePart, PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { readFontDeclaredText, readFontText, type FontTextMemo } from "./pdf-fonts/font-text";
 import type { TableBudget } from "./pdf-fonts/table-budget";
 import { findUnicodeCodeForm, splitUnicodeCodes } from "./pdf-fonts/predefined-cmaps";
@@ -351,7 +351,7 @@ function walkForm(
   const { resources, xobjects } = scope;
   // An XObject we cannot read is not walked: the operator reader counts it as an unread XObject (`pdf-ops-ours.ts`,
   // `UNREADABLE_XOBJECT_OPERATOR`).
-  const read = readOptionalPart(() => ({ target: doc.resolve(xobjects?.get(name)) }));
+  const read = readResourcePart(() => ({ target: doc.resolve(xobjects?.get(name)) }));
   if (read === undefined) return true;
   const { target } = read;
   if (target?.kind !== "stream" || readName(doc.resolve(target.dictionary.get("Subtype"))) !== "Form") return false;

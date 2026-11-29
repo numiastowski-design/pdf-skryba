@@ -28,8 +28,8 @@ const image = (extra: string, fill: number): Buffer => {
 };
 
 /** A one-page PDF: a line of text, then two images, `/Im1` intact and `/Im2` given `secondExtra`; `trailing` ends the
- *  page content; object 8 is a decode-parameters dictionary holding the long number. */
-function pdfWithTwoImages(secondExtra: string, trailing = ""): Uint8Array {
+ *  page content; object 8 is a decode-parameters dictionary holding the long number. `second` replaces `/Im2` (a form). */
+function pdfWithTwoImages(secondExtra: string, trailing = "", second?: Buffer): Uint8Array {
   const content = `BT /F1 12 Tf 72 700 Td (Hello world here) Tj ET q 100 0 0 100 72 400 cm /Im1 Do Q q 100 0 0 100 300 400 cm /Im2 Do Q ${trailing}`;
   const bodies = [
     text("<< /Type /Catalog /Pages 2 0 R >>"),
@@ -40,7 +40,7 @@ function pdfWithTwoImages(secondExtra: string, trailing = ""): Uint8Array {
     text(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`),
     text("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
     image("", 200),
-    image(secondExtra, 60),
+    second ?? image(secondExtra, 60),
     text(`<< /Predictor 1 /Columns ${LONG_NUMBER} >>`),
   ];
   const chunks: Buffer[] = [text("%PDF-1.4\n")];
@@ -100,16 +100,44 @@ describe("one image that trips a parser bound is skipped alone (decision of 29/1
   });
 });
 
-describe("what the decision of 29/11/2026 does NOT reach yet, pinned as it is", () => {
-  // The bound trips while the XObject's own object is parsed, BEFORE its `/Subtype` is known: it may be a form carrying
-  // text (the decision of 24/11/2026 never calls such an object a lost picture). Left refusing until the owner says
-  // which way an XObject of unknown kind goes.
-  it("an XObject whose own dictionary holds a 200-digit number: the document is still refused", async () => {
-    expect(await refusalOf(pdfWithTwoImages(`/Foo ${LONG_NUMBER}`))).toBe("token-too-long");
+/** A form XObject that shows a line of text, `extra` added to its dictionary. */
+const formWithText = (extra: string): Buffer => {
+  // Drawn under the page's `100 0 0 100 300 400 cm`: a 0.12 font is 12 points on the page.
+  const body = "BT /F1 0.12 Tf 0 0.5 Td (Inside the form) Tj ET";
+  return text(
+    `<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> ${extra} /Length ${body.length} >>\nstream\n${body}\nendstream`,
+  );
+};
+
+describe("an XObject whose OWN dictionary trips a parser bound is an unread part (decision of 29/11/2026)", () => {
+  // The bound trips while the object is parsed, BEFORE its `/Subtype` is known: it is skipped as an unread object, the
+  // `pdf-part-unread` notice says so, and the rest of the page is published.
+  it("an image XObject: published without it, the notice present, the rest unchanged", async () => {
+    const intact = await extractPdf(pdfWithTwoImages(""));
+    const result = await extractPdf(pdfWithTwoImages(`/Foo ${LONG_NUMBER}`));
+    expect(result.images ?? []).toHaveLength(1);
+    expect(intact.images).toContainEqual(result.images![0]);
+    expect(publishedWords(result.pages)).toEqual(publishedWords(intact.pages));
+    expect(result.notices).toContainEqual({ kind: "pdf-part-unread", count: 1, pages: [{ from: 1, to: 1 }], more: 0 });
   });
 
-  // An inline image is never published nor counted (`BI` maps to no operator), and skipping a header that did not
-  // parse means finding its `EI` by scanning binary data, where a stray ` EI ` would turn pixels into words.
+  it("a form XObject holding text: published without it — its text absent — the notice present", async () => {
+    const intact = await extractPdf(pdfWithTwoImages("", "", formWithText("")));
+    const result = await extractPdf(pdfWithTwoImages("", "", formWithText(`/Foo ${LONG_NUMBER}`)));
+    expect(publishedWords(intact.pages)).toContain("Inside");
+    expect(publishedWords(result.pages)).not.toContain("Inside");
+    expect(publishedWords(result.pages)).toEqual(
+      publishedWords(intact.pages).filter((w) => !/^(Inside|the|form)$/.test(w)),
+    );
+    expect(result.images ?? []).toHaveLength(1);
+    expect(result.notices).toContainEqual({ kind: "pdf-part-unread", count: 1, pages: [{ from: 1, to: 1 }], more: 0 });
+  });
+});
+
+describe("what the decisions of 29/11/2026 leave refusing", () => {
+  // 🔴 LIMIT, decided 29/11/2026: an inline image is never published nor counted (`BI` maps to no operator), and skipping a
+  // header that did not parse means finding its `EI` by scanning binary data, where a stray ` EI ` would turn pixels into
+  // words. Zero invented words wins: the document stays refused.
   it("an inline image whose header holds a 200-digit number: the document is still refused", async () => {
     expect(await refusalOf(pdfWithTwoImages("", `BI /W 1 /H 1 /BPC 8 /CS /G /Foo ${LONG_NUMBER} ID x EI`))).toBe(
       "token-too-long",

@@ -15,7 +15,7 @@
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { HEAP_BYTES_PER_NODE, MAX_CONTENT_OPERATORS } from "./pdf-objects/bounds";
 import { readContentOperators, type ContentOperator } from "./pdf-objects/content";
-import { readOptionalPart, PdfObjectsRefusal } from "./pdf-objects/refusal";
+import { readResourcePart, PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { pageContentOf } from "./pdf-page-content";
 import {
   compileProgram,
@@ -548,7 +548,7 @@ function emitXObject(context: PageContext, frame: StreamFrame, name: string | un
   // An XObject we cannot read fails alone. Its `/Subtype` is inside it: it may have been a
   // FORM carrying text (§8.10), so it is never called a lost picture. The page is published without it, and the marker
   // below counts it (`PdfExtractResult.unreadObjectsByPage`).
-  const read = readOptionalPart(() => ({ target: context.doc.resolve(declared) }));
+  const read = readResourcePart(() => ({ target: context.doc.resolve(declared) }));
   if (read === undefined) {
     out.push({ operator: UNREADABLE_XOBJECT_OPERATOR, operands: [name] });
     return;
