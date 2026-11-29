@@ -60,7 +60,7 @@ export interface GlyphRunOptions {
   /** The page's object id (`p<num>R<gen>`): a marked-content id is `<pageObjectId>_mc<n>`. Without it a run
    *  has no `markedContentId`. */
   pageObjectId?: string | undefined;
-  /** The page's view box `[x0, y0, x1, y1]` (`page.view`); glyphs outside it make no run. Without it nothing is cut. */
+  /** The page's view box `[x0, y0, x1, y1]` (`page.visibleBox`); glyphs outside it make no run. Without it nothing is cut. */
   view?: readonly [number, number, number, number] | undefined;
   /** The Unicode normalisation (NFKC in `pdf-source.ts`). Without it the text stays as the glyphs gave it (ligatures already decomposed). */
   normalize?: ((text: string) => string) | undefined;
