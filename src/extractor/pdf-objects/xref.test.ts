@@ -3,7 +3,7 @@
  * chain and incremental updates. ISO 32000-1:2008 clauses 7.5.4 (table), 7.5.5 (file trailer and `startxref`),
  * 7.5.6 (incremental updates) — https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf.
  * Tests only, written before any product code. The contract fixed here:
- *   readXref(bytes) -> { entries: Map<number, XrefEntry>, trailer: PdfDict }
+ *   readXref(bytes) -> { entries: Map<number, XrefEntry>, trailer: PdfDictionary }
  *   XrefEntry = { kind: "offset", offset, generationNumber } | { kind: "compressed", container, index }
  * NEWEST WINS, per object and per trailer key (7.5.6: an update's section is read first, its `Prev` after).
  * A FREE entry (`f`) is absent from `entries` — including when it frees an object an older section placed.

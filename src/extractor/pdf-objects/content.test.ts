@@ -5,7 +5,7 @@
  * `BI … ID … EI`), §7.3.2-7.3.9 (the operands are ordinary objects, and §7.8.2 forbids indirect references
  * there) — https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf
  * Tests only, written before any product code. The contract fixed here:
- *   readContentOps(data) -> readonly { op: string, operands: readonly PdfValue[] }[]
+ *   readContentOperators(data) -> readonly { operator: string, operands: readonly PdfValue[] }[]
  * An operator we do not know is kept as it is: this layer reads, it does not judge.
  * An inline image is ONE operator carrying its dictionary, and its binary data is skipped, not parsed.
  * Every failure is a PdfObjectsRefusal, nothing else.
@@ -38,7 +38,7 @@ function refusalOf(fn: () => unknown): PdfObjectsRefusal {
   throw new Error("expected a PdfObjectsRefusal, nothing was thrown");
 }
 
-describe("readContentOps: operators and their operands (7.8.2)", () => {
+describe("readContentOperators: operators and their operands (7.8.2)", () => {
   it("reads a text object, operator by operator", () => {
     expect(names("BT /F1 12 Tf (Hi) Tj ET")).toEqual(["BT", "Tf", "Tj", "ET"]);
   });
@@ -121,7 +121,7 @@ describe("readContentOps: operators and their operands (7.8.2)", () => {
   });
 });
 
-describe("readContentOps: inline images (8.9.7)", () => {
+describe("readContentOperators: inline images (8.9.7)", () => {
   it("reads an inline image as ONE operator carrying its dictionary", () => {
     const data = "\u0001\u0002\u0003\u0004";
     const ops = opsOf(`q BI /W 2 /H 2 /BPC 8 /CS /G ID ${data} EI Q`);
@@ -158,7 +158,7 @@ describe("readContentOps: inline images (8.9.7)", () => {
   });
 });
 
-describe("readContentOps: refusals, never a crash", () => {
+describe("readContentOperators: refusals, never a crash", () => {
   it("refuses a string that is never closed", () => {
     expect(refusalOf(() => opsOf("(unterminated")).reason).toBe("truncated");
   });
