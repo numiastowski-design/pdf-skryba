@@ -15,7 +15,7 @@ import type { PdfReferenceTextRun } from "./pdf-source";
  *  shear). Anything beyond is a rotated cycle. */
 const UPRIGHT_EPSILON = 1e-9;
 
-/** The reference cycles of a page, from its glyphs in paint order. `pageObjId` is the page's object identifier
+/** The reference text runs of a page, from its glyphs in paint order. `pageObjectId` is the page's object identifier
  *  (`p<num>R<gen>`), the prefix of its marked-content identifiers. */
 export function buildReferenceTextRuns(
   glyphs: readonly GlyphFragment[],
@@ -25,7 +25,7 @@ export function buildReferenceTextRuns(
   let group: GlyphFragment[] = [];
   const closeGroup = (): void => {
     if (group.length === 0) return;
-    cycles.push(buildCycle(group, pageObjectId), ...copyOverpaintedCycles(group, pageObjectId));
+    cycles.push(buildReferenceRun(group, pageObjectId), ...copyOverpaintedRuns(group, pageObjectId));
     group = [];
   };
   for (const glyph of glyphs) {
@@ -42,7 +42,7 @@ export function buildReferenceTextRuns(
  *  others are what the table stage records as deliberate removals, so the reference must still hold them, or the
  *  control counts the removal against letters that were never there. One extra cycle per further painting of each
  *  stretch of equally over-painted glyphs. */
-function copyOverpaintedCycles(group: readonly GlyphFragment[], pageObjId: string | undefined): PdfReferenceTextRun[] {
+function copyOverpaintedRuns(group: readonly GlyphFragment[], pageObjectId: string | undefined): PdfReferenceTextRun[] {
   const copies: PdfReferenceTextRun[] = [];
   let start = 0;
   while (start < group.length) {
@@ -50,7 +50,7 @@ function copyOverpaintedCycles(group: readonly GlyphFragment[], pageObjId: strin
     let end = start + 1;
     while (end < group.length && group[end]!.paintCount === paintCount) end += 1;
     if (paintCount > 1) {
-      const stretch = buildCycle(group.slice(start, end), pageObjId);
+      const stretch = buildReferenceRun(group.slice(start, end), pageObjectId);
       for (let copy = 1; copy < paintCount; copy += 1) copies.push(stretch);
     }
     start = end;
@@ -59,7 +59,7 @@ function copyOverpaintedCycles(group: readonly GlyphFragment[], pageObjId: strin
 }
 
 /** The reference cycle of one group of glyphs, all painted by one operator. */
-function buildCycle(group: readonly GlyphFragment[], pageObjId: string | undefined): PdfReferenceTextRun {
+function buildReferenceRun(group: readonly GlyphFragment[], pageObjectId: string | undefined): PdfReferenceTextRun {
   const first = group[0]!;
   const middle = group.reduce((sum, glyph) => sum + glyph.y + glyph.height / 2, 0) / group.length;
   const isRotated = group.some(
@@ -70,7 +70,7 @@ function buildCycle(group: readonly GlyphFragment[], pageObjId: string | undefin
     text: group.map((glyph) => glyph.text).join(""),
     middle,
     ...(first.artifact === true ? { artifact: true as const } : {}),
-    ...(mcid !== undefined && pageObjId !== undefined ? { markedContentId: `${pageObjId}_mc${mcid}` } : {}),
+    ...(mcid !== undefined && pageObjectId !== undefined ? { markedContentId: `${pageObjectId}_mc${mcid}` } : {}),
     ...(isRotated ? { rotated: true as const } : {}),
   };
 }

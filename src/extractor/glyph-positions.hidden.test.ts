@@ -243,7 +243,7 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
   const box = (x0: number, y0: number, x1: number, y1: number): NamedOperator => ({
     op: "constructPath",
     args: {
-      paintOp: 0,
+      paintOperator: 0,
       paint: "fill",
       subpaths: [
         [
@@ -285,7 +285,7 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
     // The disc of `pdf.test.ts#makePdfWithDiscInCell`: moveTo then four curves, which the subpath decoder stops at.
     const disc: NamedOperator = {
       op: "constructPath",
-      args: { paintOp: 0, paint: "fill", subpaths: [[{ x: 115, y: 700 }]], minMax: [85, 685, 115, 715] },
+      args: { paintOperator: 0, paint: "fill", subpaths: [[{ x: 115, y: 700 }]], minMax: [85, 685, 115, 715] },
     };
     expect(marks([fill("#008000"), disc, fill("#ffffff"), ...show("a")])).toEqual(["a:-"]);
   });

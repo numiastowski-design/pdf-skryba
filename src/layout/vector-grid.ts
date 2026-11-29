@@ -430,7 +430,7 @@ type GapCrossingTest = (a: MergedLine, group: number, b: MergedLine) => boolean;
  * across the gap); two stacked tables, or an underline's end beside a border, have nothing across it (see
  * `mergeCollinear`). STARTING RULE, not a calibrated threshold: it only reuses `CLUSTER_TOLERANCE`.
  *
- * The question is « does a run of another abscissa start at or before `a.hi + tol` and end at or after `b.lo - tol` »:
+ * The question is « does a run of another abscissa start at or before `a.high + tol` and end at or after `b.low - tol` »:
  * the runs sorted by start, with a running best end per prefix (the two best ends of two DIFFERENT abscissae, so that
  * the asker's own abscissa can be set aside), answer it by binary search. The runs are never modified (the output holds
  * copies), so the index is built once. Two distinct abscissae are more than `CLUSTER_TOLERANCE` apart (cluster centres

@@ -158,7 +158,7 @@ export interface BlockImage {
   /** See `ImageBox.drawnWidth`. */
   drawnWidth: number;
   /** See `ImageBox.artifact`. */
-  isArtifact: boolean;
+  artifact: boolean;
 }
 
 /** A FILLED rectangle with its colour. Data bars are nothing but a run of these, and nothing in the text signals them.
@@ -709,7 +709,7 @@ function blockImageOf(box: ImageBox, ref: string): BlockImage {
     ref,
     name: box.name,
     drawnWidth: box.drawnWidth,
-    isArtifact: box.artifact,
+    artifact: box.artifact,
   };
 }
 

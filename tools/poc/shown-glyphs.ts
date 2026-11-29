@@ -18,9 +18,9 @@
  *  and would then count its glyphs twice; the corpus contains none, and the tool above would say so.
  *  NOT here: the position of the glyphs, their unicode, their advance. */
 
-import { readContentOps } from "../../src/extractor/pdf-objects/content";
+import { readContentOperators } from "../../src/extractor/pdf-objects/content";
 import type { PdfObjectsDocument } from "../../src/extractor/pdf-objects/document";
-import type { PdfDict, PdfValue } from "../../src/extractor/pdf-objects/objects";
+import type { PdfDictionary, PdfValue } from "../../src/extractor/pdf-objects/objects";
 
 /** §8.10: forms nested deeper than this are not followed. */
 const MAX_FORM_DEPTH = 8;
@@ -53,7 +53,7 @@ interface TextState {
 }
 
 /** §9.4.3: how many bytes one glyph code takes in this font — one for a simple font, two for a Type0. */
-function bytesPerGlyph(doc: PdfObjectsDocument, font: PdfDict | undefined): number {
+function bytesPerGlyph(doc: PdfObjectsDocument, font: PdfDictionary | undefined): number {
   if (font === undefined) return 1;
   return nameOf(doc.resolve(font.get("Subtype"))) === "Type0" ? 2 : 1;
 }
@@ -62,7 +62,7 @@ function bytesPerGlyph(doc: PdfObjectsDocument, font: PdfDict | undefined): numb
 export function shownOf(
   doc: PdfObjectsDocument,
   data: Uint8Array,
-  resources: PdfDict | undefined,
+  resources: PdfDictionary | undefined,
   into: Shown[] = [],
   depth = 0,
   inherited: TextState = { font: "?", perGlyph: 1, fontValue: undefined },
@@ -74,7 +74,7 @@ export function shownOf(
   const saved: TextState[] = [];
   const where = depth === 0 ? "page" : `forme/${depth}`;
 
-  for (const { op, operands } of readContentOps(data)) {
+  for (const { operator: op, operands } of readContentOperators(data)) {
     if (op === "q") {
       // Past the ceiling we STILL PUSH the state: skipping the save would desynchronise the stack
       // for good, and every following `Q` would restore the wrong level — hence the wrong font, exactly the
@@ -143,7 +143,7 @@ export function shownOf(
 /** The content of one page as ONE stream. §7.7.3.3 is explicit: an array of streams « shall be treated as a
  *  single stream », concatenated with white space between them — so the graphics state carries from one to the
  *  next, and reading them separately would reset the font at each boundary. */
-export function contentsOf(doc: PdfObjectsDocument, page: { dict: PdfDict }): Uint8Array {
+export function contentsOf(doc: PdfObjectsDocument, page: { dict: PdfDictionary }): Uint8Array {
   const contents = doc.resolve(page.dict.get("Contents"));
   if (contents === undefined) return new Uint8Array(0);
   const streams = contents.kind === "array" ? contents.items.map((item) => doc.resolve(item)) : [contents];

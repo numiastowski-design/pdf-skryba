@@ -22,6 +22,12 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 - The property names of the published objects (`ExtractOptions`, `PdfDocumentFacts`, `ReferenceTextRun`…) keep
   their names until 1.0.
 
+### Changed
+
+- About 200 names inside the reader, reachable from no entry, take the standard vocabulary. What 197 reference PDFs
+  publish is byte-identical to 0.10.2.
+- The type check now covers the development scripts under `tools/`.
+
 ## [0.10.2] - 2026-11-28
 
 ### Fixed
@@ -254,6 +260,7 @@ The registry also lists `0.0.0-stage` for each name, a placeholder npm creates f
 publishing. It is not a release.
 
 [Unreleased]: https://github.com/numiastowski-design/pdf-skryba
+
 [0.10.2]: https://www.npmjs.com/package/pdf-skryba/v/0.10.2
 [0.10.1]: https://www.npmjs.com/package/pdf-skryba/v/0.10.1
 [0.10.0]: https://www.npmjs.com/package/pdf-skryba/v/0.10.0

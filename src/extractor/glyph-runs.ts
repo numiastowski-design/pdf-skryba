@@ -57,7 +57,7 @@ const OVERLAP_EM = 0.05;
 const SAME_RELATIVE = 1e-3;
 
 export interface GlyphRunOptions {
-  /** The page's object id (`p<num>R<gen>`): a marked-content id is `<pageObjId>_mc<n>`. Without it a run
+  /** The page's object id (`p<num>R<gen>`): a marked-content id is `<pageObjectId>_mc<n>`. Without it a run
    *  has no `markedContentId`. */
   pageObjectId?: string | undefined;
   /** The page's view box `[x0, y0, x1, y1]` (`page.view`); glyphs outside it make no run. Without it nothing is cut. */

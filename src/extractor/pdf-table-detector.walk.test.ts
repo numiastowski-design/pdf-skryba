@@ -10,7 +10,7 @@ import { walkPage } from "./pdf-table-detector";
 type Op = { op: string; args: unknown };
 const path = (paint: string | undefined, subpaths: { x: number; y: number }[][]): Op => ({
   op: "constructPath",
-  args: { paintOp: 0, paint, subpaths },
+  args: { paintOperator: 0, paint, subpaths },
 });
 const box = (x: number, y: number, w: number, h: number) => [
   { x, y },

@@ -812,7 +812,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   };
   const fontScaleOf = createFontScaleReader(fontObjectOf);
   const symbolFontOf = createSymbolFontReader(symbolVerdict);
-  const pageObjId = pageObjectIdOf(entry);
+  const pageObjectId = pageObjectIdOf(entry);
   const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = entry.view;
 
   const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf);
@@ -820,14 +820,14 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const runs =
     glyphsUnavailable === undefined
       ? groupGlyphsIntoRuns(glyphs, {
-          pageObjectId: pageObjId,
+          pageObjectId,
           view: [x0, y0, x1, y1],
           normalize: normalizeUnicode,
           sameFont,
         })
       : [];
   resolveRunWeights(fontObjectOf, runs);
-  const reference = glyphsUnavailable === undefined ? buildReferenceTextRuns(glyphs, pageObjId) : [];
+  const reference = glyphsUnavailable === undefined ? buildReferenceTextRuns(glyphs, pageObjectId) : [];
   // What the caller will never ask for is not kept: the runs and the reference are built, and the second pass reads `ops` and `glyphs` only for a
   // page its predicates select. Held for every page until the end, they were a few hundred megabytes on a long text document.
   return {

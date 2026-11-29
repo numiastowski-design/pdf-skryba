@@ -31,7 +31,7 @@ const box = (name: string, ref: string, xMin = 0): BlockImage => ({
   ref,
   name,
   drawnWidth: 100,
-  isArtifact: false,
+  artifact: false,
 });
 
 type Pixels = { width: number; height: number; format: "gray-1" | "rgb-24" | "rgba-32"; data: ArrayLike<number> };
