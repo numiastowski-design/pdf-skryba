@@ -341,9 +341,11 @@ export function remember<K, V>(cache: Map<K, V>, key: K, value: V, max: number):
 /** The decryptor read ONCE, its refusal KEPT: without keeping it, the second call would find no decryptor, take the
  *  clear-document path and decode ciphertext as if it were plain — plausible-looking wrong bytes, the one thing this
  *  module promises never to produce.
- *  WHILE IT IS BUILT (`isBuilding`), what it is built from is read WITHOUT it: the `/Encrypt` dictionary's values and
- *  the trailer's `/ID`, direct or indirect, since the key is derived from them — ISO 32000-1 §7.6.1 (the strings of
- *  the encryption dictionary are not encrypted), §7.5.5 and §14.4 (`/ID`, which enters the key, §7.6.3.3). Only a
+ *  WHILE IT IS BUILT (`isBuilding`), every object the build reads is read WITHOUT it — the indirect objects the
+ *  `/Encrypt` dictionary's entries and the trailer's `/ID` name, since the key is derived from them: ISO 32000-1 §7.6.1
+ *  (the strings of the encryption dictionary are not encrypted), §7.5.5 and §14.4 (`/ID`, which enters the key,
+ *  §7.6.3.3). Those plain reads serve THE BUILD ONLY (`buildObjects`): an entry may name any object, and once the
+ *  decryptor exists, a read of that object decrypts it. The `/Encrypt` dictionary's own object is plain for good. Only a
  *  GENUINE LOOP refuses (`encrypt-reentrant`, a refusal for security: a file shaped so that decrypting is needed to
  *  read what the decryptor needs, not one that wants a password): a stream of the file decoded while the decryptor is
  *  built (an object stream holding one of those values), or the object whose read asked for the decryptor reached
@@ -486,6 +488,11 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
   const spend = createDocumentBudget();
   const xref: Xref = readXref(bytes, spend);
   const objects = new Map<number, PdfValue | undefined>();
+  /** The objects read WITHOUT decryption while the decryptor is built (`memoizeDecryptor`), for that build only: once
+   *  the decryptor exists, a read of the same object reads and decrypts it again. Kept apart from `objects`, because
+   *  an `/Encrypt` entry may name ANY object (`/EncryptMetadata 6 0 R`, a reader falling back on a wrong type), and its
+   *  plain read must never become that object (fourth counter-review of formes-1.0.2). */
+  const buildObjects = new Map<number, PdfValue | undefined>();
   /** The objects whose read failed, and the refusal each threw (`objectOf`). */
   const failed = new Map<number, PdfObjectsRefusal>();
   const containers = new Map<number, ObjectStreamMembers>();
@@ -582,6 +589,7 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
    *  ours. */
   function objectOf(objectNumber: number): PdfValue | undefined {
     if (objects.has(objectNumber)) return objects.get(objectNumber);
+    if (decryptor.isBuilding() && buildObjects.has(objectNumber)) return buildObjects.get(objectNumber);
     const failure = failed.get(objectNumber);
     if (failure !== undefined) throw failure;
     const entry = xref.entries.get(objectNumber);
@@ -610,7 +618,10 @@ export function openPdfObjects(bytes: Uint8Array): PdfObjectsDocument {
         entry.kind === "offset"
           ? objectAtOffset(objectNumber, entry.offset, entry.generationNumber)
           : objectInContainer(objectNumber, entry.container);
-      objects.set(objectNumber, value);
+      // Read for the decryptor, without it: kept for its build only. The `/Encrypt` dictionary's own object is plain
+      // by the norm (§7.6.1), and kept.
+      if (decryptor.isBuilding() && objectNumber !== encryptObjectNumber) buildObjects.set(objectNumber, value);
+      else objects.set(objectNumber, value);
       return value;
     } finally {
       reading.delete(objectNumber);

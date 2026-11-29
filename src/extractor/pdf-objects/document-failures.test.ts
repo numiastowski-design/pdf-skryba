@@ -54,16 +54,21 @@ describe("a refusal that depends on the path is not the object's own", () => {
   });
 });
 
-/** A clear one-page PDF showing « Hello secret », encrypted with RC4 (40 bits, empty passwords) by the test writer. */
+/** A clear one-page PDF showing « Hello secret », its `/Info` (object 6) titled « Visible secret », encrypted with RC4
+ *  (40 bits, empty passwords) by the test writer. */
 function encryptedHello(): Uint8Array {
   const content = "BT /F1 12 Tf 72 700 Td (Hello secret) Tj ET";
-  const clear = pdfOf([
-    "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
-    "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-  ]);
+  const clear = pdfOf(
+    [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
+      "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+      "<< /Title (Visible secret) >>",
+    ],
+    " /Info 6 0 R",
+  );
   const security: Rc4Security = {
     revision: 2,
     lengthBits: 40,
@@ -147,6 +152,42 @@ describe("what the decryptor is built from is read without it (ISO 32000-1 §7.6
       return trailer;
     });
     expect(shownText(bytes)).toBe("Hello secret");
+  });
+});
+
+describe("an object read for the decryptor is decrypted when read for itself (fourth counter-review)", () => {
+  /** The `/Title` of object 6, as text, read after the pages, as a reading does: the decryptor is built while the
+   *  catalog is read. (Read FIRST, object 6 would be the object whose read asked for the decryptor, named by
+   *  `/Encrypt` again: the loop `encrypt-reentrant` refuses, like `/O 1 0 R`.) */
+  const titleOf = (bytes: Uint8Array): string => {
+    const doc = openPdfObjects(bytes);
+    doc.readPages();
+    const value = doc.resolveDictionary(ref(6))?.get("Title");
+    return value?.kind === "string" ? Buffer.from(value.bytes).toString("latin1") : "";
+  };
+
+  it("the control: the /Info title reads", () => {
+    expect(titleOf(encryptedHello())).toBe("Visible secret");
+  });
+
+  // `/EncryptMetadata 6 0 R`: the build follows it (revision 2 ignores it for the key), reads object 6 without
+  // decryption — and that plain read must not become object 6.
+  it("an /Encrypt entry (/EncryptMetadata) naming the /Info: its title is still decrypted", () => {
+    const original = encryptedHello();
+    const doc = openPdfObjects(original);
+    const encrypt = doc.resolveDictionary(doc.readTrailer().get("Encrypt"))!;
+    const string = (key: string): Uint8Array => {
+      const value = doc.resolve(encrypt.get(key));
+      return value?.kind === "string" ? value.bytes : new Uint8Array(0);
+    };
+    const encryptRef = doc.readTrailer().get("Encrypt") as { objectNumber: number };
+    const dict = `<< /Filter /Standard /V 1 /R 2 /Length 40 /O ${hexOf(string("O"))} /U ${hexOf(string("U"))} /P -4 /EncryptMetadata 6 0 R >>`;
+    const bytes = relaid(original, (objects, trailer) => {
+      objects.set(encryptRef.objectNumber, dict);
+      return trailer;
+    });
+    expect(Buffer.from(bytes).toString("latin1")).toContain("/EncryptMetadata 6 0 R");
+    expect(titleOf(bytes)).toBe("Visible secret");
   });
 });
 
