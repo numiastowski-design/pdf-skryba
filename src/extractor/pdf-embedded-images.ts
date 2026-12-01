@@ -10,7 +10,7 @@
  *  on the page (`extractor/pdf.ts`).
  *
  *  FAILS CLOSED. Any unhandled shape — CMYK, indexed palette, image mask, `/Decode`, TIFF predictor, depth other than
- *  8 bits, JPEG with a soft mask — returns `undefined`. An approximate image would be plausible and wrong.
+ *  8 bits, JPEG with a soft mask, JPEG of a format our decoder does not read — returns `undefined`. An approximate image would be plausible and wrong.
  */
 import { inflateSync } from "node:zlib";
 
@@ -28,6 +28,7 @@ import {
   isImageSizeAllowed,
 } from "./pdf-image-pixels";
 import { MAX_DOCUMENT_BYTES } from "./pdf-objects/bounds";
+import { findJpegFormatRefusal, readJpegFrame } from "./codecs/jpeg/format";
 import { resolveDocumentCache, type DocumentCache } from "./document-cache";
 
 const EMBEDDED_IMAGE_KEY = Symbol("embedded picture");
@@ -271,6 +272,11 @@ function readJpegAsIs(
   // producer. The abstention hands control back to `extractPdf`, which goes back through the pixels that OUR
   // reader decodes (`pdf-images.ts`).
   if (!(raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff)) return undefined;
+  // Nor a JPEG whose format our decoder does not read (arithmetic-coded, lossless, hierarchical, 12-bit, more than
+  // four components): a viewer may not display it either, and what we cannot check we do not publish. The picture
+  // goes to our decoder, which refuses it, and is counted unreadable, cause `codec` (`codecs/jpeg/format.ts`).
+  const frame = readJpegFrame(raw);
+  if (frame !== undefined && findJpegFormatRefusal(frame) !== undefined) return undefined;
   // A view only under the DCT filter alone: a chain (`[/FlateDecode /DCTDecode]`) inflated these bytes just now.
   const isViewOfFile = !isEncrypted && readSingleFilter(doc, stream.dictionary) === "DCTDecode";
   return {

@@ -684,7 +684,7 @@ function decodePicture(
   const image = painted.stencil
     ? decodeStencilImageObject(ctx.ourDoc, scope, rawName, { rgba: IMAGE_KIND.RGBA_32BPP }, painted.colour)
     : decodeCachedPicture(ctx, scope, name, stream);
-  return image === undefined ? { refusal: findPictureRefusal(ctx.ourDoc, stream.dictionary) } : { image };
+  return image === undefined ? { refusal: findPictureRefusal(ctx.ourDoc, stream) } : { image };
 }
 
 /** A picture that is not a stencil, decoded by the first decoder that reads it.

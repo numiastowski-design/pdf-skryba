@@ -16,7 +16,8 @@ import {
 } from "./codecs/jpeg/libjpeg-reference.test.support";
 import { repositoryJpegs } from "./codecs/jpeg/repo-jpegs.test.support";
 import { seededCoefficients } from "./codecs/jpeg/jpeg-builder.test.support";
-import { cmykToRgb, decodeJpegRgb, readJpegFrame } from "./pdf-image-pixels";
+import { readJpegFrame } from "./codecs/jpeg/format";
+import { cmykToRgb, decodeJpegRgb } from "./pdf-image-pixels";
 
 const sizeOf = (key: string): { width: number; height: number } | undefined => {
   if (key === "native") return undefined;

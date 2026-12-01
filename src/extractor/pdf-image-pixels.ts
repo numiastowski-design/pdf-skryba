@@ -61,34 +61,6 @@ export function isImageSizeAllowed(width: number, height: number): boolean {
   );
 }
 
-/** The component count and size a JPEG declares in its frame header (SOF), or `undefined` when none is found before
- *  the scan. */
-export function readJpegFrame(raw: Uint8Array): { components: number; width: number; height: number } | undefined {
-  // SOF0..SOF15 except DHT (C4), JPG (C8), DAC (CC): a frame header is FF Cn, length, precision, height, width, Nf.
-  let offset = 2;
-  while (offset + 4 <= raw.length) {
-    if (raw[offset] !== 0xff) return undefined;
-    const marker = raw[offset + 1]!;
-    if (marker === 0xda || marker === 0xd9) return undefined; // start of scan or end of image: no frame header before it
-    const length = (raw[offset + 2]! << 8) | raw[offset + 3]!;
-    if (length < 2) return undefined;
-    if (isStartOfFrameMarker(marker)) {
-      if (offset + 10 > raw.length) return undefined;
-      const height = (raw[offset + 5]! << 8) | raw[offset + 6]!;
-      const width = (raw[offset + 7]! << 8) | raw[offset + 8]!;
-      return { components: raw[offset + 9]!, width, height };
-    }
-    offset += 2 + length;
-  }
-  return undefined;
-}
-
-/** Whether a JPEG marker is a start of frame: the range SOF0..SOF15 (C0..CF), less the three markers of that range
- *  that are not frame headers, DHT (C4), JPG (C8) and DAC (CC). */
-function isStartOfFrameMarker(marker: number): boolean {
-  return marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-}
-
 /** The components the colour space declares (§8.6.4, §8.6.5.5): 4 for DeviceCMYK, 3 for DeviceRGB and ICCBased N = 3,
  *  1 for DeviceGray and ICCBased N = 1. `undefined` for any other space (not decoded here). */
 export function countColourSpaceComponents(doc: PdfObjectsDocument, space: PdfValue | undefined): number | undefined {

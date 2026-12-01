@@ -9,9 +9,11 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { buildJpeg, flatQuantTable } from "./codecs/jpeg/jpeg-builder.test.support";
 import { findPictureRefusal } from "./pdf-image-refusal";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
-import type { PdfDictionary, PdfValue } from "./pdf-objects/objects";
+import type { PictureRefusal } from "doc-ir";
+import type { PdfDictionary, PdfStream, PdfValue } from "./pdf-objects/objects";
 import { MAX_EMBEDDED_IMAGE_PIXELS } from "./pdf-image-pixels";
 
 const name = (value: string): PdfValue => ({ kind: "name", value });
@@ -36,40 +38,51 @@ const sound = (extra: [string, PdfValue][] = []): PdfDictionary =>
     ...extra,
   ]);
 
+/** The cause of a picture whose stream carries `dict` and, for a JPEG, the bytes `jpeg`. */
+const refusalOf = (dict: PdfDictionary, jpeg?: Uint8Array): PictureRefusal =>
+  findPictureRefusal(
+    { ...doc, readImageStream: () => ({ data: jpeg ?? new Uint8Array(0) }) } as unknown as PdfObjectsDocument,
+    {
+      kind: "stream",
+      dictionary: dict,
+      start: 0,
+      length: 0,
+    } as unknown as PdfStream,
+  );
+
 const stream = (dict: PdfDictionary): PdfValue =>
   ({ kind: "stream", dictionary: dict, start: 0, length: 0 }) as unknown as PdfValue;
 
 describe("pictureRefusalOf names one cause per picture", () => {
   it("a sound picture whose reading failed all the same is `bytes` — the residue, and the one worth looking at", () => {
-    expect(findPictureRefusal(doc, sound())).toBe("bytes");
+    expect(refusalOf(sound())).toBe("bytes");
   });
 
   it("JPEG 2000 and JBIG2 are `codec`: the written limit of the 05/10/2026, nothing to do about them", () => {
-    expect(findPictureRefusal(doc, sound([["Filter", name("JPXDecode")]]))).toBe("codec");
-    expect(findPictureRefusal(doc, sound([["Filter", name("JBIG2Decode")]]))).toBe("codec");
+    expect(refusalOf(sound([["Filter", name("JPXDecode")]]))).toBe("codec");
+    expect(refusalOf(sound([["Filter", name("JBIG2Decode")]]))).toBe("codec");
   });
 
   it("CCITT is NOT a codec cause: we decode it ourselves", () => {
-    expect(findPictureRefusal(doc, sound([["Filter", name("CCITTFaxDecode")]]))).toBe("bytes");
+    expect(refusalOf(sound([["Filter", name("CCITTFaxDecode")]]))).toBe("bytes");
   });
 
   it("a chain we refuse is `filters` — here an image filter that is not the last", () => {
-    expect(
-      findPictureRefusal(doc, sound([["Filter", { kind: "array", items: [name("DCTDecode"), name("FlateDecode")] }]])),
-    ).toBe("filters");
+    expect(refusalOf(sound([["Filter", { kind: "array", items: [name("DCTDecode"), name("FlateDecode")] }]]))).toBe(
+      "filters",
+    );
   });
 
   it("a chain we DO undo is not a cause at all: Flate then DCT reads", () => {
-    expect(
-      findPictureRefusal(doc, sound([["Filter", { kind: "array", items: [name("FlateDecode"), name("DCTDecode")] }]])),
-    ).toBe("bytes");
+    expect(refusalOf(sound([["Filter", { kind: "array", items: [name("FlateDecode"), name("DCTDecode")] }]]))).toBe(
+      "bytes",
+    );
   });
 
   it("past the pixel bound it is `too-large`", () => {
     const side = Math.ceil(Math.sqrt(MAX_EMBEDDED_IMAGE_PIXELS)) + 1;
     expect(
-      findPictureRefusal(
-        doc,
+      refusalOf(
         sound([
           ["Width", num(side)],
           ["Height", num(side)],
@@ -79,8 +92,8 @@ describe("pictureRefusalOf names one cause per picture", () => {
   });
 
   it("a stencil `/Mask`, or an `/SMask` we cannot read, is `mask`", () => {
-    expect(findPictureRefusal(doc, sound([["Mask", num(1)]]))).toBe("mask");
-    expect(findPictureRefusal(doc, sound([["ImageMask", { kind: "bool", value: true }]]))).toBe("mask");
+    expect(refusalOf(sound([["Mask", num(1)]]))).toBe("mask");
+    expect(refusalOf(sound([["ImageMask", { kind: "bool", value: true }]]))).toBe("mask");
     // A soft mask in JPEG 2000: a stream, and one `isMaskSupported` refuses.
     const badMask = stream(
       new Map<string, PdfValue>([
@@ -89,7 +102,7 @@ describe("pictureRefusalOf names one cause per picture", () => {
         ["Filter", name("JPXDecode")],
       ]),
     );
-    expect(findPictureRefusal(doc, sound([["SMask", badMask]]))).toBe("mask");
+    expect(refusalOf(sound([["SMask", badMask]]))).toBe("mask");
   });
 
   it("an `/SMask` we DO read is not a cause", () => {
@@ -100,20 +113,18 @@ describe("pictureRefusalOf names one cause per picture", () => {
         ["Filter", name("FlateDecode")],
       ]),
     );
-    expect(findPictureRefusal(doc, sound([["SMask", goodMask]]))).toBe("bytes");
+    expect(refusalOf(sound([["SMask", goodMask]]))).toBe("bytes");
   });
 
   it("a size that is MISSING is `shape`, not `too-large`: nothing was measured", () => {
     const noSize = new Map([...sound()].filter(([key]) => key !== "Width"));
-    expect(findPictureRefusal(doc, noSize)).toBe("shape");
+    expect(refusalOf(noSize)).toBe("shape");
   });
 
   it("a colour space, a depth or a `/Decode` we do not handle is `shape`", () => {
-    expect(findPictureRefusal(doc, sound([["ColorSpace", name("DeviceCMYK")]]))).toBe("shape");
-    expect(findPictureRefusal(doc, sound([["BitsPerComponent", num(16)]]))).toBe("shape");
-    expect(findPictureRefusal(doc, sound([["Decode", { kind: "array", items: [num(0), num(1), num(0)] }]]))).toBe(
-      "shape",
-    );
+    expect(refusalOf(sound([["ColorSpace", name("DeviceCMYK")]]))).toBe("shape");
+    expect(refusalOf(sound([["BitsPerComponent", num(16)]]))).toBe("shape");
+    expect(refusalOf(sound([["Decode", { kind: "array", items: [num(0), num(1), num(0)] }]]))).toBe("shape");
   });
 
   it("the most specific cause wins: a JPX picture that is ALSO too large says `codec`", () => {
@@ -123,6 +134,29 @@ describe("pictureRefusalOf names one cause per picture", () => {
       ["Width", num(side)],
       ["Height", num(side)],
     ]);
-    expect(findPictureRefusal(doc, dict)).toBe("codec");
+    expect(refusalOf(dict)).toBe("codec");
+  });
+});
+
+describe("a JPEG's cause, read from its frame header", () => {
+  const jpeg = (overrides: Partial<Parameters<typeof buildJpeg>[0]>): Uint8Array =>
+    buildJpeg({
+      width: 10,
+      height: 10,
+      components: [1, 2, 3].map((id) => ({ id, h: 1, v: 1, tq: 0 })),
+      quantTables: new Map([[0, flatQuantTable(1)]]),
+      coefficient: () => 0,
+      ...overrides,
+    });
+  const dct = sound([["Filter", name("DCTDecode")]]);
+
+  it("a format our decoder does not read (arithmetic-coded, 12-bit) is `codec`", () => {
+    expect(refusalOf(dct, jpeg({ frameMarker: 0xc9 }))).toBe("codec");
+    expect(refusalOf(dct, jpeg({ precision: 12 }))).toBe("codec");
+  });
+
+  it("a format we read, or bytes with no frame header, stay `bytes`", () => {
+    expect(refusalOf(dct, jpeg({}))).toBe("bytes");
+    expect(refusalOf(dct, Uint8Array.from([1, 2, 3]))).toBe("bytes");
   });
 });

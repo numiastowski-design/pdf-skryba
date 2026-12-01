@@ -14,12 +14,12 @@ import {
   countColourSpaceComponents,
   decodeArrayOf,
   decodeSample,
-  readJpegFrame,
   readNumber,
   isImageSizeAllowed,
   decodeJpegRgb,
   unpackSamples,
 } from "./pdf-image-pixels";
+import { readJpegFrame } from "./codecs/jpeg/format";
 
 /** The filters of §7.4 that are NOT image filters and that our stream reader undoes itself, so a mask coded with one of
  *  them reaches us as plain samples. Held by a test (`pdf-flate-images.test.ts`: a RunLength-coded mask), not by this

@@ -10,6 +10,7 @@ import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDictionary, PdfStream } from "./pdf-objects/objects";
 import type { PictureScope } from "./pdf-image-pixels";
+import { findJpegFormatRefusal, readJpegFrame } from "./codecs/jpeg/format";
 import type { DecodedImageObject } from "./pdf-ccitt-images";
 import { resampleSoftMaskAlpha, isMaskSupported } from "./pdf-smask";
 import {
@@ -17,7 +18,6 @@ import {
   countColourSpaceComponents,
   decodeArrayOf,
   readEntry,
-  readJpegFrame,
   readName,
   readNumber,
   isImageSizeAllowed,
@@ -96,6 +96,9 @@ export function decodeJpegImageObject(
   const frame = readJpegFrame(raw);
   if (frame === undefined || frame.components !== colourComponents || !isImageSizeAllowed(frame.width, frame.height))
     return undefined;
+  // A format our decoder does not read is refused here, before any pixel: its cause is then `codec`
+  // (`pdf-image-refusal.ts`), not the `bytes` of a failed decode.
+  if (findJpegFormatRefusal(frame) !== undefined) return undefined;
   const ref = readObjectReferenceKey(declared);
   const readAlpha =
     softMaskStream !== undefined ? () => resampleSoftMaskAlpha(doc, softMaskStream, width, height) : undefined;

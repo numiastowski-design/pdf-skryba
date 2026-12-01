@@ -3,7 +3,9 @@
  *  nowhere to look.
  *  🔴 WHAT THIS MODULE IS, AND WHAT IT IS NOT. The cause is READ FROM THE IMAGE DICTIONARY (ISO 32000-1 §8.9.5), with
  *  the very predicates the decoders decide on (`readImageFilter`, `findFilterChainRefusal`, `isImageSizeAllowed`, `isMaskSupported`,
- *  `countColourSpaceComponents`, `decodeArrayOf`) — it is NOT a message a decoder hands back. Two consequences, both written:
+ *  `countColourSpaceComponents`, `decodeArrayOf`), and for a JPEG from its FRAME HEADER, the JPEG's own declaration
+ *  (`findJpegFormatRefusal`, the predicate the JPEG paths decide on) — it is NOT a message a decoder hands back. Two
+ *  consequences, both written:
  *  a cause cannot drift from the decoders as long as it calls their predicates (and a test holds `findFilterChainRefusal`
  *  against `decodeToImageFilter`), but a picture whose every DECLARATION is one we handle and which failed all the
  *  same — a truncated stream, a zlib error, a budget spent — is `bytes`, the honest residue. `bytes` means « look,
@@ -14,7 +16,9 @@
 import type { PictureRefusal } from "doc-ir";
 import { findFilterChainRefusal } from "./pdf-objects/streams";
 import { readImageFilter, type PdfObjectsDocument } from "./pdf-objects/document";
-import type { PdfDictionary } from "./pdf-objects/objects";
+import type { PdfDictionary, PdfStream } from "./pdf-objects/objects";
+import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
+import { findJpegFormatRefusal, readJpegFrame } from "./codecs/jpeg/format";
 import {
   countColourSpaceComponents,
   decodeArrayOf,
@@ -41,12 +45,29 @@ function isShapeSupported(doc: PdfObjectsDocument, dict: PdfDictionary): boolean
   return decodeArrayOf(doc, dict, components) !== null;
 }
 
+/** Whether the picture is a JPEG whose format, read from its frame header, our decoder does not read
+ *  (`codecs/jpeg/format.ts`). The one cause read from the bytes rather than the dictionary: the header is the
+ *  JPEG's own declaration. Bytes that cannot be read decide nothing here. */
+function isJpegFormatRefused(doc: PdfObjectsDocument, stream: PdfStream): boolean {
+  let raw: Uint8Array;
+  try {
+    raw = doc.readImageStream(stream).data;
+  } catch (error) {
+    rethrowSecurityRefusal(error);
+    return false;
+  }
+  const frame = readJpegFrame(raw);
+  return frame !== undefined && findJpegFormatRefusal(frame) !== undefined;
+}
+
 /** Why this picture is not read, from what it declares. The order is from the most specific to the most general, so
  *  that a JPX picture that is ALSO too large is named by its filter: that is the fact that decides it. */
-export function findPictureRefusal(doc: PdfObjectsDocument, dict: PdfDictionary): PictureRefusal {
+export function findPictureRefusal(doc: PdfObjectsDocument, stream: PdfStream): PictureRefusal {
+  const dict = stream.dictionary;
   const filter = readImageFilter(doc, dict);
   if (filter !== undefined && UNDECODED_IMAGE_FILTERS.has(filter)) return "codec";
   if (findFilterChainRefusal(dict) !== undefined) return "filters";
+  if (filter === "DCTDecode" && isJpegFormatRefused(doc, stream)) return "codec";
   const width = readNumber(doc.resolve(dict.get("Width")));
   const height = readNumber(doc.resolve(dict.get("Height")));
   // A size that is MISSING is not a size that is too big: it is a declaration we cannot read, which is `shape`.
