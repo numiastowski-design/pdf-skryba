@@ -120,7 +120,8 @@ export function renderPageTables(
   const asBlocks = (segment: PdfTextRun[][], isClassified = true): IRBlock[] =>
     paragraphsFromSegment(
       segment,
-      { isBold, wordWidthAt, markerBefore, headingLevelOf, centredContainer },
+      // A page with a table is read as a table: no small block moves below its neighbours (`pdf-side-blocks.ts`).
+      { isBold, wordWidthAt, markerBefore, headingLevelOf, centredContainer, movesSideBlocks: false },
       isClassified,
     );
   const prose = (items: readonly PdfTextRun[]): IRBlock[] => {

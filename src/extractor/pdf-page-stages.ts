@@ -232,7 +232,7 @@ const flowingPage: PageStage = {
         // The plan carries every cut of the document, not the dominant one alone: a four-column page has three.
         laid.planner,
         { layout: page.bandLayout, framed: page.framed, frames: laid.frames },
-        (segment) =>
+        (segment, reading) =>
           paragraphsFromSegment(segment, {
             isBold: page.isBold,
             wordWidthAt: laid.wordWidthAt,
@@ -241,6 +241,8 @@ const flowingPage: PageStage = {
             isSmallSize: page.isSmallSize,
             centredContainer: laid.centredContainer,
             asidePicture: asidePictureReader(laid.imageCandidates),
+            // A page with column cuts is read in columns: no small block moves below its neighbours there.
+            movesSideBlocks: (reading?.movesSideBlocks ?? true) && laid.planner.cuts.length === 0,
           }),
         page.declaredRank,
       ),

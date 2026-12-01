@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Line } from "./pdf-model";
+import { paragraphsFromLines } from "./pdf-paragraphs";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 
 /** A line as the paragraph builder reads it; only text, baseline, size and edges matter here. */
@@ -61,5 +62,25 @@ describe("sideBlocksBelowTheirNeighbours (01/12/2026)", () => {
   it("leaves a single small line alone: a block is two lines or more", () => {
     const page = cover().filter((l) => l.text !== "ÉPISODE");
     expect(texts(sideBlocksBelowTheirNeighbours(page))).toEqual(texts(page));
+  });
+});
+
+describe("the side-block rule in the paragraphs (01/12/2026, the owner: not on a page read in columns or as a table)", () => {
+  /** The cover's lines with their text runs, as the paragraph builder needs them. */
+  const withRuns = (): Line[] => cover().map((l) => ({ ...l, runs: [{ text: l.text, isBold: false }] }));
+  const order = (sideBlocks: boolean): string[] =>
+    paragraphsFromLines(withRuns(), undefined, undefined, undefined, undefined, sideBlocks).flatMap((block) =>
+      "inlines" in block ? [block.inlines.map((inline) => inline.text).join("")] : [],
+    );
+
+  it("moves the small block below the title on a page read in one piece", () => {
+    const blocks = order(true);
+    expect(blocks.indexOf("NEUVIÈME ÉPISODE")).toBeGreaterThan(blocks.indexOf("ÉCRIVAINS"));
+  });
+
+  it("🔴 leaves the lines in reading order when the page is read in columns or as a table", () => {
+    const blocks = order(false);
+    expect(blocks.indexOf("NEUVIÈME ÉPISODE")).toBeLessThan(blocks.indexOf("DES"));
+    expect(blocks.indexOf("NEUVIÈME ÉPISODE")).toBeGreaterThan(-1);
   });
 });

@@ -426,9 +426,11 @@ export const paragraphsFromLines = (
   /** The left edge of the picture this line runs beside, or nothing (`fallsShortBesideAPicture`). Lines returning the
    *  same edge are measured against each other. Absent, the segment's margin decides for every line, as before. */
   asidePicture?: (line: Line) => number | undefined,
+  /** Does a small block set beside a bigger one move below it (`pdf-side-blocks.ts`)? Off on a page read in columns or
+   *  as a table (the owner, 01/12/2026): there the « bigger » lines are a neighbouring column, not a title. */
+  movesSideBlocks = true,
 ): IRBlock[] => {
-  // A small block set beside a bigger one is read below it (`pdf-side-blocks.ts`), before any paragraph is made.
-  const lines = sideBlocksBelowTheirNeighbours(givenLines);
+  const lines = movesSideBlocks ? sideBlocksBelowTheirNeighbours(givenLines) : givenLines;
   const measures = measureSegment(lines);
   const asideLimitOf = asideLimitsOf(lines, asidePicture, measures.marginRight);
   const policy: HeadingPolicy = { headingLevelOf, isSmallSize };
@@ -629,6 +631,8 @@ export interface SegmentReading {
   centredContainer: ((line: Line, next: Line, segment: readonly Line[]) => number | undefined) | undefined;
   /** The picture a line runs beside (`asidePictureReader`). Absent, the segment's margin decides for every line. */
   asidePicture?: ((line: Line) => number | undefined) | undefined;
+  /** False on a page read in columns or as a table: no small block moves below its neighbours there. Absent, true. */
+  movesSideBlocks?: boolean | undefined;
 }
 
 /** THE PICTURE A LINE RUNS BESIDE, identified by its left edge: one whose box holds the line's baseline and which
@@ -652,4 +656,5 @@ export const paragraphsFromSegment = (
     reading.centredContainer,
     shouldClassifyTextSizes ? reading.isSmallSize : undefined,
     reading.asidePicture,
+    reading.movesSideBlocks ?? true,
   );

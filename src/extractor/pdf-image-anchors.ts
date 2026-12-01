@@ -873,7 +873,9 @@ export function readPageWithImages(
   /** 🔴 WHAT THE PAGE'S BANDS BECOME (`BandLayout`) and their framed blocks.
    *  ⚠️ WRITTEN LIMIT: no effect on a TAGGED page, which keeps its reading in the declared order. */
   rendering: BandRendering,
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
+  /** The blocks of a segment. `movesSideBlocks: false` when the segment is read as a table cell (text beside a picture):
+   *  no small block moves below its neighbours there (`pdf-side-blocks.ts`). */
+  toBlocks: (segment: PdfTextRun[][], reading?: { readonly movesSideBlocks: boolean }) => IRBlock[],
   /** The rank the document's own structure tree gives a cycle, when the page
    *  is tagged and its tree accounts for all of its text — see
    *  `./pdf-reading-order`. Absent on every untagged page, which is most of
@@ -883,7 +885,8 @@ export function readPageWithImages(
   // A picture with text beside it is a cell, not an insertion point: inserted between two lines, it cuts a sentence
   // that runs along its whole height, and no frontier value changes that. It becomes a two-cell row with the text it
   // runs along. Both paths go through here, so a tagged page is treated like any other.
-  const aside = findAsideFigures(items, anchors, toBlocks);
+  // Text beside a picture is published as a table row: read there as a table cell.
+  const aside = findAsideFigures(items, anchors, (segment) => toBlocks(segment, { movesSideBlocks: false }));
   const flow = aside.taken.size === 0 ? items : items.filter((run) => !aside.taken.has(run));
   const free =
     aside.figures.length === 0
@@ -902,7 +905,7 @@ export function readPageWithImages(
     (chunk) => {
       const read = plan.declared(chunk, declaredRank);
       chunkRanks.push(computeLineRanks(read, declaredRank));
-      return read.flatMap(toBlocks);
+      return read.flatMap((segment) => toBlocks(segment));
     },
     figures,
   );
