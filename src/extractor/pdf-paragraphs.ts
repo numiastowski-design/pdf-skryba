@@ -17,6 +17,7 @@
  * decide, faithful to the proportions of the page, even if that invents headings.
  */
 
+import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
 import { CUT_MARK, isCutAcrossLines } from "../layout/cut-word";
@@ -388,7 +389,7 @@ const startsParagraph = (previous: Line | undefined, line: Line, context: Segmen
 
 /** The blocks of one segment of lines: paragraphs and headings, then the consecutive items gathered into lists. */
 export const paragraphsFromLines = (
-  lines: Line[],
+  givenLines: Line[],
   /** The heading level of a font size, or nothing. Absent, the function returns exactly what it returned before
    *  headings were detected. */
   headingLevelOf?: (size: number) => HeadingLevel | undefined,
@@ -401,6 +402,8 @@ export const paragraphsFromLines = (
    *  same edge are measured against each other. Absent, the segment's margin decides for every line, as before. */
   asidePicture?: (line: Line) => number | undefined,
 ): IRBlock[] => {
+  // A small block set beside a bigger one is read below it (`pdf-side-blocks.ts`), before any paragraph is made.
+  const lines = sideBlocksBelowTheirNeighbours(givenLines);
   const measures = measureSegment(lines);
   const asideLimitOf = asideLimitsOf(lines, asidePicture, measures.marginRight);
   const policy: HeadingPolicy = { headingLevelOf, isSmallSize };
