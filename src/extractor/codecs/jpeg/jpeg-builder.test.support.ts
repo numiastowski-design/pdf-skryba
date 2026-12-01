@@ -114,11 +114,28 @@ const segment = (marker: number, payload: readonly number[]): number[] => [
   ...payload,
 ];
 
+/** The builder's two Huffman tables: code-length counts (16) and symbol values, as a DHT segment carries them. */
+export const BUILDER_TABLES = {
+  dcCounts: Array.from({ length: 16 }, (_, length) => (length === 3 ? DC_SYMBOLS : 0)),
+  dcValues: Array.from({ length: DC_SYMBOLS }, (_, value) => value),
+  acCounts: Array.from({ length: 16 }, (_, length) => (length === 7 ? AC_SYMBOLS.length : 0)),
+  acValues: AC_SYMBOLS,
+};
+
 function huffmanSegment(): number[] {
-  const dcCounts = Array.from({ length: 16 }, (_, length) => (length === 3 ? DC_SYMBOLS : 0));
-  const acCounts = Array.from({ length: 16 }, (_, length) => (length === 7 ? AC_SYMBOLS.length : 0));
-  const dcValues = Array.from({ length: DC_SYMBOLS }, (_, value) => value);
-  return segment(0xc4, [0x00, ...dcCounts, ...dcValues, 0x10, ...acCounts, ...AC_SYMBOLS]);
+  const { dcCounts, dcValues, acCounts, acValues } = BUILDER_TABLES;
+  return segment(0xc4, [0x00, ...dcCounts, ...dcValues, 0x10, ...acCounts, ...acValues]);
+}
+
+/** The offset of the first byte of coded data of scan number `scan` (0-based) of a built JPEG. */
+export function scanDataOffset(bytes: Uint8Array, scan: number): number {
+  let seen = 0;
+  for (let offset = 2; offset + 3 < bytes.length; offset += 1) {
+    if (bytes[offset] !== 0xff || bytes[offset + 1] !== 0xda) continue;
+    if (seen === scan) return offset + 2 + ((bytes[offset + 2]! << 8) | bytes[offset + 3]!);
+    seen += 1;
+  }
+  throw new Error(`scan ${scan} not found`);
 }
 
 interface Geometry {

@@ -1,0 +1,237 @@
+/** Our JPEG decoder for sequential Huffman frames (T.81 baseline SOF0 and extended SOF1, 8-bit), giving the raw
+ *  components the vendored decoder's `decodeRaw` gives, byte for byte: same samples, same resampling to a requested
+ *  size, same `ycck` and `transform` flags, same limits.
+ *  Decides: the order of the markers (T.81 B.2: SOI, then tables, frame, scans, EOI) and what is handed back by
+ *  `JpegNotHandledError` for the vendored decoder to decode: a progressive, lossless, hierarchical or arithmetic-coded
+ *  frame, a precision other than 8, more than four components, a component scanned twice or never, a table missing at
+ *  its scan or redefined after it, any marker not listed here. Its own rules, where the vendored decoder's are odd, are
+ *  the vendored decoder's: a frame or scan header read by its fields, the last APP14 Adobe marker deciding the
+ *  transform, fill bytes (0xffff) and 0xff00 between segments passed.
+ *  Memory: a baseline scan holds no coefficient of the whole picture; when its first scan holds every component, rows
+ *  are written as each MCU row is decoded (`picture-output.ts`).
+ *  NOT here: the scans (`baseline-scan.ts`), the segments (`segments.ts`), the budget (`memory-budget.ts`). */
+
+import { decodeBaselineScan, type ScanMember } from "./baseline-scan";
+import { JpegDataError, JpegNotHandledError } from "./errors";
+import { frameGeometry, type Frame } from "./frame";
+import type { HuffmanTable } from "./huffman";
+import { MemoryBudget } from "./memory-budget";
+import { PictureOutput, type UnitMember } from "./picture-output";
+import {
+  adobeTransformOf,
+  readDataBlock,
+  readFrameHeader,
+  readHuffmanTables,
+  readQuantizationTables,
+  readScanHeader,
+  SegmentCursor,
+  type ScanComponentHeader,
+} from "./segments";
+
+export interface BaselineDecodeOptions {
+  /** For three components without an Adobe marker: whether the data are YCbCr (default true). For four components it
+   *  is not used: the vendored decoder needs the Adobe marker there. */
+  readonly colorTransform?: boolean;
+  /** The size the components are resampled to; absent or 0: the JPEG's own. */
+  readonly width?: number;
+  readonly height?: number;
+  readonly maxResolutionInMP?: number;
+  readonly maxMemoryUsageInMB?: number;
+}
+
+/** The raw components of a JPEG, `numComponents` bytes per pixel, before any colour conversion (`RawJpeg` of the
+ *  vendored decoder's declarations). */
+export interface RawComponents {
+  readonly width: number;
+  readonly height: number;
+  readonly numComponents: number;
+  /** Four components with a colour transform: the data are YCCK. */
+  readonly ycck: boolean;
+  /** Three components: true when the data are YCbCr, to convert to RGB. */
+  readonly transform: boolean;
+  readonly data: Uint8Array;
+}
+
+const SOI = 0xffd8;
+const EOI = 0xffd9;
+const DEFAULT_MAX_RESOLUTION_MP = 100;
+const DEFAULT_MAX_MEMORY_MB = 512;
+
+/** Whether a marker is an APPn (0xffe0..0xffef) or a comment (0xfffe): a block skipped by its length. */
+const isSkippedBlock = (marker: number): boolean => (marker >= 0xffe0 && marker <= 0xffef) || marker === 0xfffe;
+
+/** Whether a marker is a start of frame this decoder does not take: SOF3, SOF5..7, SOF9..11, SOF13..15. */
+const isOtherFrame = (marker: number): boolean =>
+  marker >= 0xffc3 && marker <= 0xffcf && marker !== 0xffc4 && marker !== 0xffc8 && marker !== 0xffcc;
+
+class BaselineDecode {
+  private readonly quantization: (Int32Array | undefined)[] = [];
+  private readonly usedQuantization = new Set<number>();
+  private readonly dcTables: (HuffmanTable | undefined)[] = [];
+  private readonly acTables: (HuffmanTable | undefined)[] = [];
+  private readonly scanned = new Set<number>();
+  private readonly budget: MemoryBudget;
+  private frame: Frame | undefined;
+  private output: PictureOutput | undefined;
+  private outSize = { width: 0, height: 0 };
+  private resetInterval: number | undefined;
+  private adobeTransform: number | undefined;
+
+  constructor(
+    private readonly cursor: SegmentCursor,
+    private readonly options: BaselineDecodeOptions,
+  ) {
+    this.budget = new MemoryBudget((options.maxMemoryUsageInMB ?? DEFAULT_MAX_MEMORY_MB) * 1024 * 1024);
+  }
+
+  run(): RawComponents {
+    if (this.cursor.uint16() !== SOI) throw new JpegDataError("start-of-image");
+    for (let marker = this.cursor.uint16(); marker !== EOI; marker = this.cursor.uint16()) this.readSegment(marker);
+    return this.result();
+  }
+
+  private readSegment(marker: number): void {
+    const cursor = this.cursor;
+    if (isSkippedBlock(marker)) {
+      const block = readDataBlock(cursor);
+      if (marker === 0xffee) this.adobeTransform = adobeTransformOf(block) ?? this.adobeTransform;
+      return;
+    }
+    switch (marker) {
+      case 0xff00:
+        return;
+      case 0xffdb:
+        readQuantizationTables(cursor, (id, table) => this.defineQuantization(id, table));
+        return;
+      case 0xffc4:
+        readHuffmanTables(cursor, (tableClass, id, table, symbols) => {
+          this.budget.count(16 + symbols);
+          (tableClass === "dc" ? this.dcTables : this.acTables)[id] = table;
+        });
+        return;
+      case 0xffc0:
+      case 0xffc1:
+        this.readFrame();
+        return;
+      case 0xffc2:
+        throw new JpegNotHandledError("progressive");
+      case 0xffdd:
+        cursor.uint16();
+        this.resetInterval = cursor.uint16();
+        return;
+      case 0xffdc: // DNL: its line count is not read (the vendored decoder ignores it)
+        cursor.offset += 4;
+        return;
+      case 0xffda:
+        this.readScan();
+        return;
+      case 0xffff: // fill byte: keep the next 0xff as the start of a marker
+        if (cursor.data[cursor.offset] !== 0xff) cursor.offset -= 1;
+        return;
+      default:
+        throw new JpegNotHandledError(isOtherFrame(marker) ? "frame-type" : "unknown-marker");
+    }
+  }
+
+  private defineQuantization(id: number, table: Int32Array): void {
+    this.budget.count(256);
+    // The vendored decoder dequantizes with the LAST table of an id, after every scan; we dequantize during the scan.
+    const previous = this.quantization[id];
+    if (this.usedQuantization.has(id) && previous !== undefined && !table.every((value, i) => value === previous[i]))
+      throw new JpegNotHandledError("table-redefined");
+    this.quantization[id] = table;
+  }
+
+  private readFrame(): void {
+    if (this.frame !== undefined) throw new JpegNotHandledError("multiple-frames");
+    const header = readFrameHeader(this.cursor);
+    const maxPixels = (this.options.maxResolutionInMP ?? DEFAULT_MAX_RESOLUTION_MP) * 1000 * 1000;
+    if (header.width * header.height > maxPixels) throw new JpegDataError("resolution-limit");
+    if (header.precision !== 8) throw new JpegNotHandledError("precision");
+    const count = header.components.length;
+    if (count < 1 || count > 4) throw new JpegNotHandledError("component-count");
+    if (new Set(header.components.map((component) => component.id)).size !== count)
+      throw new JpegNotHandledError("duplicate-component");
+    if (header.width === 0 || header.height === 0) throw new JpegNotHandledError("output-size");
+    const frame = frameGeometry(header);
+    for (const component of frame.components)
+      this.budget.count(component.blocksPerColumnForMcu * component.blocksPerLineForMcu * 128);
+    this.frame = frame;
+  }
+
+  private readScan(): void {
+    const selectors = readScanHeader(this.cursor);
+    const frame = this.frame;
+    if (frame === undefined) throw new JpegNotHandledError("scan-before-frame");
+    const members = selectors.map((selector) => this.memberOf(frame, selector));
+    const indexes = new Set(members.map((member) => member.index));
+    if (members.length === 0 || indexes.size !== members.length || members.some((m) => this.scanned.has(m.index)))
+      throw new JpegNotHandledError("scan-layout");
+    const output = this.output ?? this.startOutput(frame, members.length === frame.components.length);
+    for (const member of members) {
+      this.scanned.add(member.index);
+      this.usedQuantization.add(member.component.quantizationId);
+    }
+    const single = members.length === 1;
+    const onUnit = (unit: number) => output.writeUnit(members, unit, single);
+    const result = decodeBaselineScan(this.cursor.data, this.cursor.offset, frame, members, this.resetInterval, onUnit);
+    // The units the scan did not reach (it ended on another marker) keep zero coefficients, as there.
+    const first = members[0]!.component;
+    const units = single ? first.blocksPerColumn : frame.mcusPerColumn;
+    for (let unit = result.unitsCompleted; unit < units; unit += 1) onUnit(unit);
+    this.cursor.offset = result.offset;
+  }
+
+  private memberOf(frame: Frame, selector: ScanComponentHeader): ScanMember & UnitMember {
+    const index = frame.components.findIndex((component) => component.id === selector.id);
+    const component = frame.components[index];
+    if (component === undefined) throw new JpegNotHandledError("scan-layout");
+    const dc = this.dcTables[selector.dcTable];
+    const ac = this.acTables[selector.acTable];
+    const quantization = this.quantization[component.quantizationId];
+    if (dc === undefined || ac === undefined || quantization === undefined)
+      throw new JpegNotHandledError("missing-table");
+    const rows = frame.components.length === 1 ? 1 : component.v;
+    return { component, index, dc, ac, quantization, band: new Int16Array(64 * rows * component.blocksPerLineForMcu) };
+  }
+
+  /** The output, sized at the first scan; the vendored decoder's count of its lines and output enters the budget. */
+  private startOutput(frame: Frame, streaming: boolean): PictureOutput {
+    const width = this.options.width || frame.width;
+    const height = this.options.height || frame.height;
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1)
+      throw new JpegNotHandledError("output-size");
+    for (const component of frame.components)
+      this.budget.count(component.blocksPerLine * 8 * component.blocksPerColumn * 8);
+    this.budget.count(width * height * frame.components.length);
+    this.outSize = { width, height };
+    this.output = new PictureOutput(frame, streaming, this.outSize);
+    return this.output;
+  }
+
+  private result(): RawComponents {
+    const frame = this.frame;
+    if (frame === undefined) throw new JpegDataError("no-frame");
+    if (this.output === undefined) throw new JpegNotHandledError("no-scan");
+    const count = frame.components.length;
+    if (this.scanned.size !== count) throw new JpegNotHandledError("scan-layout");
+    if (count === 4 && this.adobeTransform === undefined) throw new JpegNotHandledError("adobe-marker-missing");
+    const data = this.output.finish();
+    const transform = this.transformFlag(count);
+    return { ...this.outSize, numComponents: count, ycck: count === 4 && transform, transform, data };
+  }
+
+  /** The colour transform as the vendored decoder decides it: the Adobe marker's code when there is one; otherwise,
+   *  for three components the option (default true), for four the option (default false). */
+  private transformFlag(count: number): boolean {
+    if (count !== 3 && count !== 4) return false;
+    if (this.adobeTransform !== undefined) return this.adobeTransform !== 0;
+    return this.options.colorTransform ?? count === 3;
+  }
+}
+
+/** The raw components of a sequential 8-bit JPEG. Refused by `JpegNotHandledError` for what this decoder does not
+ *  take, by `JpegDataError` for a malformed stream or a limit. */
+export function decodeBaselineJpeg(data: Uint8Array, options: BaselineDecodeOptions = {}): RawComponents {
+  return new BaselineDecode(new SegmentCursor(data, 0), options).run();
+}
