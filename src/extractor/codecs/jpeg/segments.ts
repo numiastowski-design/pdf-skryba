@@ -124,9 +124,19 @@ export interface ScanComponentHeader {
   readonly acTable: number;
 }
 
-/** A scan header (SOS), its length field skipped; the spectral selection and successive approximation bytes are read
- *  and dropped (a sequential scan does not use them, nor does the vendored decoder). */
-export function readScanHeader(cursor: SegmentCursor): ScanComponentHeader[] {
+export interface ScanHeader {
+  readonly components: readonly ScanComponentHeader[];
+  /** Ss, Se: the first and last zigzag index of a progressive scan (0 and 63 in a sequential one). */
+  readonly spectralStart: number;
+  readonly spectralEnd: number;
+  /** Ah, Al: the successive approximation bit positions, before and in this scan. */
+  readonly approximationHigh: number;
+  readonly approximationLow: number;
+}
+
+/** A scan header (SOS), its length field skipped. A sequential scan does not use the spectral selection and successive
+ *  approximation bytes, nor does the vendored decoder for one. */
+export function readScanHeader(cursor: SegmentCursor): ScanHeader {
   cursor.uint16();
   const count = cursor.byte();
   const components: ScanComponentHeader[] = [];
@@ -135,6 +145,14 @@ export function readScanHeader(cursor: SegmentCursor): ScanComponentHeader[] {
     const tables = cursor.byte();
     components.push({ id, dcTable: tables >> 4, acTable: tables & 15 });
   }
-  cursor.offset += 3;
-  return components;
+  const spectralStart = cursor.byte();
+  const spectralEnd = cursor.byte();
+  const approximation = cursor.byte();
+  return {
+    components,
+    spectralStart,
+    spectralEnd,
+    approximationHigh: approximation >> 4,
+    approximationLow: approximation & 15,
+  };
 }

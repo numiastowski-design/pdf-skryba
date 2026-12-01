@@ -63,6 +63,13 @@ const LAYOUTS: [string, BuiltJpeg][] = [
     scans: [[1], [2, 3]],
   }),
   spec("extended sequential (SOF1)", { components: [one(1), one(2), one(3)], frameMarker: 0xc1 }),
+  spec("progressive grey", { components: [one(1)], progressive: true }),
+  spec("progressive YCbCr 4:2:0 with restarts", {
+    components: [one(1, 2, 2), one(2, 1, 1, 1), one(3, 1, 1, 1)],
+    progressive: true,
+    restartInterval: 3,
+  }),
+  spec("progressive YCCK", { components: [one(1), one(2), one(3), one(4)], adobeTransform: 2, progressive: true }),
 ];
 
 /** The sizes each layout is decoded at: native, half, and enlarged by half. */
@@ -107,7 +114,6 @@ describe("what our baseline decoder does not take, it refuses by its own error",
   const base = { width: 16, height: 16, quantTables: TABLES, coefficient: seededCoefficients(9) };
 
   it.each([
-    ["progressive", { ...base, components: [one(1)], frameMarker: 0xc2 }, "progressive"],
     ["arithmetic coding", { ...base, components: [one(1)], frameMarker: 0xc9 }, "frame-type"],
     ["12-bit precision", { ...base, components: [one(1)], precision: 12 }, "precision"],
     [

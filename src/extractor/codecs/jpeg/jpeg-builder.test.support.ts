@@ -28,6 +28,9 @@ export interface BuiltJpeg {
   readonly precision?: number;
   /** The second byte of the frame marker (default 0xc0, baseline). */
   readonly frameMarker?: number;
+  /** A progressive frame (SOF2) by spectral selection only: a DC scan of every component, then one AC scan (indexes
+   *  1..63) per component, no successive approximation, no end-of-band run longer than one block. */
+  readonly progressive?: boolean;
   /** The quantized coefficient at zigzag index `k` of a block. */
   readonly coefficient: (component: number, blockRow: number, blockCol: number, k: number) => number;
 }
@@ -40,7 +43,7 @@ const AC_SYMBOLS: readonly number[] = [
 ];
 
 /** Writes bits MSB first, a zero byte stuffed after each 0xff (T.81 F.1.2.3), padded with ones at the end. */
-class BitWriter {
+export class BitWriter {
   readonly bytes: number[] = [];
   private current = 0;
   private count = 0;
@@ -81,12 +84,22 @@ function additionalBits(value: number, size: number): number {
   return value >= 0 ? value : value + (1 << size) - 1;
 }
 
-function encodeBlock(writer: BitWriter, zigzag: readonly number[], predictor: { value: number }): void {
+type ScanPart = "all" | "dc" | "ac";
+
+function encodeBlock(writer: BitWriter, zigzag: readonly number[], predictor: { value: number }, part: ScanPart): void {
+  if (part !== "ac") encodeDc(writer, zigzag, predictor);
+  if (part !== "dc") encodeAc(writer, zigzag);
+}
+
+function encodeDc(writer: BitWriter, zigzag: readonly number[], predictor: { value: number }): void {
   const diff = zigzag[0]! - predictor.value;
   predictor.value = zigzag[0]!;
   const dcSize = category(diff);
   writer.write(dcSize, 4);
   writer.write(additionalBits(diff, dcSize), dcSize);
+}
+
+function encodeAc(writer: BitWriter, zigzag: readonly number[]): void {
   let run = 0;
   for (let k = 1; k < 64; k += 1) {
     const value = zigzag[k]!;
@@ -186,7 +199,7 @@ function scanUnits(spec: BuiltJpeg, geometry: Geometry, members: readonly number
   return units;
 }
 
-function scanData(spec: BuiltJpeg, geometry: Geometry, members: readonly number[]): number[] {
+function scanData(spec: BuiltJpeg, geometry: Geometry, members: readonly number[], part: ScanPart): number[] {
   const writer = new BitWriter();
   const predictors = spec.components.map(() => ({ value: 0 }));
   const units = scanUnits(spec, geometry, members);
@@ -198,10 +211,17 @@ function scanData(spec: BuiltJpeg, geometry: Geometry, members: readonly number[
       for (const predictor of predictors) predictor.value = 0;
     }
     for (const [component, row, col] of unit)
-      encodeBlock(writer, zigzagOf(spec, component, row, col), predictors[component]!);
+      encodeBlock(writer, zigzagOf(spec, component, row, col), predictors[component]!, part);
   });
   writer.align();
   return writer.bytes;
+}
+
+/** The scans of `spec`: its own list, or for a progressive one the DC scan then one AC scan per component. */
+function scansOf(spec: BuiltJpeg): [readonly number[], ScanPart][] {
+  const ids = spec.components.map((component) => component.id);
+  if (spec.progressive) return [[ids, "dc"], ...ids.map((id): [number[], ScanPart] => [[id], "ac"])];
+  return (spec.scans ?? [ids]).map((scan) => [scan, "all"]);
 }
 
 /** The bytes of the JPEG `spec` describes. */
@@ -214,14 +234,14 @@ export function buildJpeg(spec: BuiltJpeg): Uint8Array {
   const frame = [spec.precision ?? 8, spec.height >> 8, spec.height & 0xff, spec.width >> 8, spec.width & 0xff];
   frame.push(spec.components.length);
   for (const component of spec.components) frame.push(component.id, (component.h << 4) | component.v, component.tq);
-  bytes.push(...segment(spec.frameMarker ?? 0xc0, frame), ...huffmanSegment());
+  bytes.push(...segment(spec.frameMarker ?? (spec.progressive ? 0xc2 : 0xc0), frame), ...huffmanSegment());
   if (spec.restartInterval !== undefined)
     bytes.push(...segment(0xdd, [spec.restartInterval >> 8, spec.restartInterval & 0xff]));
-  const scans = spec.scans ?? [spec.components.map((component) => component.id)];
-  for (const scan of scans) {
+  for (const [scan, part] of scansOf(spec)) {
     const members = scan.map((id) => spec.components.findIndex((component) => component.id === id));
-    const header = [members.length, ...members.flatMap((index) => [spec.components[index]!.id, 0x00]), 0, 63, 0];
-    bytes.push(...segment(0xda, header), ...scanData(spec, geometry, members));
+    const [start, end] = part === "all" ? [0, 63] : part === "dc" ? [0, 0] : [1, 63];
+    const header = [members.length, ...members.flatMap((index) => [spec.components[index]!.id, 0x00]), start, end, 0];
+    bytes.push(...segment(0xda, header), ...scanData(spec, geometry, members, part));
   }
   bytes.push(0xff, 0xd9);
   return new Uint8Array(bytes);

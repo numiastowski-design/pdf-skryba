@@ -2,7 +2,7 @@
  *  Decides: the shape of the lines kept (a ring of two units when the first scan holds every component, so rows are
  *  written as the scan goes and the peak memory is the output plus a few block rows; a plane per component otherwise),
  *  and the hand-over of each unit's coefficients to the lines.
- *  NOT here: the decoding of the coefficients (`scan-loop.ts`), the resampling rule (`resample.ts`). */
+ *  NOT here: the decoding of the coefficients (`scan-loop.ts`, `progressive-picture.ts`), the resampling rule (`resample.ts`). */
 
 import { ComponentLines } from "./component-lines";
 import { UpsampledLines } from "./fancy-upsampling";
@@ -41,7 +41,7 @@ export class PictureOutput {
   private readonly inverse: InverseDct;
 
   constructor(
-    frame: Frame,
+    private readonly frame: Frame,
     /** Whether every component comes in the first scan: the rows are then written unit by unit. */
     private readonly streaming: boolean,
     out: Size,
@@ -70,6 +70,23 @@ export class PictureOutput {
       member.band.fill(0);
     }
     if (this.streaming) this.emitter.emitReady();
+  }
+
+  /** Writes a whole picture whose coefficients are all decoded (a progressive frame), unit by unit, leaving the
+   *  coefficients as they are: each `band` holds a component's whole MCU grid. Rows are written as their units are,
+   *  so with a streaming output only a ring of lines is kept. */
+  writeWholePicture(members: readonly UnitMember[]): void {
+    const single = this.frame.components.length === 1;
+    const units = single ? this.frame.components[0]!.blocksPerColumn : this.frame.mcusPerColumn;
+    for (let unit = 0; unit < units; unit += 1) {
+      for (const member of members) {
+        const { component } = member;
+        const rows = single ? 1 : component.v;
+        const band = member.band.subarray(64 * unit * rows * component.blocksPerLineForMcu);
+        this.lines[member.index]!.writeBand(band, unit * rows, rows, component, member.quantization, this.inverse);
+      }
+      if (this.streaming) this.emitter.emitReady();
+    }
   }
 
   /** The output, every row written; refused when a row lacks its lines. */

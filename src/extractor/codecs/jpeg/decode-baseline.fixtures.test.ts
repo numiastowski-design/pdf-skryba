@@ -1,7 +1,8 @@
 /** Parity with the vendored decoder on the repository's own JPEGs: `fixtures/jpeg/*.jpg` and every DCT image of the
- *  PDFs in `fixtures/pdf/` (page XObjects, and those of their forms). For each, our baseline decoder gives the vendored
- *  `decodeRaw` bytes and flags at the native size and at half size, or both refuse it, or ours hands it back by
- *  `JpegNotHandledError` (the vendored decoder then decodes it). Never a picture where ours decodes something else. */
+ *  PDFs in `fixtures/pdf/` (page XObjects, and those of their forms), sequential and progressive (5 of the 70 are
+ *  progressive, 01/12/2026). For each, our decoder gives the vendored `decodeRaw` bytes and flags at the native size and
+ *  at half size, or both refuse it. None is handed back (`JpegNotHandledError`): every picture here is one our decoder
+ *  takes. */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -100,10 +101,10 @@ describe("our baseline decoder on the repository's JPEGs", () => {
     expect(jpegs.length).toBeGreaterThanOrEqual(6);
   });
 
-  it("gives the vendored decoder's bytes on each, or hands it back", () => {
+  it("gives the vendored decoder's bytes on each, or refuses it as the vendored decoder does", () => {
     const verdicts = jpegs.map(([name, jpeg]) => [name, compare(jpeg)] as const);
-    const wrong = verdicts.filter(([, verdict]) => !["identical", "both refuse", "handed back"].includes(verdict));
+    const wrong = verdicts.filter(([, verdict]) => !["identical", "both refuse"].includes(verdict));
     expect(wrong).toEqual([]);
-    expect(verdicts.filter(([, verdict]) => verdict === "identical").length).toBeGreaterThanOrEqual(6);
+    expect(verdicts.filter(([, verdict]) => verdict === "identical").length).toBeGreaterThanOrEqual(70);
   }, 120_000);
 });

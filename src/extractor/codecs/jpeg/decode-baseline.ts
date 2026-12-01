@@ -1,14 +1,16 @@
-/** Our JPEG decoder for sequential Huffman frames (T.81 baseline SOF0 and extended SOF1, 8-bit), giving the raw
+/** Our JPEG decoder for Huffman frames, sequential (T.81 baseline SOF0, extended SOF1) and progressive (SOF2), 8-bit,
+ *  giving the raw
  *  components the vendored decoder's `decodeRaw` gives, byte for byte: same samples, same resampling to a requested
  *  size, same `ycck` and `transform` flags, same limits.
  *  Decides: the order of the markers (T.81 B.2: SOI, then tables, frame, scans, EOI) and what is handed back by
- *  `JpegNotHandledError` for the vendored decoder to decode: a progressive, lossless, hierarchical or arithmetic-coded
- *  frame, a precision other than 8, more than four components, a component scanned twice or never, a table missing at
- *  its scan or redefined after it, any marker not listed here. Its own rules, where the vendored decoder's are odd, are
+ *  `JpegNotHandledError` for the vendored decoder to decode: a lossless, hierarchical or arithmetic-coded frame, a
+ *  precision other than 8, more than four components, a component never scanned (or, sequential, scanned twice), a
+ *  table missing where it is needed or (sequential) redefined after its scan, any marker not listed here. Its own rules, where the vendored decoder's are odd, are
  *  the vendored decoder's: a frame or scan header read by its fields, the last APP14 Adobe marker deciding the
  *  transform, fill bytes (0xffff) and 0xff00 between segments passed.
  *  Memory: a baseline scan holds no coefficient of the whole picture; when its first scan holds every component, rows
- *  are written as each MCU row is decoded (`picture-output.ts`).
+ *  are written as each MCU row is decoded (`picture-output.ts`). A progressive frame keeps its coefficients until its
+ *  last scan (`progressive-picture.ts`), then writes its rows through the same ring of lines.
  *  NOT here: the scans (`scan-loop.ts`), the segments (`segments.ts`), the budget (`memory-budget.ts`). */
 
 import { decodeScan, type ScanMember } from "./scan-loop";
@@ -18,6 +20,7 @@ import { frameGeometry, type Frame } from "./frame";
 import type { HuffmanTable } from "./huffman";
 import { MemoryBudget } from "./memory-budget";
 import { PictureOutput, type RenderingOptions, type UnitMember } from "./picture-output";
+import { ProgressivePicture } from "./progressive-picture";
 import {
   adobeTransformOf,
   readDataBlock,
@@ -77,6 +80,7 @@ class BaselineDecode {
   private outSize = { width: 0, height: 0 };
   private resetInterval: number | undefined;
   private adobeTransform: number | undefined;
+  private progressive: ProgressivePicture | undefined;
 
   constructor(
     private readonly cursor: SegmentCursor,
@@ -112,10 +116,9 @@ class BaselineDecode {
         return;
       case 0xffc0:
       case 0xffc1:
-        this.readFrame();
-        return;
       case 0xffc2:
-        throw new JpegNotHandledError("progressive");
+        this.readFrame(marker === 0xffc2);
+        return;
       case 0xffdd:
         cursor.uint16();
         this.resetInterval = cursor.uint16();
@@ -143,7 +146,7 @@ class BaselineDecode {
     this.quantization[id] = table;
   }
 
-  private readFrame(): void {
+  private readFrame(progressive: boolean): void {
     if (this.frame !== undefined) throw new JpegNotHandledError("multiple-frames");
     const header = readFrameHeader(this.cursor);
     const maxPixels = (this.options.maxResolutionInMP ?? DEFAULT_MAX_RESOLUTION_MP) * 1000 * 1000;
@@ -158,13 +161,25 @@ class BaselineDecode {
     for (const component of frame.components)
       this.budget.count(component.blocksPerColumnForMcu * component.blocksPerLineForMcu * 128);
     this.frame = frame;
+    if (progressive) this.progressive = new ProgressivePicture(frame);
   }
 
   private readScan(): void {
-    const selectors = readScanHeader(this.cursor);
+    const header = readScanHeader(this.cursor);
     const frame = this.frame;
     if (frame === undefined) throw new JpegNotHandledError("scan-before-frame");
-    const members = selectors.map((selector) => this.memberOf(frame, selector));
+    if (this.progressive !== undefined) {
+      const tables = { dc: this.dcTables, ac: this.acTables };
+      this.cursor.offset = this.progressive.decodeScan(
+        this.cursor.data,
+        this.cursor.offset,
+        header,
+        tables,
+        this.resetInterval,
+      );
+      return;
+    }
+    const members = header.components.map((selector) => this.memberOf(frame, selector));
     const indexes = new Set(members.map((member) => member.index));
     if (members.length === 0 || indexes.size !== members.length || members.some((m) => this.scanned.has(m.index)))
       throw new JpegNotHandledError("scan-layout");
@@ -220,11 +235,13 @@ class BaselineDecode {
   private result(): RawComponents {
     const frame = this.frame;
     if (frame === undefined) throw new JpegDataError("no-frame");
-    if (this.output === undefined) throw new JpegNotHandledError("no-scan");
     const count = frame.components.length;
-    if (this.scanned.size !== count) throw new JpegNotHandledError("scan-layout");
     if (count === 4 && this.adobeTransform === undefined) throw new JpegNotHandledError("adobe-marker-missing");
-    const data = this.output.finish();
+    const scanned = this.progressive?.scanned ?? this.scanned;
+    if (scanned.size === 0) throw new JpegNotHandledError("no-scan");
+    if (scanned.size !== count) throw new JpegNotHandledError("scan-layout");
+    if (this.progressive !== undefined) this.progressive.writeTo(this.startOutput(frame, true), this.quantization);
+    const data = this.output!.finish();
     const transform = this.transformFlag(count);
     return { ...this.outSize, numComponents: count, ycck: count === 4 && transform, transform, data };
   }
@@ -238,7 +255,7 @@ class BaselineDecode {
   }
 }
 
-/** The raw components of a sequential 8-bit JPEG. Refused by `JpegNotHandledError` for what this decoder does not
+/** The raw components of a sequential or progressive 8-bit Huffman JPEG. Refused by `JpegNotHandledError` for what this decoder does not
  *  take, by `JpegDataError` for a malformed stream or a limit. */
 export function decodeBaselineJpeg(data: Uint8Array, options: BaselineDecodeOptions = {}): RawComponents {
   return new BaselineDecode(new SegmentCursor(data, 0), options).run();

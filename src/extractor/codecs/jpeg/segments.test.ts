@@ -69,13 +69,19 @@ describe("the marker segments", () => {
     expect(() => readFrameHeader(cursorOn([0, 11, 8, 0, 8, 0, 8, 1, 1, 0x01, 0]))).toThrow(JpegDataError);
   });
 
-  it("reads a scan header: each component's table ids", () => {
-    const cursor = cursorOn([0, 12, 3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0]);
-    expect(readScanHeader(cursor)).toEqual([
-      { id: 1, dcTable: 0, acTable: 0 },
-      { id: 2, dcTable: 1, acTable: 1 },
-      { id: 3, dcTable: 1, acTable: 1 },
-    ]);
+  it("reads a scan header: each component's table ids, the spectral selection and the successive approximation", () => {
+    const cursor = cursorOn([0, 12, 3, 1, 0x00, 2, 0x11, 3, 0x11, 1, 5, 0x21]);
+    expect(readScanHeader(cursor)).toEqual({
+      components: [
+        { id: 1, dcTable: 0, acTable: 0 },
+        { id: 2, dcTable: 1, acTable: 1 },
+        { id: 3, dcTable: 1, acTable: 1 },
+      ],
+      spectralStart: 1,
+      spectralEnd: 5,
+      approximationHigh: 2,
+      approximationLow: 1,
+    });
     expect(cursor.offset).toBe(12);
   });
 
