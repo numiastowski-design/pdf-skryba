@@ -1,6 +1,7 @@
 // Declarations for the vendored jpeg-js decoder (`jpeg-js-decoder.cjs`), so the TypeScript side is typed.
 // The implementation is jpeg-js 0.4.4's decoder (Copyright 2011 notmasteryet, Apache-2.0; the jpeg-js package,
-// BSD-3-Clause), with one addition: `decodeRaw`. See packages/reader/THIRD-PARTY.md.
+// BSD-3-Clause), with one addition, `decodeRaw`, and one change, the coefficients stored in one Int16Array per
+// component (01/12/2026, memory; output unchanged). See THIRD-PARTY.md.
 
 /** The raw components of a JPEG: `numComponents` bytes per pixel, before any colour conversion. */
 export interface RawJpeg {

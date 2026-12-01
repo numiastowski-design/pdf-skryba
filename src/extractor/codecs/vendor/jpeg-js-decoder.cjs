@@ -16,6 +16,18 @@
    limitations under the License.
 */
 
+// MODIFIED FOR MIKSUMIA (01/12/2026): the DCT coefficients of a component are stored in ONE Int16Array
+// (`component.blockData`, 64 coefficients per block, blocks in raster order of the MCU-padded grid), instead of one
+// `Int32Array(64)` per block. Why: on an 8-megapixel CMYK picture (about 500 000 blocks) the per-block arrays made
+// the decode peak near 490 MB for a 31 MB output, and a 512 MB worker was killed. The memory budget now counts the real
+// size (128 bytes per block). The arithmetic is unchanged: the output is byte-identical (checked on 260 JPEGs).
+// Why 16 bits suffice (pdf.js stores its coefficients the same way): a quantized coefficient of a conforming stream is
+// within the magnitude categories of T.81 F.1.2.1 (Tables F.1, F.2): DC up to category 11 and AC up to 10 at 8-bit
+// precision, DC up to 15 and AC up to 14 at 12-bit; and the DC value itself is bounded by the DCT of level-shifted
+// samples: |DC| <= 8 x 2^(P-1), that is 1024 at P = 8 and 16384 at P = 12. Progressive scans (G.1.2) build the same
+// values bit plane by bit plane, so no intermediate exceeds the final magnitude. All fit in [-32768, 32767]. Only a
+// non-conforming stream can overflow 16 bits; it wraps then, as it wrapped at 32 bits before: garbage pixels either way.
+
 // - The JPEG specification can be found in the ITU CCITT Recommendation T.81
 //   (www.w3.org/Graphics/JPEG/itu-t81.pdf)
 // - The JFIF specification can be found in the JPEG File Interchange Format
@@ -145,10 +157,11 @@ var JpegImage = (function jpegImage() {
         return n;
       return n + (-1 << length) + 1;
     }
-    function decodeBaseline(component, zz) {
+    function decodeBaseline(component, blockOffset) {
+      var zz = component.blockData;
       var t = decodeHuffman(component.huffmanTableDC);
       var diff = t === 0 ? 0 : receiveAndExtend(t);
-      zz[0]= (component.pred += diff);
+      zz[blockOffset]= (component.pred += diff);
       var k = 1;
       while (k < 64) {
         var rs = decodeHuffman(component.huffmanTableAC);
@@ -161,20 +174,21 @@ var JpegImage = (function jpegImage() {
         }
         k += r;
         var z = dctZigZag[k];
-        zz[z] = receiveAndExtend(s);
+        zz[blockOffset + z] = receiveAndExtend(s);
         k++;
       }
     }
-    function decodeDCFirst(component, zz) {
+    function decodeDCFirst(component, blockOffset) {
       var t = decodeHuffman(component.huffmanTableDC);
       var diff = t === 0 ? 0 : (receiveAndExtend(t) << successive);
-      zz[0] = (component.pred += diff);
+      component.blockData[blockOffset] = (component.pred += diff);
     }
-    function decodeDCSuccessive(component, zz) {
-      zz[0] |= readBit() << successive;
+    function decodeDCSuccessive(component, blockOffset) {
+      component.blockData[blockOffset] |= readBit() << successive;
     }
     var eobrun = 0;
-    function decodeACFirst(component, zz) {
+    function decodeACFirst(component, blockOffset) {
+      var zz = component.blockData;
       if (eobrun > 0) {
         eobrun--;
         return;
@@ -192,16 +206,17 @@ var JpegImage = (function jpegImage() {
           continue;
         }
         k += r;
-        var z = dctZigZag[k];
+        var z = blockOffset + dctZigZag[k];
         zz[z] = receiveAndExtend(s) * (1 << successive);
         k++;
       }
     }
     var successiveACState = 0, successiveACNextValue;
-    function decodeACSuccessive(component, zz) {
+    function decodeACSuccessive(component, blockOffset) {
+      var zz = component.blockData;
       var k = spectralStart, e = spectralEnd, r = 0;
       while (k <= e) {
-        var z = dctZigZag[k];
+        var z = blockOffset + dctZigZag[k];
         var direction = zz[z] < 0 ? -1 : 1;
         switch (successiveACState) {
         case 0: // initial state
@@ -258,18 +273,22 @@ var JpegImage = (function jpegImage() {
       var mcuCol = mcu % mcusPerLine;
       var blockRow = mcuRow * component.v + row;
       var blockCol = mcuCol * component.h + col;
-      // If the block is missing and we're in tolerant mode, just skip it.
-      if (component.blocks[blockRow] === undefined && opts.tolerantDecoding)
-        return;
-      decode(component, component.blocks[blockRow][blockCol]);
+      decodeAt(component, decode, blockRow, blockCol);
     }
     function decodeBlock(component, decode, mcu) {
       var blockRow = (mcu / component.blocksPerLine) | 0;
       var blockCol = mcu % component.blocksPerLine;
-      // If the block is missing and we're in tolerant mode, just skip it.
-      if (component.blocks[blockRow] === undefined && opts.tolerantDecoding)
-        return;
-      decode(component, component.blocks[blockRow][blockCol]);
+      decodeAt(component, decode, blockRow, blockCol);
+    }
+    // The block at (blockRow, blockCol) of the MCU-padded grid. A row past the grid was a missing row of the former
+    // per-block storage: skipped in tolerant mode, an error otherwise (a TypeError from reading `undefined` before).
+    function decodeAt(component, decode, blockRow, blockCol) {
+      if (blockRow >= component.blocksPerColumnForMcu) {
+        if (opts.tolerantDecoding)
+          return;
+        throw new Error("block row " + blockRow + " outside the frame");
+      }
+      decode(component, 64 * (blockRow * component.blocksPerLineForMcu + blockCol));
     }
 
     var componentsLength = components.length;
@@ -367,7 +386,7 @@ var JpegImage = (function jpegImage() {
     //   "Practical Fast 1-D DCT Algorithms with 11 Multiplications",
     //   IEEE Intl. Conf. on Acoustics, Speech & Signal Processing, 1989,
     //   988-991.
-    function quantizeAndInverse(zz, dataOut, dataIn) {
+    function quantizeAndInverse(zz, blockOffset, dataOut, dataIn) {
       var qt = component.quantizationTable;
       var v0, v1, v2, v3, v4, v5, v6, v7, t;
       var p = dataIn;
@@ -375,7 +394,7 @@ var JpegImage = (function jpegImage() {
 
       // dequant
       for (i = 0; i < 64; i++)
-        p[i] = zz[i] * qt[i];
+        p[i] = zz[blockOffset + i] * qt[i];
 
       // inverse DCT on rows
       for (i = 0; i < 8; ++i) {
@@ -530,7 +549,7 @@ var JpegImage = (function jpegImage() {
       for (i = 0; i < 8; i++)
         lines.push(new Uint8Array(samplesPerLine));
       for (var blockCol = 0; blockCol < blocksPerLine; blockCol++) {
-        quantizeAndInverse(component.blocks[blockRow][blockCol], r, R);
+        quantizeAndInverse(component.blockData, 64 * (blockRow * component.blocksPerLineForMcu + blockCol), r, R);
 
         var offset = 0, sample = blockCol << 3;
         for (j = 0; j < 8; j++) {
@@ -597,20 +616,15 @@ var JpegImage = (function jpegImage() {
             var blocksPerLineForMcu = mcusPerLine * component.h;
             var blocksPerColumnForMcu = mcusPerColumn * component.v;
             var blocksToAllocate = blocksPerColumnForMcu * blocksPerLineForMcu;
-            var blocks = [];
 
-            // Each block is a Int32Array of length 64 (4 x 64 = 256 bytes)
-            requestMemoryAllocation(blocksToAllocate * 256);
+            // One Int16Array for all the blocks: 64 coefficients of 2 bytes each, 128 bytes per block.
+            requestMemoryAllocation(blocksToAllocate * 128);
 
-            for (var i = 0; i < blocksPerColumnForMcu; i++) {
-              var row = [];
-              for (var j = 0; j < blocksPerLineForMcu; j++)
-                row.push(new Int32Array(64));
-              blocks.push(row);
-            }
             component.blocksPerLine = blocksPerLine;
             component.blocksPerColumn = blocksPerColumn;
-            component.blocks = blocks;
+            component.blocksPerLineForMcu = blocksPerLineForMcu;
+            component.blocksPerColumnForMcu = blocksPerColumnForMcu;
+            component.blockData = new Int16Array(blocksToAllocate * 64);
           }
         }
         frame.maxH = maxH;

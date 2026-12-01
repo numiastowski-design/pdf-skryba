@@ -177,7 +177,9 @@ The licence text is PDFium's own (BSD 3-Clause, Google Inc. and the PDFium Autho
 `dist/index.js` carries the decoder of jpeg-js 0.4.4, kept as published in
 `src/extractor/codecs/vendor/jpeg-js-decoder.cjs`. **Changed file, as the Apache licence asks to say:**
 one function is added at its end (`decodeRaw`: the components before colour conversion), marked as
-added in the file. The decoding code is jpgjs, copyright 2011 notmasteryet, under the Apache License 2.0
+added in the file; and since 2026-12-01 each component's coefficients are stored in one `Int16Array` instead of one
+`Int32Array` per 8x8 block (memory: an 8-megapixel CMYK picture decoded in 187 MB instead of 492 MB; output
+unchanged), noted in the file's header. The decoding code is jpgjs, copyright 2011 notmasteryet, under the Apache License 2.0
 (its notice is in the file; the licence text is at the end of this document). The jpeg-js package is
 under the BSD 3-Clause licence below.
 
