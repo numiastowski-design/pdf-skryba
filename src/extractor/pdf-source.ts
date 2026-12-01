@@ -48,6 +48,7 @@ import { buildReferenceTextRuns } from "./pdf-reference-ours";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { GraphicsStateStack } from "./pdf-ops";
 import type { PdfOperator } from "./pdf-ops";
+import { joinCircularText } from "./pdf-circular-text";
 import type { Matrix2D } from "../layout/geometry";
 
 export { OUTLINE_READ_MAX_ENTRIES, OUTLINE_TITLE_MAX_CHARACTERS, type PdfOutlineEntry } from "./pdf-outline";
@@ -829,14 +830,17 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   // The operator reader closes a cut page with its marker: the operators past the cut already carry no glyph.
   const cut = glyphsUnavailable === undefined && ops.at(-1)?.operator === GLYPHS_CUT_OPERATOR;
   const sameFont = createSameFontTest(fonts);
+  // A ring of letters set on a circle becomes the one line it spells (`pdf-circular-text.ts`), before any reading.
   const runs =
     glyphsUnavailable === undefined
-      ? groupGlyphsIntoRuns(glyphs, {
-          pageObjectId,
-          view: [x0, y0, x1, y1],
-          normalize: normalizeUnicode,
-          sameFont,
-        })
+      ? joinCircularText(
+          groupGlyphsIntoRuns(glyphs, {
+            pageObjectId,
+            view: [x0, y0, x1, y1],
+            normalize: normalizeUnicode,
+            sameFont,
+          }),
+        )
       : [];
   resolveRunWeights(fontObjectOf, runs);
   const reference = glyphsUnavailable === undefined ? buildReferenceTextRuns(glyphs, pageObjectId) : [];
