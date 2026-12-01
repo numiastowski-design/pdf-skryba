@@ -34,6 +34,7 @@ export const LAYOUTS: readonly [string, BuiltJpeg][] = [
   spec("YCbCr 4:2:0 with restarts", { components: YCBCR_420, restartInterval: 3 }),
   spec("YCbCr 4:2:2", { width: 33, height: 17, components: [one(1, 2, 1), one(2), one(3)] }),
   spec("YCbCr 4:4:4", { components: [one(1), one(2), one(3)] }),
+  spec("YCbCr 4:4:0", { width: 40, height: 24, components: [one(1, 1, 2), one(2, 1, 1, 1), one(3, 1, 1, 1)] }),
   spec("RGB, Adobe transform 0", { components: [one(1), one(2), one(3)], adobeTransform: 0 }),
   spec("YCbCr, Adobe transform 1", { components: [one(1), one(2), one(3)], adobeTransform: 1 }),
   spec("CMYK, Adobe transform 0", { components: [one(1), one(2), one(3), one(4)], adobeTransform: 0 }),

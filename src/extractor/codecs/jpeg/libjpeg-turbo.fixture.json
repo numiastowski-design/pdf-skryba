@@ -1050,6 +1050,20 @@
         "rgb": "e843de810af89308d35878416cf57af378e09b91c23cc491d8a4d834431519bf"
       }
     },
+    "YCbCr 4:4:0": {
+      "native": {
+        "components": "c654e5db84af383f2f5be0435d67dcee38eed26aab075c6552477a4b11622b1b",
+        "rgb": "090f97e8b053f48eb66605ef3eb76dc13d3c0ae5467418b8e5ec4e1112ed5dc1"
+      },
+      "20x12": {
+        "components": "eeae8aa886dfaf4bb942dc52cac8360f5fa714d415427f10168feb8607572467",
+        "rgb": "ee7bf112de02d09b2939f400d89819c162629ca769d0c23cfec31670464aab4b"
+      },
+      "60x36": {
+        "components": "2065946fe4380430f538950da2b18f45a0b74d361b4f62b3e0d0504b7cbfb70f",
+        "rgb": "d3dc7289c1a22f967014531188c2940f1c0f0cf63c1ab23f41ee3ffcec9e76a4"
+      }
+    },
     "RGB, Adobe transform 0": {
       "native": {
         "components": "0e9ab27f900276eb059d529483482bed3edff4e2863ae479debe95dc2465830a",

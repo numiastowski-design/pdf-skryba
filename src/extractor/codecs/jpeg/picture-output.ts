@@ -85,18 +85,17 @@ export class PictureOutput {
 }
 
 /** What the emitter reads for a component: for a component subsampled by exactly two horizontally (and by one or two
- *  vertically) whose real width exceeds 2 samples, libjpeg-turbo's condition for its fancy upsampling
- *  (`jinit_upsampler`), the component upsampled to full resolution; otherwise its lines as decoded, replicated by the
- *  emitter. NOT libjpeg-turbo's rendering for a component subsampled by two VERTICALLY only (4:4:0): libjpeg-turbo
- *  filters it too (`h1v2_fancy_upsample`), we replicate it; measured 01/12/2026 on a built 40 x 24 picture, 1 554 of
- *  2 880 component bytes differ. No JPEG of the repository nor of the 260-file corpus has that sampling. */
+ *  vertically), or by exactly two vertically only (4:4:0), whose real width exceeds 2 samples, libjpeg-turbo's
+ *  conditions for its fancy upsampling (`jinit_upsampler`), the component upsampled to full resolution; otherwise its
+ *  lines as decoded, replicated by the emitter. */
 function sourceOf(frame: Frame, component: FrameComponent, lines: ComponentLines): ResampleSource {
   const plain = { lines, scaleX: component.h / frame.maxH, scaleY: component.v / frame.maxV };
-  if (component.h * 2 !== frame.maxH) return plain;
+  const horizontal = component.h * 2 === frame.maxH;
   const vertical = component.v * 2 === frame.maxV;
-  if (!vertical && component.v !== frame.maxV) return plain;
+  if (horizontal ? !vertical && component.v !== frame.maxV : !vertical || component.h !== frame.maxH) return plain;
   const sourceWidth = Math.ceil((frame.width * component.h) / frame.maxH);
   const sourceHeight = Math.ceil((frame.height * component.v) / frame.maxV);
   if (sourceWidth <= 2) return plain;
-  return { lines: new UpsampledLines(lines, frame.width, sourceWidth, sourceHeight, vertical), scaleX: 1, scaleY: 1 };
+  const upsampled = new UpsampledLines(lines, frame.width, sourceWidth, sourceHeight, vertical, horizontal);
+  return { lines: upsampled, scaleX: 1, scaleY: 1 };
 }

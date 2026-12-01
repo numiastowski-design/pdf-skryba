@@ -1,7 +1,7 @@
 /** The "fancy" upsampling of a component subsampled by two, as libjpeg-turbo does it (jdsample.c,
- *  `h2v1_fancy_upsample` and `h2v2_fancy_upsample`; T.81 leaves upsampling to the decoder): a triangle filter, each
- *  output sample 3/4 of the nearer input and 1/4 of the farther, with libjpeg's alternating rounding (+1/+2 for h2v1,
- *  +8/+7 for h2v2).
+ *  `h2v1_fancy_upsample`, `h2v2_fancy_upsample` and `h1v2_fancy_upsample`; T.81 leaves upsampling to the decoder): a
+ *  triangle filter, each output sample 3/4 of the nearer input and 1/4 of the farther, with libjpeg's alternating
+ *  rounding (+1/+2 for h2v1, +8/+7 for h2v2, +1 above and +2 below for h1v2).
  *  - `UpsampledLines` presents a component as full-resolution lines, computed one at a time from its decoded lines;
  *    libjpeg's context rows are reproduced: above the first line, the first; below the last real line (not the MCU
  *    padding), the last.
@@ -43,8 +43,22 @@ export function upsampleH2(
   out.set(full.subarray(0, outWidth));
 }
 
-/** A component subsampled by two horizontally (and vertically when `vertical`), seen as full-resolution lines of the
- *  picture's width. Same shape as `ComponentLines` for the row emitter: `written`, `capacity`, `offsetOf`, `lines`. */
+/** One output line of `width` samples of a component subsampled by two vertically only (h1v2): 3/4 of the nearer
+ *  line `lines[offset..]`, 1/4 of `neighbour[neighbourOffset..]`, the line above (`bias` 1) or below (`bias` 2). */
+export function upsampleV2(
+  lines: Uint8Array,
+  offset: number,
+  neighbour: Uint8Array,
+  neighbourOffset: number,
+  width: number,
+  out: Uint8Array,
+  bias: 1 | 2,
+): void {
+  for (let i = 0; i < width; i += 1) out[i] = (3 * lines[offset + i]! + neighbour[neighbourOffset + i]! + bias) >> 2;
+}
+
+/** A component subsampled by two horizontally (and vertically when `vertical`), or vertically only (`horizontal`
+ *  false), seen as full-resolution lines of the picture's width. Same shape as `ComponentLines` for the row emitter: `written`, `capacity`, `offsetOf`, `lines`. */
 export class UpsampledLines {
   readonly lines: Uint8Array;
   /** No ring of its own: `offsetOf` checks that the source still holds the lines it needs. */
@@ -58,6 +72,7 @@ export class UpsampledLines {
     private readonly sourceWidth: number,
     private readonly sourceHeight: number,
     private readonly vertical: boolean,
+    private readonly horizontal = true,
   ) {
     this.lines = new Uint8Array(width);
   }
@@ -78,6 +93,19 @@ export class UpsampledLines {
     const oldest = this.source.written - this.source.capacity;
     if (Math.min(row, near) < oldest) throw new JpegNotHandledError("resampling-window");
     const samples = this.source.lines;
+    if (!this.horizontal) {
+      upsampleV2(
+        samples,
+        this.source.offsetOf(row),
+        samples,
+        this.source.offsetOf(near),
+        this.width,
+        this.lines,
+        line & 1 ? 2 : 1,
+      );
+      this.computed = line;
+      return 0;
+    }
     const neighbour = this.vertical ? samples : undefined;
     upsampleH2(
       samples,

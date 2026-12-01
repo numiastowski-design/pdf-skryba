@@ -1,9 +1,9 @@
-/** The "fancy" upsampling of a component subsampled by two (libjpeg-turbo's `h2v1_fancy_upsample` and
- *  `h2v2_fancy_upsample`, jdsample.c): a triangle filter, 3/4 of the nearer sample and 1/4 of the
+/** The "fancy" upsampling of a component subsampled by two (libjpeg-turbo's `h2v1_fancy_upsample`,
+ *  `h2v2_fancy_upsample` and `h1v2_fancy_upsample`, jdsample.c): a triangle filter, 3/4 of the nearer sample and 1/4 of the
  *  farther, with libjpeg's alternating rounding. Values worked by hand from those formulas. */
 import { describe, expect, it } from "vitest";
 
-import { upsampleH2 } from "./fancy-upsampling";
+import { upsampleH2, upsampleV2 } from "./fancy-upsampling";
 
 describe("the fancy upsampling of a component", () => {
   it("doubles a line horizontally: the edges kept, the inside 3/4 nearer + 1/4 farther (h2v1)", () => {
@@ -26,5 +26,16 @@ describe("the fancy upsampling of a component", () => {
     const out = new Uint8Array(5).fill(9);
     upsampleH2(Uint8Array.from([0, 100, 200]), 0, undefined, 0, 3, out, 5);
     expect([...out]).toEqual([0, 25, 75, 125, 175]);
+  });
+
+  it("blends the nearer neighbour line in when doubling vertically only (h1v2), +1 above and +2 below", () => {
+    const lines = Uint8Array.from([100, 40, 0, 80]);
+    const out = new Uint8Array(2);
+    // Upper output line of row 1, its neighbour row 0: (3*0 + 100 + 1) >> 2 = 25; (3*80 + 40 + 1) >> 2 = 70.
+    upsampleV2(lines, 2, lines, 0, 2, out, 1);
+    expect([...out]).toEqual([25, 70]);
+    // Lower output line of row 0, its neighbour row 1: (3*100 + 0 + 2) >> 2 = 75; (3*40 + 80 + 2) >> 2 = 50.
+    upsampleV2(lines, 0, lines, 2, 2, out, 2);
+    expect([...out]).toEqual([75, 50]);
   });
 });
