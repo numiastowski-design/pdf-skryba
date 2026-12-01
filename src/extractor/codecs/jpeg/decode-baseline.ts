@@ -1,13 +1,15 @@
-/** Our JPEG decoder for Huffman frames, sequential (T.81 baseline SOF0, extended SOF1) and progressive (SOF2), 8-bit,
- *  giving the raw
- *  components the vendored decoder's `decodeRaw` gives, byte for byte: same samples, same resampling to a requested
- *  size, same `ycck` and `transform` flags, same limits.
- *  Decides: the order of the markers (T.81 B.2: SOI, then tables, frame, scans, EOI) and what is handed back by
- *  `JpegNotHandledError` for the vendored decoder to decode: a lossless, hierarchical or arithmetic-coded frame, a
+/** The reader's JPEG decoder, its only one, for Huffman frames, sequential (T.81 baseline SOF0, extended SOF1) and
+ *  progressive (SOF2), 8-bit: the raw components of a picture, before colour conversion, rendered as libjpeg renders
+ *  them (`picture-output.ts`; byte-identical to libjpeg-turbo on every JPEG of the repository,
+ *  `decode-baseline.fixtures.test.ts`), resampled to a requested size.
+ *  Decides: the order of the markers (T.81 B.2: SOI, then tables, frame, scans, EOI) and what it refuses by
+ *  `JpegNotHandledError`, with no other decoder behind it: a lossless, hierarchical or arithmetic-coded frame, a
  *  precision other than 8, more than four components, a component never scanned (or, sequential, scanned twice), a
- *  table missing where it is needed or (sequential) redefined after its scan, any marker not listed here. Its own rules, where the vendored decoder's are odd, are
- *  the vendored decoder's: a frame or scan header read by its fields, the last APP14 Adobe marker deciding the
- *  transform, fill bytes (0xffff) and 0xff00 between segments passed.
+ *  table missing where it is needed or (sequential) redefined after its scan, any marker not listed here.
+ *  Where T.81 leaves a malformed stream or a limit open, the rules are those of jpeg-js, the decoder this one replaced
+ *  (01/12/2026), to which it was byte-identical before taking libjpeg's rendering: a frame or scan header read by its
+ *  fields, the last APP14 Adobe marker deciding the transform, fill bytes (0xffff) and 0xff00 between segments
+ *  passed, the same limits.
  *  Memory: a baseline scan holds no coefficient of the whole picture; when its first scan holds every component, rows
  *  are written as each MCU row is decoded (`picture-output.ts`). A progressive frame keeps its coefficients until its
  *  last scan (`progressive-picture.ts`), then writes its rows through the same ring of lines.
@@ -19,7 +21,7 @@ import { JpegDataError, JpegNotHandledError } from "./errors";
 import { frameGeometry, type Frame } from "./frame";
 import type { HuffmanTable } from "./huffman";
 import { MemoryBudget } from "./memory-budget";
-import { PictureOutput, type RenderingOptions, type UnitMember } from "./picture-output";
+import { PictureOutput, type UnitMember } from "./picture-output";
 import { ProgressivePicture } from "./progressive-picture";
 import {
   adobeTransformOf,
@@ -32,9 +34,9 @@ import {
   type ScanComponentHeader,
 } from "./segments";
 
-export interface BaselineDecodeOptions extends RenderingOptions {
+export interface BaselineDecodeOptions {
   /** For three components without an Adobe marker: whether the data are YCbCr (default true). For four components it
-   *  is not used: the vendored decoder needs the Adobe marker there. */
+   *  is not used: the Adobe marker is needed there, as jpeg-js needed it. */
   readonly colorTransform?: boolean;
   /** The size the components are resampled to; absent or 0: the JPEG's own. */
   readonly width?: number;
@@ -43,8 +45,7 @@ export interface BaselineDecodeOptions extends RenderingOptions {
   readonly maxMemoryUsageInMB?: number;
 }
 
-/** The raw components of a JPEG, `numComponents` bytes per pixel, before any colour conversion (`RawJpeg` of the
- *  vendored decoder's declarations). */
+/** The raw components of a JPEG, `numComponents` bytes per pixel, before any colour conversion. */
 export interface RawComponents {
   readonly width: number;
   readonly height: number;
@@ -123,7 +124,7 @@ class BaselineDecode {
         cursor.uint16();
         this.resetInterval = cursor.uint16();
         return;
-      case 0xffdc: // DNL: its line count is not read (the vendored decoder ignores it)
+      case 0xffdc: // DNL: its line count is not read (jpeg-js ignored it)
         cursor.offset += 4;
         return;
       case 0xffda:
@@ -139,7 +140,7 @@ class BaselineDecode {
 
   private defineQuantization(id: number, table: Int32Array): void {
     this.budget.count(256);
-    // The vendored decoder dequantizes with the LAST table of an id, after every scan; we dequantize during the scan.
+    // jpeg-js dequantized with the LAST table of an id, after every scan; we dequantize during the scan.
     const previous = this.quantization[id];
     if (this.usedQuantization.has(id) && previous !== undefined && !table.every((value, i) => value === previous[i]))
       throw new JpegNotHandledError("table-redefined");
@@ -218,7 +219,7 @@ class BaselineDecode {
     return { component, index, dc, ac, quantization, band: new Int16Array(64 * rows * component.blocksPerLineForMcu) };
   }
 
-  /** The output, sized at the first scan; the vendored decoder's count of its lines and output enters the budget. */
+  /** The output, sized at the first scan; jpeg-js's count of its lines and output enters the budget. */
   private startOutput(frame: Frame, streaming: boolean): PictureOutput {
     const width = this.options.width || frame.width;
     const height = this.options.height || frame.height;
@@ -228,7 +229,7 @@ class BaselineDecode {
       this.budget.count(component.blocksPerLine * 8 * component.blocksPerColumn * 8);
     this.budget.count(width * height * frame.components.length);
     this.outSize = { width, height };
-    this.output = new PictureOutput(frame, streaming, this.outSize, this.options);
+    this.output = new PictureOutput(frame, streaming, this.outSize);
     return this.output;
   }
 
@@ -246,7 +247,7 @@ class BaselineDecode {
     return { ...this.outSize, numComponents: count, ycck: count === 4 && transform, transform, data };
   }
 
-  /** The colour transform as the vendored decoder decides it: the Adobe marker's code when there is one; otherwise,
+  /** The colour transform as jpeg-js decided it: the Adobe marker's code when there is one; otherwise,
    *  for three components the option (default true), for four the option (default false). */
   private transformFlag(count: number): boolean {
     if (count !== 3 && count !== 4) return false;

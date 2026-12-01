@@ -1,8 +1,7 @@
-/** Optional "fancy" upsampling of a component subsampled by two, as libjpeg-turbo does it (jdsample.c,
+/** The "fancy" upsampling of a component subsampled by two, as libjpeg-turbo does it (jdsample.c,
  *  `h2v1_fancy_upsample` and `h2v2_fancy_upsample`; T.81 leaves upsampling to the decoder): a triangle filter, each
  *  output sample 3/4 of the nearer input and 1/4 of the farther, with libjpeg's alternating rounding (+1/+2 for h2v1,
- *  +8/+7 for h2v2). OFF by default: the default is the vendored decoder's replication (`resample.ts`), which the parity
- *  gate holds. Chosen by the `upsampling: "fancy"` option.
+ *  +8/+7 for h2v2).
  *  - `UpsampledLines` presents a component as full-resolution lines, computed one at a time from its decoded lines;
  *    libjpeg's context rows are reproduced: above the first line, the first; below the last real line (not the MCU
  *    padding), the last.

@@ -1,14 +1,14 @@
 /** The decoded sample lines of one component (T.81 A.1.1: a component is a rectangular array of samples).
  *  Decides: where the samples of a band of coefficient blocks go, and how many lines are kept. The width is the
- *  component's visible blocks times 8, as the vendored decoder's lines are; the blocks of the MCU padding (to the right
+ *  component's visible blocks times 8, as jpeg-js's lines are; the blocks of the MCU padding (to the right
  *  and below) are decoded but never written. Two shapes:
  *  - a plane holds every line, for a picture whose components come in separate scans (resampled once all are read);
  *  - a ring holds the last `capacity` lines, for a picture whose single scan holds every component (resampled band by
  *    band, so the memory is a few block rows, not the picture).
- *  NOT here: the transform of a block (`inverse-dct.ts`), the output rows (`resample.ts`). */
+ *  NOT here: the transform of a block (`inverse-dct-islow.ts`), the output rows (`resample.ts`). */
 
 import type { FrameComponent } from "./frame";
-import type { InverseDct } from "./inverse-dct";
+import type { InverseDct } from "./inverse-dct-islow";
 
 export class ComponentLines {
   readonly width: number;

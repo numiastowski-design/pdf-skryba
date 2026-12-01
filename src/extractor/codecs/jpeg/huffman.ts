@@ -1,6 +1,6 @@
 /** The Huffman decoding tables of a JPEG (T.81 Annex C, and F.2.2.3 DECODE with MAXCODE, VALPTR, MINCODE).
  *  Decides: the canonical codes a DHT table defines, and the refusal of a table whose codes fill the whole code space.
- *  T.81 C forbids the all-ones codes, so a conforming table never fills it; the vendored decoder throws on such a table
+ *  T.81 C forbids the all-ones codes, so a conforming table never fills it; jpeg-js throws on such a table
  *  ("Could not recreate Huffman Table": its tree builder runs out of nodes exactly when the code space is full), and so
  *  do we, for the same verdict.
  *  NOT here: reading the DHT segment (`segments.ts`), the bits (`entropy-reader.ts`). */

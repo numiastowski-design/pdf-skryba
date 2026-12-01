@@ -1,4 +1,4 @@
-/** The block geometry of a frame (T.81 A.2), counted as the vendored decoder counts it. */
+/** The block geometry of a frame (T.81 A.2), counted as jpeg-js counts it. */
 import { describe, expect, it } from "vitest";
 
 import { frameGeometry } from "./frame";

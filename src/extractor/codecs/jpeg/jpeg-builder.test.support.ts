@@ -3,8 +3,8 @@
  *  and F.1.2). What it lets a test choose: the frame size, the components and their sampling factors, the scans
  *  (interleaved or one component each), a restart interval, an Adobe APP14 marker, the precision and the frame marker.
  *  Its Huffman tables are fixed-length codes, not the Annex K ones: 12 DC symbols on 4 bits, 162 AC symbols on 8 bits
- *  (both leave the all-ones codes unused, as T.81 C requires). The block grid of a one-component scan follows the
- *  vendored decoder's own count (`ceil(ceil(X / 8) * H / Hmax)` blocks per line); a test that wants it to agree with
+ *  (both leave the all-ones codes unused, as T.81 C requires). The block grid of a one-component scan follows
+ *  jpeg-js's own count (`ceil(ceil(X / 8) * H / Hmax)` blocks per line); a test that wants it to agree with
  *  T.81 A.2.2 picks sizes where both counts are equal. */
 
 export interface BuiltComponent {

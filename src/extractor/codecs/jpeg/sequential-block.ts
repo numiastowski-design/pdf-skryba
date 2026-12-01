@@ -1,5 +1,5 @@
-/** The coding of one block of a sequential Huffman scan (T.81 F.2.2.1 DC difference, F.2.2.2 AC run-length), as the
- *  vendored decoder's `decodeBaseline` reads it: the DC prediction is a plain number, stored wrapped to 16 bits; a
+/** The coding of one block of a sequential Huffman scan (T.81 F.2.2.1 DC difference, F.2.2.2 AC run-length), as
+ *  jpeg-js's `decodeBaseline` reads it: the DC prediction is a plain number, stored wrapped to 16 bits; a
  *  coefficient index past 63 (a run too long) is decoded and dropped; only the non-zero coefficients are written (the
  *  band starts at zero).
  *  NOT here: the order of the blocks and the restarts (`scan-loop.ts`). */

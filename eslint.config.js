@@ -18,8 +18,8 @@ const TESTS = ["src/**/*.test.ts"];
 const TOOLING = ["scripts/**/*.ts"];
 
 export default tseslint.config(
-  // `dist` is built. The vendored code is a third party's, kept as published: its lint findings are not ours to fix.
-  { ignores: ["node_modules/**", "dist/**", "coverage/**", "src/extractor/codecs/vendor/**"] },
+  // `dist` is built.
+  { ignores: ["node_modules/**", "dist/**", "coverage/**"] },
   ...tseslint.configs.recommended,
   {
     // Some `eslint-disable` comments justify a triaged false positive of a sonarjs rule this configuration does not

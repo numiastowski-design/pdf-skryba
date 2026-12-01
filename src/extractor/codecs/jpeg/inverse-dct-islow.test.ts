@@ -1,6 +1,6 @@
-/** The optional inverse DCT with libjpeg's "accurate integer" arithmetic (`jpeg_idct_islow`, jidctint.c), off by
- *  default. Checked here: a flat block, the range limit, and closeness to the exact transform (T.81 A.3.3) within one
- *  level on seeded blocks. Its agreement with libjpeg itself is held on a real picture in `decode-options.test.ts`. */
+/** The inverse DCT with libjpeg's "accurate integer" arithmetic (`jpeg_idct_islow`, jidctint.c). Checked here: a flat
+ *  block, the range limit, and closeness to the exact transform (T.81 A.3.3) within one level on seeded blocks. Its
+ *  agreement with libjpeg-turbo itself is held on every JPEG of the repository (`decode-baseline.fixtures.test.ts`). */
 import { describe, expect, it } from "vitest";
 
 import { createIslowInverseDct } from "./inverse-dct-islow";

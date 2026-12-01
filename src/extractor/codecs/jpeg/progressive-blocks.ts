@@ -1,6 +1,6 @@
 /** The coding of one block in each kind of progressive Huffman scan (T.81 G.1.2): DC first and DC refinement
  *  (G.1.2.1), AC first and AC refinement with end-of-band runs (G.1.2.2), `Al` being the point transform. Every rule
- *  is the vendored decoder's (`decodeDCFirst`, `decodeDCSuccessive`, `decodeACFirst`, `decodeACSuccessive`), for the
+ *  is jpeg-js's (`decodeDCFirst`, `decodeDCSuccessive`, `decodeACFirst`, `decodeACSuccessive`), for the
  *  same coefficients on every stream, malformed ones included:
  *  - the coefficients are 16-bit (`Int16Array`): every store wraps, as there;
  *  - an index past 63 reads as zero and drops its store (a spectral end above 63, a run too long);
@@ -77,7 +77,7 @@ export function acFirstBlocks(ss: number, se: number, al: number): BlockDecoder 
   };
 }
 
-/** The states of an AC refinement (the vendored decoder's `successiveACState`). */
+/** The states of an AC refinement (jpeg-js's `successiveACState`). */
 const enum Refine {
   Initial = 0,
   SkipZeros = 1,

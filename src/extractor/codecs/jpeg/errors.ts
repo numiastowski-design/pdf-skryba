@@ -1,13 +1,12 @@
-/** The two refusals of our JPEG decoder, with messages we compose (no upstream text, no content of the picture).
- *  - `JpegNotHandledError`: the stream uses something this decoder does not decode (a progressive or arithmetic-coded
- *    frame, a precision other than 8 bits, a layout of scans it does not take). The caller hands such a stream to the
- *    vendored decoder.
- *  - `JpegDataError`: the stream is malformed in a way the vendored decoder refuses too, or a safety limit bites. The
- *    caller may still ask the vendored decoder, which then refuses it itself. */
+/** The two refusals of our JPEG decoder, the only one the reader has, with messages we compose (no upstream text, no
+ *  content of the picture). Either leaves the picture unread: the caller counts it unreadable (`pdf-image-pixels.ts`).
+ *  - `JpegNotHandledError`: the stream uses something this decoder does not decode (an arithmetic-coded, lossless or
+ *    hierarchical frame, a precision other than 8 bits, more than four components, a layout of scans it does not
+ *    take).
+ *  - `JpegDataError`: the stream is malformed, or a safety limit bites. */
 
 export type JpegNotHandledReason =
   | "frame-type"
-  | "progressive"
   | "precision"
   | "component-count"
   | "duplicate-component"

@@ -1,5 +1,5 @@
 /** The marker segments of a JPEG (T.81 B.2.2 frame header, B.2.3 scan header, B.2.4.1 DQT, B.2.4.2 DHT, B.2.4.6 APPn),
- *  read field by field in the order the vendored decoder reads them, for the same verdicts on a malformed stream: the
+ *  read field by field in the order jpeg-js reads them, for the same verdicts on a malformed stream: the
  *  frame and scan headers are read by their fields, not skipped by their declared length; a byte past the end reads
  *  as zero (`undefined` there).
  *  NOT here: which segment comes when (`decode-baseline.ts`), the frame's block counts (`frame.ts`). */
@@ -29,7 +29,7 @@ export class SegmentCursor {
 }
 
 /** The payload of a segment skipped by its length (APPn, COM), cut at the end of the bytes. A length below 2 moves
- *  nothing past it, as in the vendored decoder. */
+ *  nothing past it, as in jpeg-js. */
 export function readDataBlock(cursor: SegmentCursor): Uint8Array {
   const length = cursor.uint16();
   const block = cursor.data.subarray(cursor.offset, cursor.offset + length - 2);
@@ -63,7 +63,7 @@ export function readQuantizationTables(cursor: SegmentCursor, onTable: (id: numb
 export type HuffmanClass = "dc" | "ac";
 
 /** Each Huffman table of a DHT segment, handed to `onTable` with its class, its id (0..15) and its symbol count. A
- *  class nibble other than 0 counts as AC, as in the vendored decoder. */
+ *  class nibble other than 0 counts as AC, as in jpeg-js. */
 export function readHuffmanTables(
   cursor: SegmentCursor,
   onTable: (tableClass: HuffmanClass, id: number, table: HuffmanTable, symbols: number) => void,
@@ -135,7 +135,7 @@ export interface ScanHeader {
 }
 
 /** A scan header (SOS), its length field skipped. A sequential scan does not use the spectral selection and successive
- *  approximation bytes, nor does the vendored decoder for one. */
+ *  approximation bytes, nor does jpeg-js for one. */
 export function readScanHeader(cursor: SegmentCursor): ScanHeader {
   cursor.uint16();
   const count = cursor.byte();

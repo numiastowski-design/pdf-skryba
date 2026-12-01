@@ -25,8 +25,8 @@ describe("the Huffman tables", () => {
     expect(() => decodeHuffmanSymbol(reader, table)).toThrow(JpegDataError);
   });
 
-  it("refuses a table that fills the whole code space, as the vendored decoder does", () => {
-    // Two codes of length 1 use every code, the all-ones one included, which T.81 C forbids: the vendored decoder
+  it("refuses a table that fills the whole code space, as jpeg-js does", () => {
+    // Two codes of length 1 use every code, the all-ones one included, which T.81 C forbids: jpeg-js
     // throws on it ("Could not recreate Huffman Table").
     expect(() => buildHuffmanTable(counts({ 1: 2 }), Uint8Array.from([1, 2]))).toThrow(JpegDataError);
   });

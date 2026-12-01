@@ -1,4 +1,4 @@
-/** The output rows: each component's lines resampled to the output size and interleaved, with the vendored decoder's
+/** The output rows: each component's lines resampled to the output size and interleaved, with jpeg-js's
  *  nearest-sample rule (its `getData`): line `0 | (y * v / Vmax * H / outH)`, column likewise. */
 import { describe, expect, it } from "vitest";
 

@@ -1,5 +1,5 @@
 /** The block geometry of a JPEG frame (T.81 A.2.2 to A.2.4): the MCU grid and, for each component, its blocks, counted
- *  with the vendored decoder's formulas (its `prepareComponents`), floating-point steps included, for the same grid:
+ *  with jpeg-js's formulas (its `prepareComponents`), floating-point steps included, for the same grid:
  *  - MCUs per line `ceil(X / 8 / Hmax)`, per column `ceil(Y / 8 / Vmax)`;
  *  - a component's visible blocks per line `ceil(ceil(X / 8) * H / Hmax)`, per column likewise with Y and V;
  *  - its blocks in the MCU grid, `MCUs per line * H` by `MCUs per column * V`.

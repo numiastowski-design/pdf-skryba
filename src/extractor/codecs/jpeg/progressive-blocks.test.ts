@@ -1,5 +1,5 @@
 /** The coding of one block in each of the four kinds of progressive scan (T.81 G.1.2.1 DC first and refinement,
- *  G.1.2.2 AC first and refinement with end-of-band runs), as the vendored decoder reads them. The streams are written
+ *  G.1.2.2 AC first and refinement with end-of-band runs), as jpeg-js reads them. The streams are written
  *  by hand with a table where symbol s (0..254) has code s on 9 bits. */
 import { describe, expect, it } from "vitest";
 

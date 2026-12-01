@@ -1,4 +1,4 @@
-/** The marker segments of a JPEG (T.81 B.2), read field by field as the vendored decoder reads them. */
+/** The marker segments of a JPEG (T.81 B.2), read field by field as jpeg-js reads them. */
 import { describe, expect, it } from "vitest";
 
 import { JpegDataError } from "./errors";

@@ -8,9 +8,7 @@ fixtures/
 golden/
 *.fixture.json
 
-# Third-party code kept as published (see THIRD-PARTY.md), and data tables copied verbatim from their source: re-cut,
-# they no longer compare to it.
-src/extractor/codecs/vendor/
+# Data tables copied verbatim from their source: re-cut, they no longer compare to it.
 src/extractor/codecs/ccitt-run-tables.ts
 
 # Tables written by a generator, kept as generated.

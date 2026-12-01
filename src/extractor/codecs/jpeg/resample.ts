@@ -1,8 +1,9 @@
 /** The output rows of a decode: each component's lines resampled to the output size and interleaved, one byte per
- *  component per pixel. The rule is the vendored decoder's (its `getData`), for byte-identical output: the sample of
+ *  component per pixel. The rule is jpeg-js's (its `getData`, kept from the decoder ours replaced): the sample of
  *  output pixel (x, y) in a component is line `0 | (y * (V / Vmax) * (H / outH))`, column
- *  `0 | (x * (H / Hmax) * (W / outW))`, the products taken left to right in floating point. No filtering: a
- *  subsampled component is replicated, a smaller output drops samples.
+ *  `0 | (x * (H / Hmax) * (W / outW))`, the products taken left to right in floating point. No filtering here: a
+ *  component subsampled by two comes already upsampled (`fancy-upsampling.ts`), any other subsampled component is
+ *  replicated, a smaller output drops samples.
  *  Decides: which rows can be written once some lines are decoded (a ring keeps only the newest lines), and the
  *  refusal when a row needs a line no longer or not yet held when the decode ends.
  *  NOT here: the decoding of the lines (`component-lines.ts`). */
@@ -52,7 +53,7 @@ export class RowEmitter {
       const columns = new Int32Array(out.width);
       for (let x = 0; x < out.width; x += 1) {
         const column = 0 | (x * source.scaleX * scaleX);
-        // Past the line the vendored decoder reads `undefined`, not a throw: not reproduced, handed back instead.
+        // Past the line jpeg-js read `undefined`, not a throw: not reproduced, refused instead.
         if (column >= source.lines.width) throw new JpegNotHandledError("resampling-window");
         columns[x] = column;
       }

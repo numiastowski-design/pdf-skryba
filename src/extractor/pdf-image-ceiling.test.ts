@@ -7,8 +7,9 @@
 import { deflateSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import jpeg from "jpeg-js";
 import { describe, expect, it } from "vitest";
+
+import { buildJpeg, flatQuantTable } from "./codecs/jpeg/jpeg-builder.test.support";
 
 import { decodeCcittImageObject } from "./pdf-ccitt-images";
 import { decodeFlateImageObject } from "./pdf-flate-images";
@@ -124,7 +125,14 @@ describe("images CCITT : taille bornée", () => {
 });
 
 describe("images JPEG : taille bornée", () => {
-  const SMALL = new Uint8Array(jpeg.encode({ data: Buffer.alloc(8 * 8 * 4, 128), width: 8, height: 8 }, 80).data);
+  // An 8 x 8 YCbCr JPEG, mid-grey (every coefficient zero), written by the tests' own JPEG builder.
+  const SMALL = buildJpeg({
+    width: 8,
+    height: 8,
+    components: [1, 2, 3].map((id) => ({ id, h: 1, v: 1, tq: 0 })),
+    quantTables: new Map([[0, flatQuantTable(1)]]),
+    coefficient: () => 0,
+  });
   const jpegOf = (width: number, height: number): PdfObject => ({
     dict: `/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`,
     data: SMALL,

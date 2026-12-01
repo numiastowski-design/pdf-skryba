@@ -1,7 +1,7 @@
 /** The coefficients of a progressive frame (T.81 G.1: each scan refines a spectral band or a bit plane of every block,
  *  so the coefficients of the whole picture are kept until the last scan), one Int16Array per component over its MCU
- *  grid, as the vendored decoder keeps them (128 bytes per block, counted in the memory budget at the frame header).
- *  Decides: the block decoder of each scan from its Ss and Ah (the vendored decoder's choice: Ss = 0 a DC scan, else an
+ *  grid, as jpeg-js keeps them (128 bytes per block, counted in the memory budget at the frame header).
+ *  Decides: the block decoder of each scan from its Ss and Ah (jpeg-js's choice: Ss = 0 a DC scan, else an
  *  AC one; Ah = 0 a first scan, else a refinement), the tables each needs (a DC refinement none), and the hand-over to
  *  the output once every scan is read, dequantized with the LAST table of each id, as there.
  *  NOT here: the coding of the blocks (`progressive-blocks.ts`), the loop (`scan-loop.ts`), the output

@@ -1,5 +1,5 @@
 /** The bit reader of the entropy-coded segments (T.81 F.2.2.4, F.2.2.5): bits MSB first, the stuffed zero after 0xff
- *  skipped, any other marker inside the data refused, zeros past the end of the bytes (the vendored decoder reads
+ *  skipped, any other marker inside the data refused, zeros past the end of the bytes (jpeg-js reads
  *  `undefined` there, which counts as zero bits). */
 import { describe, expect, it } from "vitest";
 

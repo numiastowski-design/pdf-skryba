@@ -1,0 +1,1208 @@
+{
+  "repository": {
+    "fixtures/jpeg/ours-420-64x48.jpg": {
+      "native": {
+        "components": "04b62dd67906c4d0bc60bb8767938931c6fe8f1f2d25957f107c4a68095b91b9",
+        "rgb": "1bcf8dd6d13038eea9da484a19e7d3c7e99729e29e8c9b45d0c05c7b89b728f3"
+      },
+      "32x24": {
+        "components": "eec844f370f87fd2b53a76f233eabdcb611829107fe72f017f232afe0c78e352",
+        "rgb": "0af64e1de504fe98d6ad1b7217b161a2c041b8b6ca4bc56e203f138fec26cec7"
+      }
+    },
+    "fixtures/docx-heading-reel/04-nserc-accessibility-plan-2022-english-Word.pdf#0": {
+      "native": {
+        "components": "09ef167fd160faae4bf814cd4d91683c48d4e8e9f4c429e255bd09317089eca8",
+        "rgb": "a8aad940462bad1754dd862314118158dff657827239a163101a7ab3f18456b5"
+      },
+      "932x1206": {
+        "components": "556e4b76a73463a254eb62e5f31af808be7b4abc7c34a7a62dc93989caf6fb8d",
+        "rgb": "b84f5018ef405db7ac7ae0d92cc7a83c78f9c8f5e13b796e27efdc387d27a57b"
+      }
+    },
+    "fixtures/docx-heading-reel/05-canada-account-annual-report-march-31-2024-final_en-Word.pdf#0": {
+      "native": {
+        "components": "ae12f6ff5c49c5af4f8c8cc801589a5a6471556c9e3f45daddc897cba2ab1925",
+        "rgb": "fd12550afd55caad66c6dd47c929855a4f891a5564c995d73754492180470dcd"
+      },
+      "106x27": {
+        "components": "ca06ab849298458bb4028ff9baed32d027f09dbcd54a5ce8d93fe5cc1da27a67",
+        "rgb": "75c72a39166279703a417579e6eac6fe60130f8b06d1a4ea7425e0220a88287a"
+      }
+    },
+    "fixtures/docx-heading-reel/07-gba-plus-analysis-report-virtual-assistant-Word.pdf#0": {
+      "native": {
+        "components": "7dfd542fa24677f6f33b631af7d03af1cbeee1d1f7a0aac7d8e32d1d05b2e82f",
+        "rgb": "1056b9bc7816054826405278d3b456f5c3cdcbcb8c82df1f1f747e34da0ae158"
+      },
+      "310x282": {
+        "components": "309f9eeb3720b3064b1661e605bbaa1b02620e63fc2ffc106535e54d402df917",
+        "rgb": "0d6781257a2968fc16aae61ff720b256ba0ab29f70683de62d6b97e701f239a2"
+      }
+    },
+    "fixtures/docx-heading-reel/11-pmogo-cra-2015-Word.pdf#0": {
+      "native": {
+        "components": "73e2bbdb3217cd47a4c4962ac846a5e0f39cfe0cca452fab73b5256a7e994327",
+        "rgb": "993033f0435224798e52c8aff50598ea8416b7cb7f1beff97ab705d9b016cf1d"
+      },
+      "847x1096": {
+        "components": "a98b6df15d357591e284faa79f42847f3f2bf333e903efb0850bdbcec818a26a",
+        "rgb": "ff161527b19b83035885b4f9776bcbc1714d7571c919b9feb1f7a7fe22840e2d"
+      }
+    },
+    "fixtures/docx-heading-reel/11-pmogo-cra-2015-Word.pdf#1": {
+      "native": {
+        "components": "ae69bd0a667f9a3d58e66f41b3b2ecccfae1751e92473633df1b9dd4725dd6c1",
+        "rgb": "e296728d2138715c80e1353567f921a0d7aefb477d5cb4e33294dee36cfc8fdb"
+      },
+      "715x843": {
+        "components": "bbe1cd9ed75d63cadd68334547fb87a86f3d6c1f396a6ef9dd1a9a55f9e3f5d1",
+        "rgb": "00e4f059cc6b2159fac80d66cb4031b357044a5a7caedcb63d42489d13207b70"
+      }
+    },
+    "fixtures/docx-heading-reel/11-pmogo-cra-2015-Word.pdf#2": {
+      "native": {
+        "components": "c42a741354beb1959d7356553cccdee6455fa9b51b80d8ea8b20a24cf98c337d",
+        "rgb": "3c809dae22c562904ab0aec2d4c17f873808f782e797bfe863f6127cc2c76e13"
+      },
+      "855x26": {
+        "components": "1cb661e1c4a37b9de9f9f09e02d736d5489f18390ed85ace1ad4033590ea09fc",
+        "rgb": "f557d01e17839bfc9b7919c9f34dc7b8cbb1cfb60db06e57259d53eb83055692"
+      }
+    },
+    "fixtures/docx-heading-reel/12-orn_road_net_element_-_user_guide-Word.pdf#0": {
+      "native": {
+        "components": "ca8162a1993e23468f9fcaad30747287cf678155f1688cb90cb45981c0837c4c",
+        "rgb": "82f4f809efa99e82ed4edfd88f0d11d0f7a0b8e2ffa313c9e9502374c083c691"
+      },
+      "142x66": {
+        "components": "c3c2774d3f4e24a8b3de96b06dd686d1adb157a0c79242f23c2b9c4298d83200",
+        "rgb": "f0015253d8b9daf856f58f91b6fab643c75fa657d638fc33f8f4cef40f372164"
+      }
+    },
+    "fixtures/docx-heading-reel/12-orn_road_net_element_-_user_guide-Word.pdf#1": {
+      "native": {
+        "components": "5e9431c4ae165a56a8ad40b8e37b267ad7d7fc32c39dd6c794554befe7cad3df",
+        "rgb": "ef092e4d309f780b4025032178ae271fdcf86eaf7cce9a5e31e94cabd11a2bc7"
+      },
+      "1760x996": {
+        "components": "a648273269f6f3f48b1130a1b77e87aff30b845fac2e596a92aaadb38629fc13",
+        "rgb": "3ff2d15c81f002eb8ff567fac341ad829827a8cad210eca88892233769ca7092"
+      }
+    },
+    "fixtures/docx-heading-reel/12-orn_road_net_element_-_user_guide-Word.pdf#2": {
+      "native": {
+        "components": "51b44d16cdf63486edae14027c895ecc4c12d7aa73079b3541d1f9de955f19e3",
+        "rgb": "ffe2f93f247fe0b001e94d11266739dccc503030730bb9fed51d595567500ab2"
+      },
+      "192x99": {
+        "components": "038441022d5b8f713676d97b0ee1fcc84d8195eff648d774442b13846422d1e0",
+        "rgb": "3ae3d814c9d035589377d3bad9440fdbe08f343b7612c8ffe0a838e3f168298a"
+      }
+    },
+    "fixtures/docx-heading-reel/14-policing_ara_technical_report_2026_fr-Word.pdf#0": {
+      "native": {
+        "components": "ead7d05bf1fae2cca41879d737b882c2f1ebee342429b7b42bbf0c62a34eb61a",
+        "rgb": "a96bc403a96889c99d7b6936b5bb6b6571fd1365b39bbdaaba98ef536c509069"
+      },
+      "762x738": {
+        "components": "14cbfcd57132b05d0ffe0218f0fa19292d49b3728f92e6b4dddf54649a192b26",
+        "rgb": "2a9bc21c10366c28184e128f1ef2dba39064853df28da67257060f0e0d81a87b"
+      }
+    },
+    "fixtures/docx-heading-reel/16-2024-12-rapport-sur-la-methodologie-et-les-conclusions-etude-de-lexact-Word.pdf#0": {
+      "native": {
+        "components": "8743befca46523f3b078a904ac7863d3dd391d8184bd65a7607c878ac29bad81",
+        "rgb": "fa2dca9d637d7c9e26e24fb64edf98c669bd7dd9d20c0c13befcb293ea204221"
+      },
+      "637x773": {
+        "components": "53a370d08ab45565e8d62dc3be5a448e29d648e7de63927ae80032bd7469d4bd",
+        "rgb": "d2f5888099e59838f1cb7e34039697db8371af77a0a88c2d866e3bbe0d647877"
+      }
+    },
+    "fixtures/docx-heading-reel/16-2024-12-rapport-sur-la-methodologie-et-les-conclusions-etude-de-lexact-Word.pdf#1": {
+      "native": {
+        "components": "8d1f2f7a2e88cd2f98ff7ac4b246e34538a533068de085e24c3d0ebf1eab7f26",
+        "rgb": "ad8a962a73ecac00942d043648ccdf998a46f8e112c769017baabd532a0cb5cb"
+      },
+      "637x70": {
+        "components": "8bb7a441f4b9b722ddb9abd1f5fba442678ff1c2e9f51747335abee2db8b8618",
+        "rgb": "103b9e69e146a26930bbf064083f8a81eadd467a1f796a3fa596aafdb747d839"
+      }
+    },
+    "fixtures/docx-heading-reel/16-2024-12-rapport-sur-la-methodologie-et-les-conclusions-etude-de-lexact-Word.pdf#2": {
+      "native": {
+        "components": "8d1f2f7a2e88cd2f98ff7ac4b246e34538a533068de085e24c3d0ebf1eab7f26",
+        "rgb": "ad8a962a73ecac00942d043648ccdf998a46f8e112c769017baabd532a0cb5cb"
+      },
+      "637x70": {
+        "components": "8bb7a441f4b9b722ddb9abd1f5fba442678ff1c2e9f51747335abee2db8b8618",
+        "rgb": "103b9e69e146a26930bbf064083f8a81eadd467a1f796a3fa596aafdb747d839"
+      }
+    },
+    "fixtures/docx-heading-reel/17-canada-account-annual-report-march-31-2024-final_fr-Word.pdf#0": {
+      "native": {
+        "components": "ae12f6ff5c49c5af4f8c8cc801589a5a6471556c9e3f45daddc897cba2ab1925",
+        "rgb": "fd12550afd55caad66c6dd47c929855a4f891a5564c995d73754492180470dcd"
+      },
+      "106x27": {
+        "components": "ca06ab849298458bb4028ff9baed32d027f09dbcd54a5ce8d93fe5cc1da27a67",
+        "rgb": "75c72a39166279703a417579e6eac6fe60130f8b06d1a4ea7425e0220a88287a"
+      }
+    },
+    "fixtures/docx-heading-reel/18-rapport-annuel-vie-privee-2021-2022-Word.pdf#0": {
+      "native": {
+        "components": "bf0e11cc55679c3238297c4f5821cdcc240fe136dc4dbd73025cf05564f4ae54",
+        "rgb": "9edf1d42b527ed1cfded65c303de20d5ede1c76096affa9b896a48eaae5ed71d"
+      },
+      "338x79": {
+        "components": "f5caaa840cd4ce072a0179576b3750215f2dd07db7a443af3af2c260b8992f58",
+        "rgb": "6a51c7adabb24a92a275d5dc92efe9529d8c198ea4574f9dee3652639cc6d9a8"
+      }
+    },
+    "fixtures/docx-heading-reel/18-rapport-annuel-vie-privee-2021-2022-Word.pdf#1": {
+      "native": {
+        "components": "a0c40f834824455deaa0a6376bc0f2b60c2d9041f2f79e129b8e15128e7df1a9",
+        "rgb": "e8590c3ad9b08aef4af6d7a7ff5e1b5213b8d8196b8577b3b738682396be468d"
+      },
+      "195x260": {
+        "components": "9b8e1fa7986b27d75be6c29d454bcc899cff8cfd84b9d4f78e9fc7532754f349",
+        "rgb": "4d31650d881d5dcb8a79ce8355737505d15725ea7ee860e2a368191bd0822182"
+      }
+    },
+    "fixtures/docx-heading-reel/19-pmogo-commission-des-liberations-conditionnelles-2015-Word.pdf#0": {
+      "native": {
+        "components": "715f3dc88e8806558b37cabdffe66f923461535b94a72b57f7ad070a7917341d",
+        "rgb": "296630eefe60e6155f981f1cc3bc21b320e505bebf2b847a8e7b05f71b6c8517"
+      },
+      "172x16": {
+        "components": "8d1bf80ac71ce167414afa565300bb7aab3bad376ade5fca8434f7ba45d17be4",
+        "rgb": "f490a1ffcf9ca90cb402217ecf02c25c351763024728ffc1c5c914e09b1ea774"
+      }
+    },
+    "fixtures/docx-heading-reel/25-13-nsi-normene1921247a-Word.pdf#0": {
+      "native": {
+        "components": "fb48c2bd95814aa5578182b55dba3e6f6f32bec4d903a0a50acc716abc452648",
+        "rgb": "cdcc4ba66bf83b6667bde546ae50769d37e6e6ca8e077378a0475fb0e0535c69"
+      },
+      "98x45": {
+        "components": "c03f8236c8f47f654dffa2beda4c5f0b4fdc51a94884a7c51567b5592f17e494",
+        "rgb": "b6b14d6b3f2d2fd15267539ffaa3512ac962dab1b2348820c35fe85c4faf5655"
+      }
+    },
+    "fixtures/docx-reel/01-osfi-guide-portail-Word.pdf#0": {
+      "native": {
+        "components": "566e649d68ff8786c88040ee753f3076d7550a449403a36aaf3eb8c1b2f894be",
+        "rgb": "fc19d3fa64351844d6ad429f6a9fb1a1a71094f2f918562b0755af6f0fc366ce"
+      },
+      "373x296": {
+        "components": "b6dbab5e04aea570c1dcab355609b0dbab6040194a3ef722c565ca0844758171",
+        "rgb": "4eb2f6235c8d7670d78fa26c3b891cb0b2d455b7dfc4fed8513f878e55fccb5b"
+      }
+    },
+    "fixtures/docx-reel/01-osfi-guide-portail-Word.pdf#1": {
+      "native": {
+        "components": "167d6b4dde41a7483d1bceeca0f5b5ca37b11d236a6ced5ef9392fd3d73c0547",
+        "rgb": "ec93d96cdf3b8194688fbdc6489a75ae9a3bd6fb2816bd39ead95d5538045fc8"
+      },
+      "325x269": {
+        "components": "ce364368b20bcab226b98ab1b26c99b66fc1d7a94508f390a60d716ef0786347",
+        "rgb": "9f7bc3a7d7943cf8d962a2b35bd20fcfeccaac7dc63e61f915b0b7cc22be0d88"
+      }
+    },
+    "fixtures/docx-reel/01-osfi-guide-portail-Word.pdf#2": {
+      "native": {
+        "components": "89e4a2ad12ef18bb2b3fdd1e3857503852959e906751115049f6a7217305c439",
+        "rgb": "6c35e84b692c59c664e41f34a7f692ecf673e8cfff00079a8989e55e21a75ee8"
+      },
+      "311x279": {
+        "components": "57f2c77585e4f7220ba1ed3afdd7638872d4b8f58a6174324ae53db477a58a4c",
+        "rgb": "b20d7e64aa12a91b62c3b3b84d19a23ff1354b6f45dae05957355144ebacca73"
+      }
+    },
+    "fixtures/docx-reel/01-osfi-guide-portail-Word.pdf#3": {
+      "native": {
+        "components": "ca1b677cd6cb8984671c953bfcc0ecb1961aa6a1e04bd0514eeb63c291a7d476",
+        "rgb": "01ccba434bd25c055e2e307ed0745a48dd5e777a465fc4b7acdb27ace09b0ec7"
+      },
+      "338x322": {
+        "components": "5a54e450c85891252e826d9f4c61a9bb8e71e057104735f0f2a646bbaf226b29",
+        "rgb": "f3e7b6c4f3f5e475bfc3b06178f6420f1ff3de0ef74938a00111cac5490a084d"
+      }
+    },
+    "fixtures/docx-reel/01-osfi-guide-portail-Word.pdf#4": {
+      "native": {
+        "components": "d7f13aa023482307e3e1802ed7f7e9bf38a51476bdda9a1b46f12b1c27c9cd24",
+        "rgb": "4c2e6b00b6c7ac6b597841f68e52a85cacec86e700b74a71bbd1db11ce00f8f9"
+      },
+      "627x219": {
+        "components": "749f5cbfb270f439c5958125e41991f1f28e37adab195b215862ea826cb4b034",
+        "rgb": "47810692c3a314afdbae9b32a064f2f3367bbd1f66eb80405e3ada9e13700113"
+      }
+    },
+    "fixtures/docx-reel/06-homes-england-ims-registration-Word.pdf#0": {
+      "native": {
+        "components": "804ca814d40c289f3c123fceb73a25fdd8e9c712d90ea85e9da2a7cc433f9da6",
+        "rgb": "ce72190b9c3822aa555a592c360d641051f817ebeddea1e288d708dc3c5091fc"
+      },
+      "915x141": {
+        "components": "5d0b8c76dc8aa03e2f983297cc92c914b43a725d812ca121e6c3d125dd56c1d8",
+        "rgb": "b354593cecf4c352032f35933ba9f872f69d9b216384bd525c65dcec816b69c4"
+      }
+    },
+    "fixtures/docx-reel/10-lpc-invitation-to-tender-Word.pdf#0": {
+      "native": {
+        "components": "a4f34e69b544592b4c2050b5964862954b793ab00d11ceb90040a4cd2ea3f3e1",
+        "rgb": "9ba721c52fbfea7849884fd5a6cb4fd836b6e78b149008b6c6fa33a457419c64"
+      },
+      "135x90": {
+        "components": "5001a30affcdb99f93fc8fbaaef0ead56caaaff91dcc1d743b52c0e4759c0bc9",
+        "rgb": "f747da5b2935f3c249616e2cdabf960e76eed2c065784dacfbe70f8e75a407bb"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#0": {
+      "native": {
+        "components": "daa196a88b5da8da8cce3ff6b0976a2f307a686998779fc2fd984262dcf60694",
+        "rgb": "9e4dbcd9e026fd375d7fd083c18a8141243823359b6a8f969ab4f0b04bd77b13"
+      },
+      "620x877": {
+        "components": "a193ef38c3ebc71d592839616e10b02d42d03644b210c612e37b8977087ce868",
+        "rgb": "0d1062d5acffdcc0d6fd4d4dba49221c899942c7221a307a50fb83325aa49054"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#1": {
+      "native": {
+        "components": "39de931f5d05392b1a19e15b043cc79d1d2477b31e5fe9db49ef9b776deab5d5",
+        "rgb": "087f59db676914827dc24b3a923703dde114b3126fc9a7539e2c6697db6be481"
+      },
+      "620x877": {
+        "components": "671b105a9138b50236210e8bae434817694e942fc925b2e94ab5e28964984b0e",
+        "rgb": "50a156c0a176b16641c132cea1a3b14309f765e49714db9b675231b45a016023"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#2": {
+      "native": {
+        "components": "7c274f7759e4df7c9adf6f08481b1d822173217f47046a8b007efd59a2b1d036",
+        "rgb": "3ace0df7c33ac31df907edac566cc81e7859210801559c12e7fa7c6c982ae6d2"
+      },
+      "620x877": {
+        "components": "86dae0741bab0778ca7b6e0d114afd6d03163258edb3652b92a3ec089ba47f7a",
+        "rgb": "f010b48cbbfbb61640bdb1ee019b91db92f8fe2cf22c39611a59e5ca95ee39f6"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#3": {
+      "native": {
+        "components": "e332d0fa091cff985743b8d95cdee44f33f61034879f39a0a446c1cb35a733a8",
+        "rgb": "82029b11f26977e7098879650e81c7b08e4951413c00293bca2766101a5fb077"
+      },
+      "620x877": {
+        "components": "4582aa7ad85c8a4e02af6f9d376602e0a43b2f0c6e0ddcd74d065048d6dce220",
+        "rgb": "257000fed5f27df0959f18805c9308404eb072e76681c06b4697ea96280bae48"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#4": {
+      "native": {
+        "components": "53a79a2f59f28bfc014392dc9159d94647d0f23ad5f02b585e934fd7b98b9b5e",
+        "rgb": "f60ea3b469dd75fdb22697f4d2c89d7ddba7b4517f12472835d32a02bbe6a6f3"
+      },
+      "620x877": {
+        "components": "e44e9062d002484457537db13bf1a73294b4246dbf8506f81cb31f023443fa67",
+        "rgb": "82ed4ce49337a0cf81b53190511170c30deaf0d454bfe309d6bc209fb48742ae"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#5": {
+      "native": {
+        "components": "ee62a4507f6d3244aafc156ec034a55975dea94e1fcd4761bf3ff9ed3b63824f",
+        "rgb": "e3cd04cea9f8119248da22489c55fd6ce2fcc9ccbd304c2c36c609fc1b8d91f5"
+      },
+      "620x877": {
+        "components": "92a6a54f6658363bd9fa1ad89ab2227e0b0f1f6bc690899f8c2e7873eff95ef9",
+        "rgb": "9ce510f24132ead892354410a722ac4a82cda5dd71c4f058b3be85f0b6fc8512"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#6": {
+      "native": {
+        "components": "083b3bd3e2f0e93b14002d4451d268ef26025b7a43849fdd6b20195ca639dde9",
+        "rgb": "a4c477c5f1e33b1ec8199234724415ac7d4e74d8ed7757a319f18ad50139cc0b"
+      },
+      "620x877": {
+        "components": "4cc258b0f8e02b56a0e9a9bd06f4bb29d3ea26f0f99f8f6fb04a925508e67529",
+        "rgb": "4e9daeb39a93e998d104ea6bd94c73b204419000665805a9c3e5e30e9de478cc"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#7": {
+      "native": {
+        "components": "27f656fd0e8dcb6f26aca59b74ea2c4866e65eea1ef51ebc62fdd67eea453e1b",
+        "rgb": "334245088f82708239b585c67b4817f014de9254740b2c03df3e05caac08d8ca"
+      },
+      "620x877": {
+        "components": "37dfc59a85b8acce3476893466be810cf09352871f1bd696a2cb6e5daefc7277",
+        "rgb": "1e937c12fc3443c39c520847fbdfd79246fe5a5bf279428d1732f1baaa9db030"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#8": {
+      "native": {
+        "components": "33ccdc567d87898dd236118657c1dcbdfb97b3998ead53dfddad3b753561a2d2",
+        "rgb": "b1bfb316569650a6b6fb4343c8c4836dd66c4934f8dc10d9ad1bdbd2960ca414"
+      },
+      "620x877": {
+        "components": "07eee58184b425ca65db5fce2d3877f32d5d22a66526f461a582bd497be01257",
+        "rgb": "4603aecfd30e52b12a43ed1c8ce5ca654cd14fcc7d406d297e30c65562ef41a4"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#9": {
+      "native": {
+        "components": "2d72f7be84eff55d9c28945fb7941acde214909b1bb5182cbfd9a7a60ef7deef",
+        "rgb": "4cface0ca14d5387c8a74879e9ae0c5aa1593f19c68f3e0da616c14f8bb2b3e7"
+      },
+      "620x877": {
+        "components": "f0e4c4ed1455df49b0078cab31467b3d14194e5f02e29dec9795fd5e35bb10bb",
+        "rgb": "6d37f0f9afa3a2f89ba3460c68ec219d07047e0a9046188610392348477a2776"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#10": {
+      "native": {
+        "components": "aed60d602bbd50a37c1671c4637963df3680761d3089fcac3bdedd8a720c5989",
+        "rgb": "7cf56e96c03ace8e079075e809517837ba7cdc8c23ffcc5afee470fef5bccdf8"
+      },
+      "620x877": {
+        "components": "a3a91bda56ae6f193e99a75fce9ac8140d20cbaaa76a5dc277263c0025264466",
+        "rgb": "57e344c51116141f31b3acc59f03ae3aa7c97c2a74844923a3e22c5a5b93bf4a"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#11": {
+      "native": {
+        "components": "634f52f21b214d5d5dfe8d6ddf0775b65932c0aae737a05f4a78e97db58fe5e5",
+        "rgb": "1fd5b73c0c17cdf5890937595472299dd90aafb451ac35f7e292cb84c052706b"
+      },
+      "620x877": {
+        "components": "f1e18294a498b8b42c7b7177da38420a48fc6d84013fea54afc39e5a325447a6",
+        "rgb": "0a40e5c03594bb8e1f79432de6ed09934eb189356428809b9ebbb13059ed8d12"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#12": {
+      "native": {
+        "components": "115ea1c0c4b23033376b9099f981155133462eaf53ac4050cb73d1ec55719c32",
+        "rgb": "64d8747ea9a12ba4f897ad0be5ae35f9a841b7ee8b62a846d67b415db55dd5aa"
+      },
+      "620x877": {
+        "components": "7a6c9ea47c2939b0e1e18961068b29912c9f58b3177aaeb2b23c152d1439b2bb",
+        "rgb": "eb823e6e8671c09cbb71e238e479b695367efd666dd25c5831fa26ac5ee59e81"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#13": {
+      "native": {
+        "components": "f4eab9b0ad00f22b4ae9ecad48d5a7d52af209bc057f4a306546a0d9d291a13b",
+        "rgb": "f27da3739733f5d215d5dbf843624a4dec1753494a50fea8025b03aca9ed7993"
+      },
+      "620x877": {
+        "components": "66de43172bfada98fdb4fd627e497a856ebea8dd28e79e4507459bc554498faf",
+        "rgb": "cec1866f9b466a3066fe30bf48ea9f6ba76d3512a5b673ac565f0a176a883a6f"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#14": {
+      "native": {
+        "components": "dee3670478d16680c2b14ffeb2185573fc3247966d2c55f399b16f12f11653ce",
+        "rgb": "b22d28fb845ff417653c4b41a614fea679985d43ae8d5f0cef439c621fc78e77"
+      },
+      "620x877": {
+        "components": "e4a166c4cee54dcf1afb9f31af92e98200d135c027512406d221d34f74d774e9",
+        "rgb": "6bd07296f2ff987551268c071a6c7f030712e56c8aea9cc3f05ae0b5c68432d9"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#15": {
+      "native": {
+        "components": "4682bab60ec0fffd9430c5ec5403cb820a49e1d3974082d4e885d31f2e588f5c",
+        "rgb": "064030487cba80b34ef555fe131a3bb7c604536a1321e22bec073ffc831ff1d5"
+      },
+      "620x877": {
+        "components": "fc3d561f9f31ea73b48224973a1c439557af1b9bf98109b0ce46a01b644227f6",
+        "rgb": "da0927a272cc07525d915ca977a70ecbf235c9e208e70d4c9e982c26eb977650"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#16": {
+      "native": {
+        "components": "f03b2cd75365e568965f57999b851dde383205f153dcf572f91e94f7cc4d3f57",
+        "rgb": "30f3ebee630071efc511cac31c92dc93a5759cdfecc5b4131bf4bc6996bc6f60"
+      },
+      "620x877": {
+        "components": "e67b1eaeaa4754ddc765c812bead0b3f0bc2713d6b6a1cba4007b0ea2266046d",
+        "rgb": "b306a9ad520b904cbd9528dace33f709ad78d3c1a15b44f112d1a94344afdccb"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#17": {
+      "native": {
+        "components": "e3d7d47264419f10cd4a168ef9c3763dfcb4904c3eb8faf9e284d4fe4599ddb3",
+        "rgb": "c7dc7ad25507a82ffab2814f637a1397ff1edc036344f4999f2cb3fd3f7ca0c8"
+      },
+      "620x877": {
+        "components": "6f7d6702b7bb17dedf1adec8734011a37727a1ab2ce8c6cb916e897eefa7355c",
+        "rgb": "74c40c433140b2fa9c3980a159a6d8df5b8261bb94ff6b6d8ebe9ded888679ce"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#18": {
+      "native": {
+        "components": "bef5414cee298f41266efe6c6b91123e231485e55d729b84cb71995fc5d231b9",
+        "rgb": "12e2f3cd64872013cc60cdfbf3c1d98fe74edb22934bfdd3b23675eba7c6f9e3"
+      },
+      "620x877": {
+        "components": "51d5877bc15f5bab1b02514a2294fe3f019b29508686c24279bb485cd4b8fcaf",
+        "rgb": "17ea1635bb3124034c3df726739b6dd7d72d3b441680d195a17ec34348ae6400"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#19": {
+      "native": {
+        "components": "12211a0e21fbe0f2cd08131ce258a6290d10712658cfa3759d6cef9c60b2074d",
+        "rgb": "7eb4b5cbc86884e1028460260ff04d452a93801c49904f0971737303f63a5b0a"
+      },
+      "620x877": {
+        "components": "8a7f12dd96aaf5badde4fe630c056e7fc6682dcdc1c21767b721d2d7895ada47",
+        "rgb": "6b95c936b8a972e27ed002f1c6002d7bc7f7dd25f492d1d568d35cf5de8692f4"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#20": {
+      "native": {
+        "components": "ebcc482408c1ab1611ad48fceb56117b332e4112f04901092b0d866679e2e4fe",
+        "rgb": "9bebeade3d4d008aba36022d004887099679da76371fe89f1ca50244fdd66875"
+      },
+      "620x877": {
+        "components": "2a88055134fa73f6c87ff0c818e6da2c99044f9dc8b18dbf4cc898f46dd088bf",
+        "rgb": "a587f36781759f35c84b9da27e5fe20a7d6438712a06505eba56197392f3781f"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#21": {
+      "native": {
+        "components": "cafe86845b73da4b0168a696462437042f126fec69961840fab66ea85a454d2a",
+        "rgb": "5f42be7aeb392971108a9959f9420ccd4790b2afa85cf4baa76a8e6246953306"
+      },
+      "620x877": {
+        "components": "d3a8732fc3b6a600783ab3e55a158e6884e687afdc10dc73cb08ae6f95613ba9",
+        "rgb": "fd1052df340f854f3b74e4706302f899456080a536001aded522d94c298d0c25"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#22": {
+      "native": {
+        "components": "a91cee5596ccba1de05959ed694b15d6d6fd6dddc9b654dab3b5d2bb8925532a",
+        "rgb": "180f6638c2baac6eff392ce2c58f9ecad611aee073c8dcad27adac247de09a0a"
+      },
+      "620x877": {
+        "components": "29482499e60aadfd365c8e11f6720fff2561b3cf03cbff9d47eb9cbd44d4adcb",
+        "rgb": "7924d08010fb029db9437deaeafd8d0cd9bfc132f3f13004de9bb4cfdd1b8f99"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#23": {
+      "native": {
+        "components": "7ef7a1a53d0de3b655ab990400ffdee694aa42aba241bcab021520ad91b0b617",
+        "rgb": "f9dec215fcf539eb27dfdc55e05e00dbb93682a0c1902cebcd4bb8ae728ee16d"
+      },
+      "620x877": {
+        "components": "99cd5d7a7a14709bc21dd47a61b4c73880327d901ec996b3e55a722cc0dcacf6",
+        "rgb": "43a64470c741d8aeda6ea33ece53a804a8eec6b91cfe0edeba5e951889211966"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#24": {
+      "native": {
+        "components": "a51a05a6fd297f4b788fb4fbd5bfc8cd4b1ceb2b2a64099d3e2ed421d16edf9b",
+        "rgb": "df61f7da408cbac660d5fb25ee51dfd200566771accabc25b2cf6f34862edf36"
+      },
+      "620x877": {
+        "components": "a657c9a2beaaee5b2a9f854f0ea72ce4ad35b7e5af7f2112e396b4f7b7402b70",
+        "rgb": "68367f377a8bf09e84a1f016e8e9a9736d1a1b2e31654202ce20b85118855407"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#25": {
+      "native": {
+        "components": "32f07ffd59ab100dd1f772f5d9d78e850e51d5e8c15dd51e9eb5b15101225241",
+        "rgb": "f5a2a15598d52fcbaf4f7d305ff56aac242866b83d368e2df7b9c5907b3bc896"
+      },
+      "620x877": {
+        "components": "3063b9764787196fb987e6ae91954d3d115c129da6ed8d8bf04cbcc6eacbf49a",
+        "rgb": "50af425d709b99bf4ab1f570a6bc120a9a630f69245a1b586c64714920b3a658"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#26": {
+      "native": {
+        "components": "bed790f6c1847f224c721edc06311b50267655ad3803a5aa0982eeb4fdb56f83",
+        "rgb": "c0dc9f9ff899c9d5b1e1a6547fca42580d76bbe9ca9fb132fa2c0bb1fa884484"
+      },
+      "620x877": {
+        "components": "8238678289d2fc427dfccc1c919b8fb5cac55496a5c9ec5dd1c3bc40b83d007b",
+        "rgb": "9334e6e8d3557fdf8646f390a7658c247235e88279de867c36658cdf3ed3c621"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#27": {
+      "native": {
+        "components": "2228b0bbac54880a6a50f6fe7244f812abe5dce6463657c6207f6a00b55c322c",
+        "rgb": "7419a790107cdfe33c3a67ea4a1721e633c659aad19ad8279c91541335b1479d"
+      },
+      "620x877": {
+        "components": "3fbad7b198c1c8f0169ccfcda4ecdabc6a48f9ab1122b38353cfb962d260cd55",
+        "rgb": "c19ee9e54a5cd1e6b1fecc5f052036df71b7a1e4e899476d1684b4824c2df593"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#28": {
+      "native": {
+        "components": "bdddbce815d327ea2295986b9881361557f46ad92b70a01561baef51102d2141",
+        "rgb": "ddc52f820cc2d1053e5a8585ebf79cb68d9da9d55edec84eb405a231833bfb86"
+      },
+      "620x877": {
+        "components": "6f01f1de935a5b48e7e7b1c8b196fca8ad325922c6fe184bb40b39179b318b13",
+        "rgb": "888690e540bedc66bcc2206b6028f38e9fe487c57468079e6cfcd4ae33c5c3b8"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#29": {
+      "native": {
+        "components": "d8044523136acc18fdd820c4d667b55443483bee5eb48deb9d61fdc868815ec2",
+        "rgb": "0c268ac6793201ec13bb3847d5ff816d6ceaa198bd67010804082650c62fc23f"
+      },
+      "620x877": {
+        "components": "f8e3d791c92754c057804456a8b11fc287849f92b52f93c24915c5ab3cf6164e",
+        "rgb": "3e1d299e231a6aaed923f4af105183980f8456d58e7760246991cb2903e19d4d"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#30": {
+      "native": {
+        "components": "1791408805ef7cea6b1f5d8f561c4b70ad4e81dbd9f211470c65f0eb5ae5ae17",
+        "rgb": "380328280562c5e3f91d36ee63fed23c52d757219809ce6972249bbb5d60a1ef"
+      },
+      "620x877": {
+        "components": "a32aa5e05dad8b8c675a2d5e7ac69de529943b9acfa0ba15d5b54905dbf2f114",
+        "rgb": "ee470d81019ad5ffc287e678984227a5704b47e030f481eefbc4feda079e5f50"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#31": {
+      "native": {
+        "components": "c6e427845fc18d5bc6e3d6897ee320754c68ffd850c0bd5bc51b36c90e4c88f5",
+        "rgb": "f2206fb1e8455c689e0fb6f21502de2102e78c2302c891e8033feed44fd7fd13"
+      },
+      "620x877": {
+        "components": "9f6ab42815e8ec0fc88b7e058335c322a1f58906dbdceeaebc93332828e12aeb",
+        "rgb": "b1c1da3779d4d01f502215816d0ffa2b22f503a47aa784f2181a2e4c450df5d8"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#32": {
+      "native": {
+        "components": "69ca86a311066e88aca124d105d1b1aeebc44c0c197a92b65e6003e83a3c682c",
+        "rgb": "4cdfbc5e5d35c96f5c99e0b833a6834c40d0e0d34a26ec75b51511e6e0d01c95"
+      },
+      "620x877": {
+        "components": "072e6e81d03d86768945d982180ce4390eb697848b5d5e4df8970b9b4e71aaf8",
+        "rgb": "9b9618cf67724b3a43da1ec37aab6416001d49fe6efe5e5f7f33772a822097f6"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#33": {
+      "native": {
+        "components": "e6a9cd8d35a566b35a000b7f5d4d44fc8fbcccdf81c2d7bd6ca05fe2637cb2dd",
+        "rgb": "7972422b34b9bf1dc5f879a1a65ad0ae8da3252a9ea400ecbaf5084fd3f16e17"
+      },
+      "620x877": {
+        "components": "26f4876553edce3569e4ede475569a3d497245a358143543eac2e788a780aed6",
+        "rgb": "755e7176a2d573b6ba2cbf4dca028c37b47ae613cf856603a0c93c6460a0d13a"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#34": {
+      "native": {
+        "components": "13b45341608e6834f87a1ef440c50f47f4b5ccf6b691919fef275d9b4c7d4f4c",
+        "rgb": "b0b1a043de651dcecdedf162e7bef49d6b07667eeb4401b21fe4a2dcaee46468"
+      },
+      "620x877": {
+        "components": "f9d7f1bd27d43fd0700ce5c04999d00f7a829062146a56463f916800059f3fc1",
+        "rgb": "b9aa64ecb1157159ae22cd0a4c2bc451dc798cc74f632d81f6097c6306d2f9e7"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#35": {
+      "native": {
+        "components": "15ecf800ca49efc60fec2ca65a1d057ebd944bb9d0d631a86360db7a23ac3e48",
+        "rgb": "fe8eda4c74e29b3b889f876b97d6a6a675c05bd7833de0edf5cfbcb38085add2"
+      },
+      "620x877": {
+        "components": "a564df44ad2b4258ad6ca7db23402b4247d2efb92fcd306c6cc8fefd75749e30",
+        "rgb": "92c10dfa5d21c51423471e5f603fc88f4d5494caa36ba3a07b4d6d9594b50a96"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#36": {
+      "native": {
+        "components": "8e5e62eb925d87382d17bcce9c4abde7ffea5296e1cfcccf3d4caef8a3764f54",
+        "rgb": "f1a93ade6b6ef9d5e4cfc1908ac204d247c3db9d8b072a8111b4e81bf8402788"
+      },
+      "620x877": {
+        "components": "d51eef421c0b7c74cc92f54dae82f6e425e1fd765c56f7e9b020120d465d00d5",
+        "rgb": "8f4dc74d21a4665b6274c82500feee732b050a26e77b6a06218da35cc43943d0"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#37": {
+      "native": {
+        "components": "2093111abbbc184e5460c97aa17c58318f4f27b7ef5bcdbe645986d6ec4c3896",
+        "rgb": "3377114f6c9b4659941c542f2717c2f115c2485a81dd9fc1bd6568f39f2d09d7"
+      },
+      "620x877": {
+        "components": "be7cedf034235204073dd48889d2d5843bb98402df549ddfa68c487cf265330d",
+        "rgb": "165861126dc41ee4210cdc92bba67673a7b2f191861dbf6097d7e8a469140d83"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#38": {
+      "native": {
+        "components": "380d90b97864d14121607568c67a56eba08e458972dc347044e2e05c7293b171",
+        "rgb": "85a8b7ef3ab0fa17315d6cb73351fd0772a521fdbefdc6f2395ca2123cfd079d"
+      },
+      "620x877": {
+        "components": "917f1fdd336f37b27187c48ffdd3251427be450b875c4b9fc07be2db59ce9cd1",
+        "rgb": "844775e3dd50504451e47ff13b9702928522ec1bf0cbb7333e1d4fcc26004ba3"
+      }
+    },
+    "fixtures/pdf/05b-Archive-Scannee-40p.pdf#39": {
+      "native": {
+        "components": "67dd433e971a943cfa52b1289b25475e55dd5840ee8f8a1c04097ff61c1f6c6c",
+        "rgb": "5a877353f29b45efb8c66ac61ec6a46995e07a3f64aaa0cbb2e42addae418966"
+      },
+      "620x877": {
+        "components": "e2561fb1f292d8277ecdcdcb6c9c5ed77e54b35c346ad83cb017aedd32b0447c",
+        "rgb": "51db85039881d7e0b46e5e3f1790db5e1122bafb6527218020063c77d139dcad"
+      }
+    },
+    "fixtures/pdf/05c-Scan-Illisible.pdf#0": {
+      "native": {
+        "components": "f8aa13db6e64afc996935d04634bf198c1a92eb86edce0d7afc8dd7d5ea42b6d",
+        "rgb": "622fe69a0d0915a1ab7382375066203d5891d8ac1013e494654431e290870ee7"
+      },
+      "620x877": {
+        "components": "ea8bb77ee12bf71e63ec26be6498bafb7fefbc084a67946aa04407cf70fa6a69",
+        "rgb": "030a3f59215d564bb5a6b169b56a9de5ad657c57b90ac83eb0ff6acadd84fcb9"
+      }
+    },
+    "fixtures/pdf/05d-Dossier-Mixte.pdf#0": {
+      "native": {
+        "components": "67846b23e2ed6515c42e45b7e53d18c5eb0edb0af06d1e5fadddf6475cec4998",
+        "rgb": "950a0c9d73aa846e41935041b3f5f10d9c5df5f2729a3991c45bb2f2f9ffce2c"
+      },
+      "620x877": {
+        "components": "8dcd748206d4fce92bf43eb149af622f1d841b9f86c30b91d0244d4c4d008d8d",
+        "rgb": "6ebd4a7c7f93725b8f08637523362b2565066bb992ae8a59dadc9bac3ecd22cc"
+      }
+    },
+    "fixtures/pdf/05d-Dossier-Mixte.pdf#1": {
+      "native": {
+        "components": "270252af147f788c80eba59e25c57e7906580a719395ad71064d0a9f8e804970",
+        "rgb": "ac546d460cb9a8b907857b422f178607e8e89dbaf4a7a0bbc66c54e3980bfdb8"
+      },
+      "620x877": {
+        "components": "06cdb26f14bdb71ece48ddf26e1cf3e41bc3b9db6caacb603cc8d8ae4609d51d",
+        "rgb": "96f586d0d408b9d3a7ff7b48fe56c0f70ec3f54feb06acae9015519c1c459fed"
+      }
+    },
+    "fixtures/pdf/31-Guide-Demarche-AAP-LibreOffice.pdf#0": {
+      "native": {
+        "components": "5201b9e47f12a75fe8226b4f62ddc78e0469603d290f2092e4b2119d0aba635c",
+        "rgb": "cf6f201e2c2c15478a2f0f6166ac523a60a8de9d6d1cfbbd23c5aaded2736236"
+      },
+      "251x135": {
+        "components": "e11ef4cc80418d9d4a6ccd30c3b30a33d3139b00e0110788575333e51e9ed8c1",
+        "rgb": "8d73e1286ffdbc8f95699d3980ad613682e19762b95d1697702c53b456229715"
+      }
+    },
+    "fixtures/pdf/31-Guide-Demarche-AAP-LibreOffice.pdf#1": {
+      "native": {
+        "components": "c66ad5cb468bab2b826ae6e44650c859875d7e8900a1c5f68dd4441632f0641b",
+        "rgb": "c3e2ae5edc9c08194681a556c8aa46d4ec7f0a6b22b99fe1bb1d223deb528ab5"
+      },
+      "190x216": {
+        "components": "cc265816c8df4bbbb76b5e4c361cb95d7e76ace6e3097f5d0c5033a4e4c29eba",
+        "rgb": "499bd61720a68aeef6acca2c88c97118fc15e9467249e647c82657b02a5771ab"
+      }
+    },
+    "fixtures/pdf/31-Guide-Demarche-AAP-LibreOffice.pdf#2": {
+      "native": {
+        "components": "efbb97f1d1711eff7f3c00d378423514de776ce42d58058e30980316171e3e1a",
+        "rgb": "cde4c587cb41bda0c2a121d5aeaf50c40c050f9c656b66b18200d92bdc0a77ae"
+      },
+      "171x85": {
+        "components": "a221a14d319be8caead10e353dc846e0cf286f3f694fcff2dcc2f6f3adcf1401",
+        "rgb": "08fc9f68edfcd3fac7c21862173604b95acd921f1a1d47c336c36a981c972cc5"
+      }
+    },
+    "fixtures/pdf/31-Guide-Demarche-AAP-LibreOffice.pdf#3": {
+      "native": {
+        "components": "7f2a710d94cdadd84cbef9590059a63b40e18a11fcb159f13de8c63408400480",
+        "rgb": "60fb861241c05dd1c066ea68ffb4d89df542a42189242457eda5d63a5a808a1c"
+      },
+      "298x422": {
+        "components": "72fc88400e276a00a0c06c4a4d1836fa427be627b5111dbf1f246bb5641ed85d",
+        "rgb": "35166a068b6bdb939cbb38fb89d904f7addff9c765059fa8ce22bd74afe6b40c"
+      }
+    },
+    "fixtures/pdf/31-Guide-Demarche-AAP-LibreOffice.pdf#4": {
+      "native": {
+        "components": "95dfbf9808f1304632b70958d54a72a441968c62a260d16e3e2766cd11f55885",
+        "rgb": "462cae080523c11e427dd01b9b2d69a0cca458ea201d5ee2a257029c291c8361"
+      },
+      "207x180": {
+        "components": "5f514203a528ef75db18e5be0b339e360fc33dea0d16f3e679e716f4b02f5656",
+        "rgb": "d58d39acb1961cc9f6eabe1b59159fbe74d042b1905396f0ffb759995858dee1"
+      }
+    },
+    "fixtures/pdf/40-School-Improvement-Planning-Word365.pdf#0": {
+      "native": {
+        "components": "5bda82a2790c8411f8d4091f8834173a26be3033ade483fde8d907fd38d1e103",
+        "rgb": "96f82683d560062fe74cdaa54ad32f1583a669efd969bb2b8aad8d1dfdfca48c"
+      },
+      "148x59": {
+        "components": "991fa6927a02a43716848bfd995cb46c4036964b491e3721e5da681dea1cf4aa",
+        "rgb": "a5b106c5242a9083423bb7b825302aca32570dfd3aefce4f9ecddf7bbd33e8bd"
+      }
+    },
+    "fixtures/pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf#0": {
+      "native": {
+        "components": "92fb35cea74cf4c724eaf1dbcef5a2465b89686be4284ea1833e7f13960515a5",
+        "rgb": "e54e73ca18c998f9f011eb6384c27fee2ca29a1e6083ee4e404997e08ae2dc11"
+      },
+      "755x106": {
+        "components": "7f30c509e58ed06b8f546ec27100f3109b8e1364f91da4e79ba1ce61543786bc",
+        "rgb": "ee7e6968bbd6180d979f8dbaa2273bc9488856095d52c034d96f73bd9bbec1b3"
+      }
+    },
+    "fixtures/pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf#1": {
+      "native": {
+        "components": "0aa03bd692500405075bf4b7f23c68079af8d336b2bb19216ee5bd95666add19",
+        "rgb": "49290496f64cbb52aaa71680e8babc611ac7fee3dfcde955ff99563ab5e1c595"
+      },
+      "413x25": {
+        "components": "3ff83a2a736cfa516d3e7426ee52a7d195709d262ca92efcdb988e3cca45aa73",
+        "rgb": "c3d69013e04c0557ab0e75c37e295dda78292068b4de73506b5151b56415eaa2"
+      }
+    },
+    "fixtures/pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf#2": {
+      "native": {
+        "components": "32accc31bc057c47a10158499d6b21615f89c534c0fdb107db47429eb0ef9986",
+        "rgb": "f159a656943b8cce7b434e05c6485be1e68101ce807222938f76a8c56cbcf16c"
+      },
+      "54x50": {
+        "components": "1ac4c3ea05dae9af57482623536b76bb4c28aeb4ef620266f9a7773760ec6bb8",
+        "rgb": "d6224245aaf88400a2edb20b22134b1c0b3e4a98dd62a0dd7caee363fc1f4267"
+      }
+    },
+    "fixtures/pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf#3": {
+      "native": {
+        "components": "50146a0fa774d185b24a8598c6ba569d0f460a8eda66cf5aeecebcbc2e727bcd",
+        "rgb": "6e5ea92951ab69354ede6465c1feb25e8928c8f735fb17f987d724b11428a019"
+      },
+      "1012x106": {
+        "components": "cc3358e30c7f12238536d04f9a5938f06c195af7841708ef06f8b9c8e74ae372",
+        "rgb": "2aaf69d336a0894b7006efcbd8c2ebc2d298a156399d0276b1abf01eda99495e"
+      }
+    },
+    "fixtures/pdf/48-Programme-Terminale-Spe-Word2010.pdf#0": {
+      "native": {
+        "components": "5610c3120c0b9138d319de66a477ff0350b7f972be2efe41af0aef258efe9cbf",
+        "rgb": "9367ffdae96944e9ee0e31ab51cf5224cc8419a16127b28fef66ffe540e63e43"
+      },
+      "98x45": {
+        "components": "9c8337d44f3674771ed161819d64654d4329dfd26f1cc19796f800694993fbdb",
+        "rgb": "b7b223b5fb490de16c256c29baf5efd022f4632776c8f1ba201026d805531007"
+      }
+    },
+    "fixtures/pdf/51-Programme-Terminale-Maths-Word2010.pdf#0": {
+      "native": {
+        "components": "5610c3120c0b9138d319de66a477ff0350b7f972be2efe41af0aef258efe9cbf",
+        "rgb": "9367ffdae96944e9ee0e31ab51cf5224cc8419a16127b28fef66ffe540e63e43"
+      },
+      "98x45": {
+        "components": "9c8337d44f3674771ed161819d64654d4329dfd26f1cc19796f800694993fbdb",
+        "rgb": "b7b223b5fb490de16c256c29baf5efd022f4632776c8f1ba201026d805531007"
+      }
+    },
+    "fixtures/pdf/55-PA-Annual-Report-2022-Word.pdf#0": {
+      "native": {
+        "components": "a6d34afd90fc85d3d0427a9998c2ca68be9c0c08ebee7512ffb39d2c55466e0e",
+        "rgb": "79541e7e3250bd8ed4e65652e9fcf957faec9a445cd29d9bee273f1d0134ef3f"
+      },
+      "562x300": {
+        "components": "8c573bfa07be15fc5ed9d90472d66b3aa5816bbc5fd68390d27856eadad95a3e",
+        "rgb": "6d1d5eba1f43c771ff0a51dfcc58cff8d15a1cee80d7c86493ff8a3eafd686cb"
+      }
+    },
+    "fixtures/pdf/55-PA-Annual-Report-2022-Word.pdf#1": {
+      "native": {
+        "components": "29239cdd4ab53d9dac1213f06af78b314ee2ab4598d2f4432933299d14630d7e",
+        "rgb": "869e6a21b2c6d3af217c8a33d9f38c567b33758ace09c693458e0f16250a375d"
+      },
+      "562x20": {
+        "components": "26d8854065b92a67d906229e51fc911e7f5029911357ebd6dddcf29bfbfde9f9",
+        "rgb": "75b97d1d18ee72f8ec657ed7e5dcae0072313dd99ce7a6f5ae8f91b9164910ba"
+      }
+    },
+    "fixtures/pdf/55-PA-Annual-Report-2022-Word.pdf#2": {
+      "native": {
+        "components": "2a7cfd9762dafca4a050fc16fb850888cc7aa22bd154f006648fcd86127fea75",
+        "rgb": "0f75e93ca620c2ab8ce2cbea117e2b1e6ce756ebc0fd5b20540b1e3c469ca7e2"
+      },
+      "510x575": {
+        "components": "99fb5f0b2ed528828884e3c92b4a85b4612bb212629f5b6be7c9f4b2efcd72fc",
+        "rgb": "30e978d44525072d5aef49d4f4e2fac66406497e080e5013035a2ed4b4454075"
+      }
+    },
+    "fixtures/pdf/59-Document-Chiffre-RC4.pdf#0": {
+      "native": {
+        "components": "04b62dd67906c4d0bc60bb8767938931c6fe8f1f2d25957f107c4a68095b91b9",
+        "rgb": "1bcf8dd6d13038eea9da484a19e7d3c7e99729e29e8c9b45d0c05c7b89b728f3"
+      },
+      "32x24": {
+        "components": "eec844f370f87fd2b53a76f233eabdcb611829107fe72f017f232afe0c78e352",
+        "rgb": "0af64e1de504fe98d6ad1b7217b161a2c041b8b6ca4bc56e203f138fec26cec7"
+      }
+    },
+    "fixtures/pdf/digital-cmyk-jpeg.pdf#0": {
+      "native": {
+        "components": "d5572911befb93bb7cb7fe0d1bf93cf992496a924b9111aaf4e84ee43bc1d8bc",
+        "rgb": "4a14635b5d78a3a551e0979b68a94c63cb0305e72fac8ce0a8045b274ff99df7"
+      },
+      "32x24": {
+        "components": "fcd84b0d941484cb863dea64e4e1197518f60a1190f372acb45e79b2399ce97f",
+        "rgb": "e525ade44d74b151855d3003333c8c7218f9cc6e031517d682a6ac2c20b43cc9"
+      }
+    },
+    "fixtures/pdf/digital-cmyk-size-jpeg.pdf#0": {
+      "native": {
+        "components": "d5572911befb93bb7cb7fe0d1bf93cf992496a924b9111aaf4e84ee43bc1d8bc",
+        "rgb": "4a14635b5d78a3a551e0979b68a94c63cb0305e72fac8ce0a8045b274ff99df7"
+      },
+      "32x24": {
+        "components": "fcd84b0d941484cb863dea64e4e1197518f60a1190f372acb45e79b2399ce97f",
+        "rgb": "e525ade44d74b151855d3003333c8c7218f9cc6e031517d682a6ac2c20b43cc9"
+      }
+    },
+    "fixtures/pdf/digital-decode-jpeg.pdf#0": {
+      "native": {
+        "components": "5e2ea14d3955650ea343f1c00ed9668c1b1335b06f696b9ae9b6c7f16d1f79a7",
+        "rgb": "9fca7ff0917a525c725260aee6669b92ce1923f362c072826c1670c61e821d8f"
+      },
+      "32x24": {
+        "components": "7222a7b6ee285a43b0f691e0ad640e549d2ab9ce39848fe47ab4dfd5da9afa10",
+        "rgb": "d59bde382b4734592c665e7f1376c14e4b72d4b9fab9120f167e13afff05fd78"
+      }
+    },
+    "fixtures/pdf/digital-decode-jpeg.pdf#1": {
+      "native": {
+        "components": "5e2ea14d3955650ea343f1c00ed9668c1b1335b06f696b9ae9b6c7f16d1f79a7",
+        "rgb": "9fca7ff0917a525c725260aee6669b92ce1923f362c072826c1670c61e821d8f"
+      },
+      "32x24": {
+        "components": "7222a7b6ee285a43b0f691e0ad640e549d2ab9ce39848fe47ab4dfd5da9afa10",
+        "rgb": "d59bde382b4734592c665e7f1376c14e4b72d4b9fab9120f167e13afff05fd78"
+      }
+    },
+    "fixtures/pdf/digital-decode-jpeg.pdf#2": {
+      "native": {
+        "components": "5e2ea14d3955650ea343f1c00ed9668c1b1335b06f696b9ae9b6c7f16d1f79a7",
+        "rgb": "9fca7ff0917a525c725260aee6669b92ce1923f362c072826c1670c61e821d8f"
+      },
+      "32x24": {
+        "components": "7222a7b6ee285a43b0f691e0ad640e549d2ab9ce39848fe47ab4dfd5da9afa10",
+        "rgb": "d59bde382b4734592c665e7f1376c14e4b72d4b9fab9120f167e13afff05fd78"
+      }
+    },
+    "fixtures/pdf/digital-decode-jpeg.pdf#3": {
+      "native": {
+        "components": "3e9dac75edbc7e3a9d0f51fb40b098ed3f3eedec99db9fc61d01ab31ab77f9cd",
+        "rgb": "123ddb98b3fb2fbfc8c3e8704398d45d90c81e4184842e9f67a82e2e6c4b3cfe"
+      },
+      "32x24": {
+        "components": "35188e1d608570c5bc5ac64962bd53cbccca8d4d054e58fb18891bf74a8b432c",
+        "rgb": "18672b6487f5cbecc695e309b97cecb659ce360237b81d81f531e955af2ac5d8"
+      }
+    },
+    "fixtures/pdf/digital-decode-jpeg.pdf#4": {
+      "native": {
+        "components": "5e2ea14d3955650ea343f1c00ed9668c1b1335b06f696b9ae9b6c7f16d1f79a7",
+        "rgb": "9fca7ff0917a525c725260aee6669b92ce1923f362c072826c1670c61e821d8f"
+      },
+      "32x24": {
+        "components": "7222a7b6ee285a43b0f691e0ad640e549d2ab9ce39848fe47ab4dfd5da9afa10",
+        "rgb": "d59bde382b4734592c665e7f1376c14e4b72d4b9fab9120f167e13afff05fd78"
+      }
+    },
+    "fixtures/pdf/digital-rgb-gray-jpeg.pdf#0": {
+      "native": {
+        "components": "5e2ea14d3955650ea343f1c00ed9668c1b1335b06f696b9ae9b6c7f16d1f79a7",
+        "rgb": "9fca7ff0917a525c725260aee6669b92ce1923f362c072826c1670c61e821d8f"
+      },
+      "32x24": {
+        "components": "7222a7b6ee285a43b0f691e0ad640e549d2ab9ce39848fe47ab4dfd5da9afa10",
+        "rgb": "d59bde382b4734592c665e7f1376c14e4b72d4b9fab9120f167e13afff05fd78"
+      }
+    },
+    "fixtures/pdf/digital-rgb-gray-jpeg.pdf#1": {
+      "native": {
+        "components": "3e9dac75edbc7e3a9d0f51fb40b098ed3f3eedec99db9fc61d01ab31ab77f9cd",
+        "rgb": "123ddb98b3fb2fbfc8c3e8704398d45d90c81e4184842e9f67a82e2e6c4b3cfe"
+      },
+      "32x24": {
+        "components": "35188e1d608570c5bc5ac64962bd53cbccca8d4d054e58fb18891bf74a8b432c",
+        "rgb": "18672b6487f5cbecc695e309b97cecb659ce360237b81d81f531e955af2ac5d8"
+      }
+    },
+    "fixtures/pdf/digital-ycck-jpeg.pdf#0": {
+      "native": {
+        "components": "279a887bbe7c229938e59b33064bf271a09c54cb2c1c7de911c9f4ba331dac9f",
+        "rgb": "0013bd5be406a501f21ba49dbb339bdc50b3bb6b3f9ea8f14a26d94586ff564f"
+      },
+      "32x24": {
+        "components": "04ab702440aea54b26ee1aeeefdeb7d113088f12862565b5450936219c47d0d3",
+        "rgb": "75650e5e0130d74c188f67526fc387f043e64d9468c38fbc512f297dbf438af3"
+      }
+    }
+  },
+  "layouts": {
+    "grey": {
+      "native": {
+        "components": "8806e834510c9c09cc871c35fb25378194a6f33579c4a367d254241a9567151d",
+        "rgb": "6e73b556f48e2af2e805a2ece0051741a66ed043b5f6515c78d052565ac8ed2c"
+      },
+      "18x10": {
+        "components": "a4f95bedeef8d1c33cb54ca63a63904f968f595148a58218311d1398fd9f0413",
+        "rgb": "fcae071997a283cad9628ccc83dee7b82d80758e4d820e9e5ebc07a5b8d9c2e7"
+      },
+      "56x32": {
+        "components": "4830861588226459a9ad47df36a41030e370bac894d0ca702379db92263de017",
+        "rgb": "8a8ab65c2f4b74285bf7c31ed6935069751c98bbcb0bb5f491963ba9dd0ab17c"
+      }
+    },
+    "grey sampled 2x2": {
+      "native": {
+        "components": "d4e90d1e6f4b9cafd1866e2db13b16d6d06235a6f2af1beedd2e765ab9760534",
+        "rgb": "fdafacec5e5467528ac5ecebeda730000895ef50e0b4803a013db0fee2240e7c"
+      },
+      "18x10": {
+        "components": "2c7430f6ae82ec9b44ee05fe3f1cf9246367ee90f725790301037cf22be71102",
+        "rgb": "5d9749e329e4e0b9a84f0a8e7beaf2570308cc02303bff15312f72808f6477d8"
+      },
+      "56x32": {
+        "components": "73fa44ea5c474e466795ea6e707937fba1391cf973f38d0aea555aeab8e6f423",
+        "rgb": "540967314b1cd79cdf63b8d0efa072e3a4ae171e72c4c69ba6517c1cb90bfdd9"
+      }
+    },
+    "grey with restarts": {
+      "native": {
+        "components": "aa0a00da6ed46c51706aeba0a4634f17714ff6496b9a1143d1b5df41bb1db72b",
+        "rgb": "a385d36d4d0b580a98a7be59a9a394567b241cfaebc0c1401733b7d04351f17a"
+      },
+      "16x8": {
+        "components": "f04ed606d26d89a43e6efa0ab085307dce3d422152b90ffdb5338666ed6f7981",
+        "rgb": "f5eb4881531f946047bb9a7d47973ab52c15ce74a5622e1bcacd9bbd683a63cf"
+      },
+      "48x24": {
+        "components": "1c78f60166e644f7fad6b5c78d7b7d0b7dfa51066b6d12c12a68421c1f9b777e",
+        "rgb": "e522982961b91094217cb699d84d1c3d0f00306743df2b1c089d97a4b2b0e292"
+      }
+    },
+    "YCbCr 4:2:0": {
+      "native": {
+        "components": "f58c740a4e0c263161d94d5c615c0d482b04ea2ce10c34cfa572251644271cce",
+        "rgb": "3b3fa6ffe793d1202a593c76853c00dac8ab14f2ba84e029688284677cdb6014"
+      },
+      "18x10": {
+        "components": "e16b78779371797a02c4b78018357da671f9cd2a8174775f7a2966722fd8f6c8",
+        "rgb": "d723442c2329b5fa25fcde14686a680baefdf9b6817c62b681e0f4d6138ebf8e"
+      },
+      "56x32": {
+        "components": "f7143d8a90c29bdbeaee09bf74305428e24f0db1934244d756928fb0b83072df",
+        "rgb": "039ccf3063737331628801c9629af984b5a3dc77c89e1b4f0abdf2690523a84d"
+      }
+    },
+    "YCbCr 4:2:0 with restarts": {
+      "native": {
+        "components": "8fedec87cfc04289a7430909a7d411b7afc479855d49d72192119a879178ca93",
+        "rgb": "957b939c9bed5fc5f23a43b6d2951644512dbfc66cc2be21ee06e2c5ee4cc7fd"
+      },
+      "18x10": {
+        "components": "f1ecd7bda5728318a4d897ffc5a11bc18010e97c605ebe64310fad02e6ed87bd",
+        "rgb": "6f8ed4003da844b0c5d68b7831a44dc7d6b08b92d3b7e0f6ed5180b7683215e8"
+      },
+      "56x32": {
+        "components": "089f12a0db6270e820ef83ae89625d3ee04d9d7cd29c7a13580d5a194d5a3896",
+        "rgb": "63ce2470f33774479ae1ed962916aee641634a7c22724039fb37aa23a84cddfe"
+      }
+    },
+    "YCbCr 4:2:2": {
+      "native": {
+        "components": "f3ceb1892eebb76f5d64778b8e17f3f8301e8a0b800d91647aa837156ab0277d",
+        "rgb": "b4ed25fdbc17f1418f608df042be4c4681d7b2acabc620d08284ebd582a01a4b"
+      },
+      "16x8": {
+        "components": "2fcf153f1760983a57aa88476248a45078080233d7e2c6b7ef86be1fd9e20e24",
+        "rgb": "8c4fa9b15397671ef1a05433894624e9a1a0c67880ec2c66a04a2b5021f7900e"
+      },
+      "50x26": {
+        "components": "ea05e0c68fce22bbe72ca50581c5707f955092b6f61bb862d21dff1557e88463",
+        "rgb": "dd38a63d7fb11a47be777d7871f18bc5e31be914667af1dd31967398f7f3766c"
+      }
+    },
+    "YCbCr 4:4:4": {
+      "native": {
+        "components": "8f83e27f0e5871615e83fb0a70a934e88754e50ab6a9883b27418c5df5812cd3",
+        "rgb": "d0a75e85d98ccd24dae30350814431671d3fa3f496d1ac69d56455703e788723"
+      },
+      "18x10": {
+        "components": "efc4c625a4a752e60ca7f44faaf9761d4e47a34c87646b1517e212c9dfeecc92",
+        "rgb": "529cf7692ef920fc69c49b795cedca42bb97850c6cb635301ed55b002241fb6a"
+      },
+      "56x32": {
+        "components": "6ab04a4bccc6091867a19d9b19a829f37aa9bef24b19bef3453934eccd842a16",
+        "rgb": "e843de810af89308d35878416cf57af378e09b91c23cc491d8a4d834431519bf"
+      }
+    },
+    "RGB, Adobe transform 0": {
+      "native": {
+        "components": "0e9ab27f900276eb059d529483482bed3edff4e2863ae479debe95dc2465830a",
+        "rgb": "0e9ab27f900276eb059d529483482bed3edff4e2863ae479debe95dc2465830a"
+      },
+      "18x10": {
+        "components": "dda581e42bc5e334f5cd5968b83b0932db3ab589353f28b1e47a4d81188f7c42",
+        "rgb": "dda581e42bc5e334f5cd5968b83b0932db3ab589353f28b1e47a4d81188f7c42"
+      },
+      "56x32": {
+        "components": "7c2022237621710bcf3ba76431ddbe984bf547945b1eebaf5ca83d3c660906af",
+        "rgb": "7c2022237621710bcf3ba76431ddbe984bf547945b1eebaf5ca83d3c660906af"
+      }
+    },
+    "YCbCr, Adobe transform 1": {
+      "native": {
+        "components": "2780a253f1da9837a2d1b4e7b7ce57626dfb4f66f2690e88b8d4ff7a899a3f7f",
+        "rgb": "89ba0d0211a7cf3218782d5b0ebacaab084f0ff4a8b6e6e3e7f48bb629b8e545"
+      },
+      "18x10": {
+        "components": "45c4e3ec7690225f49f71325e117f5b534e63304cf91d1d019a9e7980e2441ba",
+        "rgb": "12fad050938aa05a63689760d5bd26f26cfefc1a9295ecfa4a0637c4db2659b7"
+      },
+      "56x32": {
+        "components": "9cee8f8c432b062a053b61eea484d350b95f172a5bae0549a91073c412f7264d",
+        "rgb": "96396c33b8e332e57a900365aa202ba2e6e66fd6aed06212e76473d0e3564f76"
+      }
+    },
+    "CMYK, Adobe transform 0": {
+      "native": {
+        "components": "a348f2ded1e250c4cb4ccca5b312e9d534621cb7232521371531f89cd33b22f7",
+        "rgb": "fb1cfbaa3948b5cdc38a68c382115a5752488db0334d2d899bd1a554438652d5"
+      },
+      "18x10": {
+        "components": "fddb02acf2a2fbf7ba81103176ad8bc91f6b546e79b9ec766122cd2b8e1ab659",
+        "rgb": "ca8cd89b508952339622f16887da60ff9a17ee5eb6957ef282bb1d47569bf193"
+      },
+      "56x32": {
+        "components": "9a9c5e273ddc2950769eb97507b7fbd8ccd609fb20f8b2be4436077ca3249eed",
+        "rgb": "2f6f68fa8222bb2e2e0bb63c0f1d9bda632b95f071c7f4b52a69cbc46dc98b52"
+      }
+    },
+    "YCCK, Adobe transform 2": {
+      "native": {
+        "components": "f31c5b37db975e3b19550c656990fe48453ef59a39637e7bce74c39b2c4ddbbd",
+        "rgb": "34312a2343ad99eb4e88a555b2b5d488deca4082b956de35467bc7493a95e2ca"
+      },
+      "18x10": {
+        "components": "0e4923326100ed9353d0dfc46e8898addf0b794975520b0063a1d84a76e48ade",
+        "rgb": "af95709d0aa706c568ae194daab43a75b18dcff1356b01ef17e252e5b6e5c7b2"
+      },
+      "56x32": {
+        "components": "c94a2296ac91182395e71916be35de7982aa60cfb7c892e82f144298f180f4f8",
+        "rgb": "f71c84f7165b1ce4e86b722e4ff557faf011de7b5888421a84d4e40520de16e9"
+      }
+    },
+    "YCCK 4:2:0": {
+      "native": {
+        "components": "229f2839fc620e5a339185712f5f78e00a62eec255d4e6704d799e8b0cf233b6",
+        "rgb": "b47c78c5d52959908a61fd710870e1d01082236db40e40963dcd4fb5b22326fb"
+      },
+      "18x10": {
+        "components": "0f1f09839ea090b95f2d095a714131173586f956b87b9909337357e786e33dc2",
+        "rgb": "2233e24df38ab84f4f1276ffdf47bb9bc1a9fe569083873103291aad62024764"
+      },
+      "56x32": {
+        "components": "99679ba0510baef76bdf79c8da174eb6e4603f9972b7975a40106c2236f1ad39",
+        "rgb": "203aefe844102fd43a4a7b789efa75665a623cfc385720ea23559c42ee5436b9"
+      }
+    },
+    "one scan per component": {
+      "native": {
+        "components": "8f7788f228dce5f84157a4fb8c0948fc90be5dad0ba9534e63fd774c80804375",
+        "rgb": "b8e83691f381f4ea17317b930c1c65aea9349ed3875446bc31ce0727e44085d0"
+      },
+      "16x8": {
+        "components": "72cffc3e69b3cd86a854e03b09823ebf6bc24500094f87d5985c72c636732fb1",
+        "rgb": "87834ec520eb516c0ea8b9a99c0ceae03db18eaa4342e272fed86a1ec24ea347"
+      },
+      "48x24": {
+        "components": "491c579eb9505d2bd79c04539f5a89d305b53e3f9ae4ec5e7b70cd0cc6bcd39a",
+        "rgb": "df7796a8ac2e5b0bdb4444d75ea26d8644019ce410d0c507da3c8923b29c2067"
+      }
+    },
+    "luma alone, then chroma interleaved": {
+      "native": {
+        "components": "e2f9dcd2b21e1d26713bae0cd7853c661cd17d35b3040911c76ee77fde6d2653",
+        "rgb": "ddddd87a9398fc0843feb1ce4165a800dd91b918421b404e5ecf09a604e73842"
+      },
+      "16x8": {
+        "components": "878dd0a431589b55fdda1782617fef092c9be97e0d47a0fe79ac7f47acaad349",
+        "rgb": "85048fe9e4b09a28c2f24ce6d4a96cf5e240d56353d3fd9b87a4248b80435148"
+      },
+      "48x24": {
+        "components": "9f6024451c7d7b282ced474a55bb0b1264a2ef18377f57ab1d39b798932ede73",
+        "rgb": "8b88009c4a7d9ba0ad8bda8c817068f7fb18f0a4a185be5233cd489f9c82b126"
+      }
+    },
+    "extended sequential (SOF1)": {
+      "native": {
+        "components": "52db1ab5ced7d058ddf9fb527925be596149fa50df876d8750121144a1a761e4",
+        "rgb": "bd3f029b32b820fb59e7868cfc0431a6b7f3412877349b72bd6afb1a38acd312"
+      },
+      "18x10": {
+        "components": "875131b3054edda2ada0c22dd47e5626d80ca7f1c2697a9670dfb53141ff24b6",
+        "rgb": "022e34abc80903b6f4e1548edd2cc7b2212667cfb443c399a1994c81edf57db1"
+      },
+      "56x32": {
+        "components": "06e3a71957dbdeab591ffcef25f031e35a3b15df494dff48c2922ecd0a97037c",
+        "rgb": "5a4fa53eed34b6f8f5defe41f88639ae1766bf891e87911afec7de1e69c76575"
+      }
+    },
+    "progressive grey": {
+      "native": {
+        "components": "d4e90d1e6f4b9cafd1866e2db13b16d6d06235a6f2af1beedd2e765ab9760534",
+        "rgb": "fdafacec5e5467528ac5ecebeda730000895ef50e0b4803a013db0fee2240e7c"
+      },
+      "18x10": {
+        "components": "2c7430f6ae82ec9b44ee05fe3f1cf9246367ee90f725790301037cf22be71102",
+        "rgb": "5d9749e329e4e0b9a84f0a8e7beaf2570308cc02303bff15312f72808f6477d8"
+      },
+      "56x32": {
+        "components": "73fa44ea5c474e466795ea6e707937fba1391cf973f38d0aea555aeab8e6f423",
+        "rgb": "540967314b1cd79cdf63b8d0efa072e3a4ae171e72c4c69ba6517c1cb90bfdd9"
+      }
+    },
+    "progressive YCbCr 4:2:0 with restarts": {
+      "native": {
+        "components": "f41b88b6db3f7cae7e347244b3ce6447261ca59dee1cc42b25fbd6126bc9d000",
+        "rgb": "18af548308a07e4499ce8c4914de808cab4c886cf2c26df563a7d0d86596cbb1"
+      },
+      "18x10": {
+        "components": "24c4d49bc761c9941a4364846d45ae87f710022d587392c027574e631146c0cc",
+        "rgb": "e91daade04ed84ecf9d8d81062b7fd20693490875d3ae7208cb85bd15312e870"
+      },
+      "56x32": {
+        "components": "7c013b5bed55ee6efe810bc138cee7f36b2f62124d80aa696b2acdd40e7ec456",
+        "rgb": "b6be5dad727c3f3e4983f3192f99c359249ff20d51ef0a5818995578e27f54c0"
+      }
+    },
+    "progressive YCCK": {
+      "native": {
+        "components": "0ec35f8db3ae3b560b90e20f721b256abff7f198027a4f8384fdafdc4a70dcc1",
+        "rgb": "d9389c06446fd0e21258d740dfe43d57e08cc90a3a14cf0c346c641ae103c333"
+      },
+      "18x10": {
+        "components": "4a08f5506027c9ece96462c18dde5ac03f9e8b35a59e91e131c50dc0650cc6c4",
+        "rgb": "a5e050150bf5c7a0cdbf81c95572adc61740045b8a1d637d176578e88821fb55"
+      },
+      "56x32": {
+        "components": "5cf2267c00377b0b1348d5c95e7048d43a0d8201a7d665bf7dd5c1eb57ea0074",
+        "rgb": "447b51214b78d2873082a5cdacbf1c311990c6f5495da17e342057199e208e59"
+      }
+    }
+  }
+}

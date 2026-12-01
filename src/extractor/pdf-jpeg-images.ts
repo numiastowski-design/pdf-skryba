@@ -122,8 +122,9 @@ export function decodeJpegImageObject(
   };
 }
 
-/** The pixels of a JPEG, as the accessor decides (CMYK through our conversion, RGB and grey through jpeg-js), with the
- *  alpha of its soft mask when it has one (RGBA). An empty array when the decode fails: the image reader then abstains. */
+/** The pixels of a JPEG, decoded by our decoder (CMYK converted by our DeviceCMYK conversion, RGB and grey by
+ *  libjpeg's), with the alpha of its soft mask when it has one (RGBA). An empty array when the decode fails: the
+ *  picture is then counted unreadable. */
 function decodeJpegPixels(
   raw: Uint8Array,
   layout: { components: number; decodes: DecodePairs; width: number; height: number },

@@ -172,45 +172,6 @@ The licence text is PDFium's own (BSD 3-Clause, Google Inc. and the PDFium Autho
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## JPEG decoder (jpeg-js 0.4.4), vendored
-
-`dist/index.js` carries the decoder of jpeg-js 0.4.4, kept as published in
-`src/extractor/codecs/vendor/jpeg-js-decoder.cjs`. **Changed file, as the Apache licence asks to say:**
-one function is added at its end (`decodeRaw`: the components before colour conversion), marked as
-added in the file; and since 2026-12-01 each component's coefficients are stored in one `Int16Array` instead of one
-`Int32Array` per 8x8 block (memory: an 8-megapixel CMYK picture decoded in 187 MB instead of 492 MB; output
-unchanged), noted in the file's header. The decoding code is jpgjs, copyright 2011 notmasteryet, under the Apache License 2.0
-(its notice is in the file; the licence text is at the end of this document). The jpeg-js package is
-under the BSD 3-Clause licence below.
-
-```
-Copyright (c) 2014, Eugene Ware
-All rights reserved.
-  
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:  
-
-1. Redistributions of source code must retain the above copyright
-   notice, this list of conditions and the following disclaimer.  
-2. Redistributions in binary form must reproduce the above copyright
-   notice, this list of conditions and the following disclaimer in the
-   documentation and/or other materials provided with the distribution.  
-3. Neither the name of Eugene Ware nor the names of its contributors
-   may be used to endorse or promote products derived from this software
-   without specific prior written permission.  
-  
-THIS SOFTWARE IS PROVIDED BY EUGENE WARE ''AS IS'' AND ANY
-EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL EUGENE WARE BE LIABLE FOR ANY
-DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
-(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
-LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
-ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
 ## pdf.js: DeviceCMYK conversion and Symbol table
 
 `dist/index.js` carries the polynomial that turns DeviceCMYK into RGB (`src/extractor/pdf-colour-ours.ts`,

@@ -2,7 +2,7 @@
  *  for the restart intervals, B.2.5 for the end of the scan. The coding of each block is a `BlockDecoder`'s
  *  (`sequential-block.ts`, `progressive-blocks.ts`).
  *  Decides: the order of the blocks, where each block's coefficients go, the restart markers, and the end of the scan.
- *  Every rule is the vendored decoder's (its `decodeScan`), for the same coefficients and the same verdicts on a
+ *  Every rule is jpeg-js's (its `decodeScan`), for the same coefficients and the same verdicts on a
  *  malformed stream:
  *  - a one-component scan counts its blocks over the component's visible blocks per line and does not stop at the
  *    last block within an interval: a block row past the MCU grid is refused;
@@ -108,7 +108,7 @@ export function decodeScan(data: Uint8Array, offset: number, plan: ScanPlan): Sc
 }
 
 /** The offset of the next marker (0xff then anything but 0) from `offset`, moving at least one byte, and stopping two
- *  bytes before the end: the vendored decoder's skip of the bytes after a scan's last MCU. */
+ *  bytes before the end: jpeg-js's skip of the bytes after a scan's last MCU. */
 function nextMarkerOffset(data: Uint8Array, offset: number): number {
   let position = offset;
   do {

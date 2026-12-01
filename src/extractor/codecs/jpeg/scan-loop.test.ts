@@ -127,8 +127,8 @@ describe("a sequential Huffman scan", () => {
     expect([first.result.unitsCompleted, first.checked]).toEqual([2, 6]);
   });
 
-  it("refuses, as the vendored decoder does, a one-component scan whose last interval runs past the MCU grid", () => {
-    // 6 blocks, interval 4: the vendored decoder decodes 8 blocks without stopping at the sixth, and block row 2 is
+  it("refuses, as jpeg-js does, a one-component scan whose last interval runs past the MCU grid", () => {
+    // 6 blocks, interval 4: jpeg-js decodes 8 blocks without stopping at the sixth, and block row 2 is
     // outside the 2 rows of the MCU grid.
     const spec: BuiltJpeg = {
       width: 24,

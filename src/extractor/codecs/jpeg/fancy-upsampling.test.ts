@@ -1,5 +1,5 @@
-/** The optional "fancy" upsampling of a component subsampled by two (libjpeg-turbo's `h2v1_fancy_upsample` and
- *  `h2v2_fancy_upsample`, jdsample.c), off by default: a triangle filter, 3/4 of the nearer sample and 1/4 of the
+/** The "fancy" upsampling of a component subsampled by two (libjpeg-turbo's `h2v1_fancy_upsample` and
+ *  `h2v2_fancy_upsample`, jdsample.c): a triangle filter, 3/4 of the nearer sample and 1/4 of the
  *  farther, with libjpeg's alternating rounding. Values worked by hand from those formulas. */
 import { describe, expect, it } from "vitest";
 

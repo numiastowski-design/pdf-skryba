@@ -18,7 +18,6 @@ const FORBIDDEN = [
   "pdfjs-dist",
   "jszip",
   "fast-xml-parser",
-  "jpeg-js",
   "unpdf",
   "pdf-decrypt-pdflib",
 ];

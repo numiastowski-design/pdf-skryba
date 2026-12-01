@@ -1,13 +1,16 @@
-/** An optional inverse DCT with libjpeg's "accurate integer" arithmetic, `jpeg_idct_islow` of jidctint.c (IJG libjpeg
- *  6b, kept unchanged in libjpeg-turbo, whose SIMD versions are bit-exact with it): the Loeffler-Ligtenberg-Moschytz
+/** The inverse DCT of our decoder, with libjpeg's "accurate integer" arithmetic, `jpeg_idct_islow` of jidctint.c
+ *  (IJG libjpeg 6b, kept unchanged in libjpeg-turbo, whose x86 SIMD version gives the same bytes on real pictures but
+ *  not on the extreme coefficients of the tests' built layouts, measured 01/12/2026,
+ *  `libjpeg-reference.test.support.ts`): the Loeffler-Ligtenberg-Moschytz
  *  algorithm with 13-bit constants, columns first with 2 extra bits, then rows, then libjpeg's range-limit table
- *  (`prepare_range_limit_table`, jdmaster.c). OFF by default: the default is the vendored decoder's transform
- *  (`inverse-dct.ts`), which the parity gate holds. Chosen by the `idct: "islow"` option.
+ *  (`prepare_range_limit_table`, jdmaster.c).
  *  Our sums are exact (JavaScript numbers up to 2^53) where libjpeg's are `JLONG`; they differ only on overflow, which
  *  a conforming stream does not reach.
  *  NOT here: where the samples go (`component-lines.ts`). */
 
-import type { InverseDct } from "./inverse-dct";
+/** The transform of one block: `coefficients[offset .. offset + 63]` (natural order) times `quantization` (natural
+ *  order), written as 64 samples into `out`. */
+export type InverseDct = (coefficients: Int16Array, offset: number, quantization: Int32Array, out: Uint8Array) => void;
 
 const CONST_BITS = 13;
 const PASS1_BITS = 2;

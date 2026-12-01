@@ -1,17 +1,16 @@
 /** The pixels of a DCT (JPEG) or Flate image XObject (ISO 32000-1 §8.9.5, filters §7.4.4 and §7.4.8), as the image
- *  reader takes them (RGB, 24 bits). The decoding rules reproduce, for byte-identical output, the reference decoder
- *  this reader was measured against:
- *  - a JPEG's raw components come from the decoder choice (`codecs/jpeg-decoder-choice.ts`: the vendored decoder, or
- *    ours behind its switch); a DeviceRGB or DeviceGray JPEG (or an ICCBased with N = 3 or 1) is converted to RGB by
- *    the conversion the rendering options choose, the reference decoder's by default (`decodeJpegRgb`,
- *    `jpeg-colour.ts`), a DeviceCMYK one with our DeviceCMYK conversion (`cmykToRgb`);
+ *  reader takes them (RGB, 24 bits):
+ *  - a JPEG's raw components come from our decoder (`codecs/jpeg/decode-baseline.ts`, the only one: what it refuses
+ *    leaves the picture unread); a DeviceRGB or DeviceGray JPEG (or an ICCBased with N = 3 or 1) is converted to RGB
+ *    by libjpeg's conversion (`decodeJpegRgb`, `jpeg-colour.ts`), a DeviceCMYK one with our DeviceCMYK conversion
+ *    (`cmykToRgb`);
  *  - a `/Decode` array (§8.9.5.2) is applied sample by sample (`applyDecode`, `decodeSample`).
  *  NOT here: the soft mask (`pdf-smask.ts`), the image XObject (`pdf-jpeg-images.ts`), the colour formulas
  *  (`pdf-colour-ours.ts`). */
 
 import { convertCmykToRgb } from "./pdf-colour-ours";
 import { roundToByte } from "./clamped-byte";
-import { decodeJpegComponents, jpegColourConversion } from "./codecs/jpeg-decoder-choice";
+import { decodeBaselineJpeg } from "./codecs/jpeg/decode-baseline";
 import { writeYCbCrAsRgb, ycckToCmy } from "./jpeg-colour";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
@@ -38,8 +37,8 @@ export const readEntry = (doc: PdfObjectsDocument, dict: PdfDictionary, key: str
  *  `Height`; without it, a few kilobytes declaring a huge picture would allocate gigabytes. */
 export const MAX_EMBEDDED_IMAGE_PIXELS = 25_000_000;
 
-/** The memory the JPEG decoder may count while it decodes (both decoders count it alike, `memory-budget.ts`), passed on every call: its own default is the whole
- *  memory of a small runtime. Starting value to calibrate. The resolution limit passed beside it is the pixel ceiling
+/** The memory the JPEG decoder may count while it decodes (`memory-budget.ts`), passed on every call: its own default is
+ *  the whole memory of a small runtime. Starting value to calibrate. The resolution limit passed beside it is the pixel ceiling
  *  above, not the decoder's default.
  *  Defence in depth, NOT SEEN BITING and written rather than disguised: no cheap test tells this limit apart from the
  *  decoder's own; what tests hold is `isImageSizeAllowed` on the dictionary and on the frame header, upstream of the
@@ -103,7 +102,7 @@ export function countColourSpaceComponents(doc: PdfObjectsDocument, space: PdfVa
   return iccComponents === 3 || iccComponents === 1 ? iccComponents : undefined;
 }
 
-/** A RGB or grey JPEG, as RGB bytes. */
+/** A RGB or grey JPEG, as RGB bytes; `undefined` when our decoder refuses it. */
 export function decodeJpegRgb(
   raw: Uint8Array,
   drawn?: { width: number; height: number },
@@ -111,15 +110,16 @@ export function decodeJpegRgb(
   let decoded;
   try {
     // Drawn at another size, the JPEG is resampled to it.
-    decoded = decodeJpegComponents(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
+    decoded = decodeBaselineJpeg(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
   } catch {
+    // Our refusal (`codecs/jpeg/errors.ts`): its message is not passed on, the caller counts the picture unreadable.
     return undefined;
   }
   const pixelCount = decoded.width * decoded.height;
   const data = new Uint8Array(pixelCount * 3);
   if (decoded.numComponents === 1) writeGreyAsRgb(decoded.data, data, pixelCount);
   else if (decoded.numComponents !== 3) return undefined;
-  else if (decoded.transform) writeYCbCrAsRgb(decoded.data, data, pixelCount, jpegColourConversion());
+  else if (decoded.transform) writeYCbCrAsRgb(decoded.data, data, pixelCount);
   else data.set(decoded.data.subarray(0, pixelCount * 3));
   return { width: decoded.width, height: decoded.height, data };
 }
@@ -167,8 +167,8 @@ export function applyDecode(
   return image;
 }
 
-/** A CMYK JPEG: the decoder's raw components, converted with our DeviceCMYK conversion. A YCCK colour transform is
- *  undone by the conversion the rendering options choose (`jpeg-colour.ts`: the reference decoder's by default). */
+/** A CMYK JPEG: our decoder's raw components, converted with our DeviceCMYK conversion; `undefined` when our decoder
+ *  refuses it. A YCCK colour transform is undone by libjpeg's conversion (`jpeg-colour.ts`). */
 export function cmykToRgb(
   raw: Uint8Array,
   decodes: readonly (readonly [number, number])[] | undefined,
@@ -176,12 +176,11 @@ export function cmykToRgb(
 ): { width: number; height: number; data: Uint8Array } | undefined {
   let decoded;
   try {
-    decoded = decodeJpegComponents(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
+    decoded = decodeBaselineJpeg(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
   } catch {
     return undefined;
   }
   if (decoded.numComponents !== 4) return undefined;
-  const conversion = jpegColourConversion();
   const pixelCount = decoded.width * decoded.height;
   const data = new Uint8Array(pixelCount * 3);
   for (let pixel = 0; pixel < pixelCount; pixel += 1) {
@@ -191,7 +190,7 @@ export function cmykToRgb(
     let m = decoded.data[pixel * 4 + 1]!;
     let y = decoded.data[pixel * 4 + 2]!;
     const k = decoded.data[pixel * 4 + 3]!;
-    if (decoded.ycck) [c, m, y] = ycckToCmy(c, m, y, conversion);
+    if (decoded.ycck) [c, m, y] = ycckToCmy(c, m, y);
     if (decodes !== undefined) {
       c = decodeSample(c, decodes[0]!);
       m = decodeSample(m, decodes[1]!);
