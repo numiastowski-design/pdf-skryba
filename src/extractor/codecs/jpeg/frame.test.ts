@@ -16,7 +16,9 @@ describe("the block geometry of a frame", () => {
       ],
     });
     expect([frame.maxH, frame.maxV, frame.mcusPerLine, frame.mcusPerColumn]).toEqual([2, 2, 4, 3]);
-    expect(frame.components.map((c) => [c.blocksPerLine, c.blocksPerColumn, c.blocksPerLineForMcu, c.blocksPerColumnForMcu])).toEqual([
+    expect(
+      frame.components.map((c) => [c.blocksPerLine, c.blocksPerColumn, c.blocksPerLineForMcu, c.blocksPerColumnForMcu]),
+    ).toEqual([
       [8, 6, 8, 6],
       [4, 3, 4, 3],
       [4, 3, 4, 3],
@@ -35,7 +37,9 @@ describe("the block geometry of a frame", () => {
     });
     expect([frame.mcusPerLine, frame.mcusPerColumn]).toEqual([2, 1]);
     // Luma: ceil(17 / 8) = 3 blocks per line, 4 in the MCU grid; chroma: ceil(3 x 1 / 2) = 2.
-    expect(frame.components.map((c) => [c.blocksPerLine, c.blocksPerColumn, c.blocksPerLineForMcu, c.blocksPerColumnForMcu])).toEqual([
+    expect(
+      frame.components.map((c) => [c.blocksPerLine, c.blocksPerColumn, c.blocksPerLineForMcu, c.blocksPerColumnForMcu]),
+    ).toEqual([
       [3, 2, 4, 2],
       [2, 1, 2, 1],
     ]);

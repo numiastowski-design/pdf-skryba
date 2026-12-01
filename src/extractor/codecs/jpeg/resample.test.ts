@@ -33,7 +33,12 @@ describe("the output rows", () => {
   it("copies one full-size component sample for sample", () => {
     const plane = numberedPlane(componentOf(1, 1));
     const output = new Uint8Array(8 * 8);
-    const emitter = new RowEmitter([{ lines: plane, scaleX: 1, scaleY: 1 }], { width: 8, height: 8 }, { width: 8, height: 8 }, output);
+    const emitter = new RowEmitter(
+      [{ lines: plane, scaleX: 1, scaleY: 1 }],
+      { width: 8, height: 8 },
+      { width: 8, height: 8 },
+      output,
+    );
     emitter.finish();
     expect(output[3 * 8 + 5]).toBe(3 * 16 + 5);
   });
@@ -59,7 +64,12 @@ describe("the output rows", () => {
   it("resamples to another output size by the nearest earlier sample", () => {
     const plane = numberedPlane(componentOf(1, 1));
     const output = new Uint8Array(3 * 2);
-    new RowEmitter([{ lines: plane, scaleX: 1, scaleY: 1 }], { width: 8, height: 8 }, { width: 3, height: 2 }, output).finish();
+    new RowEmitter(
+      [{ lines: plane, scaleX: 1, scaleY: 1 }],
+      { width: 8, height: 8 },
+      { width: 3, height: 2 },
+      output,
+    ).finish();
     // Columns 0 | (x * 8 / 3) = 0, 2, 5; lines 0 | (y * 4) = 0, 4.
     expect([...output]).toEqual([0, 2, 5, 64, 66, 69]);
   });
@@ -68,7 +78,12 @@ describe("the output rows", () => {
     const component = componentOf(1, 2);
     const ring = ComponentLines.ring(component, 8);
     const output = new Uint8Array(8 * 16);
-    const emitter = new RowEmitter([{ lines: ring, scaleX: 1, scaleY: 1 }], { width: 8, height: 16 }, { width: 8, height: 16 }, output);
+    const emitter = new RowEmitter(
+      [{ lines: ring, scaleX: 1, scaleY: 1 }],
+      { width: 8, height: 16 },
+      { width: 8, height: 16 },
+      output,
+    );
     ring.lines.fill(7);
     ring.written = 8;
     emitter.emitReady();
@@ -81,7 +96,12 @@ describe("the output rows", () => {
 
   it("refuses to finish while rows lack their lines", () => {
     const ring = ComponentLines.ring(componentOf(1, 2), 8);
-    const emitter = new RowEmitter([{ lines: ring, scaleX: 1, scaleY: 1 }], { width: 8, height: 16 }, { width: 8, height: 16 }, new Uint8Array(128));
+    const emitter = new RowEmitter(
+      [{ lines: ring, scaleX: 1, scaleY: 1 }],
+      { width: 8, height: 16 },
+      { width: 8, height: 16 },
+      new Uint8Array(128),
+    );
     ring.written = 8;
     expect(() => emitter.finish()).toThrow(/resampling-window/);
   });

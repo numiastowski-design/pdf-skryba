@@ -69,7 +69,7 @@ export function readHuffmanTables(
   onTable: (tableClass: HuffmanClass, id: number, table: HuffmanTable, symbols: number) => void,
 ): void {
   const length = cursor.uint16();
-  for (let read = 2; read < length; ) {
+  for (let read = 2; read < length;) {
     const spec = cursor.byte();
     const counts = new Uint8Array(16);
     let symbols = 0;

@@ -23,7 +23,10 @@ const TABLES = new Map([
 const one = (id: number, h = 1, v = 1, tq = 0): BuiltComponent => ({ id, h, v, tq });
 
 function spec(name: string, overrides: Partial<BuiltJpeg> & Pick<BuiltJpeg, "components">): [string, BuiltJpeg] {
-  return [name, { width: 37, height: 21, quantTables: TABLES, coefficient: seededCoefficients(name.length), ...overrides }];
+  return [
+    name,
+    { width: 37, height: 21, quantTables: TABLES, coefficient: seededCoefficients(name.length), ...overrides },
+  ];
 }
 
 const LAYOUTS: [string, BuiltJpeg][] = [
@@ -31,14 +34,21 @@ const LAYOUTS: [string, BuiltJpeg][] = [
   spec("grey sampled 2x2", { components: [one(1, 2, 2)] }),
   spec("grey with restarts", { width: 32, height: 16, components: [one(1)], restartInterval: 2 }),
   spec("YCbCr 4:2:0", { components: [one(1, 2, 2), one(2, 1, 1, 1), one(3, 1, 1, 1)] }),
-  spec("YCbCr 4:2:0 with restarts", { components: [one(1, 2, 2), one(2, 1, 1, 1), one(3, 1, 1, 1)], restartInterval: 3 }),
+  spec("YCbCr 4:2:0 with restarts", {
+    components: [one(1, 2, 2), one(2, 1, 1, 1), one(3, 1, 1, 1)],
+    restartInterval: 3,
+  }),
   spec("YCbCr 4:2:2", { width: 33, height: 17, components: [one(1, 2, 1), one(2), one(3)] }),
   spec("YCbCr 4:4:4", { components: [one(1), one(2), one(3)] }),
   spec("RGB, Adobe transform 0", { components: [one(1), one(2), one(3)], adobeTransform: 0 }),
   spec("YCbCr, Adobe transform 1", { components: [one(1), one(2), one(3)], adobeTransform: 1 }),
   spec("two components", { components: [one(1), one(2, 1, 1, 1)] }),
   spec("CMYK, Adobe transform 0", { components: [one(1), one(2), one(3), one(4)], adobeTransform: 0 }),
-  spec("YCCK, Adobe transform 2", { components: [one(1), one(2), one(3), one(4)], adobeTransform: 2, restartInterval: 5 }),
+  spec("YCCK, Adobe transform 2", {
+    components: [one(1), one(2), one(3), one(4)],
+    adobeTransform: 2,
+    restartInterval: 5,
+  }),
   spec("YCCK 4:2:0", { components: [one(1, 2, 2), one(2), one(3), one(4, 2, 2)], adobeTransform: 2 }),
   spec("one scan per component", {
     width: 32,
@@ -86,7 +96,9 @@ describe("our baseline decoder gives the vendored decoder's bytes", () => {
   it("follows the colorTransform option for three components without an Adobe marker", () => {
     const bytes = buildJpeg(LAYOUTS.find(([name]) => name === "YCbCr 4:4:4")![1]);
     for (const colorTransform of [true, false]) {
-      expect(decodeBaselineJpeg(bytes, { colorTransform }).transform).toBe(decodeRaw(bytes, { colorTransform }).transform);
+      expect(decodeBaselineJpeg(bytes, { colorTransform }).transform).toBe(
+        decodeRaw(bytes, { colorTransform }).transform,
+      );
     }
   });
 });
@@ -98,7 +110,11 @@ describe("what our baseline decoder does not take, it refuses by its own error",
     ["progressive", { ...base, components: [one(1)], frameMarker: 0xc2 }, "progressive"],
     ["arithmetic coding", { ...base, components: [one(1)], frameMarker: 0xc9 }, "frame-type"],
     ["12-bit precision", { ...base, components: [one(1)], precision: 12 }, "precision"],
-    ["four components without an Adobe marker", { ...base, components: [one(1), one(2), one(3), one(4)] }, "adobe-marker-missing"],
+    [
+      "four components without an Adobe marker",
+      { ...base, components: [one(1), one(2), one(3), one(4)] },
+      "adobe-marker-missing",
+    ],
   ] as const)("%s", (_, built, reason) => {
     const decode = () => decodeBaselineJpeg(buildJpeg(built));
     expect(decode).toThrow(JpegNotHandledError);
@@ -118,7 +134,9 @@ describe("what our baseline decoder does not take, it refuses by its own error",
     const bytes = buildJpeg({ ...base, width: 512, height: 512, components: [one(1)], coefficient: () => 0 });
     expect(() => decodeRaw(bytes, { maxMemoryUsageInMB: 1 })).toThrow();
     expect(() => decodeBaselineJpeg(bytes, { maxMemoryUsageInMB: 1 })).toThrow(new JpegDataError("memory-limit"));
-    expect(decodeBaselineJpeg(bytes, { maxMemoryUsageInMB: 2 }).width).toBe(decodeRaw(bytes, { maxMemoryUsageInMB: 2 }).width);
+    expect(decodeBaselineJpeg(bytes, { maxMemoryUsageInMB: 2 }).width).toBe(
+      decodeRaw(bytes, { maxMemoryUsageInMB: 2 }).width,
+    );
   });
 
   it("refuses a stream cut inside its scan, as the vendored decoder does", () => {
@@ -129,6 +147,8 @@ describe("what our baseline decoder does not take, it refuses by its own error",
   });
 
   it("refuses bytes that are not a JPEG", () => {
-    expect(() => decodeBaselineJpeg(Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))).toThrow(new JpegDataError("start-of-image"));
+    expect(() => decodeBaselineJpeg(Uint8Array.from([0x89, 0x50, 0x4e, 0x47]))).toThrow(
+      new JpegDataError("start-of-image"),
+    );
   });
 });

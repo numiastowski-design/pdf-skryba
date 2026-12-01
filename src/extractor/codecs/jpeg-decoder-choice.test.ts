@@ -9,7 +9,8 @@ import { JpegNotHandledError } from "./jpeg/errors";
 import { decodeJpegComponents, isOwnJpegDecoderEnabled, setOwnJpegDecoder } from "./jpeg-decoder-choice";
 import { decodeRaw } from "./vendor/jpeg-js-decoder.cjs";
 
-const ours = vi.hoisted(() => ({ behaviour: "decode" as "decode" | "not-handled" | "bug", calls: 0 }));
+type Behaviour = "decode" | "not-handled" | "bug";
+const ours = vi.hoisted((): { behaviour: Behaviour; calls: number } => ({ behaviour: "decode", calls: 0 }));
 
 vi.mock("./jpeg/decode-baseline", async (importOriginal) => {
   const original = await importOriginal<typeof import("./jpeg/decode-baseline")>();

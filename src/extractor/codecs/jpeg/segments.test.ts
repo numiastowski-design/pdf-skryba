@@ -41,7 +41,9 @@ describe("the marker segments", () => {
     const counts = [0, 2, ...Array.from({ length: 14 }, () => 0)];
     const seen: [string, number, number][] = [];
     const cursor = cursorOn([0, 2 + 2 * 19, 0x00, ...counts, 4, 5, 0x11, ...counts, 6, 7]);
-    readHuffmanTables(cursor, (tableClass, id, table, symbols) => seen.push([tableClass, id, table.values[1]! + symbols]));
+    readHuffmanTables(cursor, (tableClass, id, table, symbols) =>
+      seen.push([tableClass, id, table.values[1]! + symbols]),
+    );
     expect(seen).toEqual([
       ["dc", 0, 5 + 2],
       ["ac", 1, 7 + 2],

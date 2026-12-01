@@ -41,25 +41,32 @@ function decodeAndCheck(spec: BuiltJpeg, memberIndexes: number[], scan = 0) {
   });
   let checked = 0;
   const mismatches: string[] = [];
-  const result = decodeBaselineScan(bytes, scanDataOffset(bytes, scan), frame, members, spec.restartInterval, (unit) => {
-    members.forEach((member, position) => {
-      const { component, band } = member;
-      const rows = single ? 1 : component.v;
-      const columns = single ? component.blocksPerLine : component.blocksPerLineForMcu;
-      for (let row = 0; row < rows; row += 1) {
-        for (let column = 0; column < columns; column += 1) {
-          const blockRow = unit * rows + row;
-          for (let k = 0; k < 64; k += 1) {
-            const expected = spec.coefficient(memberIndexes[position]!, blockRow, column, k);
-            const got = band[64 * (row * component.blocksPerLineForMcu + column) + ZIGZAG_TO_NATURAL[k]!];
-            if (got !== expected) mismatches.push(`c${position} b${blockRow},${column} k${k}: ${got} != ${expected}`);
+  const result = decodeBaselineScan(
+    bytes,
+    scanDataOffset(bytes, scan),
+    frame,
+    members,
+    spec.restartInterval,
+    (unit) => {
+      members.forEach((member, position) => {
+        const { component, band } = member;
+        const rows = single ? 1 : component.v;
+        const columns = single ? component.blocksPerLine : component.blocksPerLineForMcu;
+        for (let row = 0; row < rows; row += 1) {
+          for (let column = 0; column < columns; column += 1) {
+            const blockRow = unit * rows + row;
+            for (let k = 0; k < 64; k += 1) {
+              const expected = spec.coefficient(memberIndexes[position]!, blockRow, column, k);
+              const got = band[64 * (row * component.blocksPerLineForMcu + column) + ZIGZAG_TO_NATURAL[k]!];
+              if (got !== expected) mismatches.push(`c${position} b${blockRow},${column} k${k}: ${got} != ${expected}`);
+            }
+            checked += 1;
           }
-          checked += 1;
         }
-      }
-      band.fill(0);
-    });
-  });
+        band.fill(0);
+      });
+    },
+  );
   return { result, checked, mismatches, bytes };
 }
 

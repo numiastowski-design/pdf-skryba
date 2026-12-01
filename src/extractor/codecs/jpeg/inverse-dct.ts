@@ -80,7 +80,15 @@ interface PassConstants {
   readonly flatRound: number;
 }
 
-const ROWS: PassConstants = { shift: 8, round: 128, oddShift: 4, rotateShift: 8, rotateRound: 128, flatShift: 10, flatRound: 512 };
+const ROWS: PassConstants = {
+  shift: 8,
+  round: 128,
+  oddShift: 4,
+  rotateShift: 8,
+  rotateRound: 128,
+  flatShift: 10,
+  flatRound: 512,
+};
 const COLUMNS: PassConstants = {
   shift: 12,
   round: 2048,

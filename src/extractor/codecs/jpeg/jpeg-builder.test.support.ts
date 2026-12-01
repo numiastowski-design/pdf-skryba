@@ -194,7 +194,7 @@ function scanData(spec: BuiltJpeg, geometry: Geometry, members: readonly number[
   units.forEach((unit, index) => {
     if (interval > 0 && index > 0 && index % interval === 0) {
       writer.align();
-      writer.bytes.push(0xff, 0xd0 + (((index / interval) | 0) - 1) % 8);
+      writer.bytes.push(0xff, 0xd0 + ((((index / interval) | 0) - 1) % 8));
       for (const predictor of predictors) predictor.value = 0;
     }
     for (const [component, row, col] of unit)
@@ -231,7 +231,8 @@ export function buildJpeg(spec: BuiltJpeg): Uint8Array {
  *  [-200, 200] and a few small AC values, zero elsewhere (most AC coefficients of a real picture are zero). */
 export function seededCoefficients(seed: number): BuiltJpeg["coefficient"] {
   return (component, blockRow, blockCol, k) => {
-    let state = (seed * 7919 + component * 104_729 + blockRow * 1_299_709 + blockCol * 15_485_863 + k * 32_452_843) >>> 0;
+    let state =
+      (seed * 7919 + component * 104_729 + blockRow * 1_299_709 + blockCol * 15_485_863 + k * 32_452_843) >>> 0;
     state = (Math.imul(state ^ (state >>> 15), 2_246_822_519) >>> 0) ^ (state >>> 13);
     state = Math.imul(state, 3_266_489_917) >>> 0;
     if (k === 0) return (state % 401) - 200;
