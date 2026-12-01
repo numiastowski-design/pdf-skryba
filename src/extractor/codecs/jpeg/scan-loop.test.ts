@@ -1,8 +1,9 @@
-/** The decoding of one sequential Huffman scan (T.81 F.2.2, E.2.4 restart intervals): every coefficient the builder
+/** The loop of one sequential Huffman scan, with the sequential block decoder (T.81 F.2.2, E.2.4 restart intervals): every coefficient the builder
  *  wrote comes back at its natural position, unit by unit (an MCU row, or a block row for a one-component scan). */
 import { describe, expect, it } from "vitest";
 
-import { decodeBaselineScan, type ScanMember } from "./baseline-scan";
+import { decodeScan, type ScanMember } from "./scan-loop";
+import { sequentialBlocks } from "./sequential-block";
 import { JpegDataError } from "./errors";
 import { frameGeometry, type Frame } from "./frame";
 import { buildHuffmanTable } from "./huffman";
@@ -41,13 +42,13 @@ function decodeAndCheck(spec: BuiltJpeg, memberIndexes: number[], scan = 0) {
   });
   let checked = 0;
   const mismatches: string[] = [];
-  const result = decodeBaselineScan(
-    bytes,
-    scanDataOffset(bytes, scan),
+  const result = decodeScan(bytes, scanDataOffset(bytes, scan), {
     frame,
     members,
-    spec.restartInterval,
-    (unit) => {
+    resetInterval: spec.restartInterval,
+    blocks: sequentialBlocks(members.length),
+    wholePicture: false,
+    onUnit: (unit) => {
       members.forEach((member, position) => {
         const { component, band } = member;
         const rows = single ? 1 : component.v;
@@ -66,7 +67,7 @@ function decodeAndCheck(spec: BuiltJpeg, memberIndexes: number[], scan = 0) {
         band.fill(0);
       });
     },
-  );
+  });
   return { result, checked, mismatches, bytes };
 }
 
@@ -152,7 +153,8 @@ describe("a sequential Huffman scan", () => {
     const frame = frameOf(spec);
     const members: ScanMember[] = [{ component: frame.components[0]!, dc: DC, ac: AC, band: new Int16Array(128) }];
     // Declared interval 1 while the stream has no restart marker after the first block.
-    const decode = () => decodeBaselineScan(bytes, scanDataOffset(bytes, 0), frame, members, 1, () => undefined);
+    const plan = { frame, members, resetInterval: 1, blocks: sequentialBlocks(1), wholePicture: false, onUnit: () => undefined };
+    const decode = () => decodeScan(bytes, scanDataOffset(bytes, 0), plan);
     expect(decode).toThrow(JpegDataError);
   });
 });

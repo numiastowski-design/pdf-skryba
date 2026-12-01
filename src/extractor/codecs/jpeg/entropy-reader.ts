@@ -3,7 +3,7 @@
  *  the data, and the bits past the end of the bytes, which read as zeros. That last rule is the vendored decoder's (it
  *  reads `undefined` there and its bit operations turn it into 0): kept, so a stream cut short decodes, or fails, as
  *  it does there.
- *  NOT here: the Huffman codes (`huffman.ts`), the restart markers (`baseline-scan.ts`). */
+ *  NOT here: the Huffman codes (`huffman.ts`), the restart markers (`scan-loop.ts`). */
 
 import { JpegDataError } from "./errors";
 

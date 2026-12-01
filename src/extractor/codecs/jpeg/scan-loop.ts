@@ -1,30 +1,39 @@
-/** The decoding of one sequential (baseline or extended) Huffman scan: T.81 F.2.2 for the coefficients of each block,
- *  A.2 for the order of the blocks, E.2.4 and F.2.2.5 for the restart intervals.
- *  Decides: the order of the blocks, the prediction of the DC coefficients, the restart markers, and the end of the
- *  scan. Every rule is the vendored decoder's (its `decodeScan` with `decodeBaseline`), for the same coefficients and
- *  the same verdicts on a malformed stream:
+/** The loop of one Huffman scan, sequential or progressive: T.81 A.2 for the order of the blocks, E.2.4 and F.2.2.5
+ *  for the restart intervals, B.2.5 for the end of the scan. The coding of each block is a `BlockDecoder`'s
+ *  (`sequential-block.ts`, `progressive-blocks.ts`).
+ *  Decides: the order of the blocks, where each block's coefficients go, the restart markers, and the end of the scan.
+ *  Every rule is the vendored decoder's (its `decodeScan`), for the same coefficients and the same verdicts on a
+ *  malformed stream:
  *  - a one-component scan counts its blocks over the component's visible blocks per line and does not stop at the
  *    last block within an interval: a block row past the MCU grid is refused;
  *  - after the last MCU, bytes are skipped up to the next marker; after an interval, the marker must follow at once;
- *  - a restart marker of any number continues the scan, any other marker ends it, wherever the scan is;
- *  - a coefficient index past 63 (a run too long) is decoded and dropped.
- *  The coefficients of a unit (an MCU row, or a block row for a one-component scan) go to each member's band, then
- *  `onUnit` takes them; nothing of the whole picture is kept here.
+ *  - a restart marker of any number continues the scan, any other marker ends it, wherever the scan is.
+ *  Two places for the coefficients: a band holding one unit (an MCU row, or a block row for a one-component scan),
+ *  handed to `onUnit` when complete, for a sequential picture written as it is decoded; or the coefficients of the
+ *  whole picture (`wholePicture`), for a progressive one, whose scans each refine every block.
  *  NOT here: the bits (`entropy-reader.ts`), the codes (`huffman.ts`), the transform (`inverse-dct.ts`). */
 
 import { EntropyReader } from "./entropy-reader";
 import { JpegDataError } from "./errors";
 import type { Frame, FrameComponent } from "./frame";
-import { decodeHuffmanSymbol, type HuffmanTable } from "./huffman";
-import { ZIGZAG_TO_NATURAL } from "./zigzag";
+import type { HuffmanTable } from "./huffman";
 
 export interface ScanMember {
   readonly component: FrameComponent;
-  readonly dc: HuffmanTable;
-  readonly ac: HuffmanTable;
-  /** The coefficients of the unit being decoded, natural order: `V` block rows (one for a one-component scan) of
-   *  `blocksPerLineForMcu` blocks. Zero at the start of each unit: `onUnit` clears it. */
+  /** The tables the scan names; a progressive scan uses only one of them (or none, a DC refinement). */
+  readonly dc: HuffmanTable | undefined;
+  readonly ac: HuffmanTable | undefined;
+  /** Natural-order coefficients, rows of `blocksPerLineForMcu` blocks: the unit being decoded (`V` block rows, one
+   *  for a one-component scan; zero at its start, `onUnit` clears it), or the whole MCU grid (`wholePicture`). */
   readonly band: Int16Array;
+}
+
+/** The coding of the blocks of one scan. */
+export interface BlockDecoder {
+  /** At the start of each restart interval (and of the scan): predictions and end-of-band runs start again. */
+  startInterval(): void;
+  /** One block of member `index` into its band at `offset`. */
+  decode(reader: EntropyReader, member: ScanMember, offset: number, index: number): void;
 }
 
 export interface ScanResult {
@@ -34,55 +43,28 @@ export interface ScanResult {
   readonly unitsCompleted: number;
 }
 
+export interface ScanPlan {
+  readonly frame: Frame;
+  readonly members: readonly ScanMember[];
+  /** The DRI value in force (absent or 0: none). */
+  readonly resetInterval: number | undefined;
+  readonly blocks: BlockDecoder;
+  /** Whether the bands hold the whole MCU grid (progressive) rather than one unit. */
+  readonly wholePicture: boolean;
+  readonly onUnit: (unit: number) => void;
+}
+
 const RST0 = 0xffd0;
 const RST7 = 0xffd7;
 
-/** One block's coefficients into `band` at `offset`; `predictors[index]` carries the DC prediction (a plain number,
- *  stored wrapped to 16 bits, as there). */
-function decodeBlock(
-  reader: EntropyReader,
-  member: ScanMember,
-  offset: number,
-  predictors: number[],
-  index: number,
-): void {
-  const band = member.band;
-  const size = decodeHuffmanSymbol(reader, member.dc);
-  const diff = size === 0 ? 0 : reader.receiveAndExtend(size);
-  predictors[index]! += diff;
-  band[offset] = predictors[index]!;
-  let k = 1;
-  while (k < 64) {
-    const symbol = decodeHuffmanSymbol(reader, member.ac);
-    const magnitude = symbol & 15;
-    const run = symbol >> 4;
-    if (magnitude === 0) {
-      if (run < 15) break;
-      k += 16;
-      continue;
-    }
-    k += run;
-    const value = reader.receiveAndExtend(magnitude);
-    if (k < 64) band[offset + ZIGZAG_TO_NATURAL[k]!] = value;
-    k += 1;
-  }
-}
-
-/** Decodes the scan whose coded data starts at `offset`. `resetInterval` is the DRI value in force (absent or 0: none). */
-export function decodeBaselineScan(
-  data: Uint8Array,
-  offset: number,
-  frame: Frame,
-  members: readonly ScanMember[],
-  resetInterval: number | undefined,
-  onUnit: (unit: number) => void,
-): ScanResult {
+/** Decodes the scan whose coded data starts at `offset`. */
+export function decodeScan(data: Uint8Array, offset: number, plan: ScanPlan): ScanResult {
+  const { frame, members, blocks, wholePicture, onUnit } = plan;
   const reader = new EntropyReader(data, offset);
-  const predictors = members.map(() => 0);
   const single = members.length === 1;
   const first = members[0]!.component;
   const expected = single ? first.blocksPerLine * first.blocksPerColumn : frame.mcusPerLine * frame.mcusPerColumn;
-  const interval = resetInterval || expected;
+  const interval = plan.resetInterval || expected;
   let unitsCompleted = 0;
   let mcu = 0;
 
@@ -90,22 +72,25 @@ export function decodeBaselineScan(
     const blockRow = (mcu / first.blocksPerLine) | 0;
     const column = mcu % first.blocksPerLine;
     if (blockRow >= first.blocksPerColumnForMcu) throw new JpegDataError("block-outside-frame");
-    decodeBlock(reader, members[0]!, 64 * column, predictors, 0);
+    const row = wholePicture ? blockRow : 0;
+    blocks.decode(reader, members[0]!, 64 * (row * first.blocksPerLineForMcu + column), 0);
     if (column === first.blocksPerLine - 1) onUnit(unitsCompleted++);
   };
   const decodeInterleaved = (): void => {
+    const mcuRow = (mcu / frame.mcusPerLine) | 0;
     const mcuColumn = mcu % frame.mcusPerLine;
     members.forEach((member, index) => {
       const { h, v, blocksPerLineForMcu } = member.component;
+      const firstRow = wholePicture ? mcuRow * v : 0;
       for (let row = 0; row < v; row += 1)
         for (let column = 0; column < h; column += 1)
-          decodeBlock(reader, member, 64 * (row * blocksPerLineForMcu + mcuColumn * h + column), predictors, index);
+          blocks.decode(reader, member, 64 * ((firstRow + row) * blocksPerLineForMcu + mcuColumn * h + column), index);
     });
     if (mcuColumn === frame.mcusPerLine - 1) onUnit(unitsCompleted++);
   };
 
   while (mcu < expected) {
-    predictors.fill(0);
+    blocks.startInterval();
     for (let n = 0; n < interval; n += 1) {
       if (single) decodeSingle();
       else decodeInterleaved();

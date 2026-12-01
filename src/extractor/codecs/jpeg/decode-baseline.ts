@@ -9,9 +9,10 @@
  *  transform, fill bytes (0xffff) and 0xff00 between segments passed.
  *  Memory: a baseline scan holds no coefficient of the whole picture; when its first scan holds every component, rows
  *  are written as each MCU row is decoded (`picture-output.ts`).
- *  NOT here: the scans (`baseline-scan.ts`), the segments (`segments.ts`), the budget (`memory-budget.ts`). */
+ *  NOT here: the scans (`scan-loop.ts`), the segments (`segments.ts`), the budget (`memory-budget.ts`). */
 
-import { decodeBaselineScan, type ScanMember } from "./baseline-scan";
+import { decodeScan, type ScanMember } from "./scan-loop";
+import { sequentialBlocks } from "./sequential-block";
 import { JpegDataError, JpegNotHandledError } from "./errors";
 import { frameGeometry, type Frame } from "./frame";
 import type { HuffmanTable } from "./huffman";
@@ -174,7 +175,14 @@ class BaselineDecode {
     }
     const single = members.length === 1;
     const onUnit = (unit: number) => output.writeUnit(members, unit, single);
-    const result = decodeBaselineScan(this.cursor.data, this.cursor.offset, frame, members, this.resetInterval, onUnit);
+    const result = decodeScan(this.cursor.data, this.cursor.offset, {
+      frame,
+      members,
+      resetInterval: this.resetInterval,
+      blocks: sequentialBlocks(members.length),
+      wholePicture: false,
+      onUnit,
+    });
     // The units the scan did not reach (it ended on another marker) keep zero coefficients, as there.
     const first = members[0]!.component;
     const units = single ? first.blocksPerColumn : frame.mcusPerColumn;

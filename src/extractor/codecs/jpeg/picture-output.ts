@@ -2,7 +2,7 @@
  *  Decides: the shape of the lines kept (a ring of two units when the first scan holds every component, so rows are
  *  written as the scan goes and the peak memory is the output plus a few block rows; a plane per component otherwise),
  *  and the hand-over of each unit's coefficients to the lines.
- *  NOT here: the decoding of the coefficients (`baseline-scan.ts`), the resampling rule (`resample.ts`). */
+ *  NOT here: the decoding of the coefficients (`scan-loop.ts`), the resampling rule (`resample.ts`). */
 
 import { ComponentLines } from "./component-lines";
 import { UpsampledLines } from "./fancy-upsampling";
