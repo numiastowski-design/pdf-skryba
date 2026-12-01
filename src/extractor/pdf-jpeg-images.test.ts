@@ -3,7 +3,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { setJpegRendering, setOwnJpegDecoder } from "./codecs/jpeg-decoder-choice";
 
 import { decodeJpegImageObject } from "./pdf-jpeg-images";
 import { openPdfObjects } from "./pdf-objects/document";
@@ -12,6 +14,13 @@ const RGB_24 = 3;
 const KINDS = { rgb: RGB_24, rgba: 4 };
 const RGB_SHA256 = "38c1adcad450d11fafe2744d044ddcdbebc86eb9c1a25f4c27f5e57188341193";
 const FILE = new Uint8Array(readFileSync(join(__dirname, "../../fixtures/pdf/digital-cmyk-jpeg.pdf")));
+
+// These tests hold the VENDORED rendering (pdf.js's bytes, which the vendored decoder reproduces): still a supported
+// path, no longer the default since 01/12/2026 (libjpeg's rendering, `codecs/jpeg-decoder-choice.ts`).
+beforeEach(() => {
+  setOwnJpegDecoder(false);
+  setJpegRendering({});
+});
 
 describe("jpegImageObjectOf: a CMYK JPEG image read by our decoder", () => {
   it("gives the RGB pixels pdf.js gave (measured 1/11/2026), at the image's size, in 24-bit format", () => {

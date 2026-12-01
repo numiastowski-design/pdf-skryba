@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { jpegRendering, setJpegRendering, setOwnJpegDecoder } from "./codecs/jpeg-decoder-choice";
 import { openPdfObjects } from "./pdf-objects/document";
@@ -38,6 +38,12 @@ function cmykJpeg(): Uint8Array {
  *  01/12/2026. */
 const LIBJPEG_TURBO_RGB_SHA256 = "1bcf8dd6d13038eea9da484a19e7d3c7e99729e29e8c9b45d0c05c7b89b728f3";
 
+// Each test starts from the vendored decoder's rendering and turns on what it measures; the default is read apart.
+beforeEach(() => {
+  setOwnJpegDecoder(false);
+  setJpegRendering({});
+});
+
 afterEach(() => {
   setOwnJpegDecoder(false);
   setJpegRendering({});
@@ -55,7 +61,14 @@ describe("the image reader's JPEG paths go through the decoder choice", () => {
     expect(withOurs.map((data, i) => Buffer.from(data).equals(Buffer.from(vendored[i]!)))).toEqual([true, true]);
   });
 
-  it("renders as the vendored decoder by default: no libjpeg option on", () => {
+  it("🔴 gives libjpeg-turbo's RGB BY DEFAULT: our decoder and the three options are on at load (01/12/2026)", async () => {
+    vi.resetModules();
+    const fresh = await import("./pdf-image-pixels");
+    const rgb = fresh.decodeJpegRgb(YCBCR_JPEG, { width: 64, height: 48 })!.data;
+    expect(createHash("sha256").update(rgb).digest("hex")).toBe(LIBJPEG_TURBO_RGB_SHA256);
+  });
+
+  it("renders as the vendored decoder once the options are cleared", () => {
     expect(jpegRendering()).toEqual({});
   });
 

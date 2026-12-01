@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { JpegNotHandledError } from "./jpeg/errors";
-import { decodeJpegComponents, isOwnJpegDecoderEnabled, setOwnJpegDecoder } from "./jpeg-decoder-choice";
+import { decodeJpegComponents, setJpegRendering, setOwnJpegDecoder } from "./jpeg-decoder-choice";
 import { decodeRaw } from "./vendor/jpeg-js-decoder.cjs";
 
 type Behaviour = "decode" | "not-handled" | "bug";
@@ -29,13 +29,22 @@ const JPEG = new Uint8Array(readFileSync(join(__dirname, "../../../fixtures/jpeg
 
 afterEach(() => {
   setOwnJpegDecoder(false);
+  setJpegRendering({});
   ours.behaviour = "decode";
   ours.calls = 0;
 });
 
 describe("the choice of JPEG decoder", () => {
-  it("is the vendored decoder by default", () => {
-    expect(isOwnJpegDecoderEnabled()).toBe(false);
+  it("🔴 is OURS by default, rendered like libjpeg (01/12/2026, the owner's « ok » after the parity proof)", async () => {
+    // The module's state at load, read in a fresh copy: the tests below change it.
+    vi.resetModules();
+    const fresh = await import("./jpeg-decoder-choice");
+    expect(fresh.isOwnJpegDecoderEnabled()).toBe(true);
+    expect(fresh.jpegRendering()).toEqual({ idct: "islow", upsampling: "fancy", colour: "libjpeg" });
+  });
+
+  it("is the vendored decoder when the switch is off", () => {
+    setOwnJpegDecoder(false);
     const raw = decodeJpegComponents(JPEG, {});
     expect(ours.calls).toBe(0);
     expect(Buffer.from(raw.data).equals(Buffer.from(decodeRaw(JPEG, {}).data))).toBe(true);
