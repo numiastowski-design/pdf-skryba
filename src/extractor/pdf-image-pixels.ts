@@ -2,15 +2,17 @@
  *  reader takes them (RGB, 24 bits). The decoding rules reproduce, for byte-identical output, the reference decoder
  *  this reader was measured against:
  *  - a JPEG's raw components come from the decoder choice (`codecs/jpeg-decoder-choice.ts`: the vendored decoder, or
- *    ours behind its switch); a DeviceRGB or DeviceGray JPEG (or an ICCBased with N = 3 or 1) is converted to RGB with
- *    the reference decoder's constants (`decodeJpegRgb`), a DeviceCMYK one with our DeviceCMYK conversion
- *    (`cmykToRgb`);
+ *    ours behind its switch); a DeviceRGB or DeviceGray JPEG (or an ICCBased with N = 3 or 1) is converted to RGB by
+ *    the conversion the rendering options choose, the reference decoder's by default (`decodeJpegRgb`,
+ *    `jpeg-colour.ts`), a DeviceCMYK one with our DeviceCMYK conversion (`cmykToRgb`);
  *  - a `/Decode` array (§8.9.5.2) is applied sample by sample (`applyDecode`, `decodeSample`).
  *  NOT here: the soft mask (`pdf-smask.ts`), the image XObject (`pdf-jpeg-images.ts`), the colour formulas
  *  (`pdf-colour-ours.ts`). */
 
 import { convertCmykToRgb } from "./pdf-colour-ours";
-import { decodeJpegComponents } from "./codecs/jpeg-decoder-choice";
+import { roundToByte } from "./clamped-byte";
+import { decodeJpegComponents, jpegColourConversion } from "./codecs/jpeg-decoder-choice";
+import { writeYCbCrAsRgb, ycckToCmy } from "./jpeg-colour";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import { formatReferenceKey, type PdfDictionary, type PdfValue } from "./pdf-objects/objects";
@@ -117,7 +119,7 @@ export function decodeJpegRgb(
   const data = new Uint8Array(pixelCount * 3);
   if (decoded.numComponents === 1) writeGreyAsRgb(decoded.data, data, pixelCount);
   else if (decoded.numComponents !== 3) return undefined;
-  else if (decoded.transform) writeYCbCrAsRgb(decoded.data, data, pixelCount);
+  else if (decoded.transform) writeYCbCrAsRgb(decoded.data, data, pixelCount, jpegColourConversion());
   else data.set(decoded.data.subarray(0, pixelCount * 3));
   return { width: decoded.width, height: decoded.height, data };
 }
@@ -125,29 +127,6 @@ export function decodeJpegRgb(
 /** One grey sample per pixel, written three times into `data`. */
 function writeGreyAsRgb(grey: Uint8Array, data: Uint8Array, pixelCount: number): void {
   for (let pixel = 0; pixel < pixelCount; pixel += 1) data.fill(grey[pixel]!, pixel * 3, pixel * 3 + 3);
-}
-
-/** Y, Cb, Cr per pixel, converted into R, G, B in `data` with the reference decoder's constants and rounding. */
-function writeYCbCrAsRgb(yCbCr: Uint8Array, data: Uint8Array, pixelCount: number): void {
-  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
-    const first = yCbCr[pixel * 3]!;
-    const second = yCbCr[pixel * 3 + 1]!;
-    const third = yCbCr[pixel * 3 + 2]!;
-    data[pixel * 3] = roundToByte(first - 179.456 + 1.402 * third);
-    data[pixel * 3 + 1] = roundToByte(first + 135.459 - 0.344 * second - 0.714 * third);
-    data[pixel * 3 + 2] = roundToByte(first - 226.816 + 1.772 * second);
-  }
-}
-
-/** A value stored in an 8-bit clamped array: clamped to [0, 255], rounded half to even (the rounding of
- *  `Uint8ClampedArray`, which the reference decoder wrote its colours into). */
-function roundToByte(value: number): number {
-  const clamped = Math.min(255, Math.max(0, value));
-  const floor = Math.floor(clamped);
-  const fraction = clamped - floor;
-  if (fraction > 0.5) return floor + 1;
-  if (fraction < 0.5) return floor;
-  return floor % 2 === 0 ? floor : floor + 1;
 }
 
 /** The `/Decode` array (§8.9.5.2), one `[Dmin, Dmax]` per component: `undefined` when absent or the default `[0 1]`
@@ -189,7 +168,7 @@ export function applyDecode(
 }
 
 /** A CMYK JPEG: the decoder's raw components, converted with our DeviceCMYK conversion. A YCCK colour transform is
- *  undone with the reference decoder's constants and rounding. */
+ *  undone by the conversion the rendering options choose (`jpeg-colour.ts`: the reference decoder's by default). */
 export function cmykToRgb(
   raw: Uint8Array,
   decodes: readonly (readonly [number, number])[] | undefined,
@@ -202,23 +181,17 @@ export function cmykToRgb(
     return undefined;
   }
   if (decoded.numComponents !== 4) return undefined;
+  const conversion = jpegColourConversion();
   const pixelCount = decoded.width * decoded.height;
   const data = new Uint8Array(pixelCount * 3);
   for (let pixel = 0; pixel < pixelCount; pixel += 1) {
     // Four components, in the order C M Y K. With a colour transform (YCCK) they come as Y Cb Cr K, converted here to
-    // C M Y with the reference decoder's constants and rounding; K is unchanged.
+    // C M Y (`ycckToCmy`); K is unchanged.
     let c = decoded.data[pixel * 4]!;
     let m = decoded.data[pixel * 4 + 1]!;
     let y = decoded.data[pixel * 4 + 2]!;
     const k = decoded.data[pixel * 4 + 3]!;
-    if (decoded.ycck) {
-      const luma = c;
-      const cb = m;
-      const cr = y;
-      c = roundToByte(434.456 - luma - 1.402 * cr);
-      m = roundToByte(119.541 - luma + 0.344 * cb + 0.714 * cr);
-      y = roundToByte(481.816 - luma - 1.772 * cb);
-    }
+    if (decoded.ycck) [c, m, y] = ycckToCmy(c, m, y, conversion);
     if (decodes !== undefined) {
       c = decodeSample(c, decodes[0]!);
       m = decodeSample(m, decodes[1]!);

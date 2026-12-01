@@ -2,8 +2,10 @@
  *  `upsampling: "fancy"` (libjpeg-turbo's triangle-filter chroma upsampling). Together they give libjpeg-turbo's own
  *  components: on `fixtures/jpeg/ours-420-64x48.jpg` (YCbCr 4:2:0) the hash below is that of libjpeg-turbo's YCbCr
  *  output, read through Pillow 12.3 (`Image.draft("YCbCr", size)`, libjpeg-turbo with the jpeg 8 API), 01/12/2026.
- *  Measured on the 247 baseline files of the corpus the same day: both options together give libjpeg-turbo's
- *  components on every file; each option alone is closer to it on every file it changes and farther on none. */
+ *  Measured on the 259 decodable files of the corpus (245 baseline, 14 progressive) the same day: both options together
+ *  give libjpeg-turbo's components on every file; each option alone is closer to it on every file it changes and
+ *  farther on none. With the reader's `colour: "libjpeg"` too, the RGB and the YCCK are libjpeg-turbo's on every file
+ *  (`pdf-image-pixels.jpeg-choice.test.ts`). */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

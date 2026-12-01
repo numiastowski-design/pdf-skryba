@@ -153,7 +153,14 @@ describe("a sequential Huffman scan", () => {
     const frame = frameOf(spec);
     const members: ScanMember[] = [{ component: frame.components[0]!, dc: DC, ac: AC, band: new Int16Array(128) }];
     // Declared interval 1 while the stream has no restart marker after the first block.
-    const plan = { frame, members, resetInterval: 1, blocks: sequentialBlocks(1), wholePicture: false, onUnit: () => undefined };
+    const plan = {
+      frame,
+      members,
+      resetInterval: 1,
+      blocks: sequentialBlocks(1),
+      wholePicture: false,
+      onUnit: () => undefined,
+    };
     const decode = () => decodeScan(bytes, scanDataOffset(bytes, 0), plan);
     expect(decode).toThrow(JpegDataError);
   });
