@@ -7,11 +7,21 @@
  *  refusal when a row needs a line no longer or not yet held when the decode ends.
  *  NOT here: the decoding of the lines (`component-lines.ts`). */
 
-import type { ComponentLines } from "./component-lines";
 import { JpegNotHandledError } from "./errors";
 
+/** Lines of samples the emitter reads: `ComponentLines`, or a component upsampled on the fly (`fancy-upsampling.ts`). */
+export interface LineSource {
+  readonly width: number;
+  readonly lines: Uint8Array;
+  /** The newest `capacity` lines are readable. */
+  readonly capacity: number;
+  /** The lines available so far, from the top. */
+  readonly written: number;
+  offsetOf(line: number): number;
+}
+
 export interface ResampleSource {
-  readonly lines: ComponentLines;
+  readonly lines: LineSource;
   /** H / Hmax of the component. */
   readonly scaleX: number;
   /** V / Vmax of the component. */

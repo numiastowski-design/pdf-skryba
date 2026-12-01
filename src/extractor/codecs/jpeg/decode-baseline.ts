@@ -16,7 +16,7 @@ import { JpegDataError, JpegNotHandledError } from "./errors";
 import { frameGeometry, type Frame } from "./frame";
 import type { HuffmanTable } from "./huffman";
 import { MemoryBudget } from "./memory-budget";
-import { PictureOutput, type UnitMember } from "./picture-output";
+import { PictureOutput, type RenderingOptions, type UnitMember } from "./picture-output";
 import {
   adobeTransformOf,
   readDataBlock,
@@ -28,7 +28,7 @@ import {
   type ScanComponentHeader,
 } from "./segments";
 
-export interface BaselineDecodeOptions {
+export interface BaselineDecodeOptions extends RenderingOptions {
   /** For three components without an Adobe marker: whether the data are YCbCr (default true). For four components it
    *  is not used: the vendored decoder needs the Adobe marker there. */
   readonly colorTransform?: boolean;
@@ -205,7 +205,7 @@ class BaselineDecode {
       this.budget.count(component.blocksPerLine * 8 * component.blocksPerColumn * 8);
     this.budget.count(width * height * frame.components.length);
     this.outSize = { width, height };
-    this.output = new PictureOutput(frame, streaming, this.outSize);
+    this.output = new PictureOutput(frame, streaming, this.outSize, this.options);
     return this.output;
   }
 
