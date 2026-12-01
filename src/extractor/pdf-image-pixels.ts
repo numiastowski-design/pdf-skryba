@@ -1,14 +1,16 @@
 /** The pixels of a DCT (JPEG) or Flate image XObject (ISO 32000-1 §8.9.5, filters §7.4.4 and §7.4.8), as the image
  *  reader takes them (RGB, 24 bits). The decoding rules reproduce, for byte-identical output, the reference decoder
  *  this reader was measured against:
- *  - a DeviceRGB or DeviceGray JPEG (or an ICCBased with N = 3 or 1) goes through jpeg-js's `decode` (`rgbOf`);
- *  - a DeviceCMYK JPEG goes through the vendored decoder and our DeviceCMYK conversion (`cmykToRgb`);
+ *  - a JPEG's raw components come from the decoder choice (`codecs/jpeg-decoder-choice.ts`: the vendored decoder, or
+ *    ours behind its switch); a DeviceRGB or DeviceGray JPEG (or an ICCBased with N = 3 or 1) is converted to RGB with
+ *    the reference decoder's constants (`decodeJpegRgb`), a DeviceCMYK one with our DeviceCMYK conversion
+ *    (`cmykToRgb`);
  *  - a `/Decode` array (§8.9.5.2) is applied sample by sample (`applyDecode`, `decodeSample`).
  *  NOT here: the soft mask (`pdf-smask.ts`), the image XObject (`pdf-jpeg-images.ts`), the colour formulas
  *  (`pdf-colour-ours.ts`). */
 
 import { convertCmykToRgb } from "./pdf-colour-ours";
-import { decodeRaw } from "./codecs/vendor/jpeg-js-decoder.cjs";
+import { decodeJpegComponents } from "./codecs/jpeg-decoder-choice";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import { formatReferenceKey, type PdfDictionary, type PdfValue } from "./pdf-objects/objects";
@@ -34,7 +36,7 @@ export const readEntry = (doc: PdfObjectsDocument, dict: PdfDictionary, key: str
  *  `Height`; without it, a few kilobytes declaring a huge picture would allocate gigabytes. */
 export const MAX_EMBEDDED_IMAGE_PIXELS = 25_000_000;
 
-/** The memory the vendored JPEG decoder may count while it decodes, passed on every call: its own default is the whole
+/** The memory the JPEG decoder may count while it decodes (both decoders count it alike, `memory-budget.ts`), passed on every call: its own default is the whole
  *  memory of a small runtime. Starting value to calibrate. The resolution limit passed beside it is the pixel ceiling
  *  above, not the decoder's default.
  *  Defence in depth, NOT SEEN BITING and written rather than disguised: no cheap test tells this limit apart from the
@@ -99,7 +101,7 @@ export function countColourSpaceComponents(doc: PdfObjectsDocument, space: PdfVa
   return iccComponents === 3 || iccComponents === 1 ? iccComponents : undefined;
 }
 
-/** A RGB or grey JPEG through jpeg-js, as RGB bytes. */
+/** A RGB or grey JPEG, as RGB bytes. */
 export function decodeJpegRgb(
   raw: Uint8Array,
   drawn?: { width: number; height: number },
@@ -107,7 +109,7 @@ export function decodeJpegRgb(
   let decoded;
   try {
     // Drawn at another size, the JPEG is resampled to it.
-    decoded = decodeRaw(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
+    decoded = decodeJpegComponents(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
   } catch {
     return undefined;
   }
@@ -186,7 +188,7 @@ export function applyDecode(
   return image;
 }
 
-/** A CMYK JPEG: the vendored decoder's components, converted with our DeviceCMYK conversion. A YCCK colour transform is
+/** A CMYK JPEG: the decoder's raw components, converted with our DeviceCMYK conversion. A YCCK colour transform is
  *  undone with the reference decoder's constants and rounding. */
 export function cmykToRgb(
   raw: Uint8Array,
@@ -195,7 +197,7 @@ export function cmykToRgb(
 ): { width: number; height: number; data: Uint8Array } | undefined {
   let decoded;
   try {
-    decoded = decodeRaw(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
+    decoded = decodeJpegComponents(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
   } catch {
     return undefined;
   }
