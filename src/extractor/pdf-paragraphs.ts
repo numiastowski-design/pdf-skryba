@@ -17,6 +17,7 @@
  * decide, faithful to the proportions of the page, even if that invents headings.
  */
 
+import { formsHeadingBlock } from "./pdf-heading-blocks";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
@@ -94,7 +95,7 @@ interface HeadingPolicy {
 interface PendingParagraph {
   runs: TextRun[];
   /** The size of the paragraph being gathered. A change of size already opens a
-   *  paragraph (see `startsParagraph`), so all its lines share it. */
+   *  paragraph (see `junctionOf`), so all its lines share it. */
   size: number | undefined;
   /** The index of the FIRST line of the paragraph being gathered, and their count. */
   first: number;
@@ -277,6 +278,13 @@ const appendRuns = (current: TextRun[], runs: readonly TextRun[], separator: boo
   }
 };
 
+/** A line break at the end of the paragraph so far: the renderer writes a `\n` as `<br/>`. */
+const appendLineBreak = (current: TextRun[]): void => {
+  const last = current[current.length - 1];
+  if (last !== undefined && last.marker === undefined && last.href === undefined) last.text += "\n";
+  else current.push({ text: "\n", isBold: last?.isBold ?? false });
+};
+
 /** The line's first ink run is a raised note NUMBER (`pdf-lines.ts#isRaisedCall`, leading digits): the line opens a
  *  note, whatever the line above it looked like — a note that fills its line to the margin would otherwise swallow the
  *  next one. A call INSIDE a line decides nothing. */
@@ -352,6 +360,8 @@ interface SegmentContext {
   readonly centredContainerWidth:
     ((line: Line, next: Line, segment: readonly Line[]) => number | undefined) | undefined;
   readonly asideLimitOf: (line: Line) => number | undefined;
+  /** Is a size a heading size on this page? For two heading lines of one block (`pdf-heading-blocks.ts`). */
+  readonly isHeadingSize: (size: number) => boolean;
 }
 
 /**
@@ -378,14 +388,29 @@ const breaksOnGeometry = (previous: Line, line: Line, context: SegmentContext): 
 
 /** Does `line` open a new paragraph after `previous`? A font-size change, a large vertical gap, a new list item, a note
  *  number opening the line, a centred pair or a deliberate break (see the predicates of `pdf-line-breaks.ts`). */
-const startsParagraph = (previous: Line | undefined, line: Line, context: SegmentContext): boolean =>
-  previous === undefined ||
-  endsWithPageLeader(previous.text) ||
-  line.fontSize !== previous.fontSize ||
-  (previous.y - line.y) / line.fontSize > PARAGRAPH_BREAK_GAP_RATIO ||
-  startsNewItem(previous, line) ||
-  opensWithNoteNumber(line) ||
-  breaksOnGeometry(previous, line, context);
+/** How `line` joins the paragraph `previous` belongs to: it opens a new one, it goes on after a space, or — two heading
+ *  lines of one block (`pdf-heading-blocks.ts`) — it goes on after a line break. The geometry is asked once, last, as
+ *  before: only when nothing else already decided. */
+const junctionOf = (
+  previous: Line | undefined,
+  line: Line,
+  context: SegmentContext,
+): "paragraph" | "space" | "lineBreak" => {
+  if (
+    previous === undefined ||
+    endsWithPageLeader(previous.text) ||
+    line.fontSize !== previous.fontSize ||
+    (previous.y - line.y) / line.fontSize > PARAGRAPH_BREAK_GAP_RATIO ||
+    startsNewItem(previous, line) ||
+    opensWithNoteNumber(line)
+  )
+    return "paragraph";
+  if (!breaksOnGeometry(previous, line, context)) return "space";
+  // Two heading lines of one block are one heading: the geometry's break is not the author's there, the line is.
+  return formsHeadingBlock(previous, line, context.isHeadingSize, PARAGRAPH_BREAK_GAP_RATIO)
+    ? "lineBreak"
+    : "paragraph";
+};
 
 /** The blocks of one segment of lines: paragraphs and headings, then the consecutive items gathered into lists. */
 export const paragraphsFromLines = (
@@ -415,10 +440,17 @@ export const paragraphsFromLines = (
   const induced = induceMarkers(lines.map((line) => ({ text: line.text, left: line.left })));
   const pending: PendingParagraph = { runs: [], size: undefined, first: 0, count: 0 };
   let previous: Line | undefined;
-  const segment: SegmentContext = { lines, marginRight: measures.marginRight, centredContainerWidth, asideLimitOf };
+  const segment: SegmentContext = {
+    lines,
+    marginRight: measures.marginRight,
+    centredContainerWidth,
+    asideLimitOf,
+    isHeadingSize: (size) => headingLevelOf?.(size) !== undefined,
+  };
 
   for (const [index, line] of lines.entries()) {
-    if (startsParagraph(previous, line, segment)) {
+    const junction = junctionOf(previous, line, segment);
+    if (junction === "paragraph") {
       flushParagraph(pending, lines, measures, policy, blocks, candidates, induced);
       pending.size = line.fontSize;
       pending.first = index;
@@ -426,7 +458,8 @@ export const paragraphsFromLines = (
       appendRuns(pending.runs, line.runs, false);
     } else {
       pending.count += 1;
-      appendRuns(pending.runs, line.runs, true);
+      if (junction === "lineBreak") appendLineBreak(pending.runs);
+      appendRuns(pending.runs, line.runs, junction === "space");
     }
     previous = line;
   }
