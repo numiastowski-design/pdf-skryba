@@ -24,6 +24,17 @@ const onlyBands = (plan: PagePlan): readonly ReadSegment<PdfTextRun>[] | undefin
   return plan.slices[0]!.bands;
 };
 
+describe("the plan carries the text read beside a picture (01/12/2026)", () => {
+  it("🔴 records each picture with the runs its neighbouring text takes, one pair per picture, and reads none", () => {
+    const reader = createPagePlanReader(undefined);
+    expect(reader.plan.asides).toEqual([]);
+    const run = { text: "beside", x: 300, y: 500, width: 40, height: 10, fontSize: 10 } as never;
+    const pair = { picture: { top: 560, bottom: 480, xMin: 360, xMax: 520 }, runs: [run] };
+    reader.recordAsides([pair]);
+    expect(reader.plan.asides).toEqual([pair]);
+  });
+});
+
 describe("le plan de page ne décide rien de neuf (étape 1)", () => {
   it("une page sans texte ne lève pas, et le plan n'invente pas de filtrage", () => {
     // `readingBands([], [])` gives one empty segment; the plan gives the same and does not filter it out, which

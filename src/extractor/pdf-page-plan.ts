@@ -98,6 +98,15 @@ export interface PagePlan {
   readonly pictures: readonly PicturePlace[];
   /** The drop caps found in the slices, in reading order. Carried, never read. */
   readonly dropCaps: readonly DropCapPlace[];
+  /** Each picture with the text read beside it (`pdf-aside-figures.ts`), one pair per table row the page publishes,
+   *  in the order the page takes them: carried so that a drawing of the page shows them (01/12/2026). Never read. */
+  readonly asides: readonly AsidePlace[];
+}
+
+/** A picture and the runs of the text read beside it. */
+export interface AsidePlace {
+  readonly picture: { readonly top: number; readonly bottom?: number; readonly xMin: number; readonly xMax?: number };
+  readonly runs: readonly PdfTextRun[];
 }
 
 export interface PagePlanReader {
@@ -110,6 +119,8 @@ export interface PagePlanReader {
   /** Puts the page's large pictures on the plan and returns the SAME candidates, each wrapped so that the plan
    *  learns whether its pixels came out. Called once per page, before any stage reads them. */
   watchPictures: (candidates: readonly ImageCandidate[]) => ImageCandidate[];
+  /** Records each picture with the text the page reads beside it (`asides`). */
+  recordAsides: (pairs: readonly AsidePlace[]) => void;
   bands: (items: readonly PdfTextRun[]) => ReadSegment<PdfTextRun>[];
   declared: (items: readonly PdfTextRun[], rankOf: (item: PdfTextRun) => number | undefined) => PdfTextRun[][][];
   /** The whole page read again, in the declared order (see `PageSlice.isWholePage`). */
@@ -300,6 +311,7 @@ export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader
   const slices: PageSlice[] = [];
   const pictures: PicturePlace[] = [];
   const dropCaps: DropCapPlace[] = [];
+  const asides: AsidePlace[] = [];
   /** The band an x range stands in: `undefined` on a page without cuts, and as soon as a cut falls INSIDE the
    *  range — the same test `pdf-image-anchors.ts#placementOf` uses to call a picture « within » one column. */
   const bandOf = (xMin: number, xMax: number): number | undefined =>
@@ -330,7 +342,10 @@ export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader
   };
   return {
     get plan(): PagePlan {
-      return { cuts, bound, slices, pictures, dropCaps };
+      return { cuts, bound, slices, pictures, dropCaps, asides };
+    },
+    recordAsides: (pairs) => {
+      asides.push(...pairs);
     },
     cuts,
     bound,

@@ -887,6 +887,17 @@ export function readPageWithImages(
   // runs along. Both paths go through here, so a tagged page is treated like any other.
   // Text beside a picture is published as a table row: read there as a table cell.
   const aside = findAsideFigures(items, anchors, (segment) => toBlocks(segment, { movesSideBlocks: false }));
+  plan.recordAsides(
+    aside.figures.map(({ anchor, lines }) => ({
+      picture: {
+        top: anchor.top,
+        xMin: anchor.xMin,
+        ...(anchor.bottom === undefined ? {} : { bottom: anchor.bottom }),
+        ...(anchor.xMax === undefined ? {} : { xMax: anchor.xMax }),
+      },
+      runs: lines.flat(),
+    })),
+  );
   const flow = aside.taken.size === 0 ? items : items.filter((run) => !aside.taken.has(run));
   const free =
     aside.figures.length === 0
