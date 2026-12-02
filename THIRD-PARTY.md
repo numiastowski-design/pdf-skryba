@@ -238,8 +238,9 @@ assumed by the product vendor.
 ## pdf.js: DeviceCMYK conversion and Symbol table
 
 `dist/index.js` carries the polynomial that turns DeviceCMYK into RGB (`src/extractor/pdf-colour-ours.ts`,
-`cmykBytes`), whose coefficients are those of pdf.js (`src/core/colorspace.js`), and the Symbol code →
-Unicode table of the base (`doc-ir`), generated once from the tables of pdf.js. pdf.js is under the Apache
+`cmykBytes`), whose coefficients are those of pdf.js (`src/core/colorspace.js`). The Symbol code → Unicode
+table, generated once from the tables of pdf.js, lives in the base (`doc-ir`) and ships with it, not in this
+bundle; `doc-ir`'s own `THIRD-PARTY.md` carries its notice. pdf.js is under the Apache
 License 2.0 (text at the end of this document). Its notice:
 
 > Copyright 2012 Mozilla Foundation
@@ -256,7 +257,8 @@ License 2.0 (text at the end of this document). Its notice:
 ## Dependencies, not redistributed
 
 These are **not** in the bundle; a consumer installs them and their licences apply to their own copies:
-`@cantoo/pdf-lib` (MIT); `jpeg-skryba` (MIT), the JPEG decoder, whose `THIRD-PARTY.md` carries the notices of the
+`@cantoo/pdf-lib` (MIT); `doc-ir` (MIT), the base, whose `THIRD-PARTY.md` carries the notices of the tables it
+holds; `jpeg-skryba` (MIT), the JPEG decoder, whose `THIRD-PARTY.md` carries the notices of the
 work it is based on (the Independent JPEG Group's software, jpgjs).
 
 ## Test documents
