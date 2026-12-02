@@ -4,7 +4,7 @@
  *  JPEG the tests read (`repo-jpegs.test.support.ts`, `layouts.test.support.ts`) was written to a file and opened by
  *  Pillow. Components: `Image.draft("YCbCr")` for a YCbCr picture, the decoded samples for grey or untransformed RGB,
  *  and for four components 255 − Pillow's inverted CMYK (for YCCK that is libjpeg's YCCK → CMYK conversion, so a YCCK
- *  picture is compared once converted, `ycckToCmy`). RGB: `convert("RGB")` for one or three components; for four, our
+ *  picture is compared once converted, `convertJpegToCmyk`). RGB: `convert("RGB")` for one or three components; for four, our
  *  DeviceCMYK polynomial (`pdf-colour-ours.ts`) on libjpeg-turbo's CMYK — the polynomial is ours, not libjpeg's. At a
  *  size other than the native one: the reader's nearest-sample rule (`jpeg-skryba`) applied to libjpeg-turbo's
  *  full-size planes. Hashes: sha256 of the bytes, interleaved, row by row.
@@ -17,8 +17,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ycckToCmy } from "../jpeg-colour";
-import type { RawComponents } from "jpeg-skryba";
+import { convertJpegToCmyk, type RawComponents } from "jpeg-skryba";
 
 export interface ReferenceHashes {
   readonly components: string;
@@ -45,8 +44,5 @@ export const sizeKey = (size: { width: number; height: number } | undefined): st
 
 /** The components as the reference holds them: as decoded, a YCCK picture converted to CMYK first. */
 export function comparableComponents(raw: RawComponents): Uint8Array {
-  if (!raw.ycck) return raw.data;
-  const cmyk = new Uint8Array(raw.data);
-  for (let i = 0; i < cmyk.length; i += 4) cmyk.set(ycckToCmy(cmyk[i]!, cmyk[i + 1]!, cmyk[i + 2]!), i);
-  return cmyk;
+  return raw.ycck ? convertJpegToCmyk(raw) : raw.data;
 }

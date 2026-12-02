@@ -2,17 +2,16 @@
  *  reader takes them (RGB, 24 bits):
  *  - a JPEG's raw components come from our decoder (`decodeJpeg` of `jpeg-skryba`, the only one: what it refuses
  *    leaves the picture unread); a DeviceRGB or DeviceGray JPEG (or an ICCBased with N = 3 or 1) is converted to RGB
- *    by libjpeg's conversion (`decodeJpegRgb`, `jpeg-colour.ts`), a DeviceCMYK one with our DeviceCMYK conversion
- *    (`cmykToRgb`);
+ *    by libjpeg's conversion (`decodeJpegRgb`, through `decodeJpegToRgb` of `jpeg-skryba`, which converts each row as
+ *    it decodes it), a DeviceCMYK one with our DeviceCMYK conversion (`cmykToRgb`);
  *  - a `/Decode` array (§8.9.5.2) is applied sample by sample (`applyDecode`, `decodeSample`).
  *  NOT here: the soft mask (`pdf-smask.ts`), the image XObject (`pdf-jpeg-images.ts`), the colour formulas
  *  (`pdf-colour-ours.ts`). */
 
-import { decodeJpeg } from "jpeg-skryba";
+import { convertJpegToCmyk, decodeJpeg, decodeJpegToRgb } from "jpeg-skryba";
 
 import { convertCmykToRgb } from "./pdf-colour-ours";
 import { roundToByte } from "./clamped-byte";
-import { writeYCbCrAsRgb, ycckToCmy } from "./jpeg-colour";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import { formatReferenceKey, type PdfDictionary, type PdfValue } from "./pdf-objects/objects";
@@ -80,27 +79,14 @@ export function decodeJpegRgb(
   raw: Uint8Array,
   drawn?: { width: number; height: number },
 ): { width: number; height: number; data: Uint8Array } | undefined {
-  let decoded;
   try {
-    // Drawn at another size, the JPEG is resampled to it.
-    decoded = decodeJpeg(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
+    // Grey, YCbCr or untransformed RGB, in one buffer. Drawn at another size, the JPEG is resampled to it.
+    return decodeJpegToRgb(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
   } catch {
-    // The decoder's refusal (`JpegNotHandledError`, `JpegDataError` of `jpeg-skryba`): its message is not passed on,
-    // the caller counts the picture unreadable.
+    // The decoder's refusal (`JpegNotHandledError`, `JpegDataError` of `jpeg-skryba`), two and four components
+    // among them (they have no reading here): its message is not passed on, the caller counts the picture unreadable.
     return undefined;
   }
-  const pixelCount = decoded.width * decoded.height;
-  const data = new Uint8Array(pixelCount * 3);
-  if (decoded.numComponents === 1) writeGreyAsRgb(decoded.data, data, pixelCount);
-  else if (decoded.numComponents !== 3) return undefined;
-  else if (decoded.transform) writeYCbCrAsRgb(decoded.data, data, pixelCount);
-  else data.set(decoded.data.subarray(0, pixelCount * 3));
-  return { width: decoded.width, height: decoded.height, data };
-}
-
-/** One grey sample per pixel, written three times into `data`. */
-function writeGreyAsRgb(grey: Uint8Array, data: Uint8Array, pixelCount: number): void {
-  for (let pixel = 0; pixel < pixelCount; pixel += 1) data.fill(grey[pixel]!, pixel * 3, pixel * 3 + 3);
 }
 
 /** The `/Decode` array (§8.9.5.2), one `[Dmin, Dmax]` per component: `undefined` when absent or the default `[0 1]`
@@ -142,7 +128,7 @@ export function applyDecode(
 }
 
 /** A CMYK JPEG: our decoder's raw components, converted with our DeviceCMYK conversion; `undefined` when our decoder
- *  refuses it. A YCCK colour transform is undone by libjpeg's conversion (`jpeg-colour.ts`). */
+ *  refuses it. A YCCK colour transform is undone by libjpeg's conversion (`convertJpegToCmyk` of `jpeg-skryba`). */
 export function cmykToRgb(
   raw: Uint8Array,
   decodes: readonly (readonly [number, number])[] | undefined,
@@ -156,15 +142,15 @@ export function cmykToRgb(
   }
   if (decoded.numComponents !== 4) return undefined;
   const pixelCount = decoded.width * decoded.height;
+  // Four components, in the order C M Y K. With a colour transform (YCCK) they come as Y Cb Cr K, converted first to
+  // C M Y K; K is unchanged.
+  const cmyk = decoded.ycck ? convertJpegToCmyk(decoded) : decoded.data;
   const data = new Uint8Array(pixelCount * 3);
   for (let pixel = 0; pixel < pixelCount; pixel += 1) {
-    // Four components, in the order C M Y K. With a colour transform (YCCK) they come as Y Cb Cr K, converted here to
-    // C M Y (`ycckToCmy`); K is unchanged.
-    let c = decoded.data[pixel * 4]!;
-    let m = decoded.data[pixel * 4 + 1]!;
-    let y = decoded.data[pixel * 4 + 2]!;
-    const k = decoded.data[pixel * 4 + 3]!;
-    if (decoded.ycck) [c, m, y] = ycckToCmy(c, m, y);
+    let c = cmyk[pixel * 4]!;
+    let m = cmyk[pixel * 4 + 1]!;
+    let y = cmyk[pixel * 4 + 2]!;
+    const k = cmyk[pixel * 4 + 3]!;
     if (decodes !== undefined) {
       c = decodeSample(c, decodes[0]!);
       m = decodeSample(m, decodes[1]!);

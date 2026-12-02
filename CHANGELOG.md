@@ -11,6 +11,19 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## Unreleased
+
+The published surface and the output are unchanged.
+
+### Changed
+
+- The colour conversion of a JPEG's components (grey and YCbCr to RGB, YCCK to CMYK) is `jpeg-skryba`'s
+  (`^0.4.0`), no longer a copy of libjpeg's tables in this package: the same conversion, every pixel unchanged.
+  A grey, YCbCr or RGB JPEG is decoded straight to RGB, each row converted as it is decoded: the buffer of
+  components is no longer held beside the pixels.
+  The notice of the Independent JPEG Group's software leaves `THIRD-PARTY.md` with the tables; `jpeg-skryba` carries
+  it.
+
 ## [2.1.1] - 2026-12-02
 
 ### Security
