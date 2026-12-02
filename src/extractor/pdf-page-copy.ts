@@ -155,7 +155,7 @@ class PageCopy {
         `<</Type /Pages /Kids [${pageNumbers.map((n) => `${n} 0 R`).join(" ")}] /Count ${pageNumbers.length}>>`,
       ),
     ]);
-    pageNumbers.forEach((number, index) => emit(number, [encoder.encode(pageBodies[index]!)]));
+    pageNumbers.forEach((number, index) => emit(number, [encoder.encode(pageBodies[index])]));
     // Breadth first: each referenced object once, under the number it was given when first met.
     for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift())
       emit(this.numbers.get(formatReferenceKey(next))!, this.body(next));
