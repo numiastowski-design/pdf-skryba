@@ -11,6 +11,19 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [2.1.1] - 2026-12-02
+
+### Security
+
+- The JPEG decoder is `jpeg-skryba` 0.3.0: a progressive JPEG whose scans would walk more than 8 times its
+  coefficients is refused before it is decoded (hundreds of tiny refinement scans cost seconds of CPU before). Such a
+  picture is counted unreadable, like any other the decoder refuses.
+
+### Fixed
+
+- The links of the versions published as `skryba`, withdrawn from npm on 2026-12-02: the 0.6.x versions point to
+  their source snapshot in the repository; the older ones have none.
+
 ## [2.1.0] - 2026-12-02
 
 The published surface (`pdf-skryba`, `pdf-skryba/light`, their types) is unchanged. What changes is the output: the
@@ -381,6 +394,7 @@ Published as `skryba`.
 The registry also lists `0.0.0-stage` for each name, a placeholder npm creates for staged
 publishing. It is not a release.
 
+[2.1.1]: https://www.npmjs.com/package/pdf-skryba/v/2.1.1
 [2.1.0]: https://www.npmjs.com/package/pdf-skryba/v/2.1.0
 
 [2.0.0]: https://www.npmjs.com/package/pdf-skryba/v/2.0.0
@@ -394,14 +408,6 @@ publishing. It is not a release.
 [0.9.0]: https://www.npmjs.com/package/pdf-skryba/v/0.9.0
 [0.8.0]: https://www.npmjs.com/package/pdf-skryba/v/0.8.0
 [0.7.0]: https://www.npmjs.com/package/pdf-skryba/v/0.7.0
-[0.6.2]: https://www.npmjs.com/package/skryba/v/0.6.2
-[0.6.1]: https://www.npmjs.com/package/skryba/v/0.6.1
-[0.6.0]: https://www.npmjs.com/package/skryba/v/0.6.0
-[0.5.0]: https://www.npmjs.com/package/skryba/v/0.5.0
-[0.4.0]: https://www.npmjs.com/package/skryba/v/0.4.0
-[0.3.1]: https://www.npmjs.com/package/skryba/v/0.3.1
-[0.3.0]: https://www.npmjs.com/package/skryba/v/0.3.0
-[0.1.3]: https://www.npmjs.com/package/skryba/v/0.1.3
-[0.1.2]: https://www.npmjs.com/package/skryba/v/0.1.2
-[0.1.1]: https://www.npmjs.com/package/skryba/v/0.1.1
-[0.1.0]: https://www.npmjs.com/package/skryba/v/0.1.0
+[0.6.2]: https://github.com/numiastowski-design/pdf-skryba/tree/50bb28e
+[0.6.1]: https://github.com/numiastowski-design/pdf-skryba/tree/78dda50
+[0.6.0]: https://github.com/numiastowski-design/pdf-skryba/tree/aa52669
