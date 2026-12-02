@@ -36,6 +36,12 @@ export interface ParsedObject {
 const MAX_OBJECT_NUMBER = 8_388_607;
 const MAX_GENERATION = 65_535;
 
+// TRIED AND LEFT: these bytes (and those of `content.ts`) as a constant enumeration, which the bundle writes as literal
+// numbers where a module constant becomes a `var` read at each comparison. Reading the operators of the content streams
+// of nine fixture PDFs took 5 to 10 % less, against 4 % between two runs of the same code; reading the same PDFs end
+// to end did not move (the lexer is a few percent of a reading), nor did it with EVERY numeric module constant of the
+// bundle written as a literal (241 of them). The enumeration also sets every comparison against the lint rule on
+// number-to-enumeration comparisons. Not worth its 65 edited lines.
 const EOF = -1;
 // §7.2.2 Table 1: the white-space characters, by the standard's own abbreviations.
 const NUL = 0x00;
