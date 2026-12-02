@@ -64,14 +64,14 @@ notices; // every part it could not read, each with a named reason
 
 ## Scanned pages: the AI reading is yours
 
-`vision` is a `PageTextReader` you implement. Its `readPages` receives a small PDF holding the pages to read and
-returns one `PageText` (`{ text, confidence }`) per page, in order. With `canUseOcr: false` a page with no
-text layer is counted and never read; a file that is a scan from end to end is refused
+`vision` is a `PageTextReader` you implement. Its `readPages` receives `{ bytes, mimeType }`: a small PDF holding
+the pages to read. It returns one `PageText` (`{ text, confidence }`) per page, in order. With `canUseOcr: false`
+a page with no text layer is counted and never read; a file that is a scan from end to end is refused
 (`SCANNED_PDF_NEEDS_AI_OCR`).
 
 ```js
 const vision = {
-  readPages: (slice, opts) => yourModel(slice, opts?.languages),
+  readPages: ({ bytes }, opts) => yourModel(bytes, opts?.languages),
 };
 
 // Hand back the page pictures instead of refusing a full scan:
@@ -173,8 +173,8 @@ version.
 
 ## Versioning
 
-The package follows [Semantic Versioning](https://semver.org): while it is `0.x`, a minor version
-may break the published surface, and a patch never does. Each release is described in
+The package follows [Semantic Versioning](https://semver.org): only a major version may break the
+published surface; a minor or a patch version never does. Each release is described in
 `CHANGELOG.md`, shipped in the package.
 
 ## Contributing and security
