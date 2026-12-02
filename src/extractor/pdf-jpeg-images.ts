@@ -5,12 +5,13 @@
  *  component count that differs from the JPEG's.
  *  The pixels are decoded lazily, on first read (`pdf-image-pixels.ts`). NOT here: the placement, the PNG (`png.ts`). */
 
+import { findJpegFormatRefusal, readJpegFrame } from "jpeg-skryba";
+
 import { readImageFilter } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDictionary, PdfStream } from "./pdf-objects/objects";
 import type { PictureScope } from "./pdf-image-pixels";
-import { findJpegFormatRefusal, readJpegFrame } from "./codecs/jpeg/format";
 import type { DecodedImageObject } from "./pdf-ccitt-images";
 import { resampleSoftMaskAlpha, isMaskSupported } from "./pdf-smask";
 import {

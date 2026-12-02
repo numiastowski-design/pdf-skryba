@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { buildJpeg, flatQuantTable } from "./codecs/jpeg/jpeg-builder.test.support";
+import { buildJpeg, flatQuantTable } from "./jpeg-reference/jpeg-builder.test.support";
 
 import { decodeCcittImageObject } from "./pdf-ccitt-images";
 import { decodeFlateImageObject } from "./pdf-flate-images";

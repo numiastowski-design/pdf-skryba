@@ -1,6 +1,6 @@
 /** The pixels of a DCT (JPEG) or Flate image XObject (ISO 32000-1 §8.9.5, filters §7.4.4 and §7.4.8), as the image
  *  reader takes them (RGB, 24 bits):
- *  - a JPEG's raw components come from our decoder (`codecs/jpeg/decode-baseline.ts`, the only one: what it refuses
+ *  - a JPEG's raw components come from our decoder (`decodeJpeg` of `jpeg-skryba`, the only one: what it refuses
  *    leaves the picture unread); a DeviceRGB or DeviceGray JPEG (or an ICCBased with N = 3 or 1) is converted to RGB
  *    by libjpeg's conversion (`decodeJpegRgb`, `jpeg-colour.ts`), a DeviceCMYK one with our DeviceCMYK conversion
  *    (`cmykToRgb`);
@@ -8,9 +8,10 @@
  *  NOT here: the soft mask (`pdf-smask.ts`), the image XObject (`pdf-jpeg-images.ts`), the colour formulas
  *  (`pdf-colour-ours.ts`). */
 
+import { decodeJpeg } from "jpeg-skryba";
+
 import { convertCmykToRgb } from "./pdf-colour-ours";
 import { roundToByte } from "./clamped-byte";
-import { decodeBaselineJpeg } from "./codecs/jpeg/decode-baseline";
 import { writeYCbCrAsRgb, ycckToCmy } from "./jpeg-colour";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
@@ -37,9 +38,9 @@ export const readEntry = (doc: PdfObjectsDocument, dict: PdfDictionary, key: str
  *  `Height`; without it, a few kilobytes declaring a huge picture would allocate gigabytes. */
 export const MAX_EMBEDDED_IMAGE_PIXELS = 25_000_000;
 
-/** The memory the JPEG decoder may count while it decodes (`memory-budget.ts`), passed on every call: its own default is
- *  the whole memory of a small runtime. Starting value to calibrate. The resolution limit passed beside it is the pixel ceiling
- *  above, not the decoder's default.
+/** The memory the JPEG decoder may count while it decodes (`maxMemoryUsageInMB` of `jpeg-skryba`), passed on every
+ *  call: its own default is the whole memory of a small runtime. Starting value to calibrate. The resolution limit
+ *  passed beside it is the pixel ceiling above, not the decoder's default.
  *  Defence in depth, NOT SEEN BITING and written rather than disguised: no cheap test tells this limit apart from the
  *  decoder's own; what tests hold is `isImageSizeAllowed` on the dictionary and on the frame header, upstream of the
  *  decoder. */
@@ -82,9 +83,10 @@ export function decodeJpegRgb(
   let decoded;
   try {
     // Drawn at another size, the JPEG is resampled to it.
-    decoded = decodeBaselineJpeg(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
+    decoded = decodeJpeg(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
   } catch {
-    // Our refusal (`codecs/jpeg/errors.ts`): its message is not passed on, the caller counts the picture unreadable.
+    // The decoder's refusal (`JpegNotHandledError`, `JpegDataError` of `jpeg-skryba`): its message is not passed on,
+    // the caller counts the picture unreadable.
     return undefined;
   }
   const pixelCount = decoded.width * decoded.height;
@@ -148,7 +150,7 @@ export function cmykToRgb(
 ): { width: number; height: number; data: Uint8Array } | undefined {
   let decoded;
   try {
-    decoded = decodeBaselineJpeg(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
+    decoded = decodeJpeg(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
   } catch {
     return undefined;
   }

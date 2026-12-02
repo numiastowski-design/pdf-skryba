@@ -1,6 +1,6 @@
 /** The JPEG image XObjects of digital pages, as the image reader takes them (`pdf-jpeg-images.ts`). Each RGB hash is
  *  libjpeg-turbo's pixels for the same stream at the dictionary's size, computed 01/12/2026 with Pillow 12.3.0 over
- *  libjpeg-turbo 3.1.4.1 (`codecs/jpeg/libjpeg-reference.test.support.ts`): for one or three components its RGB, for
+ *  libjpeg-turbo 3.1.4.1 (`jpeg-reference/libjpeg-reference.test.support.ts`): for one or three components its RGB, for
  *  four our DeviceCMYK polynomial on its CMYK, a `/Decode` applied by our sample mapping (`decodeSample`), a drawn size
  *  other than the JPEG's by the reader's nearest-sample rule. The hashes replace those of pdf.js (1/11/2026), which
  *  held the rendering of the decoder removed on 01/12/2026. */

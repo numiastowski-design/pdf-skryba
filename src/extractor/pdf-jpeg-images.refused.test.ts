@@ -1,14 +1,13 @@
 /** A JPEG our decoder does not decode is refused by our own error, and the page counts the picture unreadable
  *  (`pdf-image-refusal.ts`). No other decoder stands behind ours, and no text of anyone else's reaches the count.
  *  - A FORMAT our decoder does not read — an arithmetic-coded frame (SOF9, T.81 Annex D), a 12-bit one — is read from
- *    the frame header (`codecs/jpeg/format.ts`): cause `codec`, and the JPEG is not published as it is either, since
- *    a viewer may not display it.
+ *    the frame header (`jpeg-skryba`'s `findJpegFormatRefusal`): cause `codec`, and the JPEG is not published as it is
+ *    either, since a viewer may not display it.
  *  - A malformed stream of a format we read is found only by decoding: cause `bytes`. */
+import { decodeJpeg, JpegNotHandledError } from "jpeg-skryba";
 import { describe, expect, it } from "vitest";
 
-import { decodeBaselineJpeg } from "./codecs/jpeg/decode-baseline";
-import { JpegNotHandledError } from "./codecs/jpeg/errors";
-import { buildJpeg, flatQuantTable, seededCoefficients } from "./codecs/jpeg/jpeg-builder.test.support";
+import { buildJpeg, flatQuantTable, seededCoefficients } from "./jpeg-reference/jpeg-builder.test.support";
 import { extractPdf } from "./pdf";
 
 const GREY = {
@@ -65,7 +64,7 @@ async function pdfPainting(jpeg: Uint8Array, inverted: boolean): Promise<Uint8Ar
 
 describe("a JPEG our decoder refuses", () => {
   it("is refused by our own error", () => {
-    expect(() => decodeBaselineJpeg(ARITHMETIC_JPEG)).toThrow(new JpegNotHandledError("frame-type"));
+    expect(() => decodeJpeg(ARITHMETIC_JPEG)).toThrow(new JpegNotHandledError("frame-type"));
   });
 
   it.each([

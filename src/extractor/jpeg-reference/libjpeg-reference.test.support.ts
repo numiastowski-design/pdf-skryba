@@ -6,7 +6,7 @@
  *  and for four components 255 − Pillow's inverted CMYK (for YCCK that is libjpeg's YCCK → CMYK conversion, so a YCCK
  *  picture is compared once converted, `ycckToCmy`). RGB: `convert("RGB")` for one or three components; for four, our
  *  DeviceCMYK polynomial (`pdf-colour-ours.ts`) on libjpeg-turbo's CMYK — the polynomial is ours, not libjpeg's. At a
- *  size other than the native one: the reader's nearest-sample rule (`resample.ts`) applied to libjpeg-turbo's
+ *  size other than the native one: the reader's nearest-sample rule (`jpeg-skryba`) applied to libjpeg-turbo's
  *  full-size planes. Hashes: sha256 of the bytes, interleaved, row by row.
  *  With `JSIMD_FORCENONE=1`, libjpeg-turbo's C code: its x86 SIMD path differs from its C code (`jidctint.c`, which
  *  ours follows) on the extreme coefficients of 8 of the 18 built layouts; on the 95 pictures of the repository both
@@ -17,8 +17,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ycckToCmy } from "../../jpeg-colour";
-import type { RawComponents } from "./decode-baseline";
+import { ycckToCmy } from "../jpeg-colour";
+import type { RawComponents } from "jpeg-skryba";
 
 export interface ReferenceHashes {
   readonly components: string;

@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { buildJpeg, flatQuantTable } from "./codecs/jpeg/jpeg-builder.test.support";
+import { buildJpeg, flatQuantTable } from "./jpeg-reference/jpeg-builder.test.support";
 import { findPictureRefusal } from "./pdf-image-refusal";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { PictureRefusal } from "doc-ir";

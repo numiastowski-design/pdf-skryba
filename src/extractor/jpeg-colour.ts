@@ -2,7 +2,8 @@
  *  (jdcolor.c `build_ycc_rgb_table`, `ycc_rgb_convert`, `ycck_cmyk_convert`, unchanged in libjpeg-turbo): 16-bit
  *  fixed-point tables, `FIX(x) = (int)(x * 65536 + 0.5)`, Cr->R and Cb->B rounded by an added half, the green terms
  *  summed with one half then shifted, every result clamped to [0, 255].
- *  NOT here: the decoding of the components (`codecs/jpeg/`), the CMYK -> RGB conversion (`pdf-colour-ours.ts`). */
+ *  NOT here: the decoding of the components (the `jpeg-skryba` dependency), the CMYK -> RGB conversion
+ *  (`pdf-colour-ours.ts`). */
 
 const SCALEBITS = 16;
 const ONE_HALF = 1 << (SCALEBITS - 1);

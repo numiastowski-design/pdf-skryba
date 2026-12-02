@@ -1,22 +1,21 @@
 /** The image reader's two JPEG paths, the RGB/grey one (`decodeJpegRgb`) and the CMYK one (`cmykToRgb`), against
  *  libjpeg-turbo: on every JPEG of the repository (native and half size) and every built layout (native, half and
  *  enlarged by half), the RGB is libjpeg-turbo's, byte for byte — for four components, our DeviceCMYK polynomial on
- *  libjpeg-turbo's CMYK (`codecs/jpeg/libjpeg-reference.test.support.ts` says how the reference was made). Two
+ *  libjpeg-turbo's CMYK (`jpeg-reference/libjpeg-reference.test.support.ts` says how the reference was made). Two
  *  components have no path: the reader gives nothing. */
+import { readJpegFrame } from "jpeg-skryba";
 import { describe, expect, it } from "vitest";
 
-import { buildJpeg } from "./codecs/jpeg/jpeg-builder.test.support";
-import { LAYOUTS, one, sizesOf, TABLES } from "./codecs/jpeg/layouts.test.support";
+import { buildJpeg, seededCoefficients } from "./jpeg-reference/jpeg-builder.test.support";
+import { LAYOUTS, one, sizesOf, TABLES } from "./jpeg-reference/layouts.test.support";
 import {
   LAYOUT_REFERENCE,
   REPOSITORY_REFERENCE,
   sha256,
   sizeKey,
   type ReferenceHashes,
-} from "./codecs/jpeg/libjpeg-reference.test.support";
-import { repositoryJpegs } from "./codecs/jpeg/repo-jpegs.test.support";
-import { seededCoefficients } from "./codecs/jpeg/jpeg-builder.test.support";
-import { readJpegFrame } from "./codecs/jpeg/format";
+} from "./jpeg-reference/libjpeg-reference.test.support";
+import { repositoryJpegs } from "./jpeg-reference/repo-jpegs.test.support";
 import { cmykToRgb, decodeJpegRgb } from "./pdf-image-pixels";
 
 const sizeOf = (key: string): { width: number; height: number } | undefined => {

@@ -14,11 +14,12 @@
  *  (`extractor/pdf-page-figures.ts`, `extractor/pdf-table-detector.ts`), the words shown to a human. */
 
 import type { PictureRefusal } from "doc-ir";
+import { findJpegFormatRefusal, readJpegFrame } from "jpeg-skryba";
+
 import { findFilterChainRefusal } from "./pdf-objects/streams";
 import { readImageFilter, type PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDictionary, PdfStream } from "./pdf-objects/objects";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
-import { findJpegFormatRefusal, readJpegFrame } from "./codecs/jpeg/format";
 import {
   countColourSpaceComponents,
   decodeArrayOf,
@@ -46,8 +47,8 @@ function isShapeSupported(doc: PdfObjectsDocument, dict: PdfDictionary): boolean
 }
 
 /** Whether the picture is a JPEG whose format, read from its frame header, our decoder does not read
- *  (`codecs/jpeg/format.ts`). The one cause read from the bytes rather than the dictionary: the header is the
- *  JPEG's own declaration. Bytes that cannot be read decide nothing here. */
+ *  (`findJpegFormatRefusal` of `jpeg-skryba`). The one cause read from the bytes rather than the dictionary: the
+ *  header is the JPEG's own declaration. Bytes that cannot be read decide nothing here. */
 function isJpegFormatRefused(doc: PdfObjectsDocument, stream: PdfStream): boolean {
   let raw: Uint8Array;
   try {

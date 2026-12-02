@@ -1,5 +1,5 @@
-/** A tiny baseline JPEG writer for the tests of `codecs/jpeg/`: it takes the QUANTIZED DCT coefficients of every block
- *  (no forward DCT, no colour conversion) and writes the markers and the Huffman-coded scans around them (T.81 Annex B
+/** A tiny baseline JPEG writer for this package's JPEG tests, the same as the one of `jpeg-skryba`'s own tests (the
+ *  package does not ship it): it takes the QUANTIZED DCT coefficients of every block (no forward DCT, no colour conversion) and writes the markers and the Huffman-coded scans around them (T.81 Annex B
  *  and F.1.2). What it lets a test choose: the frame size, the components and their sampling factors, the scans
  *  (interleaved or one component each), a restart interval, an Adobe APP14 marker, the precision and the frame marker.
  *  Its Huffman tables are fixed-length codes, not the Annex K ones: 12 DC symbols on 4 bits, 162 AC symbols on 8 bits

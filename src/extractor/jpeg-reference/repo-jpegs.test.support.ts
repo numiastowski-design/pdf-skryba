@@ -5,9 +5,9 @@
 
 import { readFileSync } from "node:fs";
 
-import { openPdfObjects } from "../../pdf-objects/document";
-import type { PdfDictionary } from "../../pdf-objects/objects";
-import { publicFixturePath, publicFixtures } from "../../public-fixtures.test.support";
+import { openPdfObjects } from "../pdf-objects/document";
+import type { PdfDictionary } from "../pdf-objects/objects";
+import { publicFixturePath, publicFixtures } from "../public-fixtures.test.support";
 
 /** The DCT streams of a PDF's pages, forms followed to depth 3, each stream once. */
 function dctStreamsOf(file: string): Uint8Array[] {

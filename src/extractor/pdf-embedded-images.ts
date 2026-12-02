@@ -16,6 +16,7 @@ import { inflateSync } from "node:zlib";
 
 import { encodePngDeflate } from "doc-ir/internal";
 import { unfilterPngRows } from "doc-ir/internal";
+import { findJpegFormatRefusal, readJpegFrame } from "jpeg-skryba";
 import { readImageFilter, openPdfObjects, readSingleFilter, type PdfObjectsDocument } from "./pdf-objects/document";
 import { readImagePart, rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import type { PdfDictionary, PdfStream, PdfValue } from "./pdf-objects/objects";
@@ -28,7 +29,6 @@ import {
   isImageSizeAllowed,
 } from "./pdf-image-pixels";
 import { MAX_DOCUMENT_BYTES } from "./pdf-objects/bounds";
-import { findJpegFormatRefusal, readJpegFrame } from "./codecs/jpeg/format";
 import { resolveDocumentCache, type DocumentCache } from "./document-cache";
 
 const EMBEDDED_IMAGE_KEY = Symbol("embedded picture");
@@ -274,7 +274,8 @@ function readJpegAsIs(
   if (!(raw[0] === 0xff && raw[1] === 0xd8 && raw[2] === 0xff)) return undefined;
   // Nor a JPEG whose format our decoder does not read (arithmetic-coded, lossless, hierarchical, 12-bit, more than
   // four components): a viewer may not display it either, and what we cannot check we do not publish. The picture
-  // goes to our decoder, which refuses it, and is counted unreadable, cause `codec` (`codecs/jpeg/format.ts`).
+  // goes to our decoder, which refuses it, and is counted unreadable, cause `codec` (`findJpegFormatRefusal` of
+  // `jpeg-skryba`).
   const frame = readJpegFrame(raw);
   if (frame !== undefined && findJpegFormatRefusal(frame) !== undefined) return undefined;
   // A view only under the DCT filter alone: a chain (`[/FlateDecode /DCTDecode]`) inflated these bytes just now.

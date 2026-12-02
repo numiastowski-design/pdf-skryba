@@ -172,15 +172,14 @@ The licence text is PDFium's own (BSD 3-Clause, Google Inc. and the PDFium Autho
 // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## Independent JPEG Group's software (libjpeg, libjpeg-turbo): JPEG rendering
+## Independent JPEG Group's software (libjpeg, libjpeg-turbo): JPEG colour conversion
 
-`dist/index.js` carries our JPEG decoder (`src/extractor/codecs/jpeg/`), written anew in TypeScript; no IJG source file
-is copied. Its rendering follows the IJG code as libjpeg-turbo distributes it, so it is treated here as based on
-that work: the accurate integer inverse DCT of `jidctint.c` (`inverse-dct-islow.ts`: its algorithm, 13-bit constants
-and range-limit table), the fancy upsampling of `jdsample.c` (`fancy-upsampling.ts`: `h2v1`, `h2v2` and `h1v2`
-triangle filters and their rounding) and the colour conversion tables of `jdcolor.c` (`src/extractor/jpeg-colour.ts`:
-YCbCr to RGB, YCCK to CMYK). The changes from the original files: rewritten in TypeScript, one function per original
-routine, our own memory layout and output; nothing else of libjpeg is reproduced.
+`dist/index.js` carries the colour conversion tables of `jdcolor.c` (`src/extractor/jpeg-colour.ts`: YCbCr to RGB,
+YCCK to CMYK), written anew in TypeScript; no IJG source file is copied. It follows the IJG code as libjpeg-turbo
+distributes it, so it is treated here as based on that work. The changes from the original file: rewritten in
+TypeScript, one function per original routine, our own output; nothing else of libjpeg is reproduced. The JPEG
+decoder itself is not in the bundle: it is the `jpeg-skryba` dependency (below), whose own `THIRD-PARTY.md` carries
+its notices.
 
 **This software is based in part on the work of the Independent JPEG Group.** Its README (`README.ijg` of
 libjpeg-turbo) states the terms, quoted here unaltered:
@@ -236,23 +235,6 @@ commercial products, provided that all warranty or liability claims are
 assumed by the product vendor.
 ```
 
-## JPEG decoding rules kept from jpeg-js (jpgjs)
-
-Where T.81 leaves a malformed stream or a limit open, our JPEG decoder keeps the rules of the decoder it replaced on
-2026-12-01, jpeg-js 0.4.4, whose decoding code is jpgjs (copyright 2011 notmasteryet, Apache License 2.0, text at
-the end of this document): the reading of the marker segments, the Huffman and progressive block decoding, the
-nearest-sample resampling to a requested size, and the memory budget. No file of it is redistributed; the files of
-`src/extractor/codecs/jpeg/` that follow it say so. Its notice:
-
-> Copyright 2011 notmasteryet
->
-> Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with
-> the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
->
-> Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
-> an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
-> specific language governing permissions and limitations under the License.
-
 ## pdf.js: DeviceCMYK conversion and Symbol table
 
 `dist/index.js` carries the polynomial that turns DeviceCMYK into RGB (`src/extractor/pdf-colour-ours.ts`,
@@ -273,8 +255,9 @@ License 2.0 (text at the end of this document). Its notice:
 
 ## Dependencies, not redistributed
 
-This one is **not** in the bundle; a consumer installs it and its licence applies to their own copy:
-`@cantoo/pdf-lib` (MIT).
+These are **not** in the bundle; a consumer installs them and their licences apply to their own copies:
+`@cantoo/pdf-lib` (MIT); `jpeg-skryba` (MIT), the JPEG decoder, whose `THIRD-PARTY.md` carries the notices of the
+work it is based on (the Independent JPEG Group's software, jpgjs).
 
 ## Test documents
 

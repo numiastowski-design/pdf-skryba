@@ -5,6 +5,8 @@
  *  byte-identical output. A 1-bit CCITT mask is decoded by our port of PDFium's decoder; its `/Decode [1 0]` inverts it.
  *  NOT here: the picture (`pdf-jpeg-images.ts`, `pdf-flate-images.ts`), the pixel conversions (`pdf-image-pixels.ts`). */
 
+import { readJpegFrame } from "jpeg-skryba";
+
 import { decodeCcittFax } from "./codecs/ccitt-fax";
 import { readSingleFilter } from "./pdf-objects/document";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
@@ -19,7 +21,6 @@ import {
   decodeJpegRgb,
   unpackSamples,
 } from "./pdf-image-pixels";
-import { readJpegFrame } from "./codecs/jpeg/format";
 
 /** The filters of §7.4 that are NOT image filters and that our stream reader undoes itself, so a mask coded with one of
  *  them reaches us as plain samples. Held by a test (`pdf-flate-images.test.ts`: a RunLength-coded mask), not by this

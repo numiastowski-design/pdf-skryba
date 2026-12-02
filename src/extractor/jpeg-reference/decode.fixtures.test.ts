@@ -1,10 +1,12 @@
-/** Our decoder against libjpeg-turbo on the repository's own JPEGs (`repo-jpegs.test.support.ts`: every public JPEG
- *  file and every DCT image of every public PDF, 95 on 01/12/2026). For each, the components at the native size and at
- *  half size are libjpeg-turbo's, byte for byte (`libjpeg-reference.test.support.ts` says how the reference was made).
- *  None is refused: every picture here is one our decoder takes. */
+/** The JPEG decoder this package uses (`jpeg-skryba`, through its public entry, with the limits the image reader passes)
+ *  against libjpeg-turbo on the repository's own JPEGs (`repo-jpegs.test.support.ts`: every public JPEG file and every
+ *  DCT image of every public PDF, 95 on 01/12/2026). For each, the components at the native size and at half size are
+ *  libjpeg-turbo's, byte for byte (`libjpeg-reference.test.support.ts` says how the reference was made). None is
+ *  refused: every picture here is one the decoder takes. A new release of the dependency that renders one of them
+ *  otherwise shows here. */
+import { decodeJpeg } from "jpeg-skryba";
 import { describe, expect, it } from "vitest";
 
-import { decodeBaselineJpeg } from "./decode-baseline";
 import { comparableComponents, REPOSITORY_REFERENCE, sha256, sizeKey } from "./libjpeg-reference.test.support";
 import { repositoryJpegs } from "./repo-jpegs.test.support";
 
@@ -24,7 +26,7 @@ function differences(name: string, jpeg: Uint8Array): string[] {
     const size = sizeOf(key);
     let actual: string;
     try {
-      const raw = decodeBaselineJpeg(jpeg, { ...LIMITS, ...size });
+      const raw = decodeJpeg(jpeg, { ...LIMITS, ...size });
       actual = size === undefined || sizeKey(raw) === key ? sha256(comparableComponents(raw)) : `size ${sizeKey(raw)}`;
     } catch (error) {
       actual = `refused: ${(error as Error).message}`;
@@ -34,7 +36,7 @@ function differences(name: string, jpeg: Uint8Array): string[] {
   return found;
 }
 
-describe("our decoder on the repository's JPEGs", () => {
+describe("the JPEG decoder on the repository's JPEGs", () => {
   const jpegs = repositoryJpegs();
 
   it("has a libjpeg-turbo reference for each, at two sizes (an empty population would prove nothing)", () => {
