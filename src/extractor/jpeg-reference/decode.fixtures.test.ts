@@ -1,9 +1,9 @@
 /** The JPEG decoder this package uses (`jpeg-skryba`, through its public entry, with the limits the image reader passes)
  *  against libjpeg-turbo on the repository's own JPEGs (`repo-jpegs.test.support.ts`: every public JPEG file and every
  *  DCT image of every public PDF, 95 on 01/12/2026). For each, the components at the native size and at half size are
- *  libjpeg-turbo's, byte for byte (`libjpeg-reference.test.support.ts` says how the reference was made). None is
- *  refused: every picture here is one the decoder takes. A new release of the dependency that renders one of them
- *  otherwise shows here. */
+ *  libjpeg-turbo's, byte for byte, at half size its scaled decode (`libjpeg-reference.test.support.ts` says how the
+ *  reference was made). None is refused: every picture here is one the decoder takes. A new release of the dependency
+ *  that renders one of them otherwise shows here. */
 import { decodeJpeg } from "jpeg-skryba";
 import { describe, expect, it } from "vitest";
 

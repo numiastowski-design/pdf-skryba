@@ -13,6 +13,13 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## Unreleased
 
+### Changed
+
+- `jpeg-skryba` `^0.5.0`. A JPEG picture drawn smaller than its own size is now libjpeg-turbo's scaled decode (its
+  reduced inverse DCTs, at 1/2, 1/4 or 1/8 of the picture, then the nearest sample to the size asked for), where it
+  was the full-size picture sampled: more faithful, in less time. Its bytes change; a picture at its own size, the
+  text and the structure do not.
+
 ### Fixed
 
 - The AI reading library is named `pdf-vizyr` (npm refused `pdf-vision`, too close to an existing name): the README and

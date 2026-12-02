@@ -2,7 +2,8 @@
  *  libjpeg-turbo's pixels for the same stream at the dictionary's size, computed 01/12/2026 with Pillow 12.3.0 over
  *  libjpeg-turbo 3.1.4.1 (`jpeg-reference/libjpeg-reference.test.support.ts`): for one or three components its RGB, for
  *  four our DeviceCMYK polynomial on its CMYK, a `/Decode` applied by our sample mapping (`decodeSample`), a drawn size
- *  other than the JPEG's by the reader's nearest-sample rule. The hashes replace those of pdf.js (1/11/2026), which
+ *  smaller than the JPEG's by libjpeg-turbo's scaled decode, then the reader's nearest-sample rule (02/12/2026,
+ *  `jpeg-skryba` 0.5.0; before, that rule on the full-size pixels). The hashes replace those of pdf.js (1/11/2026), which
  *  held the rendering of the decoder removed on 01/12/2026. */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -145,23 +146,26 @@ describe("jpegImageObjectOf: a JPEG in an encrypted PDF (decrypted stream, filte
 });
 
 describe("jpegImageObjectOf: a size that differs from the JPEG's: resampled to the drawn size", () => {
-  // The fixture draws a 64 × 48 JPEG at 10 × 10: libjpeg-turbo's pixels, nearest-sampled. First 16 hex of the sha256.
+  // The fixture draws a 64 × 48 JPEG at 10 × 10: libjpeg-turbo's decode scaled to 1/4 (16 × 12, the smallest of its
+  // scales that covers 10 × 10), nearest-sampled. First 16 hex of the sha256. It was 000ad30dedccb1ea until
+  // `jpeg-skryba` 0.5.0: the full-size pixels, nearest-sampled.
   it("SizeMismatch gives libjpeg-turbo's pixels at the drawn size", () => {
     const doc = openPdfObjects(DECODE_FILE);
     const image = decodeJpegImageObject(doc, doc.readPages()[0]!, "SizeMismatch", KINDS)!;
     expect([image.width, image.height]).toEqual([10, 10]);
-    expect(createHash("sha256").update(image.data).digest("hex").slice(0, 16)).toBe("000ad30dedccb1ea");
+    expect(createHash("sha256").update(image.data).digest("hex").slice(0, 16)).toBe("859a6ca4b6ed6866");
   });
 });
 
 describe("jpegImageObjectOf: a CMYK JPEG whose size differs, resampled", () => {
-  // The fixture declares a 64 × 48 CMYK JPEG as 10 × 10: libjpeg-turbo's CMYK, nearest-sampled, through our polynomial.
+  // The fixture declares a 64 × 48 CMYK JPEG as 10 × 10: libjpeg-turbo's CMYK scaled to 1/4 (16 × 12), nearest-sampled,
+  // through our polynomial. It was 431f10a6f7907919 until `jpeg-skryba` 0.5.0 (the full-size CMYK, nearest-sampled).
   it("gives libjpeg-turbo's pixels at the drawn size", () => {
     const file = new Uint8Array(readFileSync(join(__dirname, "../../fixtures/pdf/digital-cmyk-size-jpeg.pdf")));
     const doc = openPdfObjects(file);
     const image = decodeJpegImageObject(doc, doc.readPages()[0]!, "Im1", KINDS)!;
     expect([image.width, image.height]).toEqual([10, 10]);
-    expect(createHash("sha256").update(image.data).digest("hex").slice(0, 16)).toBe("431f10a6f7907919");
+    expect(createHash("sha256").update(image.data).digest("hex").slice(0, 16)).toBe("52fe7245616bf8a6");
   });
 });
 

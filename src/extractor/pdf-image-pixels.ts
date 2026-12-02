@@ -80,7 +80,8 @@ export function decodeJpegRgb(
   drawn?: { width: number; height: number },
 ): { width: number; height: number; data: Uint8Array } | undefined {
   try {
-    // Grey, YCbCr or untransformed RGB, in one buffer. Drawn at another size, the JPEG is resampled to it.
+    // Grey, YCbCr or untransformed RGB, in one buffer. Drawn at another size, the JPEG is decoded at that size (a smaller one
+    // from libjpeg's scaled decode).
     return decodeJpegToRgb(raw, { ...JPEG_DECODE_OPTIONS, ...drawn });
   } catch {
     // The decoder's refusal (`JpegNotHandledError`, `JpegDataError` of `jpeg-skryba`), two and four components
