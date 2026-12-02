@@ -57,8 +57,9 @@ const bytes = new Uint8Array(readFileSync("report.pdf"));
 const { document, pageCount, notices } = await extractPdf(bytes, vision, { canUseOcr: false });
 
 pageCount; // 12
-document.blocks[0].kind; // "tabs" — one tab per page
-document.blocks[0].tabs[0]; // its blocks: headings, paragraphs, lists, tables, images
+const [pages] = document.blocks;
+pages.kind; // "tabs" — one tab per page
+if (pages.kind === "tabs") pages.tabs[0]; // its blocks: headings, paragraphs, lists, tables, images
 notices; // every part it could not read, each with a named reason
 ```
 
@@ -69,8 +70,10 @@ the pages to read. It returns one `PageText` (`{ text, confidence }`) per page, 
 a page with no text layer is counted and never read; a file that is a scan from end to end is refused
 (`SCANNED_PDF_NEEDS_AI_OCR`).
 
-```js
-const vision = {
+```ts
+import type { PageTextReader } from "pdf-skryba/light";
+
+const vision: PageTextReader = {
   readPages: ({ bytes }, opts) => yourModel(bytes, opts?.languages),
 };
 
@@ -97,11 +100,15 @@ await extractPdf(bytes, vision, {
 A refusal is an `Error` named `ReaderError`. Tell it by that name: it holds whichever entry, and
 whichever copy of the package, threw the error. `pdf-skryba/light` exports the type.
 
-```js
+```ts
+import type { ReaderError } from "pdf-skryba/light";
+
+const isRefusal = (error: unknown): error is ReaderError => error instanceof Error && error.name === "ReaderError";
+
 try {
   await extractPdf(bytes, vision, { canUseOcr: false });
 } catch (error) {
-  if (error instanceof Error && error.name === "ReaderError") {
+  if (isRefusal(error)) {
     error.code; // "SCANNED_PDF_NEEDS_AI_OCR", "FILE_UNSAFE", "EXTRACT_FAILED"…
     error.pageCount; // what it knew before refusing
   }
