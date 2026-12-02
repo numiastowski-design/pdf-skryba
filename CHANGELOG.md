@@ -11,6 +11,46 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [Unreleased]
+
+The published surface (`pdf-skryba`, `pdf-skryba/light`, their types) is unchanged. What changes is the output: the
+pixels of JPEG pictures, which JPEGs are read, and the reading order or grouping of some lines.
+
+### Changed
+
+- JPEG pictures are decoded by our own decoder, rendered like libjpeg-turbo: its accurate integer inverse DCT, its
+  fancy upsampling (4:2:2, 4:2:0, 4:4:0) and its YCbCr → RGB and YCCK → CMYK conversion. On the repository's 95 JPEGs
+  and on built layouts, the components and the RGB are libjpeg-turbo's, byte for byte. The pixels of a JPEG picture
+  therefore differ from 2.0.0's.
+- The decoder is the `jpeg-skryba` package, a new dependency (`^0.2.0`, MIT), installed beside this one, not bundled.
+- A JPEG whose format the decoder does not read (arithmetic-coded, lossless or hierarchical frames, 12-bit samples,
+  more than four components) is read from its frame header: it is neither published as it is nor decoded, and the
+  existing `pdf-image-unread` notice counts it with cause `codec`. A malformed stream of a format the decoder reads is
+  still found by decoding: cause `bytes`.
+- Text set on a circle (a badge's ring, one tilted letter per run) is read as one horizontal line, when the letters'
+  places fall on one circle and their tilts follow its tangent. Otherwise nothing changes.
+- A small block of two lines or more set beside a bigger one, on the band of its lines, is read right after the
+  bigger block instead of between its words. Not on a page read in columns or as a table, nor for text set beside a
+  picture.
+- Two consecutive heading lines of one block (one size, one weight, on a common left edge, right edge or centre) are
+  one heading, their lines joined by a line break, instead of two headings.
+
+### Added
+
+- `pdf-skryba/first-party/reader` (not covered by Semantic Versioning): the page plan given to `onPagePlan` carries
+  each picture with the text read beside it (`asides`).
+
+### Removed
+
+- The vendored jpeg-js decoder. The decoder above answers alone, with no fallback; what it refuses is counted as an
+  unread picture.
+
+### Fixed
+
+- README: the scanned-page port receives `{ bytes, mimeType }`, not the bytes; the versioning sentence states
+  Semantic Versioning for a 2.x package; three code examples fixed. A test now type-checks every code example of the
+  README against the public entries and runs the complete one.
+
 ## [2.0.0] - 2026-11-30
 
 Moves to `doc-ir` 0.4.0, whose types state facts of the document and name no consumer. Every change below breaks the
