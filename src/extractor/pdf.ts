@@ -7,7 +7,7 @@
  *  oversized tables).
  *  NOT here: the ORDER of the page stages and what each one decides (`extractor/pdf-page-stages.ts`), the other decisions
  *  on the geometry — they each have their file, `extractor/pdf-*.ts` — nor the reads of the file
- *  (`extractor/pdf-source.ts`), nor the AI reading of scanned pages (the `pdf-vision` library). */
+ *  (`extractor/pdf-source.ts`), nor the AI reading of scanned pages (the `pdf-vizyr` library). */
 
 /**
  * The digital text layer only, read by our own reader (`pdf-source.ts`, `pdf-objects/`). Pure: no I/O beyond the bytes it
@@ -17,7 +17,7 @@
  * (none on a WHOLE scan, whose operators are not named, `pdf-open.ts`; a page without text in a document that has text
  * publishes its images, `pdf-page-stages.ts`) — its index is also reported in `scannedPageIndices`. This extractor never
  * calls a vision reader and never fails on an all-scanned document; `pdf-reading.ts` decides what a scan is and composes
- * the document, and a reader of scanned pages built elsewhere (`pdf-vision`) replaces flagged pages through it, using
+ * the document, and a reader of scanned pages built elsewhere (`pdf-vizyr`) replaces flagged pages through it, using
  * `pages` (not a pre-flattened `IRDoc`) so a mixed digital/scanned PDF keeps its page order. An empty result on its own is not `EXTRACT_FAILED`: an empty
  * document is an empty page announced, not a failure, and an *unreadable* scan is a vision-layer failure.
  */

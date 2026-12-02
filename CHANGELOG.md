@@ -11,6 +11,13 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## Unreleased
+
+### Fixed
+
+- The AI reading library is named `pdf-vizyr` (npm refused `pdf-vision`, too close to an existing name): the README and
+  the comments that named it say so.
+
 ## [3.0.0] - 2026-12-02
 
 ### Changed (breaking)

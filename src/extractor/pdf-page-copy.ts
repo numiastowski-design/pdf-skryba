@@ -1,5 +1,5 @@
 /** Some pages of a PDF written as a new, small PDF of their own (ISO 32000-1 §7.5 file structure, §7.7.3 page tree):
- *  what a page-text reader receives when the pages to read are sent in batches (`pdf-vision`).
+ *  what a page-text reader receives when the pages to read are sent in batches (`pdf-vizyr`).
  *  Decides: what a copied page keeps (§7.7.3.3 Table 30: its content, its resources, its boxes and rotation, its
  *  transparency group — the inherited attributes already applied by the reader, the visible box as the new MediaBox);
  *  what it drops (its parent, annotations, structure and thumbnail entries, nothing drawn by its content); every object
@@ -7,7 +7,7 @@
  *  so DECRYPTED (the new file has no `/Encrypt`), streams still ENCODED with their own filters.
  *  Bounded by the reader itself: every object comes through `openPdfObjects` (its xref, nesting, length and decryption
  *  bounds), each copied once; nothing here inflates a stream.
- *  NOT here: choosing the pages or the batches (`pdf-vision`), reading what a page draws (`pdf.ts`). */
+ *  NOT here: choosing the pages or the batches (`pdf-vizyr`), reading what a page draws (`pdf.ts`). */
 
 import { openPdfObjects } from "./pdf-objects/document";
 import type { PdfDictionary, PdfReference, PdfStream, PdfValue } from "./pdf-objects/objects";

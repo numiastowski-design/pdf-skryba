@@ -12,7 +12,7 @@ export interface ExtractOptions {
    *  other. It also picks the hyphenation table when the document's own language cannot be told. */
   pageLanguage?: PageLanguage;
   /** A PDF whose every page is scanned comes back as page images instead of being refused (`SCANNED_PDF_NEEDS_AI_OCR`:
-   *  its pages need an AI reading, the `pdf-vision` library): only the caller knows whether such a file is acceptable. */
+   *  its pages need an AI reading, the `pdf-vizyr` library): only the caller knows whether such a file is acceptable. */
   shouldReturnScansAsImages?: boolean;
   /** The ceilings the caller moves. */
   limits?: ReaderLimits;

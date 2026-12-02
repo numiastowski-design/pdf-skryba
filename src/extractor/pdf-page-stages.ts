@@ -109,7 +109,7 @@ export interface PageContext {
  *  collects them into the result's index lists. */
 export interface PageOutcome {
   blocks: IRBlock[];
-  /** Nothing readable was extracted: a reader of scanned pages (`pdf-vision`) may read this page. */
+  /** Nothing readable was extracted: a reader of scanned pages (`pdf-vizyr`) may read this page. */
   isScanned?: boolean;
   /** The texts this page's rendered tables removed ON PURPOSE (collapsed
    *  paintings of one mark), for the text-conservation check. In memory only:
@@ -131,7 +131,7 @@ interface PageStage {
   run: (page: PageContext) => PageOutcome | undefined;
 }
 
-/** A page with no extractable text at all. Its index is reported, so a reader of scanned pages (`pdf-vision`) can read it. Its PICTURES are
+/** A page with no extractable text at all. Its index is reported, so a reader of scanned pages (`pdf-vizyr`) can read it. Its PICTURES are
  *  published (a cover or a diagram in a document with text is no scan and is published as it is): the same figures as on
  *  a page with text, in reading order, with no prose between them. On a scan the page has no candidate at all (its
  *  operators are not named, `pdf-open.ts`), so this stays free. */

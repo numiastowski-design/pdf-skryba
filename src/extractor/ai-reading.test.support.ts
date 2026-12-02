@@ -1,7 +1,7 @@
 /** A minimal AI reading built on the pages door, for the tests of what this package still decides when pages are read
  *  elsewhere: which pages a reader is asked for (`planPdfReading`) and the document composed with them
  *  (`composePdfReading`). One batch, no confidence gate: the batches, the gates and the errors of a real AI reading are
- *  the `pdf-vision` library's, and tested there.
+ *  the `pdf-vizyr` library's, and tested there.
  *  Called by: the PDF tests that compose a document after an AI reading. */
 
 import type { IRBlock, PageTextReader } from "doc-ir";
@@ -10,7 +10,7 @@ import type { ExtractOptions } from "../lib/reader-options";
 import { copyPdfPages } from "./pdf-page-copy";
 import { composePdfReading, extractPdf, planPdfReading, readPdfPages, type PdfReading } from "./pdf-reading";
 
-/** A transcription's paragraphs: a blank line is the only break a transcription keeps (as `pdf-vision` reads them). */
+/** A transcription's paragraphs: a blank line is the only break a transcription keeps (as `pdf-vizyr` reads them). */
 const paragraphsOf = (text: string): IRBlock[] =>
   text
     .split(/\n{2,}/)

@@ -3,7 +3,7 @@
  *  from the pages, some of them replaced by another reading (`composePdfReading`); the reading without any AI
  *  (`extractPdf`): a scan is refused (`SCANNED_PDF_NEEDS_AI_OCR`) unless the caller takes its pages as pictures, a file
  *  no page of which could be read is refused (`EXTRACT_FAILED`), pages without text are published as they are.
- *  NOT here: the digital text layer (`extractor/pdf.ts`), the AI reading of scanned pages (the `pdf-vision` library,
+ *  NOT here: the digital text layer (`extractor/pdf.ts`), the AI reading of scanned pages (the `pdf-vizyr` library,
  *  which builds on `readPdfPages`, `planPdfReading`, `composePdfReading` and `copyPdfPages`). */
 
 import { ReaderError } from "doc-ir";
@@ -144,7 +144,7 @@ export const composePdfReading = (
 
 /** A PDF read without any AI. 🔴 A FILE NO PAGE OF WHICH COULD BE READ IS NOT PUBLISHED: no page has text and at least
  *  one is unread — refused as a file that could not be read, not as a scan. A scan is refused
- *  (`SCANNED_PDF_NEEDS_AI_OCR`: its pages need an AI reading, the `pdf-vision` library) unless the caller takes its
+ *  (`SCANNED_PDF_NEEDS_AI_OCR`: its pages need an AI reading, the `pdf-vizyr` library) unless the caller takes its
  *  pages as pictures (`shouldReturnScansAsImages`). Pages without text in a document with text are published as they
  *  are, their pictures included. */
 export const extractPdf = async (bytes: Uint8Array, opts?: ExtractOptions): Promise<PdfReading> => {

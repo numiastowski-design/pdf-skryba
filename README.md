@@ -62,7 +62,7 @@ notices; // every part it could not read, each with a named reason
 
 No AI reading here. A page with no text layer is counted (`scannedPages`) and published as it is; a file that is a scan
 from end to end is refused (`SCANNED_PDF_NEEDS_AI_OCR`), unless you take its pages as pictures. Reading scanned pages
-with a model of your own is the [pdf-vision](https://www.npmjs.com/package/pdf-vision) library, built on this one's
+with a model of your own is the [pdf-vizyr](https://www.npmjs.com/package/pdf-vizyr) library, built on this one's
 `pdf-skryba/pages` entry.
 
 ```js
@@ -155,7 +155,7 @@ Five entries, two of them the minified twins of others.
   representation (`IRDoc`, `IRBlock`, `TableData`…), the page language (`PageLanguage`, a BCP 47 tag: French
   labels and hyphenation for `fr`, `fr-FR`, `fr_CA`…, English for any other), and the scanned-page port
   (`PageTextReader`, `PageText`) for a reader of scanned pages built elsewhere.
-- `pdf-skryba/pages` — what a reader of scanned pages builds on (`pdf-vision`): `readPdfPages` (the pages as read),
+- `pdf-skryba/pages` — what a reader of scanned pages builds on (`pdf-vizyr`): `readPdfPages` (the pages as read),
   `planPdfReading` (which pages are scans, which a page-text reader would read), `composePdfReading` (the document
   with some pages replaced), `copyPdfPages` (some pages written as a PDF of their own, decrypted, through this
   reader's bounds).
