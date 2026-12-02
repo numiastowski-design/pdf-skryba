@@ -55,7 +55,7 @@ import { GlyphBuilderAbstention, readGlyphs } from "./glyph-positions";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { extractPdf, pdfTextUnreadNotices } from "./pdf";
 import { classifyTextUnreadReason } from "./pdf-source";
-import { extractPdfWithVision } from "./pdf-scanned";
+import { extractPdfWithVision } from "./ai-reading.test.support";
 import { pdfWithUnreadPages, pdfWithVerticalPages } from "./pdf-vertical-page.test.support";
 
 const CLIENT_MARKER = "uniqclientmarkerfromthefile";

@@ -1,12 +1,11 @@
 /** The standard security handler of a PDF (ISO 32000-1 §7.6.3), to recover a stream exactly as it was written.
- *  WITHOUT ANY LIBRARY: this file only takes data (`StandardSecurity`), so our object reader decrypts without pulling
- *  pdf-lib into its graph; the reading of pdf-lib's model lives next door (`./pdf-decrypt-pdflib.ts`).
- *  NOT here: what the document SAYS about its encryption (`./pdf-decrypt-pdflib.ts` for pdf-lib,
- *  `./pdf-objects/document.ts#securityOf` for our reader), finding the image streams
+ *  WITHOUT ANY LIBRARY: this file only takes data (`StandardSecurity`), so our object reader decrypts with nothing else
+ *  in its graph.
+ *  NOT here: what the document SAYS about its encryption (`./pdf-objects/document.ts#securityOf`), finding the image streams
  *  (`extractor/pdf-embedded-images.ts`), nor decoding pixels (`extractor/pdf-images.ts`).
  *  A PDF encrypted for its permissions only ("no copy", opens with no password) IS published.
  *
- *  WHY: `pdf-lib` opens an encrypted document but does not decrypt it. Without the original stream, republishing the
+ *  WHY: a library that opens an encrypted document without decrypting it (pdf-lib, used here until 3.0.0) leaves no original stream: republishing the
  *  image of an encrypted PDF goes through a re-encoding, several times larger and less faithful; with it, the
  *  republished image IS the original image, byte for byte.
  *
@@ -161,7 +160,7 @@ function computeObjectKey(key: Uint8Array, num: number, gen: number): Uint8Array
   return md5(extended).subarray(0, Math.min(key.length + 5, 16));
 }
 
-/** What the standard handler can do with this security. Separate from the pdf-lib reading (`./pdf-decrypt-pdflib.ts`)
+/** What the standard handler can do with this security. Separate from where the security is read
  *  so it can be exercised on a FABRICATED security: tampering with `/U` produces exactly what the code sees for a
  *  document protected by a real password. */
 export function evaluateStandardSecurity(security: StandardSecurity): DecryptOutcome {

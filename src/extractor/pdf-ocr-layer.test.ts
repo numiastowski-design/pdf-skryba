@@ -22,13 +22,11 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "./pdf";
 import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
-import { extractPdfWithVision } from "./pdf-scanned";
+import { extractPdfWithVision } from "./ai-reading.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string) => new Uint8Array(readFileSync(join(here, "../../fixtures", name)));
 const archive = () => fixture("pdf/12-Archive-OCR-Ancien.pdf");
-/** A real public scan (archive.org, public domain) whose 11 pages all carry an invisible OCR layer. */
-const publicScan = () => fixture("pdf/scans-publics/Dominion-Saw-Works-1886.pdf");
 
 /** What the scan shows, and what its hidden layer claims (4 read as 1, 0 as O). */
 const TRUTH = "TOTAL 42 000 EUROS";
@@ -82,25 +80,6 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
     expect(text, "never the scanner's layer").not.toContain(LAYER);
   });
 
-  it("a real public scan with an OCR layer on all its 11 pages: refused with the AI off; read whole with it on", async () => {
-    const bytes = publicScan();
-    const { scannedPageIndices, ocrLayerPageIndices, pages } = await extractPdf(bytes);
-    expect(scannedPageIndices).toEqual([]);
-    expect(ocrLayerPageIndices).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(textOf(pages.flat()).length, "the layer's words are there").toBeGreaterThan(1000);
-
-    await expect(extractPdfWithVision(bytes, new FakePageTextReader(), { canUseOcr: false })).rejects.toMatchObject({
-      code: "SCANNED_PDF_NEEDS_AI_OCR",
-      pageCount: 11,
-      scannedPageCount: 11,
-    });
-    const { port, batchSizes } = answering("read by the AI");
-    const read = await extractPdfWithVision(bytes, port);
-    expect(batchSizes, "11 pages: a batch of 10 and a batch of 1").toEqual([10, 1]);
-    expect(read.scannedPages).toBe(11);
-    expect(read.pageCount).toBe(11);
-  });
-
   it("a document mixing an invisible-layer page and a page with NO text is a scan: both pages are read, the layer is not kept", async () => {
     const mixed = await PDFDocument.create();
     const layered = await PDFDocument.load(archive());
@@ -116,13 +95,6 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
     const text = textOf(flatBlocks(read.document.blocks));
     expect(text, "the invisible layer is not kept").not.toContain(LAYER);
     expect(text).toContain("the page read by the model");
-  });
-
-  it("a scan whose reading fails still fails loudly (no fallback, not even on a layer)", async () => {
-    const unreadable = fixture("pdf/05c-Scan-Illisible.pdf");
-    const port = new FakePageTextReader();
-    port.readPages = async () => [{ text: "x", confidence: 0.1 }];
-    await expect(extractPdfWithVision(unreadable, port)).rejects.toMatchObject({ code: "OCR_LOW_CONFIDENCE" });
   });
 });
 

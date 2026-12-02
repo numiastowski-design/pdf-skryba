@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock, IRTab } from "doc-ir";
 import { extractPdf } from "./pdf";
 import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
-import { extractPdfWithVision } from "./pdf-scanned";
+import { extractPdfWithVision } from "./ai-reading.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(here, "../../fixtures", name)));
@@ -107,18 +107,5 @@ describe("05d-Dossier-Mixte — a scanned page not read has its own tab, holding
     expect(tabs.map((t) => t.pageNumber)).toEqual([1, 2, 3]);
     expect(tabs[1]!.blocks.map(textOf)).toEqual(["ocr page 0"]);
     expect(tabs[2]!.blocks.map(textOf)).toEqual(["ocr page 1"]);
-  });
-});
-
-describe("a blank page with the AI on — today's behaviour, frozen", () => {
-  it("fails the whole document with OCR_LOW_CONFIDENCE", async () => {
-    const source = await PDFDocument.load(fixture(MIXED));
-    const out = await PDFDocument.create();
-    const [first] = await out.copyPages(source, [0]);
-    out.addPage(first);
-    out.addPage();
-    const vision = new FakePageTextReader();
-    vision.readPages = async () => [{ text: "", confidence: 0.95 }];
-    await expect(extractPdfWithVision(await out.save(), vision)).rejects.toMatchObject({ code: "OCR_LOW_CONFIDENCE" });
   });
 });

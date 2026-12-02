@@ -28,7 +28,7 @@ vi.mock("./pdf-fonts/to-unicode", async (importOriginal) => {
 });
 
 import { extractPdf } from "./pdf";
-import { extractPdfWithVision } from "./pdf-scanned";
+import { extractPdfWithVision } from "./ai-reading.test.support";
 
 /** A CMap that would map Q X Z J to themselves, and that carries the marker that makes its reading throw. */
 const FAILING_CMAP =

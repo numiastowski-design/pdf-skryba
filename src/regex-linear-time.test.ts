@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import type { GlyphFragment } from "./extractor/glyph-positions";
 import { joinCellLines } from "./extractor/pdf-cell-paragraphs";
 import { computeRespacedText } from "./extractor/pdf-letter-spacing";
-import { textToParagraphs } from "./extractor/pdf-scanned";
 import type { PdfTextRun } from "./extractor/pdf-source";
 import { recomposeCellText } from "./layout/cell-text";
 import type { CellLine } from "./layout/cell-text";
@@ -60,18 +59,6 @@ const timed = <T>(fn: () => T): { value: T; ms: number } => {
 };
 
 describe("linear-time regexes on hostile input", () => {
-  it("OCR paragraphs: a long whitespace run with no newline, and newline joins", () => {
-    // before the fix: 4.9 to 5.5 s
-    const { value, ms } = timed(() => textToParagraphs(`a${" ".repeat(60_000)}b`));
-    expect(value).toHaveLength(1);
-    expect(
-      textToParagraphs("one \n two\n  \n three\n\nfour").map(
-        (b) => (b as { inlines: { text: string }[] }).inlines[0]!.text,
-      ),
-    ).toEqual(["one two three", "four"]);
-    expect(ms).toBeLessThan(LIMIT_MS);
-  });
-
   it("cell join: a long inner whitespace run in the previous line", () => {
     // before the fix: 4.6 to 5.1 s
     const mk = (text: string, middle: number): CellLine => ({

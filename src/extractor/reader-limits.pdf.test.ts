@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { ReaderError, type PageText } from "doc-ir";
 import { extractPdf } from "./pdf";
 import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
-import { extractPdfWithVision } from "./pdf-scanned";
+import { extractPdfWithVision } from "./ai-reading.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
 

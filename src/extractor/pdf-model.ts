@@ -160,17 +160,17 @@ export interface PdfExtractResult {
    *  (a page's text could not be read), one `pdf-part-unread` (an XObject could not be read), one `table-withheld`;
    *  absent when there is none. */
   notices?: DocumentNotice[];
-  /** Per page, the placed images no reader could obtain, by cause: `extractPdfWithVision` leaves out the pages whose
-   *  text the vision reading replaced and composes the notice again (`pdfImageUnreadNotices`). */
+  /** Per page, the placed images no reader could obtain, by cause: `composePdfReading` leaves out the pages whose
+   *  text another reading replaced and composes the notice again (`pdfImageUnreadNotices`). */
   imageLossByPage: ReadonlyMap<number, { slow: number; unreadable: number; places: readonly LostPlace[] }>;
   /** 0-based page -> why its glyphs could not be built (`pdf-source.ts#classifyTextUnreadReason`): the page is published
    *  WITHOUT its text; or `font`, a page that shows glyphs of a font we could not read and lost those words only.
-   *  `extractPdfWithVision` leaves out the pages the vision reading replaced and composes the notice again
+   *  `composePdfReading` leaves out the pages another reading replaced and composes the notice again
    *  (`pdfTextUnreadNotices`). Empty when every page was read. */
   textUnreadByPage: ReadonlyMap<number, PdfTextUnreadReason>;
   /** 0-based page -> how many of its XObjects could not be read. Their `/Subtype` (§8.8) is in the damaged bytes, so each
    *  may have been an image or a form carrying text: the page is published without them, and they are never counted as
-   *  lost pictures: the `pdf-part-unread` notice says them. `extractPdfWithVision` leaves out the pages the vision reading
+   *  lost pictures: the `pdf-part-unread` notice says them. `composePdfReading` leaves out the pages the vision reading
    *  replaced and composes the notice again (`pdfPartUnreadNotices`). Empty when none. */
   unreadObjectsByPage: ReadonlyMap<number, number>;
   /** What the file says about itself, reduced (`pdf-facts.ts`): tool from our table, versions, tagging, page count. */
@@ -181,11 +181,11 @@ export interface PdfExtractResult {
   /** The images the extraction carries. Absent when the document has none. */
   images?: RawImage[];
   /** For each image of the document in `images` (by sha256), the pages that placed it; the markers we make are not
-   *  in it. Present with `images`. `extractPdfWithVision` reads it to leave out the images of the pages the vision
+   *  in it. Present with `images`. `composePdfReading` reads it to leave out the images of the pages another
    *  reading replaced. */
   pagesOfImage?: ReadonlyMap<string, ReadonlySet<number>>;
   /** The pages whose text is an INVISIBLE layer under a full-page scan (an OCR layer). One of them makes the whole PDF a
-   *  scan (`pdf-scanned.ts`): the layer is never published. Never in `scannedPageIndices` (which holds the pages with no
+   *  scan (`pdf-reading.ts`): the layer is never published. Never in `scannedPageIndices` (which holds the pages with no
    *  text at all). Absent when none. */
   ocrLayerPageIndices?: number[];
   /** One entry per page carrying a table candidate, whether or not it actually rendered as a table (a region whose

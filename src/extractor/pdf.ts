@@ -7,7 +7,7 @@
  *  oversized tables).
  *  NOT here: the ORDER of the page stages and what each one decides (`extractor/pdf-page-stages.ts`), the other decisions
  *  on the geometry — they each have their file, `extractor/pdf-*.ts` — nor the reads of the file
- *  (`extractor/pdf-source.ts`), nor OCR (`extractor/pdf-scanned.ts`). */
+ *  (`extractor/pdf-source.ts`), nor the AI reading of scanned pages (the `pdf-vision` library). */
 
 /**
  * The digital text layer only, read by our own reader (`pdf-source.ts`, `pdf-objects/`). Pure: no I/O beyond the bytes it
@@ -16,9 +16,9 @@
  * A page with no extractable text at all (a scanned page, or a fully scanned document) contributes its pictures only
  * (none on a WHOLE scan, whose operators are not named, `pdf-open.ts`; a page without text in a document that has text
  * publishes its images, `pdf-page-stages.ts`) — its index is also reported in `scannedPageIndices`. This extractor never
- * calls a vision reader itself and never fails on an all-scanned document; `pdf-scanned.ts` is the integration point that
- * OCRs flagged pages (via `PageTextReader`) and merges the result in page order, using `pages` (not a pre-flattened `IRDoc`)
- * so a mixed digital/scanned PDF keeps its page order. An empty result on its own is not `EXTRACT_FAILED`: an empty
+ * calls a vision reader and never fails on an all-scanned document; `pdf-reading.ts` decides what a scan is and composes
+ * the document, and a reader of scanned pages built elsewhere (`pdf-vision`) replaces flagged pages through it, using
+ * `pages` (not a pre-flattened `IRDoc`) so a mixed digital/scanned PDF keeps its page order. An empty result on its own is not `EXTRACT_FAILED`: an empty
  * document is an empty page announced, not a failure, and an *unreadable* scan is a vision-layer failure.
  */
 
@@ -241,7 +241,7 @@ interface DocumentImages {
   readonly store: ReturnType<typeof createImageStore>;
   /** The store of one page: what it keeps is also noted in `pagesOfImage`. */
   readonly storeForPage: (pageIndex: number) => ImageStore;
-  /** Which pages placed each kept image (by sha256): `extractPdfWithVision` leaves out the images placed only on pages
+  /** Which pages placed each kept image (by sha256): `composePdfReading` leaves out the images placed only on pages
    *  a vision reading replaced. The markers we make (`collect`) are not here: a page with no text makes none. */
   readonly pagesOfImage: Map<string, Set<number>>;
 }
@@ -623,7 +623,7 @@ const assembleResult = (
   const { signals, tableDetections } = detected;
   const { pages, scannedPageIndices, deliberateRemovals } = laid;
   // The pages whose text is INVISIBLE (an OCR layer under a full-page scan): one of them makes the whole PDF a scan
-  // (`pdf-scanned.ts`). A page that turned out to hold no readable text is a scan first.
+  // (`pdf-reading.ts`). A page that turned out to hold no readable text is a scan first.
   const scannedSet = new Set(scannedPageIndices);
   const ocrLayerPageIndices = signals.ocrLayerPages.filter((pageIndex) => !scannedSet.has(pageIndex));
 

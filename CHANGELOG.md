@@ -11,6 +11,23 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## Unreleased
+
+### Changed (breaking)
+
+- No AI reading in this package any more: `extractPdf(bytes, options?)` takes no `PageTextReader`, and the options
+  `canUseOcr`, `shouldReadAllPages` and `languages` are gone. A page with no text layer is counted and published as
+  it is; a scan is refused (`SCANNED_PDF_NEEDS_AI_OCR`) unless `shouldReturnScansAsImages`. Reading scanned pages with
+  a model is the new `pdf-vision` library.
+- `@cantoo/pdf-lib` is no longer a dependency (it sliced the batches of the AI reading, with none of this reader's
+  bounds).
+
+### Added
+
+- `pdf-skryba/pages`: what a reader of scanned pages builds on — `readPdfPages`, `planPdfReading`,
+  `composePdfReading`, and `copyPdfPages`, our own writer of some pages as a PDF of their own, decrypted, through this
+  reader's bounds (the copy of all pages of nine fixtures renders pixel-identical with PDFium).
+
 ## [2.2.0] - 2026-12-02
 
 The published surface and the output are unchanged.

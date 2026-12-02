@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { ReaderError } from "doc-ir";
 import { extractPdf } from "./pdf";
 import { evaluateStandardSecurity } from "./pdf-decrypt";
-import { openDecryptorFor, readStandardSecurity } from "./pdf-decrypt-pdflib";
+import { openDecryptorFor, readStandardSecurity } from "./pdf-decrypt-pdflib.test.support";
 import { encryptedPdf, passwordProtectedPdf } from "./pdf-password-protected.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));

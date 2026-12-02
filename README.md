@@ -29,13 +29,8 @@ if (path === undefined) throw new Error("usage: node read.js <file.pdf>");
 // A refusal is told by its name: that holds whichever entry, and whichever copy of the package, threw it.
 const isRefusal = (error: unknown): error is ReaderError => error instanceof Error && error.name === "ReaderError";
 
-// No AI reading here: with `canUseOcr: false`, a page without a text layer is counted, never sent.
-const vision = { readPages: () => Promise.reject(new Error("no AI reading configured")) };
-
 try {
-  const { document, pageCount, notices } = await extractPdf(new Uint8Array(readFileSync(path)), vision, {
-    canUseOcr: false,
-  });
+  const { document, pageCount, notices } = await extractPdf(new Uint8Array(readFileSync(path)));
   console.log(`pages: ${pageCount}`);
   const [pages] = document.blocks;
   if (pages?.kind === "tabs") console.log(`blocks on page 1: ${pages.tabs[0]?.blocks.length ?? 0}`);
@@ -54,7 +49,7 @@ import { readFileSync } from "node:fs";
 import { extractPdf } from "pdf-skryba";
 
 const bytes = new Uint8Array(readFileSync("report.pdf"));
-const { document, pageCount, notices } = await extractPdf(bytes, vision, { canUseOcr: false });
+const { document, pageCount, notices } = await extractPdf(bytes);
 
 pageCount; // 12
 const [pages] = document.blocks;
@@ -63,25 +58,16 @@ if (pages.kind === "tabs") pages.tabs[0]; // its blocks: headings, paragraphs, l
 notices; // every part it could not read, each with a named reason
 ```
 
-## Scanned pages: the AI reading is yours
+## Scanned pages
 
-`vision` is a `PageTextReader` you implement. Its `readPages` receives `{ bytes, mimeType }`: a small PDF holding
-the pages to read. It returns one `PageText` (`{ text, confidence }`) per page, in order. With `canUseOcr: false`
-a page with no text layer is counted and never read; a file that is a scan from end to end is refused
-(`SCANNED_PDF_NEEDS_AI_OCR`).
+No AI reading here. A page with no text layer is counted (`scannedPages`) and published as it is; a file that is a scan
+from end to end is refused (`SCANNED_PDF_NEEDS_AI_OCR`), unless you take its pages as pictures. Reading scanned pages
+with a model of your own is the [pdf-vision](https://www.npmjs.com/package/pdf-vision) library, built on this one's
+`pdf-skryba/pages` entry.
 
-```ts
-import type { PageTextReader } from "pdf-skryba/light";
-
-const vision: PageTextReader = {
-  readPages: ({ bytes }, opts) => yourModel(bytes, opts?.languages),
-};
-
+```js
 // Hand back the page pictures instead of refusing a full scan:
-await extractPdf(bytes, vision, { canUseOcr: false, shouldReturnScansAsImages: true });
-
-// Or let the AI read every page, text layer included:
-await extractPdf(bytes, vision, { shouldReadAllPages: true, languages: ["en", "fr"] });
+await extractPdf(bytes, { shouldReturnScansAsImages: true });
 ```
 
 ## Your own ceilings
@@ -90,7 +76,7 @@ It withholds nothing by default: a ceiling shaped by where a document is going i
 reader's own bounds (bytes, references, depth, glyphs) have values you can only lower.
 
 ```js
-await extractPdf(bytes, vision, {
+await extractPdf(bytes, {
   limits: { pageLimit: 50, tableRows: 200, tableCols: 20 },
 });
 ```
@@ -106,7 +92,7 @@ import type { ReaderError } from "pdf-skryba/light";
 const isRefusal = (error: unknown): error is ReaderError => error instanceof Error && error.name === "ReaderError";
 
 try {
-  await extractPdf(bytes, vision, { canUseOcr: false });
+  await extractPdf(bytes);
 } catch (error) {
   if (isRefusal(error)) {
     error.code; // "SCANNED_PDF_NEEDS_AI_OCR", "FILE_UNSAFE", "EXTRACT_FAILED"…
@@ -123,7 +109,7 @@ the page lost, invented, glued or split — in YOUR coordinates, never your mark
 ```js
 import { textConservation } from "pdf-skryba/light";
 
-const { conservationSource } = await extractPdf(bytes, vision);
+const { conservationSource } = await extractPdf(bytes);
 const verdict = textConservation(conservationSource.runs, { blocks: myPublishedTexts });
 
 verdict.decision; // "ok" | "lost" | "glued" | "abstain"
@@ -148,7 +134,7 @@ verdict.pages; // the pages concerned
 - **Deterministic.** Same bytes, same document.
 - **Every input is hostile.** Bytes, cross-references, reference hops, page-tree depth, operators, glyphs:
   each bound refuses with a named reason, never a guess.
-- **It talks to nobody.** No network, no filesystem, no credentials — except the `vision` port, yours.
+- **It talks to nobody.** No network, no filesystem, no credentials, no AI.
 
 ## Prior work
 
@@ -159,16 +145,20 @@ reader exists: the extraction path, not the model, decides what a language model
 
 ## API
 
-Four entries, two of them the minified twins of the others.
+Five entries, two of them the minified twins of others.
 
-- `pdf-skryba` — the reader, `extractPdf`, called as `extractPdf(bytes, vision, options?)`; and
+- `pdf-skryba` — the reader, `extractPdf`, called as `extractPdf(bytes, options?)`; and
   `detectLanguage`; with the types of its options and results (`ExtractOptions`, `PdfDocumentFacts`…).
 - `pdf-skryba/light` — loads no reader. The conservation check: `textConservation`, `lostWords`,
   `placeLostPassages`, `gluedWordEdits`, `cutParagraphEdits`, `isGluedRepairNoWorse`,
   `isParagraphJoinNoWorse`, `wordKeysOf`, `conservationKey`. Refusals and ceilings: `ReaderError`, `MAX_PAYLOAD_BYTES`. And the types of the
   representation (`IRDoc`, `IRBlock`, `TableData`…), the page language (`PageLanguage`, a BCP 47 tag: French
   labels and hyphenation for `fr`, `fr-FR`, `fr_CA`…, English for any other), and the scanned-page port
-  (`PageTextReader`, `PageText`).
+  (`PageTextReader`, `PageText`) for a reader of scanned pages built elsewhere.
+- `pdf-skryba/pages` — what a reader of scanned pages builds on (`pdf-vision`): `readPdfPages` (the pages as read),
+  `planPdfReading` (which pages are scans, which a page-text reader would read), `composePdfReading` (the document
+  with some pages replaced), `copyPdfPages` (some pages written as a PDF of their own, decrypted, through this
+  reader's bounds).
 - `pdf-skryba/min` and `pdf-skryba/light/min` — the same code, minified.
 
 ## Publisher-only entries

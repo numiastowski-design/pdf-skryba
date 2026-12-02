@@ -28,7 +28,7 @@ export const openPdfSource = async (
     // are rebuilt on already-named operations.
     //
     // `shouldKeepOperators` names the operators of the pages WITH text, and of a page without text when another page has some: that
-    // page is no scan, its pictures are published (`pdf-scanned.ts`). A scan (no page with text) still pays for no
+    // page is no scan, its pictures are published (`pdf-reading.ts`). A scan (no page with text) still pays for no
     // operator at all. Known cost, accepted: when a caller replaces a scanned page by its own reading of it, the
     // pictures of that page were read for nothing; and a scan carrying an OCR layer on one page and no text on the
     // others pays the same for nothing, as does a PDF whose pages hold only control characters (a font without a
