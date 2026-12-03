@@ -78,3 +78,100 @@ describe("dropDoubleDraws", () => {
     expect(dropDoubleDraws(tiny)).toHaveLength(80_000);
   }, 10_000);
 });
+
+/** What the lookup gives today, pinned before its filing changed from string keys to numbers (03/12/2026): every
+ *  expected value below was read on the string-keyed code. */
+describe("dropDoubleDraws, pinned output", () => {
+  it("two sizes « the same » on each side of a bucket edge (10.249 / 10.251 pt) are one glyph, in both orders", () => {
+    // 10.249 pt is filed in bucket 20 and 10.251 pt in bucket 21: only the neighbour bucket's cells hold the first drawing.
+    expect(text(dropDoubleDraws([...word("Edge", 10, 100, 10.249), ...word("Edge", 10.1, 100.5, 10.251)]))).toBe(
+      "Edge",
+    );
+    expect(text(dropDoubleDraws([...word("Edge", 10, 100, 10.251), ...word("Edge", 10.1, 100.5, 10.249)]))).toBe(
+      "Edge",
+    );
+    // Near 1 pt, where the smaller neighbour is the 0.5 pt bucket and its span is three cells.
+    expect(dropDoubleDraws([glyph("a", 10, 100, 0.7499), glyph("a", 10.05, 100.3, 0.7501)])).toHaveLength(1);
+    expect(dropDoubleDraws([glyph("a", 10, 100, 0.7501), glyph("a", 10.05, 100.3, 0.7499)])).toHaveLength(1);
+    // The edge of the window itself: 0.1 em along is no longer a second drawing, just under is.
+    expect(dropDoubleDraws([glyph("a", 10, 100, 10), glyph("a", 11, 100, 10)])).toHaveLength(2);
+    expect(dropDoubleDraws([glyph("a", 10, 100, 10), glyph("a", 10.999, 105.999, 10)])).toHaveLength(1);
+    expect(dropDoubleDraws([glyph("a", 10, 100, 10), glyph("a", 10, 106, 10)])).toHaveLength(2);
+  });
+
+  it("a cell files 32 glyphs: the 33rd stays on the page but a later copy of it is not seen", () => {
+    // 33 sizes of one bucket, 0.125 % apart (never « the same size »), at one point.
+    const sizeAt = (k: number): number => 9.76 + 0.0125 * k;
+    const stack = Array.from({ length: 33 }, (_, k) => glyph("a", 100.5, 300.5, sizeAt(k)));
+    expect(dropDoubleDraws(stack)).toBe(stack);
+    // FAILS WITH (no cap): 33.
+    expect(dropDoubleDraws([...stack, glyph("a", 100.5, 300.5, sizeAt(31))])).toHaveLength(33);
+    expect(dropDoubleDraws([...stack, glyph("a", 100.5, 300.5, sizeAt(32))])).toHaveLength(34);
+  });
+
+  it("the largest size compared is 14 400 pt; past it a glyph is kept and never compared", () => {
+    expect(dropDoubleDraws([glyph("a", 10, 100, 14_400), glyph("a", 10, 100.5, 14_400)])).toHaveLength(1);
+    expect(dropDoubleDraws([glyph("a", 10, 100, 14_400.5), glyph("a", 10, 100.5, 14_400.5)])).toHaveLength(2);
+  });
+
+  it("hostile coordinates: a far, negative or non-finite origin is filed and compared as any other", () => {
+    for (const far of [1e300, -1e300, 2 ** 53, 16_777_216.5, -16_777_217.5, 4e8]) {
+      expect(dropDoubleDraws([glyph("a", far, 100), glyph("a", far, 100.5)])).toHaveLength(1);
+      expect(dropDoubleDraws([glyph("a", 10, far), glyph("a", 10.1, far)])).toHaveLength(1);
+      expect(dropDoubleDraws([glyph("a", far, far), glyph("a", far, far), glyph("b", far, far)])).toHaveLength(2);
+    }
+    // Around the origin, the two copies on each side of zero.
+    expect(dropDoubleDraws([glyph("a", -0.05, -0.2), glyph("a", 0.02, 0.3), glyph("a", -0, 0)])).toHaveLength(1);
+    expect(dropDoubleDraws([glyph("a", -200, -300), glyph("a", -200.1, -300.5), glyph("a", -212, -300)])).toHaveLength(
+      2,
+    );
+    // A non-finite origin is never « less than 0.1 em away »: both stay.
+    for (const none of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(dropDoubleDraws([glyph("a", none, 100), glyph("a", none, 100)])).toHaveLength(2);
+      expect(dropDoubleDraws([glyph("a", 10, none), glyph("a", 10, none)])).toHaveLength(2);
+    }
+  });
+
+  it("a character holding the key's separator is its own character", () => {
+    const mixed = [glyph("a|20", 10, 100), glyph("a", 10, 100.2), glyph("|", 10, 100.4), glyph("a|20", 10.1, 100.6)];
+    expect(text(dropDoubleDraws(mixed))).toBe("a|20a|");
+  });
+
+  it("40 000 glyphs of a drawn page (9 sizes, 6 characters, copies a hair apart): the same glyphs are kept", () => {
+    // A fixed linear congruential sequence: no randomness, the page is the same at every run.
+    let state = 20_261_203;
+    const next = (): number => {
+      state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
+      return state / 4_294_967_296;
+    };
+    const sizes = [0.7, 1.1, 8, 9.994, 10, 10.249, 10.251, 12, 600];
+    const characters = ["a", "b", "c", "d", "e", " "];
+    const page: GlyphFragment[] = [];
+    while (page.length < 40_000) {
+      const size = sizes[Math.floor(next() * sizes.length)] ?? 10;
+      const character = characters[Math.floor(next() * characters.length)] ?? "a";
+      // Origins on a lattice of the size, each drawn one to three times within about the rule's window.
+      const x = Math.floor(next() * 40) * size * 0.35 - 20;
+      const y = Math.floor(next() * 40) * size * 0.9 - 20;
+      const copies = 1 + Math.floor(next() * 3);
+      for (let copy = 0; copy < copies; copy++) {
+        const drawn = glyph(
+          character,
+          x + next() * 0.15 * size,
+          y + next() * 0.9 * size,
+          size * (1 + (next() - 0.5) * 3e-3),
+        );
+        page.push(copy === 1 && next() < 0.1 ? { ...drawn, matrix: { ...drawn.matrix, b: 0.2 } } : drawn);
+      }
+    }
+    const indexOf = new Map(page.map((drawn, index) => [drawn, index]));
+    const kept = dropDoubleDraws(page);
+    let checksum = 0;
+    for (const drawn of kept) checksum = (Math.imul(checksum, 31) + (indexOf.get(drawn) ?? -1)) >>> 0;
+    expect({ drawn: page.length, kept: kept.length, checksum }).toEqual({
+      drawn: 40_000,
+      kept: 29_607,
+      checksum: 585_905_526,
+    });
+  });
+});
