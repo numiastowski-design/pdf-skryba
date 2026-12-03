@@ -68,37 +68,21 @@ const gridRowOf = (y: number, bucket: number): number => Math.floor(y / (ACROSS_
 
 /**
  * THE COST. The cells were keyed by a string built at every visit (« character|bucket|column|row »): 18 to 83 strings and
- * as many lookups per glyph, half the time of a whole reading. They are now reached in three steps: the character,
- * then its size bucket, then the cell under ONE NUMBER. A character never filed, or never at a neighbouring size, ends the
- * lookup before any cell is visited (on a page of text, the neighbour buckets of a character are almost always empty).
- * The cells visited, their order and the comparison are the ones of the string keys: only the filing changed.
+ * as many lookups per glyph, half the time of a whole reading. They are now reached in four steps, each under its own
+ * key: the character, its size bucket, the column, the row. A character never filed, or never at a neighbouring size,
+ * ends the lookup before any cell is visited, and a column nothing was filed in skips its rows (on a page of text both
+ * are the common case). The cells visited and the comparison are the ones of the string keys: only the filing changed.
  *
- * A cell's number holds its column and its row exactly while both are within ±2^24 (a 14 400 pt page side is 288 000 of
- * the narrowest cells). A cell further out, or of a non-finite coordinate (a hostile or broken matrix), keeps a string
- * key in a map of its own, made when the first such cell is filed: two cells never share a key, as before.
+ * Column and row are the keys AS NUMBERS, never packed into one: two numbers are one map key exactly when they print as
+ * one string, so a far or non-finite coordinate (a hostile or broken matrix) is filed as it was, with no range to hold.
+ * Tried and dropped (38 documents of `fixtures/pdf`, the rule alone, 4 363 ms with the string keys): column and row
+ * packed into one number, 289 ms, and it needs a second map of string keys past ±2^24; the same with the box of the
+ * filed cells, 239 ms; this one, 148 ms.
  */
-const CELL_INDEX_LIMIT = 2 ** 24;
-/** Above every `index + CELL_INDEX_LIMIT`: column and row packed stay under 2^53. */
-const CELL_INDEX_STRIDE = 2 ** 26;
-/** The glyphs filed for one character at one size bucket, by cell. */
-interface CellGrid {
-  /** The cells whose column and row are within `CELL_INDEX_LIMIT`, under `nearCellKey`. */
-  readonly near: Map<number, GlyphFragment[]>;
-  /** The other cells, under `farCellKey`; absent until one is filed. */
-  far?: Map<string, GlyphFragment[]>;
-}
+/** The glyphs filed for one character at one size bucket: by column, then by row. */
+type CellGrid = Map<number, Map<number, GlyphFragment[]>>;
 /** The grids of a page: by character, then by size bucket. */
 type FiledGlyphs = Map<string, Map<number, CellGrid>>;
-
-const isNearCell = (column: number, row: number): boolean =>
-  column >= -CELL_INDEX_LIMIT && column <= CELL_INDEX_LIMIT && row >= -CELL_INDEX_LIMIT && row <= CELL_INDEX_LIMIT;
-const nearCellKey = (column: number, row: number): number =>
-  (column + CELL_INDEX_LIMIT) * CELL_INDEX_STRIDE + (row + CELL_INDEX_LIMIT);
-const farCellKey = (column: number, row: number): string => `${column}|${row}`;
-
-/** The glyphs filed in one cell of a grid. */
-const cellGlyphsOf = (grid: CellGrid, column: number, row: number): GlyphFragment[] | undefined =>
-  isNearCell(column, row) ? grid.near.get(nearCellKey(column, row)) : grid.far?.get(farCellKey(column, row));
 
 /** Is `glyph` a second drawing of `filedGlyph`: the same size, inside the rule's window? */
 const isSecondDrawingOf = (glyph: GlyphFragment, filedGlyph: GlyphFragment): boolean =>
@@ -135,40 +119,48 @@ function hasFirstDrawingInGrid(grid: CellGrid, glyph: GlyphFragment, bucket: num
   const column = gridColumnOf(glyph.x, bucket);
   const row = gridRowOf(glyph.y, bucket);
   for (let dx = -cellSpan; dx <= cellSpan; dx++) {
-    for (let dy = -cellSpan; dy <= cellSpan; dy++) {
-      const cellGlyphs = cellGlyphsOf(grid, column + dx, row + dy);
-      if (cellGlyphs !== undefined && hasFirstDrawingAmong(cellGlyphs, glyph)) return true;
-    }
+    const rows = grid.get(column + dx);
+    if (rows !== undefined && hasFirstDrawingInRows(rows, glyph, row, cellSpan)) return true;
   }
   return false;
 }
 
-/** The grid of a character at a size bucket, made when it is first filed. */
-function gridOf(filed: FiledGlyphs, text: string, bucket: number): CellGrid {
-  let grids = filed.get(text);
-  if (grids === undefined) {
-    grids = new Map<number, CellGrid>();
-    filed.set(text, grids);
+/** The same question in the cells of one column. */
+function hasFirstDrawingInRows(
+  rows: ReadonlyMap<number, readonly GlyphFragment[]>,
+  glyph: GlyphFragment,
+  row: number,
+  cellSpan: number,
+): boolean {
+  for (let dy = -cellSpan; dy <= cellSpan; dy++) {
+    const cellGlyphs = rows.get(row + dy);
+    if (cellGlyphs !== undefined && hasFirstDrawingAmong(cellGlyphs, glyph)) return true;
   }
-  let grid = grids.get(bucket);
-  if (grid === undefined) {
-    grid = { near: new Map<number, GlyphFragment[]>() };
-    grids.set(bucket, grid);
-  }
-  return grid;
+  return false;
 }
+
+/** The value under `key`, made by `make` and filed when the map has none. */
+function getOrFile<K, V>(map: Map<K, V>, key: K, make: () => V): V {
+  let value = map.get(key);
+  if (value === undefined) {
+    value = make();
+    map.set(key, value);
+  }
+  return value;
+}
+const newGrids = (): Map<number, CellGrid> => new Map<number, CellGrid>();
+const newGrid = (): CellGrid => new Map<number, Map<number, GlyphFragment[]>>();
+const newRows = (): Map<number, GlyphFragment[]> => new Map<number, GlyphFragment[]>();
 
 /** Files a glyph in its own cell, unless the cell already holds `DOUBLE_DRAW_MAX_PER_CELL` glyphs. */
 function fileGlyph(filed: FiledGlyphs, glyph: GlyphFragment): void {
   const bucket = sizeBucket(glyph.height);
-  const grid = gridOf(filed, glyph.text, bucket);
-  const column = gridColumnOf(glyph.x, bucket);
+  const grid = getOrFile(getOrFile(filed, glyph.text, newGrids), bucket, newGrid);
+  const rows = getOrFile(grid, gridColumnOf(glyph.x, bucket), newRows);
   const row = gridRowOf(glyph.y, bucket);
-  const cellGlyphs = cellGlyphsOf(grid, column, row);
-  if (cellGlyphs !== undefined) {
-    if (cellGlyphs.length < DOUBLE_DRAW_MAX_PER_CELL) cellGlyphs.push(glyph);
-  } else if (isNearCell(column, row)) grid.near.set(nearCellKey(column, row), [glyph]);
-  else (grid.far ??= new Map<string, GlyphFragment[]>()).set(farCellKey(column, row), [glyph]);
+  const cellGlyphs = rows.get(row);
+  if (cellGlyphs === undefined) rows.set(row, [glyph]);
+  else if (cellGlyphs.length < DOUBLE_DRAW_MAX_PER_CELL) cellGlyphs.push(glyph);
 }
 
 /** `glyphs` without the second drawing of a glyph; the first one stays, so the reading order is the document's. The same array when nothing is doubled. */
