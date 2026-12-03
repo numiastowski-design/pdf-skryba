@@ -61,13 +61,44 @@ const isComparable = (glyph: GlyphFragment): boolean =>
 const sizeBucket = (size: number): number => Math.max(1, Math.round(size * 2));
 /** The bucket's size in points (half a point per step). */
 const bucketSize = (bucket: number): number => bucket / 2;
-const gridCellKey = (text: string, bucket: number, column: number, row: number): string =>
-  `${text}|${bucket}|${column}|${row}`;
-/** The grid cell of a glyph's origin, in the cells of `bucket`. */
-const gridCellOf = (glyph: GlyphFragment, bucket: number): { column: number; row: number } => ({
-  column: Math.floor(glyph.x / (ALONG_EM * bucketSize(bucket))),
-  row: Math.floor(glyph.y / (ACROSS_EM * bucketSize(bucket))),
-});
+/** The grid column of an abscissa, in the cells of `bucket`. */
+const gridColumnOf = (x: number, bucket: number): number => Math.floor(x / (ALONG_EM * bucketSize(bucket)));
+/** The grid row of an ordinate, in the cells of `bucket`. */
+const gridRowOf = (y: number, bucket: number): number => Math.floor(y / (ACROSS_EM * bucketSize(bucket)));
+
+/**
+ * THE COST. The cells were keyed by a string built at every visit (« character|bucket|column|row »): 18 to 83 strings and
+ * as many lookups per glyph, half the time of a whole reading. They are now reached in three steps: the character,
+ * then its size bucket, then the cell under ONE NUMBER. A character never filed, or never at a neighbouring size, ends the
+ * lookup before any cell is visited (on a page of text, the neighbour buckets of a character are almost always empty).
+ * The cells visited, their order and the comparison are the ones of the string keys: only the filing changed.
+ *
+ * A cell's number holds its column and its row exactly while both are within ±2^24 (a 14 400 pt page side is 288 000 of
+ * the narrowest cells). A cell further out, or of a non-finite coordinate (a hostile or broken matrix), keeps a string
+ * key in a map of its own, made when the first such cell is filed: two cells never share a key, as before.
+ */
+const CELL_INDEX_LIMIT = 2 ** 24;
+/** Above every `index + CELL_INDEX_LIMIT`: column and row packed stay under 2^53. */
+const CELL_INDEX_STRIDE = 2 ** 26;
+/** The glyphs filed for one character at one size bucket, by cell. */
+interface CellGrid {
+  /** The cells whose column and row are within `CELL_INDEX_LIMIT`, under `nearCellKey`. */
+  readonly near: Map<number, GlyphFragment[]>;
+  /** The other cells, under `farCellKey`; absent until one is filed. */
+  far?: Map<string, GlyphFragment[]>;
+}
+/** The grids of a page: by character, then by size bucket. */
+type FiledGlyphs = Map<string, Map<number, CellGrid>>;
+
+const isNearCell = (column: number, row: number): boolean =>
+  column >= -CELL_INDEX_LIMIT && column <= CELL_INDEX_LIMIT && row >= -CELL_INDEX_LIMIT && row <= CELL_INDEX_LIMIT;
+const nearCellKey = (column: number, row: number): number =>
+  (column + CELL_INDEX_LIMIT) * CELL_INDEX_STRIDE + (row + CELL_INDEX_LIMIT);
+const farCellKey = (column: number, row: number): string => `${column}|${row}`;
+
+/** The glyphs filed in one cell of a grid. */
+const cellGlyphsOf = (grid: CellGrid, column: number, row: number): GlyphFragment[] | undefined =>
+  isNearCell(column, row) ? grid.near.get(nearCellKey(column, row)) : grid.far?.get(farCellKey(column, row));
 
 /** Is `glyph` a second drawing of `filedGlyph`: the same size, inside the rule's window? */
 const isSecondDrawingOf = (glyph: GlyphFragment, filedGlyph: GlyphFragment): boolean =>
@@ -75,48 +106,74 @@ const isSecondDrawingOf = (glyph: GlyphFragment, filedGlyph: GlyphFragment): boo
   Math.abs(filedGlyph.x - glyph.x) < ALONG_EM * glyph.height &&
   Math.abs(filedGlyph.y - glyph.y) < ACROSS_EM * glyph.height;
 
+/** Is `glyph` a second drawing of one of `cellGlyphs`? */
+function hasFirstDrawingAmong(cellGlyphs: readonly GlyphFragment[], glyph: GlyphFragment): boolean {
+  for (const filedGlyph of cellGlyphs) {
+    if (isSecondDrawingOf(glyph, filedGlyph)) return true;
+  }
+  return false;
+}
+
 /** Is there, among the glyphs filed in the cells covering the window of `glyph` in its bucket and the neighbouring ones, a
  *  glyph `glyph` is a second drawing of? */
-function hasFirstDrawingIn(filed: ReadonlyMap<string, readonly GlyphFragment[]>, glyph: GlyphFragment): boolean {
+function hasFirstDrawingIn(filed: FiledGlyphs, glyph: GlyphFragment): boolean {
+  const grids = filed.get(glyph.text);
+  if (grids === undefined) return false;
   const own = sizeBucket(glyph.height);
   for (let bucket = Math.max(1, own - 1); bucket <= own + 1; bucket++) {
-    if (hasFirstDrawingInBucket(filed, glyph, bucket)) return true;
+    const grid = grids.get(bucket);
+    if (grid !== undefined && hasFirstDrawingInGrid(grid, glyph, bucket)) return true;
   }
   return false;
 }
 
 /** The same question in the cells of one size bucket. */
-function hasFirstDrawingInBucket(
-  filed: ReadonlyMap<string, readonly GlyphFragment[]>,
-  glyph: GlyphFragment,
-  bucket: number,
-): boolean {
+function hasFirstDrawingInGrid(grid: CellGrid, glyph: GlyphFragment, bucket: number): boolean {
   // A neighbour bucket is at most half a point off: its cells can be smaller than the glyph's window, so the span is
   // counted in its own cells.
   const cellSpan = Math.ceil(glyph.height / bucketSize(bucket));
-  const { column, row } = gridCellOf(glyph, bucket);
+  const column = gridColumnOf(glyph.x, bucket);
+  const row = gridRowOf(glyph.y, bucket);
   for (let dx = -cellSpan; dx <= cellSpan; dx++) {
     for (let dy = -cellSpan; dy <= cellSpan; dy++) {
-      const cellGlyphs = filed.get(gridCellKey(glyph.text, bucket, column + dx, row + dy));
-      if (cellGlyphs?.some((filedGlyph) => isSecondDrawingOf(glyph, filedGlyph)) === true) return true;
+      const cellGlyphs = cellGlyphsOf(grid, column + dx, row + dy);
+      if (cellGlyphs !== undefined && hasFirstDrawingAmong(cellGlyphs, glyph)) return true;
     }
   }
   return false;
 }
 
+/** The grid of a character at a size bucket, made when it is first filed. */
+function gridOf(filed: FiledGlyphs, text: string, bucket: number): CellGrid {
+  let grids = filed.get(text);
+  if (grids === undefined) {
+    grids = new Map<number, CellGrid>();
+    filed.set(text, grids);
+  }
+  let grid = grids.get(bucket);
+  if (grid === undefined) {
+    grid = { near: new Map<number, GlyphFragment[]>() };
+    grids.set(bucket, grid);
+  }
+  return grid;
+}
+
 /** Files a glyph in its own cell, unless the cell already holds `DOUBLE_DRAW_MAX_PER_CELL` glyphs. */
-function fileGlyph(filed: Map<string, GlyphFragment[]>, glyph: GlyphFragment): void {
+function fileGlyph(filed: FiledGlyphs, glyph: GlyphFragment): void {
   const bucket = sizeBucket(glyph.height);
-  const { column, row } = gridCellOf(glyph, bucket);
-  const key = gridCellKey(glyph.text, bucket, column, row);
-  const cellGlyphs = filed.get(key);
-  if (cellGlyphs === undefined) filed.set(key, [glyph]);
-  else if (cellGlyphs.length < DOUBLE_DRAW_MAX_PER_CELL) cellGlyphs.push(glyph);
+  const grid = gridOf(filed, glyph.text, bucket);
+  const column = gridColumnOf(glyph.x, bucket);
+  const row = gridRowOf(glyph.y, bucket);
+  const cellGlyphs = cellGlyphsOf(grid, column, row);
+  if (cellGlyphs !== undefined) {
+    if (cellGlyphs.length < DOUBLE_DRAW_MAX_PER_CELL) cellGlyphs.push(glyph);
+  } else if (isNearCell(column, row)) grid.near.set(nearCellKey(column, row), [glyph]);
+  else (grid.far ??= new Map<string, GlyphFragment[]>()).set(farCellKey(column, row), [glyph]);
 }
 
 /** `glyphs` without the second drawing of a glyph; the first one stays, so the reading order is the document's. The same array when nothing is doubled. */
 export function dropDoubleDraws(glyphs: GlyphFragment[]): GlyphFragment[] {
-  const filed = new Map<string, GlyphFragment[]>();
+  const filed: FiledGlyphs = new Map();
   const kept: GlyphFragment[] = [];
   for (const glyph of glyphs) {
     if (isComparable(glyph)) {
