@@ -132,7 +132,31 @@ describe("dropDoubleDraws, pinned output", () => {
     }
   });
 
-  it("a character holding the key's separator is its own character", () => {
+  // Review of 03/12/2026: two cells merged by a filing key change the output only once the merged cell passes its cap of
+  // 32, so each test fills a cell that must stay apart with 32 glyphs, then puts a first drawing and its copy in the cell
+  // looked up. Kept apart: the copy is dropped (33 kept). Merged: the first drawing finds the cell full, is not filed, and
+  // its copy stays (34).
+  describe("cells kept apart by every level of the filing key", () => {
+    const fullCellAt = (x: number, y: number, sizeAt: (k: number) => number): GlyphFragment[] =>
+      Array.from({ length: 32 }, (_, k) => glyph("a", x, y, sizeAt(k)));
+    const sameBucket = (k: number): number => 9.76 + 0.0125 * k;
+    const pair = [glyph("a", 10.5, 100.5, 10), glyph("a", 10.5, 100.7, 10)];
+
+    it("a column 2^32 cells away (a key truncated to 32 bits, or a column ignored, would merge them)", () => {
+      expect(dropDoubleDraws([...fullCellAt(10.5 + 2 ** 32, 100.5, sameBucket), ...pair])).toHaveLength(33);
+    });
+
+    it("a row 1000 rows away (a row key taken modulo 1000 would merge them)", () => {
+      expect(dropDoubleDraws([...fullCellAt(10.5, 100.5 + 6000, sameBucket), ...pair])).toHaveLength(33);
+    });
+
+    it("the next size bucket at the same point (a bucket key ignored would merge them)", () => {
+      // 10.25 to 10.59 pt, 0.1 % apart or more: never « the same size » as each other nor as the pair's 10 pt.
+      expect(dropDoubleDraws([...fullCellAt(10.5, 100.5, (k) => 10.25 + 0.011 * k), ...pair])).toHaveLength(33);
+    });
+  });
+
+  it("two texts never share a filing, whatever characters they hold", () => {
     const mixed = [glyph("a|20", 10, 100), glyph("a", 10, 100.2), glyph("|", 10, 100.4), glyph("a|20", 10.1, 100.6)];
     expect(text(dropDoubleDraws(mixed))).toBe("a|20a|");
   });

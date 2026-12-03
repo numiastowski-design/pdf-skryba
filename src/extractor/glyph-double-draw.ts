@@ -78,6 +78,10 @@ const gridRowOf = (y: number, bucket: number): number => Math.floor(y / (ACROSS_
  * Tried and dropped (38 documents of `fixtures/pdf`, the rule alone, 4 363 ms with the string keys): column and row
  * packed into one number, 289 ms, and it needs a second map of string keys past ±2^24; the same with the box of the
  * filed cells, 239 ms; this one, 148 ms.
+ * Limit, written (review of 03/12/2026): the nesting costs memory when glyphs are alone at their level — a glyph alone at
+ * its character, bucket or column makes up to three maps and an array where the string keys made one entry. Measured on
+ * 100 000 glyphs (`pdf-hidden-text.ts#MAX_FILTERED_GLYPHS`, the page cap), retained after GC: normal text 10.5 MB (12.6 MB with the string keys);
+ * every glyph a distinct character (a crafted ToUnicode) 64.5 MB (12.6 MB). Bounded by that cap and freed after the page.
  */
 /** The glyphs filed for one character at one size bucket: by column, then by row. */
 type CellGrid = Map<number, Map<number, GlyphFragment[]>>;
