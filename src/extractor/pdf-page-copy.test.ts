@@ -112,6 +112,16 @@ describe("copyPdfPages: some pages of a PDF written as a PDF of their own", () =
   }, 60_000);
 });
 
+describe("copyPdfPages: one object copied once, whatever generation numbers name it", () => {
+  // Counter-review of 03/12/2026: references were numbered by object AND generation, while the reader resolves by object
+  // only; `7 0 R` … `7 9999 R` copied object 7 ten thousand times (a hostile file of 600 KB ran the copy out of memory).
+  it("ten thousand references to one object under as many generation numbers: the object is written once", () => {
+    const copy = new TextDecoder("latin1").decode(copyPdfPages(sameObjectManyGenerations(10_000), [0]));
+    expect(copy.match(/ 0 obj\n/g)).toHaveLength(4);
+    expect(copy.match(/\/Big <(?:78)+>/g)).toHaveLength(1);
+  });
+});
+
 describe("openPdfPageCopier: one file opened once, the size of a copy known without writing it", () => {
   it("sizeOf gives the exact length of the copy of an unencrypted file, for any pages asked", () => {
     for (const [name, pages] of [
@@ -127,9 +137,11 @@ describe("openPdfPageCopier: one file opened once, the size of a copy known with
     }
   });
 
-  it("on an encrypted file, sizeOf is never below the length of the copy (decrypted streams are not longer)", () => {
+  // Counter-review of 03/12/2026: measuring counted a stream's declared length and charged nothing, so a batch could pass
+  // the measure and be refused only when copied. sizeOf now does the copy's work (same reads, same budget), unjoined.
+  it("on an encrypted file too, sizeOf is the exact length of the copy", () => {
     const bytes = fixture("59-Document-Chiffre-RC4.pdf");
-    expect(openPdfPageCopier(bytes).sizeOf([0])).toBeGreaterThanOrEqual(copyPdfPages(bytes, [0]).length);
+    expect(openPdfPageCopier(bytes).sizeOf([0])).toBe(copyPdfPages(bytes, [0]).length);
   });
 
   it("sizeOf refuses a page that does not exist, as the copy does", () => {
@@ -145,6 +157,29 @@ function manyReferences(count: number, { present }: { present: boolean }): Uint8
     "<</Type /Pages /Kids [3 0 R] /Count 1>>",
     `<</Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources <</X [${references}]>>>>`,
     ...(present ? Array.from({ length: count }, () => "null") : []),
+  ];
+  let text = "%PDF-1.7\n";
+  const offsets: number[] = [];
+  objects.forEach((body, index) => {
+    offsets.push(text.length);
+    text += `${index + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xrefAt = text.length;
+  const rows = offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  const size = objects.length + 1;
+  text += `xref\n0 ${size}\n0000000000 65535 f \n${rows}trailer\n<</Size ${size} /Root 1 0 R>>\nstartxref\n${xrefAt}\n%%EOF\n`;
+  return new TextEncoder().encode(text);
+}
+
+/** A one-page PDF whose resources hold `count` references to ONE object (4, a dictionary with a long string), each under
+ *  a different generation number (`4 0 R`, `4 1 R` …). */
+function sameObjectManyGenerations(count: number): Uint8Array {
+  const references = Array.from({ length: count }, (_, index) => `4 ${index} R`).join(" ");
+  const objects = [
+    "<</Type /Catalog /Pages 2 0 R>>",
+    "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+    `<</Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources <</X [${references}]>>>>`,
+    `<</Big (${"x".repeat(2_000)})>>`,
   ];
   let text = "%PDF-1.7\n";
   const offsets: number[] = [];
