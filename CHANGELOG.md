@@ -11,6 +11,13 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.0.2] - 2026-12-03
+
+### Fixed
+
+- `openPdfPageCopier().sizeOf` counts each piece of the copy as it is made and keeps none: measuring an encrypted
+  batch no longer holds every decrypted stream at once (up to the reader's whole byte budget) before the sum.
+
 ## [4.0.1] - 2026-12-03
 
 ### Fixed
