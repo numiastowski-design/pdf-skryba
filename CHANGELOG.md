@@ -11,6 +11,15 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.0.3] - 2026-12-03
+
+### Changed
+
+- About twice as fast to read a PDF, output identical: the rule that drops a glyph drawn twice a hair apart (fake bold,
+  double strike) files glyphs under nested number keys (character, size, column, row) instead of a string built at every
+  lookup, and skips a character or size never filed. On 38 documents it fell from about 53 % of the reading time to 3 %;
+  the cells compared, the thresholds and the bounds against hostile files are unchanged.
+
 ## [4.0.2] - 2026-12-03
 
 ### Fixed
