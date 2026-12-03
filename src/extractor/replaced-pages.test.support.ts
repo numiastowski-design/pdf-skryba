@@ -1,16 +1,16 @@
-/** A minimal AI reading built on the pages door, for the tests of what this package still decides when pages are read
- *  elsewhere: which pages a reader is asked for (`planPdfReading`) and the document composed with them
- *  (`composePdfReading`). One batch, no confidence gate: the batches, the gates and the errors of a real AI reading are
- *  the `pdf-vizyr` library's, and tested there.
- *  Called by: the PDF tests that compose a document after an AI reading. */
+/** Some pages read elsewhere, built on the pages door, for the tests of what this package decides then: which pages
+ *  are offered (`planPdfReading`) and the document composed with them replaced (`composePdfReading`). One call, no gate.
+ *  Called by: the PDF tests that compose a document with replaced pages. */
 
-import type { IRBlock, PageTextReader } from "doc-ir";
+import type { IRBlock } from "doc-ir";
+
+import type { PageTextReader } from "./pdf-fake-page-text-reader.test.support";
 
 import type { ExtractOptions } from "../lib/reader-options";
 import { copyPdfPages } from "./pdf-page-copy";
 import { composePdfReading, extractPdf, planPdfReading, readPdfPages, type PdfReading } from "./pdf-reading";
 
-/** A transcription's paragraphs: a blank line is the only break a transcription keeps (as `pdf-vizyr` reads them). */
+/** A page text's paragraphs: a blank line is the only break. */
 const paragraphsOf = (text: string): IRBlock[] =>
   text
     .split(/\n{2,}/)
@@ -24,9 +24,9 @@ const paragraphsOf = (text: string): IRBlock[] =>
     .filter((paragraph) => paragraph.length > 0)
     .map((paragraph) => ({ kind: "paragraph" as const, inlines: [{ text: paragraph }] }));
 
-/** The reading with an AI reader, as the package did before 3.0.0: `canUseOcr: false` is the reading without any AI,
- *  `shouldReadAllPages` asks every page. */
-export const extractPdfWithVision = async (
+/** The reading with some pages replaced by `vision`'s texts: `canUseOcr: false` is the reading alone,
+ *  `shouldReadAllPages` offers every page. */
+export const extractPdfReplacingPages = async (
   bytes: Uint8Array,
   vision: PageTextReader,
   opts?: ExtractOptions & { canUseOcr?: boolean; shouldReadAllPages?: boolean; languages?: string[] },

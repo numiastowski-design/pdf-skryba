@@ -4,10 +4,11 @@ import { fileURLToPath } from "node:url";
 import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { ReaderError, type PageText } from "doc-ir";
+import { ReaderError } from "doc-ir";
+import type { PageText } from "./pdf-fake-page-text-reader.test.support";
 import { extractPdf } from "./pdf";
 import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
-import { extractPdfWithVision } from "./ai-reading.test.support";
+import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -72,11 +73,11 @@ describe("pdf — the page limit is the limit it is given", () => {
       recognize: async () => {
         throw new Error("no OCR here");
       },
-    } as unknown as Parameters<typeof extractPdfWithVision>[1];
-    expect(await refusal(() => extractPdfWithVision(bytes, vision, { limits: { pageLimit: 2 } }))).toMatchObject({
+    } as unknown as Parameters<typeof extractPdfReplacingPages>[1];
+    expect(await refusal(() => extractPdfReplacingPages(bytes, vision, { limits: { pageLimit: 2 } }))).toMatchObject({
       code: "DOCUMENT_TOO_MANY_PAGES",
     });
-    expect((await extractPdfWithVision(bytes, vision)).pageCount).toBe(3);
+    expect((await extractPdfReplacingPages(bytes, vision)).pageCount).toBe(3);
   });
 });
 
@@ -108,7 +109,7 @@ describe("pdf — the table caps are the limits it is given", () => {
         return [{ text: "read", confidence: 0.95 }];
       }
     })();
-    const result = await extractPdfWithVision(await doc.save(), vision, { limits: { tableRows: 2 } });
+    const result = await extractPdfReplacingPages(await doc.save(), vision, { limits: { tableRows: 2 } });
     expect(result.scannedPages).toBe(1);
     // FAILS WITH (notices composed again from the losses only): expected [] to deep equally contain { kind: 'table-withheld', count: 1 }.
     expect(result.notices ?? []).toContainEqual({ kind: "table-withheld", count: 1 });

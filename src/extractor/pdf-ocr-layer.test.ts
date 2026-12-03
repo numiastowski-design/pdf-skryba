@@ -3,7 +3,7 @@
  * page) makes its PDF a SCAN (05/10/2026; until then, since 02/10/2026, it was a normal digital page).
  *
  * WHY. The scanner's own OCR is often wrong: the fixture `12-Archive-OCR-Ancien.pdf` carries "TOTAL 12 OOO EUROS" under a
- * scan that shows "TOTAL 42 000 EUROS". With the AI off the document is refused (SCANNED_PDF_NEEDS_AI_OCR); with it on,
+ * scan that shows "TOTAL 42 000 EUROS". With the AI off the document is refused (SCANNED_PDF); with it on,
  * the WHOLE document goes to the AI and the layer is never published. `extractPdf` still names these pages, for that rule
  * and for the « Fun facts ».
  *
@@ -22,7 +22,7 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "./pdf";
 import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
-import { extractPdfWithVision } from "./ai-reading.test.support";
+import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string) => new Uint8Array(readFileSync(join(here, "../../fixtures", name)));
@@ -67,12 +67,12 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
 
   it("AI off: refused, nothing sent; AI on: the whole document is sent and the page holds the reading, never the layer", async () => {
     const off = answering(TRUTH);
-    await expect(extractPdfWithVision(archive(), off.port, { canUseOcr: false })).rejects.toMatchObject({
-      code: "SCANNED_PDF_NEEDS_AI_OCR",
+    await expect(extractPdfReplacingPages(archive(), off.port, { canUseOcr: false })).rejects.toMatchObject({
+      code: "SCANNED_PDF",
     });
     expect(off.batchSizes, "no vision call").toEqual([]);
     const { port, batchSizes } = answering(TRUTH);
-    const read = await extractPdfWithVision(archive(), port);
+    const read = await extractPdfReplacingPages(archive(), port);
     expect(batchSizes).toEqual([1]);
     expect(read.scannedPages).toBe(1);
     const text = textOf(flatBlocks(read.document.blocks));
@@ -88,7 +88,7 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
     for (const page of await mixed.copyPages(blank, [0])) mixed.addPage(page);
 
     const { port, batchSizes } = answering("the page read by the model");
-    const read = await extractPdfWithVision(await mixed.save(), port);
+    const read = await extractPdfReplacingPages(await mixed.save(), port);
     expect(batchSizes, "one batch of TWO pages").toEqual([2]);
     expect(read.scannedPages).toBe(2);
     expect(read.pageCount).toBe(2);

@@ -147,7 +147,7 @@ export interface PageRegion {
 export interface PdfExtractResult {
   /** One entry per PDF page, in order — its pictures alone for a page reported in
    *  `scannedPageIndices` (nothing on a scan). Kept per-page (not pre-flattened) so a caller
-   *  merging in OCR results for a mixed digital/scanned PDF can substitute
+   *  merging in another reading of a mixed digital/scanned PDF can substitute
    *  the right pages without losing overall page order. */
   pages: IRBlock[][];
   scannedPageIndices: number[];
@@ -170,7 +170,7 @@ export interface PdfExtractResult {
   textUnreadByPage: ReadonlyMap<number, PdfTextUnreadReason>;
   /** 0-based page -> how many of its XObjects could not be read. Their `/Subtype` (§8.8) is in the damaged bytes, so each
    *  may have been an image or a form carrying text: the page is published without them, and they are never counted as
-   *  lost pictures: the `pdf-part-unread` notice says them. `composePdfReading` leaves out the pages the vision reading
+   *  lost pictures: the `pdf-part-unread` notice says them. `composePdfReading` leaves out the pages another reading
    *  replaced and composes the notice again (`pdfPartUnreadNotices`). Empty when none. */
   unreadObjectsByPage: ReadonlyMap<number, number>;
   /** What the file says about itself, reduced (`pdf-facts.ts`): tool from our table, versions, tagging, page count. */

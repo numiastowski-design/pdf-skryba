@@ -11,8 +11,8 @@ export interface ExtractOptions {
   /** The language of the page's labels, a BCP 47 tag (RFC 5646): French for `fr` (`fr-FR`, `fr_CA`…), English for any
    *  other. It also picks the hyphenation table when the document's own language cannot be told. */
   pageLanguage?: PageLanguage;
-  /** A PDF whose every page is scanned comes back as page images instead of being refused (`SCANNED_PDF_NEEDS_AI_OCR`:
-   *  its pages need an AI reading, the `pdf-vizyr` library): only the caller knows whether such a file is acceptable. */
+  /** A PDF whose every page is scanned comes back as page images instead of being refused (`SCANNED_PDF`):
+   *  only the caller knows whether such a file is acceptable. */
   shouldReturnScansAsImages?: boolean;
   /** The ceilings the caller moves. */
   limits?: ReaderLimits;

@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock, IRTab } from "doc-ir";
 import { extractPdf } from "./pdf";
 import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
-import { extractPdfWithVision } from "./ai-reading.test.support";
+import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(here, "../../fixtures", name)));
@@ -86,7 +86,7 @@ describe("deliberate removals are kept per page (30-Bulletin-Fusion-Et-Couleur)"
 describe("05d-Dossier-Mixte — a scanned page not read has its own tab, holding the page image", () => {
   it("AI off: tab 1 has the text, tabs 2 and 3 are one image each", async () => {
     const vision = new FakePageTextReader();
-    const { document } = await extractPdfWithVision(fixture(MIXED), vision, { canUseOcr: false });
+    const { document } = await extractPdfReplacingPages(fixture(MIXED), vision, { canUseOcr: false });
     const tabs = tabsOf(document.blocks);
     expect(tabs.map((t) => t.pageNumber)).toEqual([1, 2, 3]);
     expect(tabs[0]!.blocks.some((b) => b.kind === "paragraph" || b.kind === "heading")).toBe(true);
@@ -102,7 +102,7 @@ describe("05d-Dossier-Mixte — a scanned page not read has its own tab, holding
         text: `ocr page ${i}`,
         confidence: 0.95,
       }));
-    const { document } = await extractPdfWithVision(fixture(MIXED), vision);
+    const { document } = await extractPdfReplacingPages(fixture(MIXED), vision);
     const tabs = tabsOf(document.blocks);
     expect(tabs.map((t) => t.pageNumber)).toEqual([1, 2, 3]);
     expect(tabs[1]!.blocks.map(textOf)).toEqual(["ocr page 0"]);

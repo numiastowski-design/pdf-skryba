@@ -1,10 +1,10 @@
-/** A PDF read into its pages, and what a reader of scanned pages needs to finish the job elsewhere.
- *  Decides: which pages are scans and which a page-text reader would read (`planPdfReading`); the document composed
- *  from the pages, some of them replaced by another reading (`composePdfReading`); the reading without any AI
- *  (`extractPdf`): a scan is refused (`SCANNED_PDF_NEEDS_AI_OCR`) unless the caller takes its pages as pictures, a file
+/** A PDF read into its pages, and what a caller needs to read some of them another way.
+ *  Decides: which pages are scans and which have no text (`planPdfReading`); the document composed from the pages, some
+ *  of them replaced by another reading (`composePdfReading`); the reading alone (`extractPdf`): a scan is refused
+ *  (`SCANNED_PDF`) unless the caller takes its pages as pictures, a file
  *  no page of which could be read is refused (`EXTRACT_FAILED`), pages without text are published as they are.
- *  NOT here: the digital text layer (`extractor/pdf.ts`), the AI reading of scanned pages (the `pdf-vizyr` library,
- *  which builds on `readPdfPages`, `planPdfReading`, `composePdfReading` and `copyPdfPages`). */
+ *  NOT here: the digital text layer (`extractor/pdf.ts`), any other reading of the pages (the caller's, which builds on
+ *  `readPdfPages`, `planPdfReading`, `composePdfReading` and `copyPdfPages`). */
 
 import { ReaderError } from "doc-ir";
 import type { DocumentNotice, IRBlock, IRDoc } from "doc-ir";
@@ -40,7 +40,7 @@ export interface PdfReading {
   conservationSource: PdfConservationSource;
 }
 
-/** Which pages are scans, and which pages a page-text reader would read. */
+/** Which pages are scans, and which pages have no text to read. */
 export interface PdfReadingPlan {
   /** 0-based, in page order: every page of a scan (or of any PDF when every page is asked), else the pages with no text. */
   readonly toRead: readonly number[];
@@ -61,8 +61,8 @@ export const readPdfPages = (bytes: Uint8Array, opts?: ExtractOptions): Promise<
 /** 🔴 A SCAN: a PDF whose EVERY page has no text (one page included: a diagram exported as a picture reads the same), or
  *  that carries an invisible OCR layer on ANY page. A PDF has no « scan » marker, and a scanner's own OCR is often wrong
  *  (« 12 OOO EUROS »): that layer is never published. A document with text and a few pages with none (a cover, a diagram)
- *  is NOT a scan. 🔴 AN UNREAD PAGE IS NEVER A SCAN: a page with no text because its text could not be READ still goes to
- *  a page-text reader, but it makes no PDF a scan and is counted in no « scanned » figure.
+ *  is NOT a scan. 🔴 AN UNREAD PAGE IS NEVER A SCAN: a page with no text because its text could not be READ is still offered
+ *  in `toRead`, but it makes no PDF a scan and is counted in no « scanned » figure.
  *  `everyPage`: every page would be read, the text layer of the others replaced. */
 export const planPdfReading = (reading: PdfPagesReading, everyPage = false): PdfReadingPlan => {
   const { pages, scannedPageIndices, ocrLayerPageIndices, textUnreadByPage } = reading;
@@ -142,9 +142,9 @@ export const composePdfReading = (
   };
 };
 
-/** A PDF read without any AI. 🔴 A FILE NO PAGE OF WHICH COULD BE READ IS NOT PUBLISHED: no page has text and at least
+/** A PDF read by this reader alone. 🔴 A FILE NO PAGE OF WHICH COULD BE READ IS NOT PUBLISHED: no page has text and at least
  *  one is unread — refused as a file that could not be read, not as a scan. A scan is refused
- *  (`SCANNED_PDF_NEEDS_AI_OCR`: its pages need an AI reading, the `pdf-vizyr` library) unless the caller takes its
+ *  (`SCANNED_PDF`: its pages hold no text, only pictures) unless the caller takes its
  *  pages as pictures (`shouldReturnScansAsImages`). Pages without text in a document with text are published as they
  *  are, their pictures included. */
 export const extractPdf = async (bytes: Uint8Array, opts?: ExtractOptions): Promise<PdfReading> => {
@@ -153,7 +153,7 @@ export const extractPdf = async (bytes: Uint8Array, opts?: ExtractOptions): Prom
   if (plan.toRead.length > 0 && plan.nothingHasText && plan.unreadPages.length > 0)
     throw new ReaderError("EXTRACT_FAILED", "no page of the PDF could be read");
   if (plan.isScan && opts?.shouldReturnScansAsImages !== true)
-    throw new ReaderError("SCANNED_PDF_NEEDS_AI_OCR", `${plan.scannedPages} scanned pages, no AI reading here`, {
+    throw new ReaderError("SCANNED_PDF", `${plan.scannedPages} scanned pages`, {
       pageCount: reading.pages.length,
       scannedPageCount: plan.scannedPages,
     });

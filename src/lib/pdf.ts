@@ -4,7 +4,7 @@
  * Why a door and not a folder: the package is an esbuild bundle, so what it contains is what this entry reaches, not
  * where a file sits.
  * The reader-free half (conservation checks, types, bounds) is published apart, as `pdf-skryba/light` (`./pdf-light.ts`);
- * what a reader of scanned pages builds on, as `pdf-skryba/pages` (`./pdf-pages.ts`). No AI reading here: `pdf-vizyr`.
+ * what a caller that reads some pages another way builds on, as `pdf-skryba/pages` (`./pdf-pages.ts`).
  */
 
 export { extractPdf, type PdfReading } from "../extractor/pdf-reading";

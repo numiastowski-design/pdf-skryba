@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DocumentNotice } from "doc-ir";
 import type { PdfTextUnreadReason as PdfLightReason } from "../lib/pdf-light";
-import type { PageTextReader } from "doc-ir";
+import type { PageTextReader } from "./pdf-fake-page-text-reader.test.support";
 
 const CLIENT_MARKER = "uniqclientmarkerfromthefont";
 
@@ -28,7 +28,7 @@ vi.mock("./pdf-fonts/to-unicode", async (importOriginal) => {
 });
 
 import { extractPdf } from "./pdf";
-import { extractPdfWithVision } from "./ai-reading.test.support";
+import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 
 /** A CMap that would map Q X Z J to themselves, and that carries the marker that makes its reading throw. */
 const FAILING_CMAP =
@@ -242,8 +242,8 @@ describe("pdf-text-unread, reason `font`: a font that cannot be read loses its w
       readPages: () => Promise.resolve([{ text: "Read by the model", confidence: 0.99 }]),
     };
     const bytes = await twoFonts(3, [2], "failing-table", "shown", false);
-    expect(unreadOf((await extractPdfWithVision(bytes, vision, { canUseOcr: true })).notices)).toEqual([]);
-    expect(unreadOf((await extractPdfWithVision(bytes, vision, { canUseOcr: false })).notices)).toEqual([
+    expect(unreadOf((await extractPdfReplacingPages(bytes, vision, { canUseOcr: true })).notices)).toEqual([]);
+    expect(unreadOf((await extractPdfReplacingPages(bytes, vision, { canUseOcr: false })).notices)).toEqual([
       { kind: "pdf-text-unread", reason: "font", count: 1, pages: [{ from: 2, to: 2 }], more: 0 },
     ]);
   }, 60_000);

@@ -451,7 +451,7 @@ const READABLE = /[^\s\u0000-\u001F\u007F-\u009F]/;
 /**
  * Does a page carry USABLE text — not just lines? "No text" and "no usable text" differ: a font embedded as a subset
  * WITHOUT a `/ToUnicode` CMap (ISO 32000-1 §9.10.2) may give its raw codes as control characters. Such a page has lines,
- * yet its text is unreadable, while its visual rendering is perfect: OCR is exactly the tool that can recover it.
+ * yet its text is unreadable, while its visual rendering is perfect.
  *
  * The criterion is a DEFINITION, not a threshold: a page without a single printable character has no text. The partial
  * case — real text MIXED with noise — would require a threshold, and stays open.

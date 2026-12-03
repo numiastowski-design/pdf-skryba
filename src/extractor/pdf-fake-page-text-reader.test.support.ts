@@ -1,15 +1,22 @@
 /**
- * The deterministic stand-in for the page text reader the PDF reader is given: a test sets the per-page results for given
- * document bytes, anything else answers an empty list, and every call is kept.
- * Decides: nothing about a reading. Never a network call, never randomness.
- * WHY HERE. The port is declared by the library (`doc-ir/lib/page-text-reader.ts`) and implemented by its caller; the
- * tests of the PDF reader need an implementation of their own, and may not take the application's.
- * NOT here: the contract (`doc-ir/lib/page-text-reader.ts`), nor any real model call.
- * Called by: the `pdf-scanned.*.test.ts` files.
+ * A fixed reading of some pages, done « elsewhere », for the tests of the document composed with those pages replaced
+ * (`composePdfReading`): a test sets the per-page texts for given document bytes, anything else answers an empty list,
+ * and every call is kept. Decides nothing about a reading; never a network call, never randomness.
+ * Called by: the tests that compose a document with replaced pages (`./replaced-pages.test.support.ts`).
  */
 
-import type { PageTextReader, PageText } from "doc-ir";
 import type { BinaryRef } from "doc-ir/internal";
+
+/** The text of one page, as the other reading gives it (`confidence` is carried, never read here). */
+export interface PageText {
+  text: string;
+  confidence: number;
+}
+
+/** The other reading: one text per page of the PDF it is given, in page order. */
+export interface PageTextReader {
+  readPages(pdf: BinaryRef, opts?: { languages?: string[] }): Promise<PageText[]>;
+}
 
 const keyOf = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 

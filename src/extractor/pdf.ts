@@ -7,7 +7,7 @@
  *  oversized tables).
  *  NOT here: the ORDER of the page stages and what each one decides (`extractor/pdf-page-stages.ts`), the other decisions
  *  on the geometry — they each have their file, `extractor/pdf-*.ts` — nor the reads of the file
- *  (`extractor/pdf-source.ts`), nor the AI reading of scanned pages (the `pdf-vizyr` library). */
+ *  (`extractor/pdf-source.ts`), nor any other reading of the pages with no text (the caller's). */
 
 /**
  * The digital text layer only, read by our own reader (`pdf-source.ts`, `pdf-objects/`). Pure: no I/O beyond the bytes it
@@ -16,10 +16,10 @@
  * A page with no extractable text at all (a scanned page, or a fully scanned document) contributes its pictures only
  * (none on a WHOLE scan, whose operators are not named, `pdf-open.ts`; a page without text in a document that has text
  * publishes its images, `pdf-page-stages.ts`) — its index is also reported in `scannedPageIndices`. This extractor never
- * calls a vision reader and never fails on an all-scanned document; `pdf-reading.ts` decides what a scan is and composes
- * the document, and a reader of scanned pages built elsewhere (`pdf-vizyr`) replaces flagged pages through it, using
- * `pages` (not a pre-flattened `IRDoc`) so a mixed digital/scanned PDF keeps its page order. An empty result on its own is not `EXTRACT_FAILED`: an empty
- * document is an empty page announced, not a failure, and an *unreadable* scan is a vision-layer failure.
+ * fails on an all-scanned document; `pdf-reading.ts` decides what a scan is and composes the document, and a caller that
+ * reads the flagged pages another way replaces them through it, using `pages` (not a pre-flattened `IRDoc`) so a mixed
+ * digital/scanned PDF keeps its page order. An empty result on its own is not `EXTRACT_FAILED`: an empty document is an
+ * empty page announced, not a failure.
  */
 
 import { foldLayeredHeaders } from "../lib/table-leading-bands";
@@ -76,7 +76,7 @@ export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 type ImageLoss = { slow: number; unreadable: number; places: readonly LostPlace[] };
 
 /** ONE `pdf-image-unread` notice for the images lost on the pages kept as digital, or none. `replaced`: the pages whose
- *  digital blocks a vision reading replaced: their images were never to be published, so their losses are not losses. */
+ *  digital blocks another reading replaced: their images were never to be published, so their losses are not losses. */
 export function pdfImageUnreadNotices(
   lossByPage: ReadonlyMap<number, ImageLoss>,
   replaced: ReadonlySet<number>,
@@ -120,7 +120,7 @@ const pageRangesOf = (sorted: readonly number[]): { from: number; to: number }[]
 };
 
 /** One `pdf-text-unread` notice per reason for the pages whose glyphs could not be built, or none. `replaced`: the pages
- *  a vision reading replaced — their text is on the page after all, so they are not losses (as `pdfImageUnreadNotices`). */
+ *  another reading replaced — their text is on the page after all, so they are not losses (as `pdfImageUnreadNotices`). */
 export function pdfTextUnreadNotices(
   unreadByPage: ReadonlyMap<number, PdfTextUnreadReason>,
   replaced: ReadonlySet<number>,
@@ -141,7 +141,7 @@ export function pdfTextUnreadNotices(
 
 /** ONE `pdf-part-unread` notice for the XObjects that could not be read, or none: `count` the objects, `pages` their
  *  pages folded into ranges counted from 1, at most `MAX_NOTICE_PAGE_RANGES`, as `pdfTextUnreadNotices`. `replaced`: the
- *  pages a vision reading replaced lost nothing of their own. */
+ *  pages another reading replaced lost nothing of their own. */
 export function pdfPartUnreadNotices(
   unreadByPage: ReadonlyMap<number, number>,
   replaced: ReadonlySet<number>,
@@ -242,7 +242,7 @@ interface DocumentImages {
   /** The store of one page: what it keeps is also noted in `pagesOfImage`. */
   readonly storeForPage: (pageIndex: number) => ImageStore;
   /** Which pages placed each kept image (by sha256): `composePdfReading` leaves out the images placed only on pages
-   *  a vision reading replaced. The markers we make (`collect`) are not here: a page with no text makes none. */
+   *  another reading replaced. The markers we make (`collect`) are not here: a page with no text makes none. */
   readonly pagesOfImage: Map<string, Set<number>>;
 }
 

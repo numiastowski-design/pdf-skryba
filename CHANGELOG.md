@@ -13,6 +13,16 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+### Removed
+
+- The `PageTextReader` and `PageText` types (`pdf-skryba/light`): no AI in this reader; the port lives with
+  `pdf-vizyr`. Needs `doc-ir` 0.5.0.
+
+### Changed
+
+- A scan is refused as `SCANNED_PDF` (was `SCANNED_PDF_NEEDS_AI_OCR`, renamed in `doc-ir` 0.5.0). Comments and README no
+  longer speak of an AI reading: the pages door is what a caller that reads some pages another way builds on.
+
 ### Added
 
 - `openPdfPageCopier` (the `pages` entry): one PDF opened once, `sizeOf(pages)` the length a copy of those pages

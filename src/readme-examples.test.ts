@@ -206,7 +206,7 @@ describe("README complete example, run", () => {
   it("refuses a full scan without an AI reading, with its code and exit code 1", async () => {
     const run = await runExample(example?.code ?? "", [join(ROOT, "fixtures/pdf/05c-Scan-Illisible.pdf")]);
     expect(run.logs).toEqual([]);
-    expect(run.errors).toEqual([["refused: SCANNED_PDF_NEEDS_AI_OCR"]]);
+    expect(run.errors).toEqual([["refused: SCANNED_PDF"]]);
     expect(run.exitCode).toBe(1);
   });
 });
