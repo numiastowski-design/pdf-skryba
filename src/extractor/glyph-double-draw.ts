@@ -61,13 +61,32 @@ const isComparable = (glyph: GlyphFragment): boolean =>
 const sizeBucket = (size: number): number => Math.max(1, Math.round(size * 2));
 /** The bucket's size in points (half a point per step). */
 const bucketSize = (bucket: number): number => bucket / 2;
-const gridCellKey = (text: string, bucket: number, column: number, row: number): string =>
-  `${text}|${bucket}|${column}|${row}`;
-/** The grid cell of a glyph's origin, in the cells of `bucket`. */
-const gridCellOf = (glyph: GlyphFragment, bucket: number): { column: number; row: number } => ({
-  column: Math.floor(glyph.x / (ALONG_EM * bucketSize(bucket))),
-  row: Math.floor(glyph.y / (ACROSS_EM * bucketSize(bucket))),
-});
+/** The grid column of an abscissa, in the cells of `bucket`. */
+const gridColumnOf = (x: number, bucket: number): number => Math.floor(x / (ALONG_EM * bucketSize(bucket)));
+/** The grid row of an ordinate, in the cells of `bucket`. */
+const gridRowOf = (y: number, bucket: number): number => Math.floor(y / (ACROSS_EM * bucketSize(bucket)));
+
+/**
+ * THE COST. The cells were keyed by a string built at every visit (« character|bucket|column|row »): 18 to 83 strings and
+ * as many lookups per glyph, half the time of a whole reading. They are now reached in four steps, each under its own
+ * key: the character, its size bucket, the column, the row. A character never filed, or never at a neighbouring size,
+ * ends the lookup before any cell is visited, and a column nothing was filed in skips its rows (on a page of text both
+ * are the common case). The cells visited and the comparison are the ones of the string keys: only the filing changed.
+ *
+ * Column and row are the keys AS NUMBERS, never packed into one: two numbers are one map key exactly when they print as
+ * one string, so a far or non-finite coordinate (a hostile or broken matrix) is filed as it was, with no range to hold.
+ * Tried and dropped (38 documents of `fixtures/pdf`, the rule alone, 4 363 ms with the string keys): column and row
+ * packed into one number, 289 ms, and it needs a second map of string keys past ±2^24; the same with the box of the
+ * filed cells, 239 ms; this one, 148 ms.
+ * Limit, written (review of 03/12/2026): the nesting costs memory when glyphs are alone at their level — a glyph alone at
+ * its character, bucket or column makes up to three maps and an array where the string keys made one entry. Measured on
+ * 100 000 glyphs (`pdf-hidden-text.ts#MAX_FILTERED_GLYPHS`, the page cap), retained after GC: normal text 10.5 MB (12.6 MB with the string keys);
+ * every glyph a distinct character (a crafted ToUnicode) 64.5 MB (12.6 MB). Bounded by that cap and freed after the page.
+ */
+/** The glyphs filed for one character at one size bucket: by column, then by row. */
+type CellGrid = Map<number, Map<number, GlyphFragment[]>>;
+/** The grids of a page: by character, then by size bucket. */
+type FiledGlyphs = Map<string, Map<number, CellGrid>>;
 
 /** Is `glyph` a second drawing of `filedGlyph`: the same size, inside the rule's window? */
 const isSecondDrawingOf = (glyph: GlyphFragment, filedGlyph: GlyphFragment): boolean =>
@@ -75,48 +94,82 @@ const isSecondDrawingOf = (glyph: GlyphFragment, filedGlyph: GlyphFragment): boo
   Math.abs(filedGlyph.x - glyph.x) < ALONG_EM * glyph.height &&
   Math.abs(filedGlyph.y - glyph.y) < ACROSS_EM * glyph.height;
 
+/** Is `glyph` a second drawing of one of `cellGlyphs`? */
+function hasFirstDrawingAmong(cellGlyphs: readonly GlyphFragment[], glyph: GlyphFragment): boolean {
+  for (const filedGlyph of cellGlyphs) {
+    if (isSecondDrawingOf(glyph, filedGlyph)) return true;
+  }
+  return false;
+}
+
 /** Is there, among the glyphs filed in the cells covering the window of `glyph` in its bucket and the neighbouring ones, a
  *  glyph `glyph` is a second drawing of? */
-function hasFirstDrawingIn(filed: ReadonlyMap<string, readonly GlyphFragment[]>, glyph: GlyphFragment): boolean {
+function hasFirstDrawingIn(filed: FiledGlyphs, glyph: GlyphFragment): boolean {
+  const grids = filed.get(glyph.text);
+  if (grids === undefined) return false;
   const own = sizeBucket(glyph.height);
   for (let bucket = Math.max(1, own - 1); bucket <= own + 1; bucket++) {
-    if (hasFirstDrawingInBucket(filed, glyph, bucket)) return true;
+    const grid = grids.get(bucket);
+    if (grid !== undefined && hasFirstDrawingInGrid(grid, glyph, bucket)) return true;
   }
   return false;
 }
 
 /** The same question in the cells of one size bucket. */
-function hasFirstDrawingInBucket(
-  filed: ReadonlyMap<string, readonly GlyphFragment[]>,
-  glyph: GlyphFragment,
-  bucket: number,
-): boolean {
+function hasFirstDrawingInGrid(grid: CellGrid, glyph: GlyphFragment, bucket: number): boolean {
   // A neighbour bucket is at most half a point off: its cells can be smaller than the glyph's window, so the span is
   // counted in its own cells.
   const cellSpan = Math.ceil(glyph.height / bucketSize(bucket));
-  const { column, row } = gridCellOf(glyph, bucket);
+  const column = gridColumnOf(glyph.x, bucket);
+  const row = gridRowOf(glyph.y, bucket);
   for (let dx = -cellSpan; dx <= cellSpan; dx++) {
-    for (let dy = -cellSpan; dy <= cellSpan; dy++) {
-      const cellGlyphs = filed.get(gridCellKey(glyph.text, bucket, column + dx, row + dy));
-      if (cellGlyphs?.some((filedGlyph) => isSecondDrawingOf(glyph, filedGlyph)) === true) return true;
-    }
+    const rows = grid.get(column + dx);
+    if (rows !== undefined && hasFirstDrawingInRows(rows, glyph, row, cellSpan)) return true;
   }
   return false;
 }
 
+/** The same question in the cells of one column. */
+function hasFirstDrawingInRows(
+  rows: ReadonlyMap<number, readonly GlyphFragment[]>,
+  glyph: GlyphFragment,
+  row: number,
+  cellSpan: number,
+): boolean {
+  for (let dy = -cellSpan; dy <= cellSpan; dy++) {
+    const cellGlyphs = rows.get(row + dy);
+    if (cellGlyphs !== undefined && hasFirstDrawingAmong(cellGlyphs, glyph)) return true;
+  }
+  return false;
+}
+
+/** The value under `key`, made by `make` and filed when the map has none. */
+function getOrFile<K, V>(map: Map<K, V>, key: K, make: () => V): V {
+  let value = map.get(key);
+  if (value === undefined) {
+    value = make();
+    map.set(key, value);
+  }
+  return value;
+}
+const newGrids = (): Map<number, CellGrid> => new Map<number, CellGrid>();
+const newGrid = (): CellGrid => new Map<number, Map<number, GlyphFragment[]>>();
+const newRows = (): Map<number, GlyphFragment[]> => new Map<number, GlyphFragment[]>();
+
 /** Files a glyph in its own cell, unless the cell already holds `DOUBLE_DRAW_MAX_PER_CELL` glyphs. */
-function fileGlyph(filed: Map<string, GlyphFragment[]>, glyph: GlyphFragment): void {
+function fileGlyph(filed: FiledGlyphs, glyph: GlyphFragment): void {
   const bucket = sizeBucket(glyph.height);
-  const { column, row } = gridCellOf(glyph, bucket);
-  const key = gridCellKey(glyph.text, bucket, column, row);
-  const cellGlyphs = filed.get(key);
-  if (cellGlyphs === undefined) filed.set(key, [glyph]);
+  const grid = getOrFile(getOrFile(filed, glyph.text, newGrids), bucket, newGrid);
+  const rows = getOrFile(grid, gridColumnOf(glyph.x, bucket), newRows);
+  const row = gridRowOf(glyph.y, bucket);
+  const cellGlyphs = rows.get(row);
+  if (cellGlyphs === undefined) rows.set(row, [glyph]);
   else if (cellGlyphs.length < DOUBLE_DRAW_MAX_PER_CELL) cellGlyphs.push(glyph);
 }
 
 /** `glyphs` without the second drawing of a glyph; the first one stays, so the reading order is the document's. The same array when nothing is doubled. */
 export function dropDoubleDraws(glyphs: GlyphFragment[]): GlyphFragment[] {
-  const filed = new Map<string, GlyphFragment[]>();
+  const filed: FiledGlyphs = new Map();
   const kept: GlyphFragment[] = [];
   for (const glyph of glyphs) {
     if (isComparable(glyph)) {

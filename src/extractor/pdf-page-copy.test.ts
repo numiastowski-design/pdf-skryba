@@ -96,19 +96,20 @@ describe("copyPdfPages: some pages of a PDF written as a PDF of their own", () =
   });
 
   // 03/12/2026: the queue of objects to copy was emptied with `Array.shift`, quadratic in the objects met (200 000
-  // references: 53 s). Each object is now taken once, by index. Judged by GROWTH, never by a clock: twice the objects
-  // take about twice the time; quadratic work would take four times.
-  it("twice the objects to copy take about twice the time, not four times", () => {
+  // references: 53 s). Each object is now taken once, by index. Judged by GROWTH, never by a clock: four times the
+  // objects take about four times the time; quadratic work would take sixteen. The wide gap keeps the verdict clear of
+  // the noise of a loaded machine (a ratio of 3.6 was seen for 2× under the parallel suite, 03/12/2026).
+  it("four times the objects to copy take about four times the time, never sixteen", () => {
     const timeOf = (count: number): number => {
       const bytes = manyReferences(count, { present: true });
       const started = performance.now();
       copyPdfPages(bytes, [0]);
       return performance.now() - started;
     };
-    timeOf(20_000);
-    const small = Math.min(timeOf(50_000), timeOf(50_000));
-    const large = Math.min(timeOf(100_000), timeOf(100_000));
-    expect(large / small).toBeLessThan(3);
+    timeOf(10_000);
+    const small = Math.min(timeOf(25_000), timeOf(25_000), timeOf(25_000));
+    const large = Math.min(timeOf(100_000), timeOf(100_000), timeOf(100_000));
+    expect(large / small).toBeLessThan(8);
   }, 60_000);
 });
 
