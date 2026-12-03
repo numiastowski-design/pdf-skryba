@@ -291,7 +291,7 @@ describe("a stencil mask is published in the colour the page paints it with", ()
   });
 });
 
-// Review of 06/10/2026: on a scan read by the AI, a page whose digital blocks the AI's text replaced loses nothing:
+// Review of 06/10/2026: on a scan read elsewhere, a page whose digital blocks a replacing text took over loses nothing:
 // its images were never going to be published. Only the pages kept as digital count.
 describe("pdfImageUnreadNotices: one notice, from the pages kept as digital only", () => {
   const lossByPage = new Map<number, { slow: number; unreadable: number; places: LostPlace[] }>([
@@ -312,7 +312,7 @@ describe("pdfImageUnreadNotices: one notice, from the pages kept as digital only
 
   // A count alone (« 1 unreadable ») gives nowhere to look. A PLACE is a page number and a technical id (the PDF object, else the resource name): no
   // client content at all, the same rule as a lost word, which is named with its place or not reported.
-  it("sums every page when none was replaced by the AI, and NAMES each lost placement with its page", () => {
+  it("sums every page when none was replaced, and NAMES each lost placement with its page", () => {
     expect(pdfImageUnreadNotices(lossByPage, new Set())).toEqual([
       {
         kind: "pdf-image-unread",
@@ -339,7 +339,7 @@ describe("pdfImageUnreadNotices: one notice, from the pages kept as digital only
     expect(notice.more).toBe(2);
   });
 
-  it("leaves out the pages the AI's text replaced", () => {
+  it("leaves out the pages a replacing text took over", () => {
     expect(pdfImageUnreadNotices(lossByPage, new Set([1]))).toEqual([
       { kind: "pdf-image-unread", slow: 1, unreadable: 0, places: [{ page: 1, id: "5R", why: "codec" }], more: 0 },
     ]);

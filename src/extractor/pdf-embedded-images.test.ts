@@ -70,7 +70,7 @@ describe("unfilterPngRows", () => {
  *  encrypted document" — it does NOT say "decrypt it", and `pdf-lib` does not decrypt. On an encrypted PDF, the
  *  `/DCTDecode` stream handed back as it stands is therefore CIPHERTEXT, which we labelled `image/jpeg`.
  *
- *  In production: the four encrypted documents of one connection failed, the vision service answering "Unable to
+ *  In production: the four encrypted documents of one connection failed, the service the image was sent to answering "Unable to
  *  process input image" on bytes that had never been an image. No test could catch it: the corpus held no encrypted
  *  PDF. The witness here is the made-up one (`fixtures/pdf/59-Document-Chiffre-RC4.pdf`); the real ones are held by
  *  the application's tests.

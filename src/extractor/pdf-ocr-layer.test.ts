@@ -3,12 +3,12 @@
  * page) makes its PDF a SCAN (05/10/2026; until then, since 02/10/2026, it was a normal digital page).
  *
  * WHY. The scanner's own OCR is often wrong: the fixture `12-Archive-OCR-Ancien.pdf` carries "TOTAL 12 OOO EUROS" under a
- * scan that shows "TOTAL 42 000 EUROS". With the AI off the document is refused (SCANNED_PDF); with it on,
- * the WHOLE document goes to the AI and the layer is never published. `extractPdf` still names these pages, for that rule
+ * scan that shows "TOTAL 42 000 EUROS". Without replaced pages the document is refused (SCANNED_PDF); with them,
+ * the WHOLE document is read elsewhere and the layer is never published. `extractPdf` still names these pages, for that rule
  * and for the « Fun facts ».
  *
  * The file belongs to the `pdf` batch of `vitest.config.ts`: it reads PDFs with our reader.
- * NOT here: the rendered page (that it carries the AI's reading and never the layer is held where the page is rendered);
+ * NOT here: the rendered page (that it carries the replacing reading and never the layer is held where the page is rendered);
  * only what the reader hands over.
  */
 
@@ -21,7 +21,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "./pdf";
-import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
+import { FakeReplacementSource } from "./fake-replacement-source.test.support";
 import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -35,11 +35,11 @@ const LAYER = "TOTAL 12 OOO EUROS";
 /** A page text reader that answers every page of the batch with the same result and records each batch's page count. */
 const answering = (text: string) => {
   const batchSizes: number[] = [];
-  const port = new FakePageTextReader();
+  const port = new FakeReplacementSource();
   port.readPages = async (doc) => {
     const pages = (await PDFDocument.load(doc.bytes)).getPageCount();
     batchSizes.push(pages);
-    return Array.from({ length: pages }, () => ({ text, confidence: 0.95 }));
+    return Array.from({ length: pages }, () => ({ text }));
   };
   return { port, batchSizes };
 };
@@ -65,18 +65,18 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
     expect(ocrLayerPageIndices).toEqual([0]);
   });
 
-  it("AI off: refused, nothing sent; AI on: the whole document is sent and the page holds the reading, never the layer", async () => {
+  it("no replacement: refused, nothing sent; replacement on: the whole document is sent and the page holds the reading, never the layer", async () => {
     const off = answering(TRUTH);
-    await expect(extractPdfReplacingPages(archive(), off.port, { canUseOcr: false })).rejects.toMatchObject({
+    await expect(extractPdfReplacingPages(archive(), off.port, { shouldReplacePages: false })).rejects.toMatchObject({
       code: "SCANNED_PDF",
     });
-    expect(off.batchSizes, "no vision call").toEqual([]);
+    expect(off.batchSizes, "no elsewhere call").toEqual([]);
     const { port, batchSizes } = answering(TRUTH);
     const read = await extractPdfReplacingPages(archive(), port);
     expect(batchSizes).toEqual([1]);
     expect(read.scannedPages).toBe(1);
     const text = textOf(flatBlocks(read.document.blocks));
-    expect(text, "the AI's reading is in the document").toContain(TRUTH);
+    expect(text, "the replacing reading is in the document").toContain(TRUTH);
     expect(text, "never the scanner's layer").not.toContain(LAYER);
   });
 
@@ -87,14 +87,14 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
     for (const page of await mixed.copyPages(layered, [0])) mixed.addPage(page);
     for (const page of await mixed.copyPages(blank, [0])) mixed.addPage(page);
 
-    const { port, batchSizes } = answering("the page read by the model");
+    const { port, batchSizes } = answering("the page read elsewhere");
     const read = await extractPdfReplacingPages(await mixed.save(), port);
     expect(batchSizes, "one batch of TWO pages").toEqual([2]);
     expect(read.scannedPages).toBe(2);
     expect(read.pageCount).toBe(2);
     const text = textOf(flatBlocks(read.document.blocks));
     expect(text, "the invisible layer is not kept").not.toContain(LAYER);
-    expect(text).toContain("the page read by the model");
+    expect(text).toContain("the page read elsewhere");
   });
 });
 

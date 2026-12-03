@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock, IRTab } from "doc-ir";
 import { extractPdf } from "./pdf";
-import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
+import { FakeReplacementSource } from "./fake-replacement-source.test.support";
 import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -84,28 +84,27 @@ describe("deliberate removals are kept per page (30-Bulletin-Fusion-Et-Couleur)"
 });
 
 describe("05d-Dossier-Mixte — a scanned page not read has its own tab, holding the page image", () => {
-  it("AI off: tab 1 has the text, tabs 2 and 3 are one image each", async () => {
-    const vision = new FakePageTextReader();
-    const { document } = await extractPdfReplacingPages(fixture(MIXED), vision, { canUseOcr: false });
+  it("no replacement: tab 1 has the text, tabs 2 and 3 are one image each", async () => {
+    const elsewhere = new FakeReplacementSource();
+    const { document } = await extractPdfReplacingPages(fixture(MIXED), elsewhere, { shouldReplacePages: false });
     const tabs = tabsOf(document.blocks);
     expect(tabs.map((t) => t.pageNumber)).toEqual([1, 2, 3]);
     expect(tabs[0]!.blocks.some((b) => b.kind === "paragraph" || b.kind === "heading")).toBe(true);
     expect(tabs[1]!.blocks.map((b) => b.kind)).toEqual(["image"]);
     expect(tabs[2]!.blocks.map((b) => b.kind)).toEqual(["image"]);
-    expect(vision.documentCallCount).toBe(0);
+    expect(elsewhere.documentCallCount).toBe(0);
   });
 
-  it("AI on: the text read lands in the tab of its page, numbering unchanged", async () => {
-    const vision = new FakePageTextReader();
-    vision.readPages = async (doc) =>
+  it("pages replaced: the text read lands in the tab of its page, numbering unchanged", async () => {
+    const elsewhere = new FakeReplacementSource();
+    elsewhere.readPages = async (doc) =>
       Array.from({ length: (await PDFDocument.load(doc.bytes)).getPageCount() }, (_, i) => ({
-        text: `ocr page ${i}`,
-        confidence: 0.95,
+        text: `read page ${i}`,
       }));
-    const { document } = await extractPdfReplacingPages(fixture(MIXED), vision);
+    const { document } = await extractPdfReplacingPages(fixture(MIXED), elsewhere);
     const tabs = tabsOf(document.blocks);
     expect(tabs.map((t) => t.pageNumber)).toEqual([1, 2, 3]);
-    expect(tabs[1]!.blocks.map(textOf)).toEqual(["ocr page 0"]);
-    expect(tabs[2]!.blocks.map(textOf)).toEqual(["ocr page 1"]);
+    expect(tabs[1]!.blocks.map(textOf)).toEqual(["read page 0"]);
+    expect(tabs[2]!.blocks.map(textOf)).toEqual(["read page 1"]);
   });
 });

@@ -7,25 +7,24 @@
 
 import type { BinaryRef } from "doc-ir/internal";
 
-/** The text of one page, as the other reading gives it (`confidence` is carried, never read here). */
-export interface PageText {
+/** The text of one page, as the other reading gives it. */
+export interface ReplacementText {
   text: string;
-  confidence: number;
 }
 
 /** The other reading: one text per page of the PDF it is given, in page order. */
-export interface PageTextReader {
-  readPages(pdf: BinaryRef, opts?: { languages?: string[] }): Promise<PageText[]>;
+export interface ReplacementSource {
+  readPages(pdf: BinaryRef, opts?: { languages?: string[] }): Promise<ReplacementText[]>;
 }
 
 const keyOf = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 
-export class FakePageTextReader implements PageTextReader {
-  private readonly documentResults = new Map<string, PageText[]>();
+export class FakeReplacementSource implements ReplacementSource {
+  private readonly documentResults = new Map<string, ReplacementText[]>();
   private readonly documentCalls: BinaryRef[] = [];
 
   /** Sets the per-page results returned the next time `readPages` is called with these exact bytes. */
-  setDocumentResult(bytes: Uint8Array, results: PageText[]): void {
+  setDocumentResult(bytes: Uint8Array, results: ReplacementText[]): void {
     this.documentResults.set(keyOf(bytes), results);
   }
 
@@ -37,7 +36,7 @@ export class FakePageTextReader implements PageTextReader {
     return this.documentCalls;
   }
 
-  async readPages(doc: BinaryRef): Promise<PageText[]> {
+  async readPages(doc: BinaryRef): Promise<ReplacementText[]> {
     this.documentCalls.push(doc);
     return this.documentResults.get(keyOf(doc.bytes)) ?? [];
   }

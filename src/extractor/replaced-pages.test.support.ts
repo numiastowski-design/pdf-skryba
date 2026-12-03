@@ -4,7 +4,7 @@
 
 import type { IRBlock } from "doc-ir";
 
-import type { PageTextReader } from "./pdf-fake-page-text-reader.test.support";
+import type { ReplacementSource } from "./fake-replacement-source.test.support";
 
 import type { ExtractOptions } from "../lib/reader-options";
 import { copyPdfPages } from "./pdf-page-copy";
@@ -24,18 +24,18 @@ const paragraphsOf = (text: string): IRBlock[] =>
     .filter((paragraph) => paragraph.length > 0)
     .map((paragraph) => ({ kind: "paragraph" as const, inlines: [{ text: paragraph }] }));
 
-/** The reading with some pages replaced by `vision`'s texts: `canUseOcr: false` is the reading alone,
+/** The reading with some pages replaced by `elsewhere`'s texts: `shouldReplacePages: false` is the reading alone,
  *  `shouldReadAllPages` offers every page. */
 export const extractPdfReplacingPages = async (
   bytes: Uint8Array,
-  vision: PageTextReader,
-  opts?: ExtractOptions & { canUseOcr?: boolean; shouldReadAllPages?: boolean; languages?: string[] },
+  elsewhere: ReplacementSource,
+  opts?: ExtractOptions & { shouldReplacePages?: boolean; shouldReadAllPages?: boolean; languages?: string[] },
 ): Promise<PdfReading> => {
-  if (opts?.canUseOcr === false) return extractPdf(bytes, opts);
+  if (opts?.shouldReplacePages === false) return extractPdf(bytes, opts);
   const reading = await readPdfPages(bytes, opts);
   const plan = planPdfReading(reading, opts?.shouldReadAllPages === true);
   if (plan.toRead.length === 0) return composePdfReading(reading, plan, opts);
-  const texts = await vision.readPages(
+  const texts = await elsewhere.readPages(
     { bytes: copyPdfPages(bytes, plan.toRead), mimeType: "application/pdf" },
     opts?.languages ? { languages: opts.languages } : undefined,
   );

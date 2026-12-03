@@ -72,7 +72,7 @@ describe("PDF without /ToUnicode — the page goes to OCR instead of publishing 
 describe("the predicate triggers ONLY on the total absence of readable text", () => {
   it("an ordinary digital PDF is never flagged scanned", async () => {
     // Non-regression safeguard: `hasReadableText` must not switch a healthy
-    // document to OCR, which costs one vision call per page.
+    // document to a page-by-page reading elsewhere, at a cost per page.
     const digital = new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/05a-Rapport-Annuel-Digital.pdf")));
     const { scannedPageIndices } = await extractPdf(digital);
     expect(scannedPageIndices).toEqual([]);

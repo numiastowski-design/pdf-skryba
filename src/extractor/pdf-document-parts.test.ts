@@ -178,7 +178,7 @@ describe("a refusal for security is never absorbed by a part (decision of 25/10/
 });
 
 describe("pdfPartUnreadNotices: the folding, a pure unit", () => {
-  it("counts the objects, folds the pages into ranges counted from 1, and leaves out the pages the AI replaced", () => {
+  it("counts the objects, folds the pages into ranges counted from 1, and leaves out the pages a reading elsewhere replaced", () => {
     const unread = new Map([
       [0, 2],
       [1, 1],
