@@ -156,9 +156,12 @@ class PageCopy {
       ),
     ]);
     pageNumbers.forEach((number, index) => emit(number, [encoder.encode(pageBodies[index])]));
-    // Breadth first: each referenced object once, under the number it was given when first met.
-    for (let next = this.queue.shift(); next !== undefined; next = this.queue.shift())
+    // Breadth first: each referenced object once, under the number it was given when first met. Read by index, never
+    // `shift`: the queue grows while it is read, and `shift` made the copy quadratic (200 000 references: 53 s, 03/12/2026).
+    for (let index = 0; index < this.queue.length; index++) {
+      const next = this.queue[index]!;
       emit(this.numbers.get(formatReferenceKey(next))!, this.body(next));
+    }
 
     const size = this.nextNumber;
     let xref = `xref\n0 ${size}\n0000000000 65535 f \n`;

@@ -11,6 +11,14 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## Unreleased
+
+### Fixed
+
+- `copyPdfPages` (the `pages` entry) copies in linear time. Its queue of objects was emptied with `Array.shift`,
+  quadratic in the objects met: a page naming 200 000 references took 53 s, a hostile file could hold the reading
+  for minutes.
+
 ## [3.1.0] - 2026-12-02
 
 ### Changed
@@ -443,7 +451,6 @@ publishing. It is not a release.
 [2.2.0]: https://www.npmjs.com/package/pdf-skryba/v/2.2.0
 [2.1.1]: https://www.npmjs.com/package/pdf-skryba/v/2.1.1
 [2.1.0]: https://www.npmjs.com/package/pdf-skryba/v/2.1.0
-
 [2.0.0]: https://www.npmjs.com/package/pdf-skryba/v/2.0.0
 [1.0.2]: https://www.npmjs.com/package/pdf-skryba/v/1.0.2
 [1.0.1]: https://www.npmjs.com/package/pdf-skryba/v/1.0.1

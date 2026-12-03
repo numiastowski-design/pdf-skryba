@@ -86,4 +86,34 @@ describe("copyPdfPages: some pages of a PDF written as a PDF of their own", () =
   it("refuses a page that does not exist", () => {
     expect(() => copyPdfPages(fixture("21-Encadre-Avec-Intitule.pdf"), [99])).toThrow(RangeError);
   });
+
+  // 03/12/2026: the queue of objects to copy was emptied with `Array.shift`, quadratic in the objects met; a page whose
+  // resources name 50 000 to 400 000 references took 205 s in all. Each reference is now taken once, by index.
+  it("a page naming 200 000 references is copied in linear time: each one written once, as null when it is missing", () => {
+    const count = 200_000;
+    const started = performance.now();
+    const copy = new TextDecoder("latin1").decode(copyPdfPages(manyReferences(count), [0]));
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(copy.match(/ 0 obj\nnull\nendobj/g)).toHaveLength(count);
+  }, 60_000);
 });
+
+/** A one-page PDF whose resources hold an array of `count` references to objects the file does not have. */
+function manyReferences(count: number): Uint8Array {
+  const references = Array.from({ length: count }, (_, index) => `${index + 4} 0 R`).join(" ");
+  const objects = [
+    "<</Type /Catalog /Pages 2 0 R>>",
+    "<</Type /Pages /Kids [3 0 R] /Count 1>>",
+    `<</Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources <</X [${references}]>>>>`,
+  ];
+  let text = "%PDF-1.7\n";
+  const offsets: number[] = [];
+  objects.forEach((body, index) => {
+    offsets.push(text.length);
+    text += `${index + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xrefAt = text.length;
+  const rows = offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  text += `xref\n0 4\n0000000000 65535 f \n${rows}trailer\n<</Size 4 /Root 1 0 R>>\nstartxref\n${xrefAt}\n%%EOF\n`;
+  return new TextEncoder().encode(text);
+}
