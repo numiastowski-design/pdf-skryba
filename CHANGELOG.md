@@ -13,6 +13,12 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+### Added
+
+- `openPdfPageCopier` (the `pages` entry): one PDF opened once, `sizeOf(pages)` the length a copy of those pages
+  would have, without writing it nor reading a stream (exact for an unencrypted file, never below it for an encrypted
+  one), and `copy(pages)`, each copy opened afresh with the reader's whole byte budget.
+
 ### Fixed
 
 - `copyPdfPages` writes a reference to an object the file does not have as `null` in place (ISO 32000-1 §7.3.10),

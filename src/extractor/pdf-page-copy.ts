@@ -1,5 +1,5 @@
 /** Some pages of a PDF written as a new, small PDF of their own (ISO 32000-1 §7.5 file structure, §7.7.3 page tree):
- *  what a page-text reader receives when the pages to read are sent in batches (`pdf-vizyr`).
+ *  a PDF split, and the size such a copy would have, known without writing it (`openPdfPageCopier`).
  *  Decides: what a copied page keeps (§7.7.3.3 Table 30: its content, its resources, its boxes and rotation, its
  *  transparency group — the inherited attributes already applied by the reader, the visible box as the new MediaBox);
  *  what it drops (its parent, annotations, structure and thumbnail entries, nothing drawn by its content); every object
@@ -8,9 +8,9 @@
  *  so DECRYPTED (the new file has no `/Encrypt`), streams still ENCODED with their own filters.
  *  Bounded by the reader itself: every object comes through `openPdfObjects` (its xref, nesting, length and decryption
  *  bounds), each copied once; nothing here inflates a stream.
- *  NOT here: choosing the pages or the batches (`pdf-vizyr`), reading what a page draws (`pdf.ts`). */
+ *  NOT here: choosing which pages to copy (the caller), reading what a page draws (`pdf.ts`). */
 
-import { openPdfObjects } from "./pdf-objects/document";
+import { openPdfObjects, type PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDictionary, PdfReference, PdfStream, PdfValue } from "./pdf-objects/objects";
 import { formatReferenceKey } from "./pdf-objects/objects";
 
@@ -50,14 +50,15 @@ const writeString = (bytes: Uint8Array): string => {
 };
 
 class PageCopy {
-  private readonly doc;
   private readonly numbers = new Map<string, number>();
   private readonly queue: PdfReference[] = [];
   private nextNumber = 3;
 
-  constructor(bytes: Uint8Array) {
-    this.doc = openPdfObjects(bytes);
-  }
+  /** `measuring`: a stream's bytes are never read, only counted from the length the file gives (`sizeOf`). */
+  constructor(
+    private readonly doc: PdfObjectsDocument,
+    private readonly measuring: boolean,
+  ) {}
 
   /** The new object number of a reference, given on first sight; the referenced object is copied later. */
   private numberOf(ref: PdfReference): number {
@@ -103,23 +104,24 @@ class PageCopy {
   }
 
   /** One copied object, numbered: a stream with its bytes as the file holds them, decrypted (its `/Length` written
-   *  again, its filters kept), or any other value. As few chunks as can be: one, or three for a stream. */
-  private object(number: number, ref: PdfReference): Uint8Array[] {
+   *  again, its filters kept), or any other value. As few chunks as can be: one, or three for a stream. Measuring, the
+   *  stream's bytes are a count: the length the file holds, which decryption never makes longer. */
+  private object(number: number, ref: PdfReference): Chunk[] {
     const value = this.doc.resolve(ref);
     if (value?.kind !== "stream")
       return [encoder.encode(`${number} 0 obj\n${this.value(value ?? { kind: "null" })}\nendobj\n`)];
     const stream: PdfStream = value;
-    const data = this.doc.readRawStreamBytes(stream);
+    const data = this.measuring ? stream.length : this.doc.readRawStreamBytes(stream);
     const dictionary = this.dictionary(stream.dictionary, new Set(["Length"]));
     return [
-      encoder.encode(`${number} 0 obj\n${dictionary.slice(0, -2)} /Length ${data.length}>>\nstream\n`),
+      encoder.encode(`${number} 0 obj\n${dictionary.slice(0, -2)} /Length ${lengthOf(data)}>>\nstream\n`),
       data,
       encoder.encode("\nendstream\nendobj\n"),
     ];
   }
 
-  /** The pages of `pageIndices` (0-based, in this order) as a new PDF. */
-  write(pageIndices: readonly number[]): Uint8Array {
+  /** The pages of `pageIndices` (0-based, in this order) as the chunks of a new PDF. */
+  write(pageIndices: readonly number[]): Chunk[] {
     const pages = this.doc.readPages();
     const pageNumbers: number[] = [];
     const pageBodies: string[] = [];
@@ -143,14 +145,14 @@ class PageCopy {
       pageBodies.push(`<<${parts.join(" ")}>>`);
     }
 
-    const chunks: Uint8Array[] = [encoder.encode("%PDF-1.7\n%âãÏÓ\n")];
-    let offset = chunks[0]!.length;
+    const chunks: Chunk[] = [encoder.encode("%PDF-1.7\n%âãÏÓ\n")];
+    let offset = lengthOf(chunks[0]!);
     const offsets = new Map<number, number>();
-    const emit = (number: number, object: readonly Uint8Array[]): void => {
+    const emit = (number: number, object: readonly Chunk[]): void => {
       offsets.set(number, offset);
       for (const chunk of object) {
         chunks.push(chunk);
-        offset += chunk.length;
+        offset += lengthOf(chunk);
       }
     };
     const plain = (number: number, body: string): Uint8Array[] => [
@@ -177,17 +179,47 @@ class PageCopy {
       xref += at === undefined ? "0000000000 65535 f \n" : `${String(at).padStart(10, "0")} 00000 n \n`;
     }
     chunks.push(encoder.encode(`${xref}trailer\n<</Size ${size} /Root 1 0 R>>\nstartxref\n${offset}\n%%EOF\n`));
-    const out = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
-    let at = 0;
-    for (const chunk of chunks) {
-      out.set(chunk, at);
-      at += chunk.length;
-    }
-    return out;
+    return chunks;
   }
 }
+
+/** Some bytes of the new file, or, when measuring, how many there would be. */
+type Chunk = Uint8Array | number;
+const lengthOf = (chunk: Chunk): number => (typeof chunk === "number" ? chunk : chunk.length);
+
+const joined = (chunks: readonly Chunk[]): Uint8Array => {
+  const out = new Uint8Array(chunks.reduce<number>((total, chunk) => total + lengthOf(chunk), 0));
+  let at = 0;
+  for (const chunk of chunks) {
+    if (typeof chunk === "number") throw new Error("copyPdfPages: a measured chunk cannot be written");
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out;
+};
 
 /** The pages of `pageIndices` (0-based, in the order given) of the PDF `bytes`, written as a new PDF of their own,
  *  decrypted. Throws the reader's refusal on a file it refuses, and a `RangeError` for a page that does not exist. */
 export const copyPdfPages = (bytes: Uint8Array, pageIndices: readonly number[]): Uint8Array =>
-  new PageCopy(bytes).write(pageIndices);
+  joined(new PageCopy(openPdfObjects(bytes), false).write(pageIndices));
+
+/** One PDF, for several copies of some of its pages. */
+export interface PdfPageCopier {
+  /** The length `copy(pageIndices)` would have, without writing it nor reading a stream's bytes: exact for an
+   *  unencrypted file, never below it for an encrypted one. Throws as `copy` does on a page that does not exist. */
+  sizeOf(pageIndices: readonly number[]): number;
+  /** `copyPdfPages(bytes, pageIndices)`. */
+  copy(pageIndices: readonly number[]): Uint8Array;
+}
+
+/** The PDF `bytes` opened once for measuring copies of its pages. Each `copy` opens the file afresh, so that each one
+ *  has the reader's whole byte budget (`MAX_DOCUMENT_BYTES` is cumulative per opened file): copying many batches of one
+ *  file must not be refused where copying each alone is not. Measuring reads no stream, so it spends next to nothing. */
+export const openPdfPageCopier = (bytes: Uint8Array): PdfPageCopier => {
+  const doc = openPdfObjects(bytes);
+  return {
+    sizeOf: (pageIndices) =>
+      new PageCopy(doc, true).write(pageIndices).reduce<number>((total, chunk) => total + lengthOf(chunk), 0),
+    copy: (pageIndices) => copyPdfPages(bytes, pageIndices),
+  };
+};

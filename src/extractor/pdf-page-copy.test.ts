@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { extractPdf } from "./pdf";
 import { openPdfObjects } from "./pdf-objects/document";
-import { copyPdfPages } from "./pdf-page-copy";
+import { copyPdfPages, openPdfPageCopier } from "./pdf-page-copy";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "../../fixtures/pdf");
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(FIXTURES, name)));
@@ -110,6 +110,31 @@ describe("copyPdfPages: some pages of a PDF written as a PDF of their own", () =
     const large = Math.min(timeOf(100_000), timeOf(100_000));
     expect(large / small).toBeLessThan(3);
   }, 60_000);
+});
+
+describe("openPdfPageCopier: one file opened once, the size of a copy known without writing it", () => {
+  it("sizeOf gives the exact length of the copy of an unencrypted file, for any pages asked", () => {
+    for (const [name, pages] of [
+      ["05d-Dossier-Mixte.pdf", [2, 0]],
+      ["05b-Archive-Scannee-40p.pdf", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
+      ["05b-Archive-Scannee-40p.pdf", [39]],
+      ["30-Bulletin-Fusion-Et-Couleur.pdf", [0]],
+    ] as const) {
+      const bytes = fixture(name);
+      const copier = openPdfPageCopier(bytes);
+      expect(copier.sizeOf(pages), name).toBe(copyPdfPages(bytes, pages).length);
+      expect(copier.copy(pages), name).toEqual(copyPdfPages(bytes, pages));
+    }
+  });
+
+  it("on an encrypted file, sizeOf is never below the length of the copy (decrypted streams are not longer)", () => {
+    const bytes = fixture("59-Document-Chiffre-RC4.pdf");
+    expect(openPdfPageCopier(bytes).sizeOf([0])).toBeGreaterThanOrEqual(copyPdfPages(bytes, [0]).length);
+  });
+
+  it("sizeOf refuses a page that does not exist, as the copy does", () => {
+    expect(() => openPdfPageCopier(fixture("21-Encadre-Avec-Intitule.pdf")).sizeOf([99])).toThrow(RangeError);
+  });
 });
 
 /** A one-page PDF whose resources hold an array of `count` references, to objects the file has (each `null`) or not. */

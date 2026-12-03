@@ -12,5 +12,5 @@ export {
   type PdfReading,
   type PdfReadingPlan,
 } from "../extractor/pdf-reading";
-export { copyPdfPages } from "../extractor/pdf-page-copy";
+export { copyPdfPages, openPdfPageCopier, type PdfPageCopier } from "../extractor/pdf-page-copy";
 export type { ExtractOptions } from "./reader-options";

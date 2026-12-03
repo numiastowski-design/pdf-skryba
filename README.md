@@ -158,7 +158,8 @@ Five entries, two of them the minified twins of others.
 - `pdf-skryba/pages` — what a reader of scanned pages builds on (`pdf-vizyr`): `readPdfPages` (the pages as read),
   `planPdfReading` (which pages are scans, which a page-text reader would read), `composePdfReading` (the document
   with some pages replaced), `copyPdfPages` (some pages written as a PDF of their own, decrypted, through this
-  reader's bounds).
+  reader's bounds), `openPdfPageCopier` (one file opened once: `sizeOf` the length a copy would have, without writing
+  it, exact for an unencrypted file and never below it otherwise; `copy`).
 - `pdf-skryba/min` and `pdf-skryba/light/min` — the same code, minified.
 
 ## Publisher-only entries
