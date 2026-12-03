@@ -87,24 +87,39 @@ describe("copyPdfPages: some pages of a PDF written as a PDF of their own", () =
     expect(() => copyPdfPages(fixture("21-Encadre-Avec-Intitule.pdf"), [99])).toThrow(RangeError);
   });
 
-  // 03/12/2026: the queue of objects to copy was emptied with `Array.shift`, quadratic in the objects met; a page whose
-  // resources name 50 000 to 400 000 references took 205 s in all. Each reference is now taken once, by index.
-  it("a page naming 200 000 references is copied in linear time: each one written once, as null when it is missing", () => {
-    const count = 200_000;
-    const started = performance.now();
-    const copy = new TextDecoder("latin1").decode(copyPdfPages(manyReferences(count), [0]));
-    expect(performance.now() - started).toBeLessThan(5_000);
-    expect(copy.match(/ 0 obj\nnull\nendobj/g)).toHaveLength(count);
+  // 03/12/2026 (review): each missing reference became an object of its own, so a hostile file naming millions of them
+  // ran the copy out of memory. §7.3.10: a reference to an object the file does not have is null, and is written so.
+  it("references to objects the file does not have are written null in place: no object is made for them", () => {
+    const copy = new TextDecoder("latin1").decode(copyPdfPages(manyReferences(1_000, { present: false }), [0]));
+    expect(copy).toContain(`/X [${Array.from({ length: 1_000 }, () => "null").join(" ")}]`);
+    expect(copy).toContain("/Size 4 ");
+  });
+
+  // 03/12/2026: the queue of objects to copy was emptied with `Array.shift`, quadratic in the objects met (200 000
+  // references: 53 s). Each object is now taken once, by index. Judged by GROWTH, never by a clock: twice the objects
+  // take about twice the time; quadratic work would take four times.
+  it("twice the objects to copy take about twice the time, not four times", () => {
+    const timeOf = (count: number): number => {
+      const bytes = manyReferences(count, { present: true });
+      const started = performance.now();
+      copyPdfPages(bytes, [0]);
+      return performance.now() - started;
+    };
+    timeOf(20_000);
+    const small = Math.min(timeOf(50_000), timeOf(50_000));
+    const large = Math.min(timeOf(100_000), timeOf(100_000));
+    expect(large / small).toBeLessThan(3);
   }, 60_000);
 });
 
-/** A one-page PDF whose resources hold an array of `count` references to objects the file does not have. */
-function manyReferences(count: number): Uint8Array {
+/** A one-page PDF whose resources hold an array of `count` references, to objects the file has (each `null`) or not. */
+function manyReferences(count: number, { present }: { present: boolean }): Uint8Array {
   const references = Array.from({ length: count }, (_, index) => `${index + 4} 0 R`).join(" ");
   const objects = [
     "<</Type /Catalog /Pages 2 0 R>>",
     "<</Type /Pages /Kids [3 0 R] /Count 1>>",
     `<</Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Resources <</X [${references}]>>>>`,
+    ...(present ? Array.from({ length: count }, () => "null") : []),
   ];
   let text = "%PDF-1.7\n";
   const offsets: number[] = [];
@@ -114,6 +129,7 @@ function manyReferences(count: number): Uint8Array {
   });
   const xrefAt = text.length;
   const rows = offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
-  text += `xref\n0 4\n0000000000 65535 f \n${rows}trailer\n<</Size 4 /Root 1 0 R>>\nstartxref\n${xrefAt}\n%%EOF\n`;
+  const size = objects.length + 1;
+  text += `xref\n0 ${size}\n0000000000 65535 f \n${rows}trailer\n<</Size ${size} /Root 1 0 R>>\nstartxref\n${xrefAt}\n%%EOF\n`;
   return new TextEncoder().encode(text);
 }

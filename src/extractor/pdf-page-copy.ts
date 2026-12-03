@@ -3,7 +3,8 @@
  *  Decides: what a copied page keeps (§7.7.3.3 Table 30: its content, its resources, its boxes and rotation, its
  *  transparency group — the inherited attributes already applied by the reader, the visible box as the new MediaBox);
  *  what it drops (its parent, annotations, structure and thumbnail entries, nothing drawn by its content); every object
- *  reachable from the kept entries copied once, renumbered from 3; strings and streams written as the reader gives them,
+ *  reachable from the kept entries copied once, renumbered from 3, and a reference to an object the file does not have
+ *  written `null` in place (§7.3.10); strings and streams written as the reader gives them,
  *  so DECRYPTED (the new file has no `/Encrypt`), streams still ENCODED with their own filters.
  *  Bounded by the reader itself: every object comes through `openPdfObjects` (its xref, nesting, length and decryption
  *  bounds), each copied once; nothing here inflates a stream.
@@ -87,7 +88,9 @@ class PageCopy {
       case "dict":
         return this.dictionary(value.entries);
       case "ref":
-        return `${this.numberOf(value)} 0 R`;
+        // §7.3.10: a reference to an object the file does not have is null. Written so, in place: no object is made for
+        // it, and the objects copied stay among those the file has (bounded by the reader's xref bounds).
+        return this.doc.resolve(value) === undefined ? "null" : `${this.numberOf(value)} 0 R`;
       case "stream":
         return "null";
     }
@@ -99,18 +102,19 @@ class PageCopy {
     return `<<${parts.join(" ")}>>`;
   }
 
-  /** The body of one copied object: a stream with its bytes as the file holds them, decrypted (its `/Length` written
-   *  again, its filters kept), or any other value. */
-  private body(ref: PdfReference): Uint8Array[] {
+  /** One copied object, numbered: a stream with its bytes as the file holds them, decrypted (its `/Length` written
+   *  again, its filters kept), or any other value. As few chunks as can be: one, or three for a stream. */
+  private object(number: number, ref: PdfReference): Uint8Array[] {
     const value = this.doc.resolve(ref);
-    if (value?.kind !== "stream") return [encoder.encode(this.value(value ?? { kind: "null" }))];
+    if (value?.kind !== "stream")
+      return [encoder.encode(`${number} 0 obj\n${this.value(value ?? { kind: "null" })}\nendobj\n`)];
     const stream: PdfStream = value;
     const data = this.doc.readRawStreamBytes(stream);
     const dictionary = this.dictionary(stream.dictionary, new Set(["Length"]));
     return [
-      encoder.encode(`${dictionary.slice(0, -2)} /Length ${data.length}>>\nstream\n`),
+      encoder.encode(`${number} 0 obj\n${dictionary.slice(0, -2)} /Length ${data.length}>>\nstream\n`),
       data,
-      encoder.encode("\nendstream"),
+      encoder.encode("\nendstream\nendobj\n"),
     ];
   }
 
@@ -142,25 +146,28 @@ class PageCopy {
     const chunks: Uint8Array[] = [encoder.encode("%PDF-1.7\n%âãÏÓ\n")];
     let offset = chunks[0]!.length;
     const offsets = new Map<number, number>();
-    const emit = (number: number, body: readonly Uint8Array[]): void => {
+    const emit = (number: number, object: readonly Uint8Array[]): void => {
       offsets.set(number, offset);
-      for (const chunk of [encoder.encode(`${number} 0 obj\n`), ...body, encoder.encode("\nendobj\n")]) {
+      for (const chunk of object) {
         chunks.push(chunk);
         offset += chunk.length;
       }
     };
-    emit(1, [encoder.encode("<</Type /Catalog /Pages 2 0 R>>")]);
-    emit(2, [
-      encoder.encode(
-        `<</Type /Pages /Kids [${pageNumbers.map((n) => `${n} 0 R`).join(" ")}] /Count ${pageNumbers.length}>>`,
-      ),
-    ]);
-    pageNumbers.forEach((number, index) => emit(number, [encoder.encode(pageBodies[index])]));
+    const plain = (number: number, body: string): Uint8Array[] => [
+      encoder.encode(`${number} 0 obj\n${body}\nendobj\n`),
+    ];
+    emit(1, plain(1, "<</Type /Catalog /Pages 2 0 R>>"));
+    emit(
+      2,
+      plain(2, `<</Type /Pages /Kids [${pageNumbers.map((n) => `${n} 0 R`).join(" ")}] /Count ${pageNumbers.length}>>`),
+    );
+    pageNumbers.forEach((number, index) => emit(number, plain(number, pageBodies[index]!)));
     // Breadth first: each referenced object once, under the number it was given when first met. Read by index, never
     // `shift`: the queue grows while it is read, and `shift` made the copy quadratic (200 000 references: 53 s, 03/12/2026).
     for (let index = 0; index < this.queue.length; index++) {
       const next = this.queue[index]!;
-      emit(this.numbers.get(formatReferenceKey(next))!, this.body(next));
+      const number = this.numbers.get(formatReferenceKey(next))!;
+      emit(number, this.object(number, next));
     }
 
     const size = this.nextNumber;
