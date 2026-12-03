@@ -13,14 +13,10 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // ---- What differs from one repository to the next ----
 
-/** The free names the examples use without defining them, typed from the package. `yourModel` takes the bytes: a
- *  snippet that hands it the whole `{ bytes, mimeType }` slice fails. */
+/** The free names the examples use without defining them, typed from the package. */
 const PREAMBLE = `
-import type { PageText, PageTextReader } from "pdf-skryba/light";
 declare global {
   const bytes: Uint8Array;
-  const vision: PageTextReader;
-  const yourModel: (bytes: Uint8Array, languages?: string[]) => Promise<PageText[]>;
   const myPublishedTexts: string[];
   const extractPdf: typeof import("pdf-skryba").extractPdf;
 }
@@ -84,10 +80,13 @@ function publicEntries(): Map<string, string> {
 
 const slash = (path: string): string => path.replace(/\\/g, "/");
 
-/** Type-checks every block in one program; returns the formatted diagnostics of each, by block index. */
-function typeCheck(blocks: readonly Block[]): string[][] {
+/** Type-checks every block in one program; returns the formatted diagnostics of each, by block index, and the preamble's own:
+ *  a preamble that does not compile types its free names as errors, and a block using them would pass unseen (03/12/2026: it
+ *  still imported two types the package had dropped). The preamble is a `.ts` file, not a `.d.ts`: `skipLibCheck` leaves a
+ *  declaration file unchecked, and a dropped import planted in it stayed green. */
+function typeCheck(blocks: readonly Block[]): { blocks: string[][]; preamble: string[] } {
   const virtualDir = slash(join(ROOT, "readme-examples.virtual"));
-  const files = new Map<string, string>([[`${virtualDir}/preamble.d.ts`, PREAMBLE]]);
+  const files = new Map<string, string>([[`${virtualDir}/preamble.ts`, PREAMBLE]]);
   // `export {}` makes every block a module: its own names shadow the preamble's, and top-level await is allowed.
   const blockFile = (block: Block): string => `${virtualDir}/block-${block.index}.${block.lang}`;
   for (const block of blocks) files.set(blockFile(block), `${block.code}\nexport {};\n`);
@@ -116,14 +115,18 @@ function typeCheck(blocks: readonly Block[]): string[][] {
     return text === undefined ? getSourceFile(name, version, ...rest) : ts.createSourceFile(name, text, version);
   };
   const program = ts.createProgram([...files.keys()], options, host);
-  return blocks.map((block) => {
-    const file = program.getSourceFile(blockFile(block));
-    if (file === undefined) return ["the block was not compiled"];
+  const diagnosticsOf = (name: string): string[] => {
+    const file = program.getSourceFile(name);
+    if (file === undefined) return ["the file was not compiled"];
     return [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)].map((diagnostic) => {
       const line = diagnostic.start === undefined ? 0 : file.getLineAndCharacterOfPosition(diagnostic.start).line;
       return `line ${line + 1}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`;
     });
-  });
+  };
+  return {
+    blocks: blocks.map((block) => diagnosticsOf(blockFile(block))),
+    preamble: diagnosticsOf(`${virtualDir}/preamble.ts`),
+  };
 }
 
 interface Run {
@@ -165,9 +168,14 @@ const BLOCKS = codeBlocks(README);
 
 describe("README examples", () => {
   let diagnostics: string[][] = [];
+  let preambleDiagnostics: string[] = [];
   beforeAll(() => {
-    diagnostics = typeCheck(BLOCKS);
+    ({ blocks: diagnostics, preamble: preambleDiagnostics } = typeCheck(BLOCKS));
   }, 120_000);
+
+  it("the preamble that types the examples' free names compiles itself", () => {
+    expect(preambleDiagnostics).toEqual([]);
+  });
 
   it(`finds the ${EXPECTED_BLOCKS} ts/js blocks of the README`, () => {
     expect(BLOCKS).toHaveLength(EXPECTED_BLOCKS);
@@ -203,7 +211,7 @@ describe("README complete example, run", () => {
     ]);
   });
 
-  it("refuses a full scan without an AI reading, with its code and exit code 1", async () => {
+  it("refuses a full scan, with its code and exit code 1", async () => {
     const run = await runExample(example?.code ?? "", [join(ROOT, "fixtures/pdf/05c-Scan-Illisible.pdf")]);
     expect(run.logs).toEqual([]);
     expect(run.errors).toEqual([["refused: SCANNED_PDF"]]);

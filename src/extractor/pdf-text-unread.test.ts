@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReaderError } from "doc-ir";
 import { MAX_NOTICE_PAGE_RANGES } from "doc-ir/internal";
 import type { DocumentNotice, PdfTextUnreadReason } from "doc-ir";
-import type { PageTextReader } from "./pdf-fake-page-text-reader.test.support";
+import type { ReplacementSource } from "./fake-replacement-source.test.support";
 
 const state = vi.hoisted(() => ({
   /** The error thrown on a page whose glyphs spell `FAILME`, or none. */
@@ -159,15 +159,15 @@ describe("pdf-text-unread: the reading says which pages lost their text", () => 
     expect(JSON.stringify(result.pages[0])).toContain("horizontal");
   }, 60_000);
 
-  it("pages the AI reading replaced leave the notice; the others stay", async () => {
+  it("pages a reading elsewhere replaced leave the notice; the others stay", async () => {
     state.failure = () => new Error("boom");
     // One page is sent (the page without text): one answer.
-    const vision: PageTextReader = {
-      readPages: () => Promise.resolve([{ text: "Read by the model", confidence: 0.99 }]),
+    const elsewhere: ReplacementSource = {
+      readPages: () => Promise.resolve([{ text: "Read elsewhere" }]),
     };
-    const withAi = await extractPdfReplacingPages(await threePages([2]), vision, { canUseOcr: true });
-    expect(unreadOf(withAi.notices)).toEqual([]);
-    const without = await extractPdfReplacingPages(await threePages([2]), vision, { canUseOcr: false });
+    const replaced = await extractPdfReplacingPages(await threePages([2]), elsewhere, { shouldReplacePages: true });
+    expect(unreadOf(replaced.notices)).toEqual([]);
+    const without = await extractPdfReplacingPages(await threePages([2]), elsewhere, { shouldReplacePages: false });
     expect(unreadOf(without.notices)).toEqual([
       { kind: "pdf-text-unread", reason: "unexpected", count: 1, pages: [{ from: 2, to: 2 }], more: 0 },
     ]);
@@ -175,10 +175,10 @@ describe("pdf-text-unread: the reading says which pages lost their text", () => 
 });
 
 // 17/11/2026: « on doit bien distinguer illisible et scan, mais on ne publie pas un fichier illisible ». An unread page is
-// never a scan; a PDF where, after the reading (the AI's included), NO page gave text and at least one page is unread is
+// never a scan; a PDF where, after the reading (replaced pages included), NO page gave text and at least one page is unread is
 // refused as a file that could not be read; a PDF partly unread is published with its notice; a scan alone keeps its rules.
 describe("a PDF no page of which could be read is refused as unreadable, never as a scan", () => {
-  const notAsked: PageTextReader = { readPages: () => Promise.reject(new Error("not asked")) };
+  const notAsked: ReplacementSource = { readPages: () => Promise.reject(new Error("not asked")) };
   const outcomeOf = (promise: Promise<unknown>) =>
     promise.then(
       () => ({ published: true }),
@@ -189,12 +189,15 @@ describe("a PDF no page of which could be read is refused as unreadable, never a
     );
 
   it.each([
-    ["the AI off (the sync, `pdf-skryba` by default)", { canUseOcr: false }],
-    ["the AI off and scans published as images (the upload)", { canUseOcr: false, shouldReturnScansAsImages: true }],
+    ["no replacement (`pdf-skryba` by default)", { shouldReplacePages: false }],
+    [
+      "no replacement and scans published as images (the upload)",
+      { shouldReplacePages: false, shouldReturnScansAsImages: true },
+    ],
   ] as const)(
     "🔴 every page unread, %s: refused EXTRACT_FAILED, never SCANNED_PDF",
     async (_name, opts) => {
-      // Failure values: `SCANNED_PDF` with 0 scanned pages (AI off), or published as empty tabs (upload).
+      // Failure values: `SCANNED_PDF` with 0 scanned pages (no replacement), or published as empty tabs (upload).
       expect(
         await outcomeOf(extractPdfReplacingPages(await pdfWithVerticalPages(3, [1, 2, 3]), notAsked, opts)),
       ).toEqual({
@@ -207,30 +210,34 @@ describe("a PDF no page of which could be read is refused as unreadable, never a
   it("🔴 pages without any text (scans) beside unread pages, no page read: refused EXTRACT_FAILED, not published as images", async () => {
     const bytes = await pdfWithUnreadPages(3, { vertical: [1], textless: [2, 3] });
     expect(
-      await outcomeOf(extractPdfReplacingPages(bytes, notAsked, { canUseOcr: false, shouldReturnScansAsImages: true })),
+      await outcomeOf(
+        extractPdfReplacingPages(bytes, notAsked, { shouldReplacePages: false, shouldReturnScansAsImages: true }),
+      ),
     ).toEqual({
       code: "EXTRACT_FAILED",
     });
-    expect(await outcomeOf(extractPdfReplacingPages(bytes, notAsked, { canUseOcr: false }))).toEqual({
+    expect(await outcomeOf(extractPdfReplacingPages(bytes, notAsked, { shouldReplacePages: false }))).toEqual({
       code: "EXTRACT_FAILED",
     });
   }, 60_000);
 
-  it("witness: a scan alone keeps its rules — published as images by the upload, refused « needs the AI » by the sync", async () => {
+  it("witness: a scan alone keeps its rules — published as images by the upload, refused as a scan by default", async () => {
     const bytes = await pdfWithUnreadPages(3, { textless: [1, 2, 3] });
     const asImages = await extractPdfReplacingPages(bytes, notAsked, {
-      canUseOcr: false,
+      shouldReplacePages: false,
       shouldReturnScansAsImages: true,
     });
     expect(asImages.scannedPages).toBe(3);
-    expect(await outcomeOf(extractPdfReplacingPages(bytes, notAsked, { canUseOcr: false }))).toEqual({
+    expect(await outcomeOf(extractPdfReplacingPages(bytes, notAsked, { shouldReplacePages: false }))).toEqual({
       code: "SCANNED_PDF",
       scannedPageCount: 3,
     });
   }, 60_000);
 
   it("witness: one page read beside unread pages is published, with the notice, and no page of it counts as scanned", async () => {
-    const read = await extractPdfReplacingPages(await pdfWithVerticalPages(3, [1, 2]), notAsked, { canUseOcr: false });
+    const read = await extractPdfReplacingPages(await pdfWithVerticalPages(3, [1, 2]), notAsked, {
+      shouldReplacePages: false,
+    });
     expect(unreadOf(read.notices)).toEqual([
       { kind: "pdf-text-unread", reason: "unsupported", count: 2, pages: [{ from: 1, to: 2 }], more: 0 },
     ]);
@@ -243,12 +250,14 @@ describe("a PDF no page of which could be read is refused as unreadable, never a
     expect(read.documentFacts.scannedPageIndices ?? []).toEqual([]);
   }, 60_000);
 
-  it("every page unread, the AI on and reading them: published, the AI's text counts as read", async () => {
-    const vision: PageTextReader = {
-      readPages: () => Promise.resolve([1, 2, 3].map(() => ({ text: "Read by the model", confidence: 0.99 }))),
+  it("every page unread and read elsewhere: published, the replacing text counts as read", async () => {
+    const elsewhere: ReplacementSource = {
+      readPages: () => Promise.resolve([1, 2, 3].map(() => ({ text: "Read elsewhere" }))),
     };
-    const read = await extractPdfReplacingPages(await pdfWithVerticalPages(3, [1, 2, 3]), vision, { canUseOcr: true });
-    expect(JSON.stringify(read.document)).toContain("Read by the model");
+    const read = await extractPdfReplacingPages(await pdfWithVerticalPages(3, [1, 2, 3]), elsewhere, {
+      shouldReplacePages: true,
+    });
+    expect(JSON.stringify(read.document)).toContain("Read elsewhere");
     expect(unreadOf(read.notices)).toEqual([]);
   }, 60_000);
 });
@@ -351,7 +360,7 @@ describe("pdfTextUnreadNotices: the folding, a pure unit", () => {
 // published, raises no `font` notice. The layer page is the real fixture `12-Archive-OCR-Ancien.pdf` (one page).
 describe("a scan with an OCR layer: unread pages are not scans, its never-published layer says no font", () => {
   const archive = () => new Uint8Array(readFileSync("fixtures/pdf/12-Archive-OCR-Ancien.pdf"));
-  const notAsked: PageTextReader = { readPages: () => Promise.reject(new Error("not asked")) };
+  const notAsked: ReplacementSource = { readPages: () => Promise.reject(new Error("not asked")) };
   /** The PDF `first`'s pages, then `rest`'s. */
   const joined = async (first: Uint8Array, rest: Uint8Array): Promise<Uint8Array> => {
     const doc = await PDFDocument.load(first);
@@ -388,12 +397,12 @@ describe("a scan with an OCR layer: unread pages are not scans, its never-publis
   it("🔴 its unread pages count in no scanned figure: not in the refusal, not in the row", async () => {
     // Failure value: 3, every page of the scan, the two unread ones included.
     const bytes = await joined(archive(), await pdfWithVerticalPages(2, [1, 2]));
-    await expect(extractPdfReplacingPages(bytes, notAsked, { canUseOcr: false })).rejects.toMatchObject({
+    await expect(extractPdfReplacingPages(bytes, notAsked, { shouldReplacePages: false })).rejects.toMatchObject({
       code: "SCANNED_PDF",
       scannedPageCount: 1,
     });
     expect(
-      (await extractPdfReplacingPages(bytes, notAsked, { canUseOcr: false, shouldReturnScansAsImages: true }))
+      (await extractPdfReplacingPages(bytes, notAsked, { shouldReplacePages: false, shouldReturnScansAsImages: true }))
         .scannedPages,
     ).toBe(1);
   }, 60_000);

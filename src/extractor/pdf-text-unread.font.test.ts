@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DocumentNotice } from "doc-ir";
 import type { PdfTextUnreadReason as PdfLightReason } from "../lib/pdf-light";
-import type { PageTextReader } from "./pdf-fake-page-text-reader.test.support";
+import type { ReplacementSource } from "./fake-replacement-source.test.support";
 
 const CLIENT_MARKER = "uniqclientmarkerfromthefont";
 
@@ -237,14 +237,16 @@ describe("pdf-text-unread, reason `font`: a font that cannot be read loses its w
     ]);
   }, 60_000);
 
-  it("a page whose only text is in that font, read by the AI, leaves the notice; without the AI it stays", async () => {
-    const vision: PageTextReader = {
-      readPages: () => Promise.resolve([{ text: "Read by the model", confidence: 0.99 }]),
+  it("a page whose only text is in that font, read elsewhere, leaves the notice; without the replacement it stays", async () => {
+    const elsewhere: ReplacementSource = {
+      readPages: () => Promise.resolve([{ text: "Read elsewhere" }]),
     };
     const bytes = await twoFonts(3, [2], "failing-table", "shown", false);
-    expect(unreadOf((await extractPdfReplacingPages(bytes, vision, { canUseOcr: true })).notices)).toEqual([]);
-    expect(unreadOf((await extractPdfReplacingPages(bytes, vision, { canUseOcr: false })).notices)).toEqual([
-      { kind: "pdf-text-unread", reason: "font", count: 1, pages: [{ from: 2, to: 2 }], more: 0 },
-    ]);
+    expect(unreadOf((await extractPdfReplacingPages(bytes, elsewhere, { shouldReplacePages: true })).notices)).toEqual(
+      [],
+    );
+    expect(unreadOf((await extractPdfReplacingPages(bytes, elsewhere, { shouldReplacePages: false })).notices)).toEqual(
+      [{ kind: "pdf-text-unread", reason: "font", count: 1, pages: [{ from: 2, to: 2 }], more: 0 }],
+    );
   }, 60_000);
 });

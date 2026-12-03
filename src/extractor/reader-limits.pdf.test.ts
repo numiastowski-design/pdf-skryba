@@ -5,9 +5,9 @@ import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
 import { ReaderError } from "doc-ir";
-import type { PageText } from "./pdf-fake-page-text-reader.test.support";
+import type { ReplacementText } from "./fake-replacement-source.test.support";
 import { extractPdf } from "./pdf";
-import { FakePageTextReader } from "./pdf-fake-page-text-reader.test.support";
+import { FakeReplacementSource } from "./fake-replacement-source.test.support";
 import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -67,17 +67,19 @@ describe("pdf — the page limit is the limit it is given", () => {
     expect((await extractPdf(bytes, "en", { pageLimit: Infinity, limits: { pageLimit: 2 } })).pages).toHaveLength(3);
   });
 
-  it("the OCR-capable entry takes the same limits", async () => {
+  it("the entry with replaced pages takes the same limits", async () => {
     const bytes = await pagesPdf(3);
-    const vision = {
+    const elsewhere = {
       recognize: async () => {
-        throw new Error("no OCR here");
+        throw new Error("no reading here");
       },
     } as unknown as Parameters<typeof extractPdfReplacingPages>[1];
-    expect(await refusal(() => extractPdfReplacingPages(bytes, vision, { limits: { pageLimit: 2 } }))).toMatchObject({
-      code: "DOCUMENT_TOO_MANY_PAGES",
-    });
-    expect((await extractPdfReplacingPages(bytes, vision)).pageCount).toBe(3);
+    expect(await refusal(() => extractPdfReplacingPages(bytes, elsewhere, { limits: { pageLimit: 2 } }))).toMatchObject(
+      {
+        code: "DOCUMENT_TOO_MANY_PAGES",
+      },
+    );
+    expect((await extractPdfReplacingPages(bytes, elsewhere)).pageCount).toBe(3);
   });
 });
 
@@ -97,19 +99,19 @@ describe("pdf — the table caps are the limits it is given", () => {
     expect(limited.notices).toContainEqual({ kind: "table-withheld", count: 1 });
   });
 
-  // Review of 14/11/2026 (« keptNotices loses table-withheld »): after the AI read the scanned pages, only the loss notices were composed
+  // Review of 14/11/2026 (« keptNotices loses table-withheld »): after the scanned pages were read elsewhere, only the loss notices were composed
   // again, so a table withheld on a page kept as digital went unsaid.
-  it("a table withheld on a digital page is still said after the AI read the document's scanned page", async () => {
+  it("a table withheld on a digital page is still said after the document's scanned page was read elsewhere", async () => {
     const doc = await PDFDocument.load(await gridPdf(3, 2));
     const scanned = await PDFDocument.load(readFileSync(join(here, "../../fixtures/pdf/05c-Scan-Illisible.pdf")));
     const [scanPage] = await doc.copyPages(scanned, [0]);
     doc.addPage(scanPage);
-    const vision = new (class extends FakePageTextReader {
-      override async readPages(): Promise<PageText[]> {
-        return [{ text: "read", confidence: 0.95 }];
+    const elsewhere = new (class extends FakeReplacementSource {
+      override async readPages(): Promise<ReplacementText[]> {
+        return [{ text: "read" }];
       }
     })();
-    const result = await extractPdfReplacingPages(await doc.save(), vision, { limits: { tableRows: 2 } });
+    const result = await extractPdfReplacingPages(await doc.save(), elsewhere, { limits: { tableRows: 2 } });
     expect(result.scannedPages).toBe(1);
     // FAILS WITH (notices composed again from the losses only): expected [] to deep equally contain { kind: 'table-withheld', count: 1 }.
     expect(result.notices ?? []).toContainEqual({ kind: "table-withheld", count: 1 });

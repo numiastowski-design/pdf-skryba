@@ -109,7 +109,7 @@ describe("extractPdf (real corpus fixture)", () => {
       ["Résultat net (k€)", "612", "701", "+14,5 %"],
       ["Effectif moyen", "298", "326", "+9,4 %"],
     ]);
-    expect(table.rows[0]!.cells.every((c) => c.header)).toBe(true); // first row = header, the no-AI default
+    expect(table.rows[0]!.cells.every((c) => c.header)).toBe(true); // first row = header, the default
     expect(table.rows.slice(1).every((row) => row.cells.every((c) => !c.header))).toBe(true);
   });
 });
@@ -156,7 +156,7 @@ describe("extractPdf — table rendering (first regime, synthetic pdf-lib fixtur
 
     const table = blocks[1] as Extract<IRBlock, { kind: "table" }>;
     expect(table.rows).toHaveLength(2);
-    expect(table.rows[0]?.cells[0]?.header).toBe(true); // first row = header, the sane no-AI default
+    expect(table.rows[0]?.cells[0]?.header).toBe(true); // first row = header, the sane default
     const cellText = (r: number, c: number) => {
       const b = table.rows[r]?.cells[c]?.blocks[0];
       return b?.kind === "paragraph" ? b.inlines[0]?.text : undefined;
