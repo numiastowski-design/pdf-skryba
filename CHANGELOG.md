@@ -11,6 +11,15 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [Unreleased]
+
+### Fixed
+
+- `copyPdfPages` writes a reference to an object the file does not have as `null` in place (ISO 32000-1 §7.3.10),
+  instead of making an object for it. The objects copied are now among those the file has, which the reader already
+  bounds; a hostile file naming millions of missing objects ran the copy out of memory. Each object is written in one
+  chunk (three for a stream) instead of at least three.
+
 ## [3.1.1] - 2026-12-03
 
 ### Fixed
