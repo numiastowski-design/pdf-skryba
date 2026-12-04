@@ -99,6 +99,8 @@ const MAX_CORRIDORS = 200;
  *  (`page-columns.fixtures` in the extractor: the densest page seen, d55 p26, spent 336 541 on 04/12/2026). */
 export const MAX_COLUMN_WORK = 20_000_000;
 const EDGE_SLACK_PT = 0.5;
+/** Above this share of the page, a table region is the page itself, not a table (as `pdf-visible-marks.ts#BACKGROUND_SHARE`). */
+const PAGE_WIDE_SHARE = 0.8;
 
 const NONE: PageColumns = { corridors: [], columns: [] };
 
@@ -314,7 +316,14 @@ function findChannels(
 /** The corridors and column lines of one page. A page past the bounds, or with no text, has none. */
 export function findPageColumns(input: ColumnsInput): PageColumns {
   const { page } = input;
-  const tables = input.tables.filter(hasFiniteEdges);
+  // A « table » over most of the page is no table to set aside (crop marks read as a page-wide grid, sd-4979761; a
+  // page-wide frame, dgf p2): as a page-wide fill is the paper. A real page-wide table keeps its borders, which block.
+  const pageArea = (page.xMax - page.xMin) * (page.yMax - page.yMin);
+  const tables = input.tables.filter((table) => {
+    if (!hasFiniteEdges(table)) return false;
+    const cut = cutTo(table, page);
+    return cut !== undefined && (cut.xMax - cut.xMin) * (cut.yMax - cut.yMin) <= PAGE_WIDE_SHARE * pageArea;
+  });
   const free = (box: ColumnBox): boolean => !tables.some((table) => inside(box, table));
   const texts: Obstacle[] = input.texts
     .filter((text) => hasFiniteEdges(text) && Number.isFinite(text.baseline) && free(text))

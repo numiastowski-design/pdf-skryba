@@ -237,3 +237,11 @@ describe("findPageColumns: a rule drawn in pieces stays whole (04/12/2026, annua
     expect(xs([...title, ...twoColumns, ...footer], pieces)).toEqual([]);
   });
 });
+
+describe("findPageColumns: a table region over most of the page is not set aside (04/12/2026, sd-4979761)", () => {
+  it("crop marks read as a page-wide grid do not erase the page's columns", () => {
+    const pageWide = mark("fill", -20, 17, 1204, 759);
+    // Failure value: [] (everything inside the « table » set aside, the two columns with it).
+    expect(xs([...title, ...twoColumns, ...footer], [], [pageWide])).toHaveLength(1);
+  });
+});

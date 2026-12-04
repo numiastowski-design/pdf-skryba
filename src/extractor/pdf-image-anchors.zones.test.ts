@@ -112,9 +112,9 @@ describe("readPageWithImages: inside a zone, boxed blocks do not split a cell (0
     ];
     const plan = createPagePlanReader({ cut: 270, all: [270], zones: [{ top: 800, bottom: 480, cuts: [270] }] });
     // Failure value: an empty two-cell table, then one small table per boxed block, the pictures in the wrong ones.
-    expect(
-      labels(readPageWithImages(page, anchors, plan, { layout: "rows", frames: frames }, toBlocks)),
-    ).toEqual(["table(7.Diversité+NOUS CÉLÉBRONS+gauche 0+gauche 1+image | image+8.Environnement+droite 0+droite 1)"]);
+    expect(labels(readPageWithImages(page, anchors, plan, { layout: "rows", frames: frames }, toBlocks))).toEqual([
+      "table(7.Diversité+NOUS CÉLÉBRONS+gauche 0+gauche 1+image | image+8.Environnement+droite 0+droite 1)",
+    ]);
   });
 });
 
