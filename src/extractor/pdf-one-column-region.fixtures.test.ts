@@ -138,11 +138,14 @@ describe("02-jvmalin (first 15 pages): the 38 one-column code boxes are publishe
     );
   });
 
-  it("🔴 no table remains on any page", () => {
+  it("🔴 no code box remains a table: the only tables are the contents list's columns (pages 2 to 4)", () => {
+    // Pages 2 to 4 hold the guide's contents list: its titles | page numbers read as two columns, a one-row table,
+    // ACCEPTED by the owner (04/12/2026, « tu peux laisser colonne »; the running header and footer join its cells,
+    // « pas bien grave »). Every other page keeps no table.
     // FAILS WITH: expected [ +0, +0, +0, +0, 3, 2, 2, 3, 2, …(6) ] to deeply equal [ Array(15) ]
     // (today, per page: 0 0 0 0 3 2 2 3 2 5 7 2 7 3 2 tables)
     expect(pages.map((page) => page.filter((b) => b.kind === "table").length)).toEqual(
-      Array.from({ length: 15 }, () => 0),
+      Array.from({ length: 15 }, (_, index) => (index >= 1 && index <= 3 ? 1 : 0)),
     );
   });
 

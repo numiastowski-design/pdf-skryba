@@ -82,3 +82,69 @@ describe("readPageWithImages: an image in a zone goes to the cell of its centre 
     ]);
   });
 });
+
+describe("readPageWithImages: inside a zone, boxed blocks do not split a cell (04/12/2026, booklet p13)", () => {
+  it("a column of boxed blocks and a picture stays one cell, read top to bottom, picture at its height", () => {
+    const page = [
+      run("7.Diversité", 60, 780, 180),
+      run("NOUS CÉLÉBRONS", 60, 750, 180),
+      run("gauche 0", 60, 700, 180),
+      run("gauche 1", 60, 688, 180),
+      run("8.Environnement", 290, 540, 200),
+      run("droite 0", 290, 500, 200),
+      run("droite 1", 290, 488, 200),
+    ];
+    const picture = (id: string, xMin: number, xMax: number, top: number, bottom: number) => ({
+      top,
+      bottom,
+      xMin,
+      xMax,
+      blocks: [{ kind: "image" as const, ref: { sha256: id, mimeType: "image/png" } }],
+    });
+    const anchors = [picture("mains", 290, 500, 760, 600), picture("salon", 60, 240, 640, 520)];
+    // Every text block drawn in its own box, as a Canva page does.
+    const frames = [
+      { top: 792, bottom: 776, left: 55, right: 245 },
+      { top: 762, bottom: 746, left: 55, right: 245 },
+      { top: 712, bottom: 684, left: 55, right: 245 },
+      { top: 552, bottom: 536, left: 285, right: 495 },
+      { top: 512, bottom: 484, left: 285, right: 495 },
+    ];
+    const plan = createPagePlanReader({ cut: 270, all: [270], zones: [{ top: 800, bottom: 480, cuts: [270] }] });
+    // Failure value: an empty two-cell table, then one small table per boxed block, the pictures in the wrong ones.
+    expect(
+      labels(readPageWithImages(page, anchors, plan, { layout: "rows", frames: frames }, toBlocks)),
+    ).toEqual(["table(7.Diversité+NOUS CÉLÉBRONS+gauche 0+gauche 1+image | image+8.Environnement+droite 0+droite 1)"]);
+  });
+});
+
+describe("readPageWithImages: a title is lifted above a zone only over running text (04/12/2026, booklet p13)", () => {
+  it("a column opened by a heading, its neighbour opened by a picture: the heading stays in its cell", () => {
+    const headingRun = { text: "7.Diversité", x: 60, y: 780, width: 180, height: 16, fontSize: 16 } as never;
+    const page = [
+      headingRun,
+      run("gauche 0", 60, 700, 180),
+      run("gauche 1", 60, 688, 180),
+      run("droite 0", 290, 500, 200),
+      run("droite 1", 290, 488, 200),
+    ];
+    const picture = {
+      top: 790,
+      bottom: 600,
+      xMin: 290,
+      xMax: 500,
+      blocks: [{ kind: "image" as const, ref: { sha256: "mains", mimeType: "image/png" } }],
+    };
+    const plan = createPagePlanReader({ cut: 270, all: [270], zones: [{ top: 800, bottom: 480, cuts: [270] }] });
+    const headings = (segment: { text: string; fontSize: number }[][]): IRBlock[] =>
+      segment.map((line) =>
+        line[0]!.fontSize >= 14
+          ? { kind: "heading", level: 2, inlines: [{ text: line.map((it) => it.text).join(" ") }] }
+          : { kind: "paragraph", inlines: [{ text: line.map((it) => it.text).join(" ") }] },
+      );
+    // Failure value: "7.Diversité" above the table (an image counted as running text).
+    expect(labels(readPageWithImages(page, [picture], plan, { layout: "rows" }, headings))).toEqual([
+      "table(7.Diversité+gauche 0+gauche 1 | image+droite 0+droite 1)",
+    ]);
+  });
+});

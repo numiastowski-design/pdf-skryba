@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { MAX_COLUMN_WORK } from "../layout/page-columns";
-import { detectPdfPageColumns, tableBoxes } from "./pdf-page-columns";
+import { declaredZones, detectPdfPageColumns, tableBoxes } from "./pdf-page-columns";
 import { readPdfSource } from "./pdf-source";
 import { detectPdfPageSignals, detectPdfTableGrids } from "./pdf-table-detector";
 
@@ -130,5 +130,20 @@ describe("the work bound leaves real pages far below it (counter-review, 04/12/2
     const spent = pages.map((page) => page.work ?? 0);
     // Failure value: a page past MAX_COLUMN_WORK / 10 (measured 336 541 on page 26, the bound is 20 000 000).
     expect(Math.max(...spent)).toBeLessThan(MAX_COLUMN_WORK / 10);
+  });
+});
+
+describe("declared zones: a zone is cut where the set of lines changes (04/12/2026, invoice 15)", () => {
+  it("a long line beside two shorter ones gives two zones, never the short lines cutting the long line's whole height", () => {
+    const zones = declaredZones([
+      { x: 258, top: 791, bottom: 416 },
+      { x: 378, top: 702, bottom: 416 },
+      { x: 473, top: 702, bottom: 416 },
+    ]);
+    // Failure value: one zone 416-791 cut at 258, 378 and 473 (the client block above split by 378).
+    expect(zones).toEqual([
+      { top: 791, bottom: 702, cuts: [258] },
+      { top: 702, bottom: 416, cuts: [258, 378, 473] },
+    ]);
   });
 });

@@ -7,7 +7,8 @@
  *
  *  The rules (set on drawings of twelve real pages, 04/12/2026):
  *  1. Everything VISIBLE counts: text, the visible part of images, stroke sides, fills. A drawn element loses 2 pt on each
- *     edge, never below its axis (a rule or a border stays a line); text keeps its box.
+ *     edge, never below its axis (a rule or a border stays a line), the pieces of one rule welded first; text keeps
+ *     its box.
  *  2. A corridor is a full-width white of at least 1 em (the page's median font size) AND at least twice the page's
  *     median line white (the white between a text line and the next one below it in its own column): the rows of a form
  *     or a table are not corridors. Below three such whites, 1 em alone decides. Tried then dropped: the median of the
@@ -119,6 +120,32 @@ const inside = (box: ColumnBox, region: ColumnBox): boolean =>
   box.xMax <= region.xMax + INSIDE_TABLE_PT &&
   box.yMin >= region.yMin - INSIDE_TABLE_PT &&
   box.yMax <= region.yMax + INSIDE_TABLE_PT;
+
+/** The pieces of one rule welded end to end, before the tolerance: a rule drawn in pieces, one per table column, would
+ *  otherwise lose the tolerance at every joint and open a hole right where a gutter lies (04/12/2026, annual report doc
+ *  17). Thin marks of one row (or one column) that touch become one; everything else is left as it is. */
+function weldedRules(marks: readonly ColumnMark[]): ColumnMark[] {
+  const isThin = (low: number, high: number): boolean => high - low <= 2 * DRAWN_TOLERANCE_PT;
+  const horizontal = marks.filter((m) => m.kind !== "image" && isThin(m.yMin, m.yMax) && !isThin(m.xMin, m.xMax));
+  const vertical = marks.filter((m) => m.kind !== "image" && isThin(m.xMin, m.xMax) && !isThin(m.yMin, m.yMax));
+  const rest = marks.filter((m) => !horizontal.includes(m) && !vertical.includes(m));
+  const weld = (pieces: readonly ColumnMark[], along: "x" | "y"): ColumnMark[] => {
+    const [lo, hi, acrossLo, acrossHi] =
+      along === "x" ? (["xMin", "xMax", "yMin", "yMax"] as const) : (["yMin", "yMax", "xMin", "xMax"] as const);
+    const sorted = [...pieces].sort((a, b) => a[acrossLo] - b[acrossLo] || a[lo] - b[lo]);
+    const out: ColumnMark[] = [];
+    for (const piece of sorted) {
+      const last = out[out.length - 1];
+      const sameRow = last !== undefined && Math.abs(last[acrossLo] - piece[acrossLo]) <= THIN_HALF_PT;
+      if (last !== undefined && sameRow && piece[lo] <= last[hi] + THIN_HALF_PT) {
+        last[hi] = Math.max(last[hi], piece[hi]);
+        last[acrossHi] = Math.max(last[acrossHi], piece[acrossHi]);
+      } else out.push({ ...piece });
+    }
+    return out;
+  };
+  return [...rest, ...weld(horizontal, "x"), ...weld(vertical, "y")];
+}
 
 /** One edge pair under the tolerance: trimmed by it, never below the axis. */
 function shrink(low: number, high: number): [number, number] {
@@ -297,15 +324,15 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
         ? []
         : [{ ...cut, kind: "text" as const, baseline: text.baseline, fontSize: text.fontSize }];
     });
-  const drawn: Obstacle[] = input.marks
-    .filter((mark) => hasFiniteEdges(mark) && free(mark))
-    .flatMap((mark) => {
+  const drawn: Obstacle[] = weldedRules(input.marks.filter((mark) => hasFiniteEdges(mark) && free(mark))).flatMap(
+    (mark) => {
       const cut = cutTo(mark, page);
       if (cut === undefined) return [];
       const [xMin, xMax] = shrink(cut.xMin, cut.xMax);
       const [yMin, yMax] = shrink(cut.yMin, cut.yMax);
       return [{ xMin, xMax, yMin, yMax, kind: mark.kind === "image" ? ("image" as const) : ("other" as const) }];
-    });
+    },
+  );
   const blocks: Obstacle[] = tables.flatMap((table) => {
     const cut = cutTo(table, page);
     return cut === undefined ? [] : [{ ...cut, kind: "other" as const }];

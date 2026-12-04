@@ -75,17 +75,28 @@ export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: P
   });
 }
 
-/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): the tallest line makes a zone, the
- *  lines that overlap it join its cuts. Written limit: a shorter line inside a zone cuts the zone's whole height (nested
- *  columns are not built). */
+/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): the page cut, top to bottom, where
+ *  the set of lines changes; each slice holds the lines that cover it, neighbouring slices with the same lines are one
+ *  zone. A short line beside a long one thus makes its own zone and never cuts the long line's whole height (invoice
+ *  15: the line between the price columns split the client block above them). Tried then dropped: the tallest line
+ *  making a zone that every overlapping line joined. */
 export function declaredZones(columns: readonly ColumnLine[]): DeclaredZone[] {
-  const zones: { top: number; bottom: number; cuts: number[] }[] = [];
-  for (const line of [...columns].sort((a, b) => b.top - b.bottom - (a.top - a.bottom) || a.x - b.x)) {
-    const zone = zones.find((candidate) => line.top > candidate.bottom && line.bottom < candidate.top);
-    if (zone === undefined) zones.push({ top: line.top, bottom: line.bottom, cuts: [line.x] });
-    else zone.cuts.push(line.x);
+  const edges = [...new Set(columns.flatMap((line) => [line.top, line.bottom]))].sort((a, b) => b - a);
+  const zones: DeclaredZone[] = [];
+  for (let index = 0; index + 1 < edges.length; index += 1) {
+    const top = edges[index]!;
+    const bottom = edges[index + 1]!;
+    const cuts = columns
+      .filter((line) => line.top >= top && line.bottom <= bottom)
+      .map((line) => line.x)
+      .sort((a, b) => a - b);
+    if (cuts.length === 0) continue;
+    const last = zones[zones.length - 1];
+    if (last !== undefined && last.bottom === top && last.cuts.join() === cuts.join())
+      zones[zones.length - 1] = { ...last, bottom };
+    else zones.push({ top, bottom, cuts });
   }
-  return zones.map((zone) => ({ ...zone, cuts: [...zone.cuts].sort((a, b) => a - b) }));
+  return zones;
 }
 
 /** The columns of every page of a PDF, from its bytes: for tests and drawing tools. */

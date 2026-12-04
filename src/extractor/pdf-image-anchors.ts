@@ -294,6 +294,8 @@ interface RowExtras {
   readonly framed: FramedBlocks;
   readonly frames: readonly ContainerBox[];
   readonly figuresUnder: (bands: readonly PdfTextRun[][][]) => IRBlock[];
+  /** The declared zone a band was read in (`pdf-zone-images.ts#cellOfLines`); undefined on a page without zones. */
+  readonly zoneOf?: (band: PdfTextRun[][]) => number | undefined;
 }
 
 /** What the figures of a column table need: the cuts and the band centres of the page, the overflowing images still to
@@ -522,18 +524,31 @@ const rowBlocks = (
     for (const fragment of lines.flat()) if (fragment.text.trim().length > 0 && fragment.x < left) left = fragment.x;
     return cuts.filter((cut) => cut <= left).length;
   };
-  return groupIntoRows(run.bands, findColumn).flatMap((bands) => renderRow(bands, toBlocks, extras, bandLayout));
+  return groupIntoRows(run.bands, findColumn, extras.zoneOf).flatMap((bands) =>
+    renderRow(bands, toBlocks, extras, bandLayout),
+  );
 };
 
-/** The bands of a run grouped into table rows: a band whose column does not rise above the previous one's opens the
- *  next row. */
+/** The bands of a run grouped into table rows: on declared zones, one row per zone; otherwise a band whose column does
+ *  not rise above the previous one's opens the next row. */
 const groupIntoRows = (
   bands: readonly PdfTextRun[][][],
   findColumn: (lines: PdfTextRun[][]) => number,
+  zoneOf?: (band: PdfTextRun[][]) => number | undefined,
 ): PdfTextRun[][][][] => {
   const rows: PdfTextRun[][][][] = [];
   let previous = Number.POSITIVE_INFINITY;
+  let previousZone: number | undefined;
   for (const band of bands) {
+    const zone = zoneOf?.(band);
+    if (zone !== undefined) {
+      if (rows.length > 0 && zone === previousZone) rows[rows.length - 1]!.push(band);
+      else rows.push([band]);
+      previousZone = zone;
+      previous = Number.POSITIVE_INFINITY;
+      continue;
+    }
+    previousZone = undefined;
     const column = findColumn(band);
     if (column > previous) rows[rows.length - 1]!.push(band);
     else rows.push([band]);
@@ -586,8 +601,8 @@ const liftZoneTitle = (cells: readonly { blocks: IRBlock[] }[]): IRBlock | undef
   const isZoneTitle =
     first?.kind === "heading" &&
     cells[0]!.blocks.length > 1 &&
-    neighbourFirst !== undefined &&
-    neighbourFirst.kind !== "heading";
+    // Running text, as the rule says: a picture opening the neighbour is no running text (04/12/2026, booklet p13).
+    neighbourFirst?.kind === "paragraph";
   return isZoneTitle ? cells[0]!.blocks.shift() : undefined;
 };
 
@@ -806,7 +821,11 @@ function readColumnsWithImages(
       : blocks;
   };
   const extras: RowExtras = {
-    framed: rendering.framed ?? DEFAULT_FRAMED_BLOCKS,
+    // Inside declared zones a cell is read whole: a boxed block (a Canva page draws every text block in a box) neither
+    // leaves its cell nor splits it, and the cell's pictures go in at their height (04/12/2026, booklet p13: one small
+    // table per boxed block, the pictures in the first one).
+    framed: zones.length > 0 ? "flat" : (rendering.framed ?? DEFAULT_FRAMED_BLOCKS),
+    ...(zones.length > 0 ? { zoneOf: (band: PdfTextRun[][]) => cellOfLines(zones, band)?.zone } : {}),
     frames: rendering.frames ?? [],
     figuresUnder: (bands) =>
       figuresUnder(bands, {

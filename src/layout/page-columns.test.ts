@@ -228,3 +228,12 @@ describe("findPageColumns: a column next to a bulleted column (own review, 04/12
     expect(columns.map((column) => Math.round(column.x))).toEqual([275]);
   });
 });
+
+describe("findPageColumns: a rule drawn in pieces stays whole (04/12/2026, annual report doc 17)", () => {
+  it("two abutting pieces of one rule still cut the gutter at their joint", () => {
+    // A financial table ruled in pieces, one per column: 50-275 then 275-500, the joint right in the gutter.
+    const pieces = [mark("fill", 50, 600, 275, 600.4), mark("fill", 275, 600, 500, 600.4)];
+    // Failure value: one column through the joint (the 2 pt tolerance trimmed both ends, opening a 4 pt hole).
+    expect(xs([...title, ...twoColumns, ...footer], pieces)).toEqual([]);
+  });
+});
