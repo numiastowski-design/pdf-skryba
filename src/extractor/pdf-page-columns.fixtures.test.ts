@@ -2,15 +2,13 @@
  *  written. Positive witnesses: a dense two-column brochure. Negative ones: bordered tables, a form, a chart, an annual
  *  report page.
  *
- *  WRITTEN LIMITS, locked below as they are (a lock is not a correct behaviour: it makes a future change seen):
- *  1. Borderless tables read as columns: `15-Facture-Libelle-Valeur.pdf` p1 (4 lines),
- *     `17-Tableau-Sans-Bordure-Cellules-Longues.pdf` p1 (1 line), `11-Brochure-Deux-Colonnes.pdf` p1 (1 line, in an
- *     « Étape | Règle » block). The detector only SUSPECTS a table there (origin `alignment-no-borders`) and gives no
- *     region, so nothing is set aside. No criterion separates them from a real column page. Measured 04/12/2026: the
- *     pages of a festival booklet, true column pages, also carry `alignment-no-borders`, and 4 of its 5 pages a repeated
- *     second line rhythm. Discriminant not defined: no rule is written.
- *  2. A contents list read as a column: `47-GrandSoissons-Deliberations-2022-PDFium.pdf` p3 (1 line, titles | page
- *     numbers), until contents lists are recognised. */
+ *  ACCEPTED, looked at and chosen by the owner on 04/12/2026: borderless tables and a contents list read as columns —
+ *  `15-Facture-Libelle-Valeur.pdf` p1 (4 lines: labels | values, price columns), `17-Tableau-Sans-Bordure-Cellules-
+ *  Longues.pdf` p1 (1 line), `11-Brochure-Deux-Colonnes.pdf` p1 (1 line, an « Étape | Règle » block),
+ *  `47-GrandSoissons-Deliberations-2022-PDFium.pdf` p3 (1 line, titles | page numbers). The detector only suspects a
+ *  table there (`alignment-no-borders`, no region) and no criterion separates them from a real column page (a festival
+ *  booklet carries the same signals). Known price: a cell that wraps shifts the facing values; a narrow screen stacks
+ *  the cells. Tried then dropped: a contents-list zone (a line ending in a page number, three in a row), one rule less. */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,37 +79,37 @@ describe("page columns on real pages", () => {
   });
 });
 
-describe("written limits of the page columns, locked as they are", () => {
+describe("borderless tables and contents lists read as columns, as chosen", () => {
   const origins = async (name: string, pageIndex: number) =>
     (await detectPdfTableGrids(new Uint8Array(readFileSync(join(here, "../../fixtures/pdf", name)))))
       .filter((grid) => grid.pageIndex === pageIndex)
       .map((grid) => ({ origin: grid.origin, hasRegion: grid.grid !== undefined }));
   const suspectedOnly = [{ origin: "alignment-no-borders", hasRegion: false }];
 
-  it("LIMIT: a borderless label / value invoice reads as four column lines (`15` p1)", async () => {
+  it("a borderless label / value invoice reads as four column lines (`15` p1)", async () => {
     const [page] = await columnsOf("15-Facture-Libelle-Valeur.pdf");
     expect(await origins("15-Facture-Libelle-Valeur.pdf", 0)).toEqual(suspectedOnly);
-    // The right reading would be no line: a table, no column.
+    // Failure value: [] (a rule that sets the suspected table aside, which the owner declined).
     expect(page?.columns).toHaveLength(4);
   });
 
-  it("LIMIT: a borderless table with long cells reads as one column line (`17` p1)", async () => {
+  it("a borderless table with long cells reads as one column line (`17` p1)", async () => {
     const [page] = await columnsOf("17-Tableau-Sans-Bordure-Cellules-Longues.pdf");
     expect(await origins("17-Tableau-Sans-Bordure-Cellules-Longues.pdf", 0)).toEqual(suspectedOnly);
-    // The right reading would be no line.
+    // Failure value: [] (the table or contents list set aside, which the owner declined).
     expect(page?.columns).toHaveLength(1);
   });
 
-  it("LIMIT: a borderless « Étape | Règle » block reads as one column line (`11` p1)", async () => {
+  it("a borderless « Étape | Règle » block reads as one column line (`11` p1)", async () => {
     const [page] = await columnsOf("11-Brochure-Deux-Colonnes.pdf");
     expect(await origins("11-Brochure-Deux-Colonnes.pdf", 0)).toEqual(suspectedOnly);
-    // The right reading would be no line.
+    // Failure value: [] (the table or contents list set aside, which the owner declined).
     expect(page?.columns).toHaveLength(1);
   });
 
-  it("LIMIT: a contents list reads as one column line, titles | page numbers (`47` p3)", async () => {
+  it("a contents list reads as one column line, titles | page numbers (`47` p3)", async () => {
     const pages = await columnsOf("47-GrandSoissons-Deliberations-2022-PDFium.pdf");
-    // The right reading would be no line.
+    // Failure value: [] (the table or contents list set aside, which the owner declined).
     expect(pages[2]?.columns).toHaveLength(1);
   });
 });
