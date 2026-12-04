@@ -1,6 +1,7 @@
 /** The columns of each page of a PDF, from our reader's output: the text runs, the visible marks of the page's one walk
  *  (`./pdf-table-detector.ts#walkPage`) and the table regions it found, handed to the geometry (`layout/page-columns.ts`).
- *  Decides: what a text run's box is for the columns, and how a table region becomes an opaque block in page space.
+ *  Decides: what a text run's box is for the columns, and which box a table region is (its outer boundaries, as the
+ *  detector gives them: no growth, no correction).
  *  NOT here: the column rules (`layout/page-columns.ts`), the rendering of columns (a later lot: nothing reads this yet
  *  but tests and drawing tools). */
 
@@ -27,10 +28,11 @@ function textBoxes(page: PdfSourcePage): ColumnText[] {
     }));
 }
 
-/** The table regions the detector found on a page, as boxes in page space. The grid's row boundaries are measured from
- *  the page's top (`fixtures` test: the region covers the table's own text). */
-function tableBoxes(signals: PdfPageSignals, pageIndex: number, page: PdfSourcePage): ColumnBox[] {
-  const top = (page.bottom ?? 0) + page.height;
+/** The table regions the detector found on a page, as boxes, exactly as given: a grid's boundaries are already in
+ *  default user space (y upwards), the space of the text runs and of the marks. Tried then dropped: reading the row
+ *  boundaries from the page's top, which put each region at the mirrored height, over another table or over prose
+ *  (`pdf-page-columns.fixtures.test.ts`). */
+export function tableBoxes(signals: PdfPageSignals, pageIndex: number): ColumnBox[] {
   return signals.grids
     .filter((grid) => grid.pageIndex === pageIndex)
     .flatMap((grid) => grid.regions ?? (grid.grid === undefined ? [] : [{ grid: grid.grid }]))
@@ -45,8 +47,8 @@ function tableBoxes(signals: PdfPageSignals, pageIndex: number, page: PdfSourceP
         xMax = Math.max(xMax, x);
       }
       for (const row of grid.rowBoundaries) {
-        yMin = Math.min(yMin, top - row);
-        yMax = Math.max(yMax, top - row);
+        yMin = Math.min(yMin, row);
+        yMax = Math.max(yMax, row);
       }
       return [{ xMin, xMax, yMin, yMax }];
     });
@@ -59,7 +61,7 @@ export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: P
     page: { xMin: 0, xMax: page.width, yMin: bottom, yMax: bottom + page.height },
     texts: textBoxes(page),
     marks: signals.visibleByPage.get(pageIndex) ?? [],
-    tables: tableBoxes(signals, pageIndex, page),
+    tables: tableBoxes(signals, pageIndex),
   });
 }
 

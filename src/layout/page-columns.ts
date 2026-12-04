@@ -2,8 +2,8 @@
  *  another, with content on both sides. Pure geometry on boxes, in default user space (y upwards).
  *  Decides: the corridors (full-width whites), the column lines (x, top, bottom), and which white is too narrow, too
  *  short or too lonely to be a column.
- *  NOT here: reading the PDF (the boxes come from `extractor/pdf-page-columns.ts`), the tables (set aside by the caller as
- *  opaque blocks), what a column becomes on the published page (the rendering, a later lot).
+ *  NOT here: reading the PDF (the boxes come from `extractor/pdf-page-columns.ts`), finding the tables (their regions
+ *  come from the caller and are used as given), what a column becomes on the published page (the rendering, a later lot).
  *
  *  The rules (set on drawings of twelve real pages, 04/12/2026):
  *  1. Everything VISIBLE counts: text, the visible part of images, stroke sides, fills. A drawn element loses 2 pt on each
@@ -18,6 +18,9 @@
  *  5. Each slice between two corridors it crosses has content on both sides; the line covers that content only.
  *  6. On each side, in the band up to the neighbouring line, two lines of text (distinct baselines) or an image.
  *  7. Each side is at least 40 pt wide.
+ *  8. A table region is one opaque block, exactly as given: the text and the marks inside it do not count on their own.
+ *     Tried then dropped: growing a region over the thin marks touching it, which only hid a region handed in at the
+ *     wrong height.
  *  Twin lines in one white keep the tallest, at its own x. */
 
 export interface ColumnBox {
@@ -68,9 +71,7 @@ export interface PageColumns {
  *   `MIN_WHITES`          3   fewer line whites make no median
  *   `LINE_LOOKAHEAD`    200   runs looked at below a run to find the next line of its column
  *   `MIN_SIDE_PT`        40   as `gutter.ts#MIN_COLUMN_PT`: a bullet (5 pt) is no column, the narrowest real one is 142
- *   `SAME_BASELINE_PT`    2   two sizes on one line are one line
- *   `TABLE_REACH_PT`      3   a table region reaches its own border, which the detector may stop short of (d55 p30)
- *   `TABLE_GROWTH_ROUNDS` 8   sides of a border chained one to the next */
+ *   `SAME_BASELINE_PT`    2   two sizes on one line are one line */
 const DRAWN_TOLERANCE_PT = 2;
 const THIN_HALF_PT = 0.5;
 const MEDIAN_WHITE_RATIO = 2;
@@ -78,8 +79,6 @@ const MIN_WHITES = 3;
 const LINE_LOOKAHEAD = 200;
 const MIN_SIDE_PT = 40;
 const SAME_BASELINE_PT = 2;
-const TABLE_REACH_PT = 3;
-const TABLE_GROWTH_ROUNDS = 8;
 /** Bounds against a hostile page: past these, the page has no column and reads as before. */
 export const MAX_COLUMN_OBSTACLES = 20_000;
 const MAX_CORRIDORS = 200;
@@ -116,39 +115,6 @@ function shrink(low: number, high: number): [number, number] {
   if (high - low > 2 * DRAWN_TOLERANCE_PT) return [low + DRAWN_TOLERANCE_PT, high - DRAWN_TOLERANCE_PT];
   const middle = (low + high) / 2;
   return [middle - THIN_HALF_PT, middle + THIN_HALF_PT];
-}
-
-const isThin = (box: ColumnBox): boolean =>
-  box.xMax - box.xMin <= 2 * DRAWN_TOLERANCE_PT || box.yMax - box.yMin <= 2 * DRAWN_TOLERANCE_PT;
-
-/** Each table region grown over the thin marks that touch it (its own borders, stroked or drawn as thin fills), a bounded
- *  number of rounds: a border is a chain of sides. Never over an image or a thick fill (a photo touching a table must not
- *  be swallowed, nor the page after it). */
-function grownTables(tables: readonly ColumnBox[], marks: readonly ColumnMark[]): ColumnBox[] {
-  const borders = marks.filter((mark) => mark.kind !== "image" && isThin(mark));
-  return tables.map((table) => {
-    const grown = { ...table };
-    for (let round = 0; round < TABLE_GROWTH_ROUNDS; round += 1) {
-      let hasGrown = false;
-      for (const mark of borders) {
-        const touches =
-          mark.xMin <= grown.xMax + TABLE_REACH_PT &&
-          mark.xMax >= grown.xMin - TABLE_REACH_PT &&
-          mark.yMin <= grown.yMax + TABLE_REACH_PT &&
-          mark.yMax >= grown.yMin - TABLE_REACH_PT;
-        const isInside =
-          mark.xMin >= grown.xMin && mark.xMax <= grown.xMax && mark.yMin >= grown.yMin && mark.yMax <= grown.yMax;
-        if (!touches || isInside) continue;
-        grown.xMin = Math.min(grown.xMin, mark.xMin);
-        grown.xMax = Math.max(grown.xMax, mark.xMax);
-        grown.yMin = Math.min(grown.yMin, mark.yMin);
-        grown.yMax = Math.max(grown.yMax, mark.yMax);
-        hasGrown = true;
-      }
-      if (!hasGrown) break;
-    }
-    return grown;
-  });
 }
 
 const median = (values: readonly number[]): number | undefined => {
@@ -386,7 +352,7 @@ function hasContent(boxes: readonly Obstacle[], from: number, to: number): boole
 /** The corridors and column lines of one page. A page past the bounds, or with no text, has none. */
 export function findPageColumns(input: ColumnsInput): PageColumns {
   const { page } = input;
-  const tables = grownTables(input.tables.filter(hasFiniteEdges), input.marks.filter(hasFiniteEdges));
+  const tables = input.tables.filter(hasFiniteEdges);
   const free = (box: ColumnBox): boolean => !tables.some((table) => inside(box, table));
   const texts: Obstacle[] = input.texts
     .filter((text) => hasFiniteEdges(text) && Number.isFinite(text.baseline) && free(text))
