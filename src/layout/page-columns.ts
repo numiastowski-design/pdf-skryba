@@ -19,7 +19,8 @@
  *     block counts here; rule 6 then asks for text or an image over the line's whole height); the line covers that
  *     content only. Then the line goes on, up and down, into a slice whose content holds in one column: nothing in it
  *     crosses this line or a line beside it (a block under one column, beside the other's blank; a title over several
- *     columns stops it). `./column-reach.ts`.
+ *     columns stops it). Before that, a line ends at a slice whose content crosses the place of another line that does
+ *     not reach it (festival p7: a box over the middle line). `./column-reach.ts`.
  *  6. On each side, in the band up to the neighbouring line, two lines of text (distinct baselines) or an image.
  *  7. Each side is at least 40 pt wide.
  *  8. A table region is one opaque block, exactly as given: the text and the marks inside it do not count on their own.

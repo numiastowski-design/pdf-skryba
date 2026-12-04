@@ -1,5 +1,6 @@
-/** HOW FAR A COLUMN LINE REACHES, once its candidates are found (`./page-columns.ts`): twins in one white keep one line,
- *  and a line goes on into a neighbouring slice whose content holds in one column.
+/** HOW FAR A COLUMN LINE REACHES, once its candidates are found (`./page-columns.ts`): twins in one white keep one line;
+ *  a line ends where content beside it crosses another line's place; it goes on into a neighbouring slice whose content
+ *  holds in one column.
  *  Decides: which candidate channels stay, and their first and last slices. NOT here: finding the channels, the corridors
  *  and slices (`./page-columns.ts`), the sides of a line (`./column-sides.ts`). */
 
@@ -71,7 +72,27 @@ export function extended(
       (box) => box.yMax > slice.bottom && box.yMin < slice.top && xs.some((x) => box.xMin < x && box.xMax > x),
     );
   };
-  return channels.map((channel) => {
+  // First, a line ends where content beside it crosses the place of another line that does not reach that slice (the
+  // owner, 04/12/2026, festival p7: a notice box over the middle line, a chevron in the margin facing it, made the left
+  // line climb to the box, and the page two cells instead of four).
+  const crossesAbsentLine = (channel: Channel, sliceIndex: number): boolean => {
+    const slice = slices[sliceIndex]!;
+    spend(budget, obstacles.length);
+    const absent = channels
+      .filter((other) => other !== channel && other.first <= channel.last && other.last >= channel.first)
+      .filter((other) => sliceIndex < other.first || sliceIndex > other.last)
+      .map(xOf);
+    return obstacles.some(
+      (box) => box.yMax > slice.bottom && box.yMin < slice.top && absent.some((x) => box.xMin < x && box.xMax > x),
+    );
+  };
+  const trimmed = channels.map((channel) => {
+    const out = { ...channel };
+    while (out.first < out.last && crossesAbsentLine(channel, out.first)) out.first += 1;
+    while (out.last > out.first && crossesAbsentLine(channel, out.last)) out.last -= 1;
+    return out;
+  });
+  return trimmed.map((channel) => {
     const reach = { ...channel };
     while (holds(channel, reach.first - 1)) reach.first -= 1;
     while (holds(channel, reach.last + 1)) reach.last += 1;

@@ -159,3 +159,16 @@ describe("findPageColumns: a line goes on where one side is blank, if that conte
     expect(columns.every((column) => Math.abs(column.top - columns[0]!.top) < 1)).toBe(true);
   });
 });
+
+describe("findPageColumns: a line ends where content beside it crosses another line's place (festival p7, 04/12/2026)", () => {
+  it("a box over the middle line stops the line beside it too, even with a mark in the margin facing it", () => {
+    const four = [0, 1, 2, 3].flatMap((index) => lines(40 + index * 135, 40 + index * 135 + 110, 600, 15));
+    // A notice box above, over the middle line's place only; a small chevron in the left margin at its height.
+    const notice = lines(170, 400, 700, 2);
+    const chevron = mark("stroke", 10, 690, 25, 700);
+    const { columns } = findPageColumns({ page: PAGE, texts: [...four, ...notice], marks: [chevron], tables: [] });
+    expect(columns).toHaveLength(3);
+    // Failure value: the left line's top near 707.8 (up to the box), the others at 607.8: two cells instead of four.
+    expect(columns.map((column) => Math.round(column.top))).toEqual([608, 608, 608]);
+  });
+});
