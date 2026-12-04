@@ -4,8 +4,9 @@
  *  with a zero side is a diagonal; a curve stops its subpath there, as `decodePathSubpaths` stops at a curve; `s`, `b`
  *  and `b*` close before they paint (§8.5.3.1, Table 60); coordinates are Float32 values. These rules and the packed
  *  form reproduce the reference reader this one replaced, kept for identical output.
- *  NOT here: the clipping (`W`, `W*`: no consumer reads a clipping path), the colour and the transformation of the path
- *  (`pdf-table-detector.ts`, `glyph-positions.ts`). */
+ *  A clipping operator (`W`, `W*`) only FLAGS the painting that follows (`clip: true`, §8.5.4): the clipped area itself is
+ *  computed by whoever reads it (`pdf-table-detector.ts#walkPage`, for the visible boxes of a page).
+ *  NOT here: the colour and the transformation of the path (`pdf-table-detector.ts`, `glyph-positions.ts`). */
 
 import type { PdfValue } from "./pdf-objects/objects";
 import { decodePathSubpaths, type PdfPathOperand } from "./pdf-ops";
@@ -73,12 +74,13 @@ const computeMinMax = (packed: readonly number[]): [number, number, number, numb
 };
 
 /** One page's path under construction. `feed` takes each operator of the path family, in order, and returns the painted
- *  path when the operator paints (`f`, `S`, `n`…), `undefined` otherwise. Clipping (`W`, `W*`) paints nothing: nothing
- *  consumes a clipping path. */
+ *  path when the operator paints (`f`, `S`, `n`…), `undefined` otherwise. Clipping (`W`, `W*`) paints nothing: it marks
+ *  the next painting as a clip too (§8.5.4: the clip takes effect after the painting operator). */
 export class PathBuilder {
   #packed: number[] = [];
   #current = { x: 0, y: 0 };
   #start: { x: number; y: number } | undefined;
+  #isClip = false;
 
   feed(operator: string, operands: readonly PdfValue[]): PdfPathOperand | undefined {
     const numbers = operands.map(numberOf);
@@ -136,6 +138,7 @@ export class PathBuilder {
         return undefined;
       case "W":
       case "W*":
+        this.#isClip = true;
         return undefined;
       default:
         return this.#paint(operator);
@@ -172,9 +175,11 @@ export class PathBuilder {
       paint,
       subpaths: decodePathSubpaths(this.#packed),
       ...(minMax === undefined ? {} : { minMax }),
+      ...(this.#isClip ? { clip: true as const } : {}),
     };
     this.#packed = [];
     this.#start = undefined;
+    this.#isClip = false;
     return painted;
   }
 }

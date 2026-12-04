@@ -184,7 +184,7 @@ const MIN_COLUMN_LINES = 10;
 
 /** Below this average a band carries labels or values, not prose.
  *  Starting value to calibrate: 1.69 to 3.00 for label/value blocks and an invoice, 4.80 to 8.77 for real columns. */
-export const MIN_WORDS_PER_FRAGMENT = 4;
+const MIN_WORDS_PER_FRAGMENT = 4;
 
 const countWords = (text: string): number =>
   text

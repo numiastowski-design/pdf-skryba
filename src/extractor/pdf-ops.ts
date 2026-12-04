@@ -55,6 +55,8 @@ export interface PdfPathOperand {
   paint?: string;
   subpaths: PathPoint[][];
   minMax?: number[];
+  /** A `W` or `W*` came before the painting operator: the path also CLIPS what follows (§8.5.4). Absent otherwise. */
+  clip?: true;
 }
 
 /** `n` numbers at indices 0..n-1, whatever the container — `Array`,

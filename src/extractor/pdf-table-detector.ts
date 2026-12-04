@@ -58,6 +58,7 @@ import {
 } from "../layout/geometry";
 import { findHiddenRepaintFills, type PaintedBox } from "../layout/hidden-repaints";
 import { detectMergedCells } from "../layout/merged-cells";
+import { imageMark, narrowClip, paintedPathMarks, type MarkBox, type VisibleMark } from "./pdf-visible-marks";
 import { mergeDoubledBoundaries } from "../layout/straddled-boundaries";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
@@ -180,6 +181,9 @@ interface PageWalk {
   /** The page carries text AND all that text is invisible AND an image
    *  covers the page. All three together, never one alone. */
   hasOcrLayer: boolean;
+  /** What the eye sees painted, cut to its clip: fills, stroke sides, images (`./pdf-visible-marks`). Nothing of a
+   *  switched-off layer. */
+  visible: VisibleMark[];
 }
 
 /** The path-painting operators (ISO 32000-1 §8.5.3), BY the names our operator decoding gives them: `S`, `s`, `f`/`F`,
@@ -238,6 +242,10 @@ interface WalkState {
   lineWidth: number;
   fillColor: string;
   fillAlpha: number;
+  /** The stroke constant alpha `CA` (§8.4.5), and the clip in force (§8.5.4, as a box): both part of the graphics
+   *  state, saved and restored with it. Read for the visible marks only (`./pdf-visible-marks`). */
+  strokeAlpha: number;
+  clip: MarkBox | undefined;
 }
 
 /** What one walk over a page's operators carries from one operator to the next, and what it collects. */
@@ -262,6 +270,7 @@ interface PageWalker {
    *  dropped at the end of the page, once every fill is known. */
   fillEdges: { fill: FilledRect; from: number; to: number }[];
   imageBoxes: ImageBox[];
+  visible: VisibleMark[];
   visibleTextOps: number;
   invisibleTextOps: number;
   maxImageCoverage: number;
@@ -269,12 +278,12 @@ interface PageWalker {
 
 /** The fill opacity an ExtGState sets: it arrives as `[[key, value], …]`; only `ca` is read, the last one wins.
  *  `current` when it sets none. */
-function fillAlphaOf(args: unknown, current: number): number {
+function fillAlphaOf(args: unknown, current: number, key: "ca" | "CA" = "ca"): number {
   let alpha = current;
   const entries = (args as unknown[] | null)?.[0];
   if (Array.isArray(entries)) {
     for (const entry of entries) {
-      if (Array.isArray(entry) && entry[0] === "ca" && typeof entry[1] === "number") alpha = entry[1];
+      if (Array.isArray(entry) && entry[0] === key && typeof entry[1] === "number") alpha = entry[1];
     }
   }
   return alpha;
@@ -315,6 +324,7 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
       return;
     case "setGState":
       state.fillAlpha = fillAlphaOf(args, state.fillAlpha);
+      state.strokeAlpha = fillAlphaOf(args, state.strokeAlpha, "CA");
       return;
     case "setTextRenderingMode":
       state.textMode = (args as number[])[0] ?? 0;
@@ -360,6 +370,10 @@ function recordImage(walker: PageWalker, args: unknown): void {
   const area = Math.abs(a * d - b * c);
   if (walker.pageArea > 0) walker.maxImageCoverage = Math.max(walker.maxImageCoverage, area / walker.pageArea);
 
+  if (!walker.layers.isHidden) {
+    const mark = imageMark(state);
+    if (mark !== undefined) walker.visible.push(mark);
+  }
   const name = (args as unknown[])[0];
   if (typeof name === "string") {
     const origin = applyMatrix(state.matrix, 0, 0);
@@ -395,9 +409,14 @@ function pathThickness(paint: string, subpaths: PdfPathOperand["subpaths"], stat
 /** A painted path gives its segments, and, when it is filled, the fill itself. A path whose painting operator is not a
  *  known one (a clipping path ended by `n`) is not painted, so no segments come from it. */
 function recordPath(walker: PageWalker, args: unknown): void {
-  const { paint, subpaths } = args as PdfPathOperand;
-  if (paint === undefined || !PAINT_OPS.has(paint)) return;
+  const path = args as PdfPathOperand;
+  const { paint, subpaths } = path;
   const state = walker.stack.current;
+  // The painting shows under the OLD clip; a `W` before it narrows the clip only after it (§8.5.4).
+  if (paint !== undefined && PAINT_OPS.has(paint) && !walker.layers.isHidden)
+    for (const mark of paintedPathMarks(path, state, walker.pageArea)) walker.visible.push(mark);
+  if (path.clip === true) state.clip = narrowClip(path, state);
+  if (paint === undefined || !PAINT_OPS.has(paint)) return;
   const edgesFrom = walker.segments.length;
   // A loop, not a spread: a spread of a huge path overflows the argument limit.
   for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(paint, subpaths, state)))
@@ -466,6 +485,8 @@ export function walkPage(
       lineWidth: 1,
       fillColor: "#000000",
       fillAlpha: 1,
+      strokeAlpha: 1,
+      clip: undefined,
     }),
     markedIsArtifact: [],
     artifactDepth: 0,
@@ -475,6 +496,7 @@ export function walkPage(
     filled: [],
     fillEdges: [],
     imageBoxes: [],
+    visible: [],
     visibleTextOps: 0,
     invisibleTextOps: 0,
     maxImageCoverage: 0,
@@ -511,6 +533,7 @@ export function walkPage(
     segments: withoutHiddenRepaintHorizontals(walker),
     filled: walker.filled,
     imageBoxes: walker.imageBoxes,
+    visible: walker.visible,
     hasOcrLayer:
       walker.invisibleTextOps > 0 && walker.visibleTextOps === 0 && walker.maxImageCoverage >= FULL_PAGE_IMAGE_COVERAGE,
   };
@@ -571,6 +594,9 @@ export interface PdfPageSignals {
   /** Every closed rectangle drawn on a page (`findCellsByIntersection` over all its strokes). Absent for a page without
    *  any. */
   boxesByPage: Map<number, CellRect[]>;
+  /** What the eye sees painted on each page with text (`walkPage(...).visible`), for the page columns
+   *  (`./pdf-page-columns.ts`). Absent for a page without any. */
+  visibleByPage: Map<number, VisibleMark[]>;
 }
 
 /** The cut of a page read as two columns of prose: a gutter, no repeated second line rhythm (a table's), and prose on both
@@ -796,6 +822,7 @@ export async function detectPdfPageSignals(
   const blockImagesByPage = new Map<number, BlockImage[]>();
   const droppedImagesByPage = new Map<number, { slow: number; unreadable: number; places: LostPlace[] }>();
   const boxesByPage = new Map<number, CellRect[]>();
+  const visibleByPage = new Map<number, VisibleMark[]>();
 
   const images: ImageSignals = { inlineImagesByPage, blockImagesByPage, droppedImagesByPage };
   for (const [pageIndex, page] of source.pages.entries()) {
@@ -841,8 +868,10 @@ export async function detectPdfPageSignals(
       filled,
       imageBoxes,
       hasOcrLayer,
+      visible,
     } = walkPage(page.operators, page.width, page.height, page.isLayerVisible);
     if (filled.length > 0) filledByPage.set(pageIndex, filled);
+    if (visible.length > 0) visibleByPage.set(pageIndex, visible);
 
     // IMAGES THE SIZE OF A CHARACTER: badges on a legend line, right before their labels. They are neither paths nor
     // text: nothing but their PIXELS describes them, so we copy them. The threshold is relative to the page's body text
@@ -944,6 +973,7 @@ export async function detectPdfPageSignals(
     blockImagesByPage,
     droppedImagesByPage,
     boxesByPage,
+    visibleByPage,
   };
 }
 
