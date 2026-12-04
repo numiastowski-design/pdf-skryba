@@ -1,7 +1,16 @@
 /** The page columns on real pages (04/12/2026), each page drawn and looked at with the owner before its expectation was
  *  written. Positive witnesses: a dense two-column brochure. Negative ones: bordered tables, a form, a chart, an annual
- *  report page. Pages kept out on purpose, as written limits: a contents list (`47` p3, read as a column titles | page
- *  numbers until contents lists are recognised), a borderless table the detector suspects without a grid (`15`, `17`). */
+ *  report page.
+ *
+ *  WRITTEN LIMITS, locked below as they are (a lock is not a correct behaviour: it makes a future change seen):
+ *  1. Borderless tables read as columns: `15-Facture-Libelle-Valeur.pdf` p1 (4 lines),
+ *     `17-Tableau-Sans-Bordure-Cellules-Longues.pdf` p1 (1 line), `11-Brochure-Deux-Colonnes.pdf` p1 (1 line, in an
+ *     « Étape | Règle » block). The detector only SUSPECTS a table there (origin `alignment-no-borders`) and gives no
+ *     region, so nothing is set aside. No criterion separates them from a real column page. Measured 04/12/2026: the
+ *     pages of a festival booklet, true column pages, also carry `alignment-no-borders`, and 4 of its 5 pages a repeated
+ *     second line rhythm. Discriminant not defined: no rule is written.
+ *  2. A contents list read as a column: `47-GrandSoissons-Deliberations-2022-PDFium.pdf` p3 (1 line, titles | page
+ *     numbers), until contents lists are recognised. */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +19,7 @@ import { describe, expect, it } from "vitest";
 
 import { detectPdfPageColumns, tableBoxes } from "./pdf-page-columns";
 import { readPdfSource } from "./pdf-source";
-import { detectPdfPageSignals } from "./pdf-table-detector";
+import { detectPdfPageSignals, detectPdfTableGrids } from "./pdf-table-detector";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const columnsOf = async (name: string) =>
@@ -69,5 +78,40 @@ describe("page columns on real pages", () => {
   it("a bar chart page has no column (`dgf` p2)", async () => {
     const pages = await columnsOf("sauvages-revus/dgf-587c284cc386.pdf");
     expect(xs(pages[1])).toEqual([]);
+  });
+});
+
+describe("written limits of the page columns, locked as they are", () => {
+  const origins = async (name: string, pageIndex: number) =>
+    (await detectPdfTableGrids(new Uint8Array(readFileSync(join(here, "../../fixtures/pdf", name)))))
+      .filter((grid) => grid.pageIndex === pageIndex)
+      .map((grid) => ({ origin: grid.origin, hasRegion: grid.grid !== undefined }));
+  const suspectedOnly = [{ origin: "alignment-no-borders", hasRegion: false }];
+
+  it("LIMIT: a borderless label / value invoice reads as four column lines (`15` p1)", async () => {
+    const [page] = await columnsOf("15-Facture-Libelle-Valeur.pdf");
+    expect(await origins("15-Facture-Libelle-Valeur.pdf", 0)).toEqual(suspectedOnly);
+    // The right reading would be no line: a table, no column.
+    expect(page?.columns).toHaveLength(4);
+  });
+
+  it("LIMIT: a borderless table with long cells reads as one column line (`17` p1)", async () => {
+    const [page] = await columnsOf("17-Tableau-Sans-Bordure-Cellules-Longues.pdf");
+    expect(await origins("17-Tableau-Sans-Bordure-Cellules-Longues.pdf", 0)).toEqual(suspectedOnly);
+    // The right reading would be no line.
+    expect(page?.columns).toHaveLength(1);
+  });
+
+  it("LIMIT: a borderless « Étape | Règle » block reads as one column line (`11` p1)", async () => {
+    const [page] = await columnsOf("11-Brochure-Deux-Colonnes.pdf");
+    expect(await origins("11-Brochure-Deux-Colonnes.pdf", 0)).toEqual(suspectedOnly);
+    // The right reading would be no line.
+    expect(page?.columns).toHaveLength(1);
+  });
+
+  it("LIMIT: a contents list reads as one column line, titles | page numbers (`47` p3)", async () => {
+    const pages = await columnsOf("47-GrandSoissons-Deliberations-2022-PDFium.pdf");
+    // The right reading would be no line.
+    expect(pages[2]?.columns).toHaveLength(1);
   });
 });
