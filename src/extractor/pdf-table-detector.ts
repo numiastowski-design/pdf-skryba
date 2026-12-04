@@ -649,6 +649,10 @@ export interface PdfPageSignals {
   visibleOverflowPages: Set<number>;
 }
 
+/** Bound on the visible marks one document keeps at once (`detectPdfPageSignals`, `keepVisibleMarks`): ten pages at the
+ *  per-page cap. Starting value: the densest real document seen keeps far less (d55, 36 pages). */
+const MAX_DOCUMENT_VISIBLE_MARKS = 10 * MAX_VISIBLE_MARKS;
+
 /** The cut of a page read as two columns of prose: a gutter, no repeated second line rhythm (a table's), and prose on both
  *  sides. `secondRhythm` is a thunk so the rhythm is only measured once a gutter exists. */
 function proseColumnCut(
@@ -876,6 +880,7 @@ export async function detectPdfPageSignals(
   const boxesByPage = new Map<number, CellRect[]>();
   const visibleByPage = new Map<number, VisibleMark[]>();
   const visibleOverflowPages = new Set<number>();
+  let keptMarks = 0;
 
   const images: ImageSignals = { inlineImagesByPage, blockImagesByPage, droppedImagesByPage };
   for (const [pageIndex, page] of source.pages.entries()) {
@@ -925,7 +930,14 @@ export async function detectPdfPageSignals(
       visibleOverflow,
     } = walkPage(page.operators, page.width, page.height, page.isLayerVisible, { collectVisible: keepVisibleMarks });
     if (filled.length > 0) filledByPage.set(pageIndex, filled);
-    if (visible !== undefined && visible.length > 0) visibleByPage.set(pageIndex, visible);
+    // A document-wide cap on the marks kept: past it, the next pages have no column (memory stays bounded however
+    // many vector pages a document holds).
+    if (visible !== undefined && keptMarks + visible.length > MAX_DOCUMENT_VISIBLE_MARKS)
+      visibleOverflowPages.add(pageIndex);
+    else if (visible !== undefined && visible.length > 0) {
+      keptMarks += visible.length;
+      visibleByPage.set(pageIndex, visible);
+    }
     if (visibleOverflow) visibleOverflowPages.add(pageIndex);
 
     // IMAGES THE SIZE OF A CHARACTER: badges on a legend line, right before their labels. They are neither paths nor

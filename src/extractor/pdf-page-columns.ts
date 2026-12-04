@@ -4,10 +4,17 @@
  *  detector gives them: no growth, no correction).
  *  Written limit: the page starts at x = 0 (`PdfSourcePage` carries no left edge), so a CropBox shifted in x cuts the
  *  content on the right and the rule abstains there.
- *  NOT here: the column rules (`layout/page-columns.ts`), the rendering of columns (a later lot: nothing reads this yet
- *  but tests and drawing tools). */
+ *  NOT here: the column rules (`layout/page-columns.ts`), the reading of a page on its zones (`pdf-bands.ts`), which
+ *  `pdf.ts` asks for with the zones made here. */
 
-import { findPageColumns, type ColumnBox, type ColumnText, type PageColumns } from "../layout/page-columns";
+import {
+  findPageColumns,
+  type ColumnBox,
+  type ColumnLine,
+  type ColumnText,
+  type PageColumns,
+} from "../layout/page-columns";
+import type { DeclaredZone } from "./pdf-bands";
 import { detectPdfPageSignals, type PdfPageSignals } from "./pdf-table-detector";
 import { readPdfSource, type PdfSourcePage } from "./pdf-source";
 
@@ -66,6 +73,19 @@ export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: P
     marks: signals.visibleByPage.get(pageIndex) ?? [],
     tables: tableBoxes(signals, pageIndex),
   });
+}
+
+/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): the tallest line makes a zone, the
+ *  lines that overlap it join its cuts. Written limit: a shorter line inside a zone cuts the zone's whole height (nested
+ *  columns are not built). */
+export function declaredZones(columns: readonly ColumnLine[]): DeclaredZone[] {
+  const zones: { top: number; bottom: number; cuts: number[] }[] = [];
+  for (const line of [...columns].sort((a, b) => b.top - b.bottom - (a.top - a.bottom) || a.x - b.x)) {
+    const zone = zones.find((candidate) => line.top > candidate.bottom && line.bottom < candidate.top);
+    if (zone === undefined) zones.push({ top: line.top, bottom: line.bottom, cuts: [line.x] });
+    else zone.cuts.push(line.x);
+  }
+  return zones.map((zone) => ({ ...zone, cuts: [...zone.cuts].sort((a, b) => a - b) }));
 }
 
 /** The columns of every page of a PDF, from its bytes: for tests and drawing tools. */
