@@ -1,6 +1,6 @@
 /** HOW FAR A COLUMN LINE REACHES, once its candidates are found (`./page-columns.ts`): twins in one white keep one line;
- *  a line ends where content beside it crosses another line's place; it goes on into a neighbouring slice whose content
- *  holds in one column.
+ *  a line is cut where content beside it crosses another line's place (the cut-off end stays a candidate); it goes on
+ *  into a neighbouring slice whose content holds in one column.
  *  Decides: which candidate channels stay, and their first and last slices. NOT here: finding the channels, the corridors
  *  and slices (`./page-columns.ts`), the sides of a line (`./column-sides.ts`). */
 
@@ -63,11 +63,19 @@ export function extended(
   slices: readonly Slice[],
   budget: Budget,
 ): Channel[] {
+  // The lines beside a channel, once per channel; each test is charged what it really looks at.
+  const besideOf = new Map(
+    channels.map((channel) => [
+      channel,
+      channels.filter((other) => other.first <= channel.last && other.last >= channel.first),
+    ]),
+  );
+  spend(budget, channels.length * channels.length);
   const holds = (channel: Channel, sliceIndex: number): boolean => {
     const slice = slices[sliceIndex];
     if (slice === undefined || slice.count === 0) return false;
-    spend(budget, obstacles.length);
-    const xs = channels.filter((other) => other.first <= channel.last && other.last >= channel.first).map(xOf);
+    const xs = besideOf.get(channel)!.map(xOf);
+    spend(budget, obstacles.length * (1 + xs.length));
     return !obstacles.some(
       (box) => box.yMax > slice.bottom && box.yMin < slice.top && xs.some((x) => box.xMin < x && box.xMax > x),
     );
@@ -77,25 +85,31 @@ export function extended(
   // line climb to the box, and the page two cells instead of four).
   const crossesAbsentLine = (channel: Channel, sliceIndex: number): boolean => {
     const slice = slices[sliceIndex]!;
-    spend(budget, obstacles.length);
-    const absent = channels
-      .filter((other) => other !== channel && other.first <= channel.last && other.last >= channel.first)
-      .filter((other) => sliceIndex < other.first || sliceIndex > other.last)
+    const absent = besideOf
+      .get(channel)!
+      .filter((other) => other !== channel && (sliceIndex < other.first || sliceIndex > other.last))
       .map(xOf);
+    spend(budget, obstacles.length * (1 + absent.length));
     return obstacles.some(
       (box) => box.yMax > slice.bottom && box.yMin < slice.top && absent.some((x) => box.xMin < x && box.xMax > x),
     );
   };
-  const trimmed = channels.map((channel) => {
+  // The line is CUT there, not trimmed: what it does not take back by rule A stays a candidate of its own, never going
+  // on, judged alone by rules 6 and 7 (`./column-sides.ts`): the festival p7 end « chevron | box » fails them, a
+  // two-column section above a four-column one keeps its line (review, 04/12/2026). Tried then dropped: forbidding rule
+  // A to a cut line, which left festival p5 and p7 cut under their photos (the photo row only came back by rule A).
+  // Written limit: rule A may take back a slice rule B cut when the line that made B cut it is no longer beside the cut
+  // line (three candidates in a rare layout).
+  const cutOff: Channel[] = [];
+  const reached = channels.map((channel) => {
     const out = { ...channel };
     while (out.first < out.last && crossesAbsentLine(channel, out.first)) out.first += 1;
     while (out.last > out.first && crossesAbsentLine(channel, out.last)) out.last -= 1;
+    while (holds(channel, out.first - 1)) out.first -= 1;
+    while (holds(channel, out.last + 1)) out.last += 1;
+    if (out.first > channel.first) cutOff.push({ ...channel, last: out.first - 1 });
+    if (out.last < channel.last) cutOff.push({ ...channel, first: out.last + 1 });
     return out;
   });
-  return trimmed.map((channel) => {
-    const reach = { ...channel };
-    while (holds(channel, reach.first - 1)) reach.first -= 1;
-    while (holds(channel, reach.last + 1)) reach.last += 1;
-    return reach;
-  });
+  return [...reached, ...cutOff];
 }

@@ -1,6 +1,6 @@
 /** The work bound of the page columns: a counter every step charges, and the signal that a page is past it.
- *  Decides: nothing about columns. Read by `./page-columns.ts` (which sets the bound and catches the signal) and
- *  `./column-sides.ts`. */
+ *  Decides: nothing about columns. `./page-columns.ts` sets the bound and catches the signal; the other column
+ *  modules charge their work to it. */
 
 export interface Budget {
   left: number;

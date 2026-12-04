@@ -172,3 +172,43 @@ describe("findPageColumns: a line ends where content beside it crosses another l
     expect(columns.map((column) => Math.round(column.top))).toEqual([608, 608, 608]);
   });
 });
+
+describe("findPageColumns: a line is cut, not trimmed, where content crosses another line's place (review, 04/12/2026)", () => {
+  it("a two-column section above a four-column one keeps its own line", () => {
+    const top = [...lines(50, 290, 740, 8), ...lines(310, 550, 740, 8)];
+    const bottom = [50, 190, 310, 440].flatMap((x, index) => lines(x, x + (index % 2 === 1 ? 100 : 110), 600, 15));
+    const { columns } = findPageColumns({ page: PAGE, texts: [...top, ...bottom], marks: [], tables: [] });
+    // Failure value: three lines, all under the corridor (the top section's line trimmed away).
+    expect(columns.filter((column) => column.bottom > 640).map((column) => Math.round(column.x))).toEqual([300]);
+    expect(columns.filter((column) => column.top < 620)).toHaveLength(3);
+  });
+});
+
+describe("findPageColumns: false candidates never cut nor narrow a real line (review, 04/12/2026)", () => {
+  it("a bulleted list under the right column keeps the page's column, reaching down over it", () => {
+    const left = lines(50, 250, 700, 15);
+    const right = lines(300, 500, 700, 15);
+    const bullets = lines(300, 305, 470, 4);
+    const items = lines(315, 500, 470, 4);
+    const { columns } = findPageColumns({
+      page: PAGE,
+      texts: [...title, ...left, ...right, ...bullets, ...items, ...footer],
+      marks: [],
+      tables: [],
+    });
+    // Failure value: [] (the bullets' white, a candidate 35 pt from the real line, made both fail rule 7).
+    expect(columns.map((column) => Math.round(column.x))).toEqual([275]);
+    expect(columns[0]!.bottom).toBeLessThan(440);
+  });
+});
+
+describe("findPageColumns: two lines that reach the same place are one (review, 04/12/2026)", () => {
+  it("two columns, a block under the right one, two columns again on the same gutter: one line", () => {
+    const upper = [...lines(50, 250, 740, 6), ...lines(300, 500, 740, 6)];
+    const block = lines(300, 500, 640, 3);
+    const lower = [...lines(50, 250, 560, 6), ...lines(300, 500, 560, 6)];
+    const { columns } = findPageColumns({ page: PAGE, texts: [...upper, ...block, ...lower], marks: [], tables: [] });
+    // Failure value: two identical lines (both candidates reached over the three slices).
+    expect(columns).toHaveLength(1);
+  });
+});

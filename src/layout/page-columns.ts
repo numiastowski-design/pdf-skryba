@@ -19,8 +19,9 @@
  *     block counts here; rule 6 then asks for text or an image over the line's whole height); the line covers that
  *     content only. Then the line goes on, up and down, into a slice whose content holds in one column: nothing in it
  *     crosses this line or a line beside it (a block under one column, beside the other's blank; a title over several
- *     columns stops it). Before that, a line ends at a slice whose content crosses the place of another line that does
- *     not reach it (festival p7: a box over the middle line). `./column-reach.ts`.
+ *     columns stops it). Before that, a line is cut at a slice whose content crosses the place of another line that does
+ *     not reach it (festival p7: a box over the middle line); the cut-off end is a candidate of its own, judged by rules
+ *     6 and 7. `./column-reach.ts`.
  *  6. On each side, in the band up to the neighbouring line, two lines of text (distinct baselines) or an image.
  *  7. Each side is at least 40 pt wide.
  *  8. A table region is one opaque block, exactly as given: the text and the marks inside it do not count on their own.
@@ -327,15 +328,34 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
   try {
     const slices = sliceTable(corridors, obstacles, budget);
     const found = findChannels(obstacles, corridors, slices, page, xFrom, xTo, budget);
-    const channels = extended(withoutTwins(found, obstacles, slices, budget), obstacles, slices, budget);
-    const lines = channels
-      .map((channel) => ({
-        x: (channel.xFrom + channel.xTo) / 2,
-        top: slices[channel.first]!.top,
-        bottom: slices[channel.last]!.bottom,
-      }))
-      .sort((a, b) => a.x - b.x || b.top - a.top);
-    const columns = withSides(lines, obstacles, budget);
+    const lineOf = (channel: Channel): ColumnLine & { channel: Channel } => ({
+      x: (channel.xFrom + channel.xTo) / 2,
+      top: slices[channel.first]!.top,
+      bottom: slices[channel.last]!.bottom,
+      channel,
+    });
+    const byX = (a: ColumnLine, b: ColumnLine): number => a.x - b.x || b.top - a.top;
+    // Rules 6 and 7 run BEFORE the reach too: a false candidate (the white between bullets and their text, a sliver
+    // over a photo) must neither cut a real line nor narrow its sides (review, 04/12/2026: it cut festival p7 under its
+    // photos, and a list under a column removed the column). Then again after the reach, on the final heights.
+    const sound = withSides(withoutTwins(found, obstacles, slices, budget).map(lineOf).sort(byX), obstacles, budget);
+    // Twins again after the reach: two candidates of one gutter may reach the same slices (review, 04/12/2026).
+    const reached = withoutTwins(
+      extended(
+        sound.map((line) => line.channel),
+        obstacles,
+        slices,
+        budget,
+      ),
+      obstacles,
+      slices,
+      budget,
+    );
+    const columns = withSides(reached.map(lineOf).sort(byX), obstacles, budget).map(({ x, top, bottom }) => ({
+      x,
+      top,
+      bottom,
+    }));
     return { corridors, columns, work: MAX_COLUMN_WORK - budget.left };
   } catch (error) {
     if (error instanceof OutOfWork) return NONE;
