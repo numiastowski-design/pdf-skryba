@@ -124,10 +124,10 @@ describe("findPageColumns: after the code review (04/12/2026)", () => {
     const dots = Array.from({ length: 9000 }, (_, index) =>
       mark("fill", index * 0.06, 760, index * 0.06 + 0.03, 760.03),
     );
-    const started = performance.now();
-    const { columns } = findPageColumns({ page: PAGE, texts: twoColumns, marks: [...rules, ...dots], tables: [] });
-    // Failure value: tens of seconds (every interval re-sorted thousands of crossing rules).
-    expect(performance.now() - started).toBeLessThan(2000);
-    expect(columns).toEqual([]);
+    const result = findPageColumns({ page: PAGE, texts: twoColumns, marks: [...rules, ...dots], tables: [] });
+    // Failure value: a `work` count (the page ran to the end: tens of seconds, every interval re-sorting thousands of
+    // crossing rules). Asserted on the bound, never on milliseconds a loaded machine would miss.
+    expect(result.work).toBeUndefined();
+    expect(result.columns).toEqual([]);
   });
 });

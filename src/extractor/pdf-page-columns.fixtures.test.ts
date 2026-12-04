@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { MAX_COLUMN_WORK } from "../layout/page-columns";
 import { detectPdfPageColumns, tableBoxes } from "./pdf-page-columns";
 import { readPdfSource } from "./pdf-source";
 import { detectPdfPageSignals, detectPdfTableGrids } from "./pdf-table-detector";
@@ -120,5 +121,14 @@ describe("production keeps no visible marks (code review, 04/12/2026)", () => {
     // Failure value: marks kept for every page of every document, read by nothing in production.
     expect((await detectPdfPageSignals(bytes)).visibleByPage.size).toBe(0);
     expect((await detectPdfPageSignals(bytes, undefined, undefined, true)).visibleByPage.size).toBeGreaterThan(0);
+  });
+});
+
+describe("the work bound leaves real pages far below it (counter-review, 04/12/2026)", () => {
+  it("the densest page of an annual report spends under a tenth of the bound", async () => {
+    const pages = await columnsOf("55-PA-Annual-Report-2022-Word.pdf");
+    const spent = pages.map((page) => page.work ?? 0);
+    // Failure value: a page past MAX_COLUMN_WORK / 10 (measured 336 541 on page 26, the bound is 20 000 000).
+    expect(Math.max(...spent)).toBeLessThan(MAX_COLUMN_WORK / 10);
   });
 });

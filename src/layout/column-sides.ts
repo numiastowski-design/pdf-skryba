@@ -4,6 +4,8 @@
  *  Bias, chosen and written: a failing line goes one at a time, the first by increasing x; its neighbours are then judged
  *  again. The result can depend on that order (lines at 100, 120 and 300: the 100 goes, the 120 may stay). */
 
+import { spend, type Budget } from "./column-work";
+
 /** Starting values to calibrate (see `./page-columns.ts` for where each was seen):
  *   `MIN_SIDE_PT`       40  as `gutter.ts#MIN_COLUMN_PT`: a bullet (5 pt) is no column, the narrowest real one is 142
  *   `SAME_BASELINE_PT`   2  two sizes on one line are one line */
@@ -21,23 +23,14 @@ export interface Obstacle {
   fontSize?: number;
 }
 
-export interface Budget {
-  left: number;
-}
-
 interface Line {
   x: number;
   top: number;
   bottom: number;
 }
 
-/** Rules 6 and 7, repeated until stable. `spend` charges the work and throws past the page's bound. */
-export function withSides<T extends Line>(
-  lines: readonly T[],
-  obstacles: readonly Obstacle[],
-  budget: Budget,
-  spend: (budget: Budget, units: number) => void,
-): T[] {
+/** Rules 6 and 7, repeated until stable; the work is charged to the page's budget. */
+export function withSides<T extends Line>(lines: readonly T[], obstacles: readonly Obstacle[], budget: Budget): T[] {
   let current = [...lines];
   for (;;) {
     spend(budget, current.length * (current.length + obstacles.length));

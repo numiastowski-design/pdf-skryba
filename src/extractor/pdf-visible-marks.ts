@@ -9,7 +9,8 @@
  *  counts as visible; a stroke's width is not added to its box; a diagonal stroke side counts as its whole box; a
  *  stroked curve stops at its first curve (`decodePathSubpaths`), so a rounded frame is partly absent; a white fill
  *  hides nothing under it; a clip is approximated by its bounding box, and a form XObject's /BBox does not clip; a
- *  background (over `BACKGROUND_SHARE`) filled AND stroked loses its outline too. */
+ *  background (over `BACKGROUND_SHARE`) filled AND stroked loses its outline too; an IMAGE over the whole page (a
+ *  background photo) stays a mark, so such a page has no column. */
 
 import { applyMatrix, type Matrix2D } from "../layout/geometry";
 import type { PdfPathOperand } from "./pdf-ops";

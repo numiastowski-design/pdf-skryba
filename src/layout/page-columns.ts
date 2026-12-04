@@ -27,7 +27,8 @@
  *  Bounds: past `MAX_COLUMN_OBSTACLES` obstacles, `MAX_CORRIDORS` corridors or `MAX_COLUMN_WORK` units of work, the page
  *  has no column (it reads as before). */
 
-import { withSides, type Budget, type Obstacle } from "./column-sides";
+import { withSides, type Obstacle } from "./column-sides";
+import { OutOfWork, spend, type Budget } from "./column-work";
 
 export interface ColumnBox {
   xMin: number;
@@ -68,6 +69,8 @@ export interface ColumnLine {
 export interface PageColumns {
   corridors: Corridor[];
   columns: ColumnLine[];
+  /** Units of work spent (`MAX_COLUMN_WORK`); absent when the page stopped early (no text, past a bound). */
+  work?: number;
 }
 
 /** Starting values to calibrate, each seen on the twelve drawn pages:
@@ -86,21 +89,12 @@ const INSIDE_TABLE_PT = 2;
 /** Bounds against a hostile page: past these, the page has no column and reads as before. */
 export const MAX_COLUMN_OBSTACLES = 20_000;
 const MAX_CORRIDORS = 200;
-/** Obstacles and corridors looked at, all steps together. A dense real page (the d55 annual report, a festival page)
- *  stays far below; a hostile page of thousands of crossing rules reaches it in well under a second. Starting value. */
-const MAX_COLUMN_WORK = 20_000_000;
+/** Obstacles and corridors looked at, all steps together. Starting value; what real pages spend is a test
+ *  (`page-columns.fixtures` in the extractor: the densest page seen, d55 p26, spent 336 541 on 04/12/2026). */
+export const MAX_COLUMN_WORK = 20_000_000;
 const EDGE_SLACK_PT = 0.5;
 
 const NONE: PageColumns = { corridors: [], columns: [] };
-
-/** Out of work: the page is past the bound of `MAX_COLUMN_WORK` and has no column. */
-class OutOfWork extends Error {}
-
-/** A work counter: each obstacle or corridor looked at costs one. */
-function spend(budget: Budget, units: number): void {
-  budget.left -= units;
-  if (budget.left < 0) throw new OutOfWork();
-}
 
 const hasFiniteEdges = (box: ColumnBox): boolean =>
   Number.isFinite(box.xMin) && Number.isFinite(box.xMax) && Number.isFinite(box.yMin) && Number.isFinite(box.yMax);
@@ -282,6 +276,7 @@ function findChannels(
     spend(budget, 2 * active.length);
     active = active.filter((box) => box.xMax > a);
     const crossing = active.filter((box) => box.xMin <= a && box.xMax >= b);
+    spend(budget, crossing.length);
     const seen = new Set<string>();
     for (const stretch of freeStretches(crossing, page)) {
       for (const [first, last] of runsOf(stretch, corridors, slices, a, b, budget)) {
@@ -377,7 +372,8 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
         bottom: slices[channel.last]!.bottom,
       }))
       .sort((a, b) => a.x - b.x || b.top - a.top);
-    return { corridors, columns: withSides(lines, obstacles, budget, spend) };
+    const columns = withSides(lines, obstacles, budget);
+    return { corridors, columns, work: MAX_COLUMN_WORK - budget.left };
   } catch (error) {
     if (error instanceof OutOfWork) return NONE;
     throw error;
