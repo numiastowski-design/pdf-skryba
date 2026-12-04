@@ -131,3 +131,31 @@ describe("findPageColumns: after the code review (04/12/2026)", () => {
     expect(result.columns).toEqual([]);
   });
 });
+
+describe("findPageColumns: a line goes on where one side is blank, if that content holds in one column (04/12/2026)", () => {
+  it("a block under the right column, beside the left column's blank, stays in the right column (booklet p13)", () => {
+    const left = lines(50, 250, 700, 15);
+    const right = lines(300, 500, 700, 15);
+    // Under a corridor, a block on the right only: the left column ended above.
+    const below = lines(300, 500, 470, 4);
+    const { columns } = findPageColumns({
+      page: PAGE,
+      texts: [...title, ...left, ...right, ...below, ...footer],
+      marks: [],
+      tables: [],
+    });
+    expect(columns).toHaveLength(1);
+    // Failure value: a bottom near 530 (the line stopped where the left column ended).
+    expect(columns[0]!.bottom).toBeLessThan(440);
+  });
+
+  it("a title above, over two of four columns, keeps every line under it (festival p4)", () => {
+    const four = [0, 1, 2, 3].flatMap((index) => lines(40 + index * 135, 40 + index * 135 + 110, 600, 15));
+    // The title crosses the middle line only; the outer lines see it on one side.
+    const heading = lines(200, 400, 680, 1, 20);
+    const { columns } = findPageColumns({ page: PAGE, texts: [...heading, ...four], marks: [], tables: [] });
+    expect(columns).toHaveLength(3);
+    // Failure value: the outer lines climbing into the title (tops near 695, the middle one at 607.8).
+    expect(columns.every((column) => Math.abs(column.top - columns[0]!.top) < 1)).toBe(true);
+  });
+});

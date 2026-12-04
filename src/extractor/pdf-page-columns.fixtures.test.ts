@@ -3,7 +3,7 @@
  *  report page.
  *
  *  ACCEPTED, looked at and chosen by the owner on 04/12/2026: borderless tables and a contents list read as columns —
- *  `15-Facture-Libelle-Valeur.pdf` p1 (4 lines: labels | values, price columns), `17-Tableau-Sans-Bordure-Cellules-
+ *  `15-Facture-Libelle-Valeur.pdf` p1 (3 lines: labels | values, price columns; the header blocks above stay full width since a line goes on where one side is blank), `17-Tableau-Sans-Bordure-Cellules-
  *  Longues.pdf` p1 (1 line), `11-Brochure-Deux-Colonnes.pdf` p1 (1 line, an « Étape | Règle » block),
  *  `47-GrandSoissons-Deliberations-2022-PDFium.pdf` p3 (1 line, titles | page numbers). The detector only suspects a
  *  table there (`alignment-no-borders`, no region) and no criterion separates them from a real column page (a festival
@@ -87,11 +87,11 @@ describe("borderless tables and contents lists read as columns, as chosen", () =
       .map((grid) => ({ origin: grid.origin, hasRegion: grid.grid !== undefined }));
   const suspectedOnly = [{ origin: "alignment-no-borders", hasRegion: false }];
 
-  it("a borderless label / value invoice reads as four column lines (`15` p1)", async () => {
+  it("a borderless label / value invoice reads as three column lines (`15` p1)", async () => {
     const [page] = await columnsOf("15-Facture-Libelle-Valeur.pdf");
     expect(await origins("15-Facture-Libelle-Valeur.pdf", 0)).toEqual(suspectedOnly);
     // Failure value: [] (a rule that sets the suspected table aside, which the owner declined).
-    expect(page?.columns).toHaveLength(4);
+    expect(page?.columns).toHaveLength(3);
   });
 
   it("a borderless table with long cells reads as one column line (`17` p1)", async () => {

@@ -17,7 +17,9 @@
  *  4. Cut by something between two corridors, it is no column there.
  *  5. Each slice between two corridors it crosses has content on both sides (any visible element: a rule or a table
  *     block counts here; rule 6 then asks for text or an image over the line's whole height); the line covers that
- *     content only.
+ *     content only. Then the line goes on, up and down, into a slice whose content holds in one column: nothing in it
+ *     crosses this line or a line beside it (a block under one column, beside the other's blank; a title over several
+ *     columns stops it). `./column-reach.ts`.
  *  6. On each side, in the band up to the neighbouring line, two lines of text (distinct baselines) or an image.
  *  7. Each side is at least 40 pt wide.
  *  8. A table region is one opaque block, exactly as given: the text and the marks inside it do not count on their own.
@@ -28,6 +30,7 @@
  *  has no column (it reads as before). */
 
 import { withSides, type Obstacle } from "./column-sides";
+import { extended, withoutTwins, type Channel, type Slice } from "./column-reach";
 import { OutOfWork, spend, type Budget } from "./column-work";
 
 export interface ColumnBox {
@@ -164,16 +167,6 @@ function findCorridors(obstacles: readonly Obstacle[], page: ColumnBox, emPt: nu
   return [{ bottom: sorted[0]!.yMax, top: page.yMax }, ...inner, { bottom: page.yMin, top: lowest }];
 }
 
-/** What each slice (between corridor `i` and corridor `i + 1`) needs for rule 5, in O(1) per question: the smallest
- *  right edge and the largest left edge of its obstacles. */
-interface Slice {
-  top: number;
-  bottom: number;
-  count: number;
-  minXMax: number;
-  maxXMin: number;
-}
-
 function sliceTable(corridors: readonly Corridor[], obstacles: readonly Obstacle[], budget: Budget): Slice[] {
   spend(budget, corridors.length * obstacles.length);
   const slices: Slice[] = [];
@@ -243,13 +236,6 @@ function runsOf(
   return runs;
 }
 
-interface Channel {
-  xFrom: number;
-  xTo: number;
-  first: number;
-  last: number;
-}
-
 /** Sweeps x over the edges of the obstacles: between two consecutive edges the obstacles crossing are the same, so the
  *  interval is judged once. Neighbouring intervals with the same run make one channel. */
 function findChannels(
@@ -296,30 +282,6 @@ function findChannels(
   return [...done, ...open.values()];
 }
 
-/** Twins: two channels with nothing visible between them, over the height they share, are one white; the tallest stays. */
-function withoutTwins(
-  channels: readonly Channel[],
-  obstacles: readonly Obstacle[],
-  slices: readonly Slice[],
-  budget: Budget,
-): Channel[] {
-  const height = (channel: Channel): number => slices[channel.first]!.top - slices[channel.last]!.bottom;
-  const kept: Channel[] = [];
-  for (const channel of [...channels].sort((a, b) => height(b) - height(a) || a.xFrom - b.xFrom)) {
-    spend(budget, kept.length * obstacles.length);
-    const twin = kept.some((other) => {
-      const top = Math.min(slices[other.first]!.top, slices[channel.first]!.top);
-      const bottom = Math.max(slices[other.last]!.bottom, slices[channel.last]!.bottom);
-      if (top <= bottom) return false;
-      const from = Math.min(other.xTo, channel.xTo);
-      const to = Math.max(other.xFrom, channel.xFrom);
-      return !obstacles.some((box) => box.xMax > from && box.xMin < to && box.yMax > bottom && box.yMin < top);
-    });
-    if (!twin) kept.push(channel);
-  }
-  return kept;
-}
-
 /** The corridors and column lines of one page. A page past the bounds, or with no text, has none. */
 export function findPageColumns(input: ColumnsInput): PageColumns {
   const { page } = input;
@@ -364,7 +326,7 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
   try {
     const slices = sliceTable(corridors, obstacles, budget);
     const found = findChannels(obstacles, corridors, slices, page, xFrom, xTo, budget);
-    const channels = withoutTwins(found, obstacles, slices, budget);
+    const channels = extended(withoutTwins(found, obstacles, slices, budget), obstacles, slices, budget);
     const lines = channels
       .map((channel) => ({
         x: (channel.xFrom + channel.xTo) / 2,
