@@ -328,8 +328,9 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
   try {
     const slices = sliceTable(corridors, obstacles, budget);
     const found = findChannels(obstacles, corridors, slices, page, xFrom, xTo, budget);
-    const lineOf = (channel: Channel): ColumnLine & { channel: Channel } => ({
+    const lineOf = (channel: Channel): ColumnLine & { channel: Channel; width: number } => ({
       x: (channel.xFrom + channel.xTo) / 2,
+      width: channel.xTo - channel.xFrom,
       top: slices[channel.first]!.top,
       bottom: slices[channel.last]!.bottom,
       channel,

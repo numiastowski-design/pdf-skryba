@@ -212,3 +212,19 @@ describe("findPageColumns: two lines that reach the same place are one (review, 
     expect(columns).toHaveLength(1);
   });
 });
+
+describe("findPageColumns: a column next to a bulleted column (own review, 04/12/2026)", () => {
+  it("the line stays in the real gutter, not in the white between the bullets and their text", () => {
+    const prose = lines(50, 250, 700, 15);
+    const bullets = lines(300, 305, 700, 15);
+    const items = lines(315, 500, 700, 15);
+    const { columns } = findPageColumns({
+      page: PAGE,
+      texts: [...title, ...prose, ...bullets, ...items, ...footer],
+      marks: [],
+      tables: [],
+    });
+    // Failure value: [310] (the real line at 275 went first, by increasing x, leaving the bullets' white).
+    expect(columns.map((column) => Math.round(column.x))).toEqual([275]);
+  });
+});

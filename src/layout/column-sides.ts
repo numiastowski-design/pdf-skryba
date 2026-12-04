@@ -1,8 +1,10 @@
 /** THE SIDES OF A COLUMN LINE (rules 6 and 7 of `./page-columns.ts`): each side at least `MIN_SIDE_PT` wide, and holding
  *  two lines of text (distinct baselines) or an image, in the band up to the neighbouring line or the content's edge.
  *  Decides: which candidate lines keep their sides. NOT here: how the candidates are found (`./page-columns.ts`).
- *  Bias, chosen and written: a failing line goes one at a time, the first by increasing x; its neighbours are then judged
- *  again. The result can depend on that order (lines at 100, 120 and 300: the 100 goes, the 120 may stay). */
+ *  A failing line goes one at a time, its neighbours then judged again; among the failing lines, the one with the
+ *  NARROWEST white goes first: a false candidate is a narrow white (between bullets and their text), and the real
+ *  gutter beside it must not go first (own review, 04/12/2026: by increasing x, a prose column next to a bulleted one
+ *  kept the bullets' white and lost its gutter). Equal widths: increasing x. */
 
 import { spend, type Budget } from "./column-work";
 
@@ -27,6 +29,8 @@ interface Line {
   x: number;
   top: number;
   bottom: number;
+  /** The width of the white the line stands in. */
+  width: number;
 }
 
 /** Rules 6 and 7, repeated until stable; the work is charged to the page's budget. */
@@ -34,7 +38,11 @@ export function withSides<T extends Line>(lines: readonly T[], obstacles: readon
   let current = [...lines];
   for (;;) {
     spend(budget, current.length * (current.length + obstacles.length));
-    const failing = current.find((line) => !hasSides(line, current, obstacles));
+    let failing: T | undefined;
+    for (const line of current) {
+      if (hasSides(line, current, obstacles)) continue;
+      if (failing === undefined || line.width < failing.width) failing = line;
+    }
     if (failing === undefined) return current;
     current = current.filter((line) => line !== failing);
   }
