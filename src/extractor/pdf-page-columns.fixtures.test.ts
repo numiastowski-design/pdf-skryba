@@ -113,3 +113,12 @@ describe("borderless tables and contents lists read as columns, as chosen", () =
     expect(pages[2]?.columns).toHaveLength(1);
   });
 });
+
+describe("production keeps no visible marks (code review, 04/12/2026)", () => {
+  it("page signals asked without the option hold no mark; asked with it, they do", async () => {
+    const bytes = new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/55-PA-Annual-Report-2022-Word.pdf")));
+    // Failure value: marks kept for every page of every document, read by nothing in production.
+    expect((await detectPdfPageSignals(bytes)).visibleByPage.size).toBe(0);
+    expect((await detectPdfPageSignals(bytes, undefined, undefined, true)).visibleByPage.size).toBeGreaterThan(0);
+  });
+});

@@ -2,6 +2,8 @@
  *  (`./pdf-table-detector.ts#walkPage`) and the table regions it found, handed to the geometry (`layout/page-columns.ts`).
  *  Decides: what a text run's box is for the columns, and which box a table region is (its outer boundaries, as the
  *  detector gives them: no growth, no correction).
+ *  Written limit: the page starts at x = 0 (`PdfSourcePage` carries no left edge), so a CropBox shifted in x cuts the
+ *  content on the right and the rule abstains there.
  *  NOT here: the column rules (`layout/page-columns.ts`), the rendering of columns (a later lot: nothing reads this yet
  *  but tests and drawing tools). */
 
@@ -56,6 +58,7 @@ export function tableBoxes(signals: PdfPageSignals, pageIndex: number): ColumnBo
 
 /** The columns of one page of an already-read document. */
 export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: PdfPageSignals): PageColumns {
+  if (signals.visibleOverflowPages.has(pageIndex)) return { corridors: [], columns: [] };
   const bottom = page.bottom ?? 0;
   return findPageColumns({
     page: { xMin: 0, xMax: page.width, yMin: bottom, yMax: bottom + page.height },
@@ -68,6 +71,6 @@ export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: P
 /** The columns of every page of a PDF, from its bytes: for tests and drawing tools. */
 export async function detectPdfPageColumns(bytes: Uint8Array): Promise<PageColumns[]> {
   const source = await readPdfSource(bytes, { shouldKeepOperators: (_pageIndex, runs) => runs.length > 0 });
-  const signals = await detectPdfPageSignals(bytes, source);
+  const signals = await detectPdfPageSignals(bytes, source, undefined, true);
   return source.pages.map((page, pageIndex) => pageColumnsOf(page, pageIndex, signals));
 }

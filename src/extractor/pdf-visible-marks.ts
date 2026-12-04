@@ -6,7 +6,10 @@
  *  NOT here: the walk over the operators, the graphics state and the layers (`pdf-table-detector.ts#walkPage`, the one
  *  walker of a page, which calls these functions); what the boxes mean (`layout/page-columns.ts`).
  *  Written limits: the stroke COLOUR is not read by our operator decoding (only the fill colour is), so a white stroke
- *  counts as visible; a stroke's width is not added to its box; a clip is approximated by its bounding box. */
+ *  counts as visible; a stroke's width is not added to its box; a diagonal stroke side counts as its whole box; a
+ *  stroked curve stops at its first curve (`decodePathSubpaths`), so a rounded frame is partly absent; a white fill
+ *  hides nothing under it; a clip is approximated by its bounding box, and a form XObject's /BBox does not clip; a
+ *  background (over `BACKGROUND_SHARE`) filled AND stroked loses its outline too. */
 
 import { applyMatrix, type Matrix2D } from "../layout/geometry";
 import type { PdfPathOperand } from "./pdf-ops";
@@ -26,6 +29,10 @@ export interface VisibleMark extends MarkBox {
  *  page backgrounds seen cover the whole page (1.0); the largest real panel seen, a half page. */
 const BACKGROUND_SHARE = 0.8;
 
+/** Bound against a hostile page: past this many marks, a page's marks are dropped and the page flagged (`walkPage`). The
+ *  same bound as `layout/page-columns.ts#MAX_COLUMN_OBSTACLES`: past it the page has no column anyway. */
+export const MAX_VISIBLE_MARKS = 20_000;
+
 const FILLS = /fill|Fill/u;
 const STROKES = /stroke|Stroke/u;
 const WHITE = "#ffffff";
@@ -35,6 +42,9 @@ export interface MarkState {
   matrix: Matrix2D;
   clip: MarkBox | undefined;
   fillColor: string;
+  /** The fill colour was set in a space we do not convert (a pattern, a separation): it counts as visible, the bias of
+   *  `glyph-positions.ts` (« we publish »). */
+  isFillUnknown: boolean;
   fillAlpha: number;
   strokeAlpha: number;
 }
@@ -91,11 +101,12 @@ export function narrowClip(path: PdfPathOperand, state: MarkState): MarkBox | un
   return cutToClip(box, state.clip) ?? { xMin: box.xMin, xMax: box.xMin - 1, yMin: box.yMin, yMax: box.yMin - 1 };
 }
 
-/** The sides of a stroked path, one thin box per straight segment, each cut to the clip. */
-function strokeMarks(path: PdfPathOperand, state: MarkState): VisibleMark[] {
+/** The sides of a stroked path, one thin box per straight segment, each cut to the clip; at most `limit` of them (the
+ *  caller's cap: a path of 200 000 points is ONE operator). */
+function strokeMarks(path: PdfPathOperand, state: MarkState, limit: number): VisibleMark[] {
   const marks: VisibleMark[] = [];
   for (const subpath of path.subpaths) {
-    for (let index = 1; index < subpath.length; index += 1) {
+    for (let index = 1; index < subpath.length && marks.length < limit; index += 1) {
       const from = applyMatrix(state.matrix, subpath[index - 1]!.x, subpath[index - 1]!.y);
       const to = applyMatrix(state.matrix, subpath[index]!.x, subpath[index]!.y);
       const side = cutToClip(
@@ -115,9 +126,15 @@ function strokeMarks(path: PdfPathOperand, state: MarkState): VisibleMark[] {
 
 /** The visible marks of one painted path. A fill shows its box; a stroke its sides; a path both filled and stroked shows
  *  its fill box (which holds its sides). */
-export function paintedPathMarks(path: PdfPathOperand, state: MarkState, pageArea: number): VisibleMark[] {
+export function paintedPathMarks(
+  path: PdfPathOperand,
+  state: MarkState,
+  pageArea: number,
+  limit: number,
+): VisibleMark[] {
   const paint = path.paint ?? "";
-  const seenFill = FILLS.test(paint) && state.fillAlpha > 0 && state.fillColor.toLowerCase() !== WHITE;
+  const seenFill =
+    FILLS.test(paint) && state.fillAlpha > 0 && (state.isFillUnknown || state.fillColor.toLowerCase() !== WHITE);
   const seenStroke = STROKES.test(paint) && state.strokeAlpha > 0;
   if (seenFill) {
     const box = pathBox(path, state.matrix);
@@ -127,7 +144,16 @@ export function paintedPathMarks(path: PdfPathOperand, state: MarkState, pageAre
     if (pageArea > 0 && area > BACKGROUND_SHARE * pageArea) return [];
     return [{ ...visible, kind: "fill" }];
   }
-  return seenStroke ? strokeMarks(path, state) : [];
+  return seenStroke ? strokeMarks(path, state, limit) : [];
+}
+
+/** A shading (`sh`, §8.7.4.2) paints its whole clip: with a clip, that box; with none, the page, which is the paper. */
+export function shadingMark(state: MarkState, pageArea: number): VisibleMark | undefined {
+  if (state.clip === undefined || state.fillAlpha <= 0) return undefined;
+  const { xMin, xMax, yMin, yMax } = state.clip;
+  if (xMax < xMin || yMax < yMin) return undefined;
+  if (pageArea > 0 && (xMax - xMin) * (yMax - yMin) > BACKGROUND_SHARE * pageArea) return undefined;
+  return { xMin, xMax, yMin, yMax, kind: "fill" };
 }
 
 /** An image is painted in the unit square through the CTM (ISO 32000-1 §8.9.4); only its part inside the clip shows. */

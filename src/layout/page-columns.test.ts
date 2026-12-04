@@ -109,3 +109,25 @@ describe("findPageColumns: the owner's rules (04/12/2026)", () => {
     expect(xs(twoColumns, dust)).toEqual([]);
   });
 });
+
+describe("findPageColumns: after the code review (04/12/2026)", () => {
+  it("a column of pictures at the left of all the text holds, with no wider title above", () => {
+    const photo = mark("image", 50, 500, 250, 700);
+    // Failure value: [] (the candidate x were bounded by the text alone, from 300).
+    expect(xs(lines(300, 500, 700, 20), [photo])).toHaveLength(1);
+  });
+
+  it("a hostile page of thousands of rules and dots ends fast, with no column", () => {
+    const rules = Array.from({ length: 9000 }, (_, index) =>
+      mark("stroke", 0, 100 + index * 0.05, 600, 100 + index * 0.05),
+    );
+    const dots = Array.from({ length: 9000 }, (_, index) =>
+      mark("fill", index * 0.06, 760, index * 0.06 + 0.03, 760.03),
+    );
+    const started = performance.now();
+    const { columns } = findPageColumns({ page: PAGE, texts: twoColumns, marks: [...rules, ...dots], tables: [] });
+    // Failure value: tens of seconds (every interval re-sorted thousands of crossing rules).
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect(columns).toEqual([]);
+  });
+});

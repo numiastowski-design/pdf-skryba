@@ -36,7 +36,7 @@ const restore: Op = { operator: "restore", operands: null };
 const round = (marks: { xMin: number; xMax: number; yMin: number; yMax: number; kind: string }[]) =>
   marks.map((m) => [m.kind, Math.round(m.xMin), Math.round(m.yMin), Math.round(m.xMax), Math.round(m.yMax)]);
 const visibleOf = (ops: Op[], isLayerVisible?: (group: unknown) => boolean) =>
-  round(walkPage(ops, 600, 800, isLayerVisible).visible);
+  round(walkPage(ops, 600, 800, isLayerVisible, { collectVisible: true }).visible ?? []);
 
 describe("walkPage: the visible marks of a page (04/12/2026, page columns)", () => {
   it("a coloured fill is one mark, its box", () => {
@@ -113,5 +113,36 @@ describe("walkPage: the visible marks of a page (04/12/2026, page columns)", () 
       },
     };
     expect(visibleOf([broken])).toEqual([]);
+  });
+});
+
+describe("walkPage: visible marks after the code review (04/12/2026)", () => {
+  it("a fill in a colour we do not convert (a pattern, a separation) is visible", () => {
+    const unknown: Op = { operator: "setFillColourUnknown", operands: null };
+    // Failure value: [] (the white set before it kept, the pattern judged white).
+    expect(visibleOf([fillColour("#ffffff"), unknown, path("fill", 10, 20, 100, 50)])).toEqual([
+      ["fill", 10, 20, 110, 70],
+    ]);
+  });
+
+  it("a shading paints its clip; with no clip it paints the page, the paper", () => {
+    const shading: Op = { operator: "paintShading", operands: ["Sh0"] };
+    // Failure value: [] (a shading never a mark: a column could cross a gradient banner).
+    expect(visibleOf([path("endPath", 0, 600, 600, 80, true), shading])).toEqual([["fill", 0, 600, 600, 680]]);
+    expect(visibleOf([shading])).toEqual([]);
+  });
+
+  it("the marks are not collected unless asked: production pays nothing for them", () => {
+    // Failure value: one fill mark kept for a page nothing reads.
+    expect(walkPage([path("fill", 10, 20, 100, 50)], 600, 800).visible).toBeUndefined();
+  });
+
+  it("past the cap the page's marks are dropped and the page flagged, never a truncated list", () => {
+    const many = Array.from({ length: 30_001 }, (_, index) => ({ x: index * 0.01, y: index % 2 }));
+    const huge: Op = { operator: "constructPath", operands: { paintOperator: 0, paint: "stroke", subpaths: [many] } };
+    const walk = walkPage([huge], 600, 800, undefined, { collectVisible: true });
+    // Failure value: 30 000 marks kept.
+    expect(walk.visible).toBeUndefined();
+    expect(walk.visibleOverflow).toBe(true);
   });
 });

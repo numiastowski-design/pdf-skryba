@@ -15,13 +15,19 @@
  *     The page's top and bottom are corridors.
  *  3. A column line runs from a corridor to a corridor, possibly across several; nothing visible crosses it.
  *  4. Cut by something between two corridors, it is no column there.
- *  5. Each slice between two corridors it crosses has content on both sides; the line covers that content only.
+ *  5. Each slice between two corridors it crosses has content on both sides (any visible element: a rule or a table
+ *     block counts here; rule 6 then asks for text or an image over the line's whole height); the line covers that
+ *     content only.
  *  6. On each side, in the band up to the neighbouring line, two lines of text (distinct baselines) or an image.
  *  7. Each side is at least 40 pt wide.
  *  8. A table region is one opaque block, exactly as given: the text and the marks inside it do not count on their own.
  *     Tried then dropped: growing a region over the thin marks touching it, which only hid a region handed in at the
  *     wrong height.
- *  Twin lines in one white keep the tallest, at its own x. */
+ *  Twin lines in one white keep the tallest, at its own x. Rules 6 and 7 live in `./column-sides.ts`.
+ *  Bounds: past `MAX_COLUMN_OBSTACLES` obstacles, `MAX_CORRIDORS` corridors or `MAX_COLUMN_WORK` units of work, the page
+ *  has no column (it reads as before). */
+
+import { withSides, type Budget, type Obstacle } from "./column-sides";
 
 export interface ColumnBox {
   xMin: number;
@@ -70,26 +76,31 @@ export interface PageColumns {
  *   `MEDIAN_WHITE_RATIO`  2   a form's rows (d49 p4) stop being corridors, the festival's photo row stays one
  *   `MIN_WHITES`          3   fewer line whites make no median
  *   `LINE_LOOKAHEAD`    200   runs looked at below a run to find the next line of its column
- *   `MIN_SIDE_PT`        40   as `gutter.ts#MIN_COLUMN_PT`: a bullet (5 pt) is no column, the narrowest real one is 142
- *   `SAME_BASELINE_PT`    2   two sizes on one line are one line */
+ *   `INSIDE_TABLE_PT`     2   a run or mark this close to a table region's edge belongs to it */
 const DRAWN_TOLERANCE_PT = 2;
 const THIN_HALF_PT = 0.5;
 const MEDIAN_WHITE_RATIO = 2;
 const MIN_WHITES = 3;
 const LINE_LOOKAHEAD = 200;
-const MIN_SIDE_PT = 40;
-const SAME_BASELINE_PT = 2;
+const INSIDE_TABLE_PT = 2;
 /** Bounds against a hostile page: past these, the page has no column and reads as before. */
 export const MAX_COLUMN_OBSTACLES = 20_000;
 const MAX_CORRIDORS = 200;
+/** Obstacles and corridors looked at, all steps together. A dense real page (the d55 annual report, a festival page)
+ *  stays far below; a hostile page of thousands of crossing rules reaches it in well under a second. Starting value. */
+const MAX_COLUMN_WORK = 20_000_000;
 const EDGE_SLACK_PT = 0.5;
 
-type Kind = "text" | "image" | "other";
-interface Obstacle extends ColumnBox {
-  kind: Kind;
-}
-
 const NONE: PageColumns = { corridors: [], columns: [] };
+
+/** Out of work: the page is past the bound of `MAX_COLUMN_WORK` and has no column. */
+class OutOfWork extends Error {}
+
+/** A work counter: each obstacle or corridor looked at costs one. */
+function spend(budget: Budget, units: number): void {
+  budget.left -= units;
+  if (budget.left < 0) throw new OutOfWork();
+}
 
 const hasFiniteEdges = (box: ColumnBox): boolean =>
   Number.isFinite(box.xMin) && Number.isFinite(box.xMax) && Number.isFinite(box.yMin) && Number.isFinite(box.yMax);
@@ -105,10 +116,10 @@ const cutTo = (box: ColumnBox, page: ColumnBox): ColumnBox | undefined => {
 };
 
 const inside = (box: ColumnBox, region: ColumnBox): boolean =>
-  box.xMin >= region.xMin - SAME_BASELINE_PT &&
-  box.xMax <= region.xMax + SAME_BASELINE_PT &&
-  box.yMin >= region.yMin - SAME_BASELINE_PT &&
-  box.yMax <= region.yMax + SAME_BASELINE_PT;
+  box.xMin >= region.xMin - INSIDE_TABLE_PT &&
+  box.xMax <= region.xMax + INSIDE_TABLE_PT &&
+  box.yMin >= region.yMin - INSIDE_TABLE_PT &&
+  box.yMax <= region.yMax + INSIDE_TABLE_PT;
 
 /** One edge pair under the tolerance: trimmed by it, never below the axis. */
 function shrink(low: number, high: number): [number, number] {
@@ -133,8 +144,9 @@ function medianLineWhite(texts: readonly Obstacle[]): number {
     const end = Math.min(sorted.length, index + 1 + LINE_LOOKAHEAD);
     for (let next = index + 1; next < end; next += 1) {
       const below = sorted[next]!;
-      if (below.yMax > box.yMin || below.xMax <= box.xMin || below.xMin >= box.xMax) continue;
-      whites.push(box.yMin - below.yMax);
+      // The slack keeps a leading equal to the font size (white 0, float noise) on the next line, not the one after.
+      if (below.yMax > box.yMin + EDGE_SLACK_PT || below.xMax <= box.xMin || below.xMin >= box.xMax) continue;
+      whites.push(Math.max(0, box.yMin - below.yMax));
       break;
     }
   }
@@ -168,7 +180,8 @@ interface Slice {
   maxXMin: number;
 }
 
-function sliceTable(corridors: readonly Corridor[], obstacles: readonly Obstacle[]): Slice[] {
+function sliceTable(corridors: readonly Corridor[], obstacles: readonly Obstacle[], budget: Budget): Slice[] {
+  spend(budget, corridors.length * obstacles.length);
   const slices: Slice[] = [];
   for (let index = 0; index + 1 < corridors.length; index += 1) {
     slices.push({
@@ -210,7 +223,9 @@ function runsOf(
   slices: readonly Slice[],
   a: number,
   b: number,
+  budget: Budget,
 ): [number, number][] {
+  spend(budget, corridors.length);
   const covered: number[] = [];
   corridors.forEach((corridor, index) => {
     if (corridor.top <= stretch.top + EDGE_SLACK_PT && corridor.bottom >= stretch.bottom - EDGE_SLACK_PT)
@@ -250,6 +265,7 @@ function findChannels(
   page: ColumnBox,
   xFrom: number,
   xTo: number,
+  budget: Budget,
 ): Channel[] {
   const edges = [...new Set(obstacles.flatMap((box) => [box.xMin, box.xMax]))]
     .filter((x) => x >= xFrom && x <= xTo)
@@ -263,11 +279,12 @@ function findChannels(
     const a = edges[index]!;
     const b = edges[index + 1]!;
     while (next < byStart.length && byStart[next]!.xMin <= a) active.push(byStart[next++]!);
+    spend(budget, 2 * active.length);
     active = active.filter((box) => box.xMax > a);
     const crossing = active.filter((box) => box.xMin <= a && box.xMax >= b);
     const seen = new Set<string>();
     for (const stretch of freeStretches(crossing, page)) {
-      for (const [first, last] of runsOf(stretch, corridors, slices, a, b)) {
+      for (const [first, last] of runsOf(stretch, corridors, slices, a, b, budget)) {
         const key = `${first}|${last}`;
         seen.add(key);
         const channel = open.get(key);
@@ -289,10 +306,12 @@ function withoutTwins(
   channels: readonly Channel[],
   obstacles: readonly Obstacle[],
   slices: readonly Slice[],
+  budget: Budget,
 ): Channel[] {
   const height = (channel: Channel): number => slices[channel.first]!.top - slices[channel.last]!.bottom;
   const kept: Channel[] = [];
   for (const channel of [...channels].sort((a, b) => height(b) - height(a) || a.xFrom - b.xFrom)) {
+    spend(budget, kept.length * obstacles.length);
     const twin = kept.some((other) => {
       const top = Math.min(slices[other.first]!.top, slices[channel.first]!.top);
       const bottom = Math.max(slices[other.last]!.bottom, slices[channel.last]!.bottom);
@@ -306,49 +325,6 @@ function withoutTwins(
   return kept;
 }
 
-/** Rules 6 and 7, repeated until stable: a line whose side is too narrow, or holds neither two lines of text nor an
- *  image, goes; its neighbours are then judged again against the next line or the content's edge. */
-function withSides(lines: ColumnLine[], obstacles: readonly Obstacle[]): ColumnLine[] {
-  let current = lines;
-  for (;;) {
-    const failing = current.find((line) => !hasSides(line, current, obstacles));
-    if (failing === undefined) return current;
-    current = current.filter((line) => line !== failing);
-  }
-}
-
-function hasSides(line: ColumnLine, lines: readonly ColumnLine[], obstacles: readonly Obstacle[]): boolean {
-  const inSpan = obstacles.filter((box) => box.yMax > line.bottom && box.yMin < line.top);
-  const overlapping = lines.filter((other) => other !== line && other.top > line.bottom && other.bottom < line.top);
-  const leftEdge = Math.max(
-    ...overlapping.filter((other) => other.x < line.x).map((other) => other.x),
-    Math.min(...inSpan.map((box) => box.xMin)),
-  );
-  const rightEdge = Math.min(
-    ...overlapping.filter((other) => other.x > line.x).map((other) => other.x),
-    Math.max(...inSpan.map((box) => box.xMax)),
-  );
-  if (line.x - leftEdge < MIN_SIDE_PT || rightEdge - line.x < MIN_SIDE_PT) return false;
-  return hasContent(inSpan, leftEdge, line.x) && hasContent(inSpan, line.x, rightEdge);
-}
-
-/** Two lines of text (distinct baselines) or an image, whose centre lies in the band. */
-function hasContent(boxes: readonly Obstacle[], from: number, to: number): boolean {
-  const inBand = boxes.filter((box) => (box.xMin + box.xMax) / 2 > from && (box.xMin + box.xMax) / 2 < to);
-  if (inBand.some((box) => box.kind === "image")) return true;
-  const baselines = inBand
-    .filter((box): box is Obstacle & { baseline: number } => box.kind === "text" && "baseline" in box)
-    .map((box) => box.baseline)
-    .sort((a, b) => a - b);
-  let distinct = 0;
-  let last = -Infinity;
-  for (const baseline of baselines) {
-    if (baseline - last > SAME_BASELINE_PT) distinct += 1;
-    last = baseline;
-  }
-  return distinct >= 2;
-}
-
 /** The corridors and column lines of one page. A page past the bounds, or with no text, has none. */
 export function findPageColumns(input: ColumnsInput): PageColumns {
   const { page } = input;
@@ -358,7 +334,9 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
     .filter((text) => hasFiniteEdges(text) && Number.isFinite(text.baseline) && free(text))
     .flatMap((text) => {
       const cut = cutTo(text, page);
-      return cut === undefined ? [] : [{ ...text, ...cut, kind: "text" as const }];
+      return cut === undefined
+        ? []
+        : [{ ...cut, kind: "text" as const, baseline: text.baseline, fontSize: text.fontSize }];
     });
   const drawn: Obstacle[] = input.marks
     .filter((mark) => hasFiniteEdges(mark) && free(mark))
@@ -376,23 +354,32 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
   const obstacles = [...texts, ...drawn, ...blocks];
   if (texts.length === 0 || obstacles.length > MAX_COLUMN_OBSTACLES) return NONE;
 
-  const emPt = median(texts.map((text) => (text as unknown as ColumnText).fontSize)) ?? 0;
+  const emPt = median(texts.map((text) => text.fontSize ?? 0)) ?? 0;
   const corridors = findCorridors(obstacles, page, emPt, medianLineWhite(texts));
   if (corridors.length > MAX_CORRIDORS) return NONE;
-  const slices = sliceTable(corridors, obstacles);
+  // Candidate x run over the text AND the images: a column of pictures left of all the text is a column (rule 6).
   let xFrom = Infinity;
   let xTo = -Infinity;
-  for (const text of texts) {
-    xFrom = Math.min(xFrom, text.xMin);
-    xTo = Math.max(xTo, text.xMax);
+  for (const box of obstacles) {
+    if (box.kind === "other") continue;
+    xFrom = Math.min(xFrom, box.xMin);
+    xTo = Math.max(xTo, box.xMax);
   }
-  const channels = withoutTwins(findChannels(obstacles, corridors, slices, page, xFrom, xTo), obstacles, slices);
-  const lines = channels
-    .map((channel) => ({
-      x: (channel.xFrom + channel.xTo) / 2,
-      top: slices[channel.first]!.top,
-      bottom: slices[channel.last]!.bottom,
-    }))
-    .sort((a, b) => a.x - b.x || b.top - a.top);
-  return { corridors, columns: withSides(lines, obstacles) };
+  const budget: Budget = { left: MAX_COLUMN_WORK };
+  try {
+    const slices = sliceTable(corridors, obstacles, budget);
+    const found = findChannels(obstacles, corridors, slices, page, xFrom, xTo, budget);
+    const channels = withoutTwins(found, obstacles, slices, budget);
+    const lines = channels
+      .map((channel) => ({
+        x: (channel.xFrom + channel.xTo) / 2,
+        top: slices[channel.first]!.top,
+        bottom: slices[channel.last]!.bottom,
+      }))
+      .sort((a, b) => a.x - b.x || b.top - a.top);
+    return { corridors, columns: withSides(lines, obstacles, budget, spend) };
+  } catch (error) {
+    if (error instanceof OutOfWork) return NONE;
+    throw error;
+  }
 }
