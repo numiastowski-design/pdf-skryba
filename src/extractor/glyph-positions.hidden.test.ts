@@ -145,6 +145,26 @@ describe("readGlyphs - form XObjects and the other operators", () => {
     expect(withForm(null)).toEqual([100, 100]);
   });
 
+  it("a form's /BBox clips its glyphs: one wholly outside is hidden (`clip`), even without a layer verdict; one partly inside is shown", () => {
+    // The glyph "a" sits at x 100..105, y 700..710 (font 10, width 500). Real case: the title block of a CAD sheet
+    // placed whole on a datasheet page, outside the window its form shows (sd-4979761 p5: DRAWN, CHECKED, TITLE).
+    const inForm = (bbox: unknown, layer?: (g: unknown) => boolean) =>
+      marks(
+        [
+          { operator: "paintFormXObjectBegin", operands: [[1, 0, 0, 1, 0, 0], bbox] },
+          ...show("a"),
+          { operator: "paintFormXObjectEnd", operands: null },
+          ...show("b"),
+        ],
+        layer,
+      );
+    expect(inForm([0, 0, 50, 50])).toEqual(["a:clip", "b:-"]);
+    expect(inForm([0, 0, 50, 50], undefined)).toEqual(["a:clip", "b:-"]);
+    expect(inForm([0, 0, 102, 800])).toEqual(["a:-", "b:-"]);
+    expect(inForm([90, 690, 200, 800])).toEqual(["a:-", "b:-"]);
+    expect(inForm(null)).toEqual(["a:-", "b:-"]);
+  });
+
   it("a form is a graphics state of its own: cm, Tf and Tc inside it are gone after its end", () => {
     const ops: NamedOperator[] = [
       ...header,

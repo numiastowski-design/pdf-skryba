@@ -79,6 +79,13 @@ describe("ourOpsOfPage: the page's operator stream, read from our document", () 
   it("reads the group of an /OC by its reference, as pdf.js returned it", () => {
     expect(ops[9]!.operands).toEqual(["OC", { type: "OCG", id: "6R" }]);
   });
+
+  it("gives a form's /BBox after its /Matrix: what the form draws outside it is clipped (ISO 32000-1 §8.10.1)", () => {
+    expect(ops[11]!.operands).toEqual([
+      [1, 0, 0, 1, 0, 0],
+      [0, 0, 100, 100],
+    ]);
+  });
 });
 
 /** A one-page PDF whose content is `content`, with Helvetica as /F1. */
