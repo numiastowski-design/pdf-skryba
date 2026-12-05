@@ -128,31 +128,89 @@ describe("walkPage: the paths", () => {
     expect(at([{ operator: "paintFormXObjectBegin", operands: [null] }])).toBe(0);
   });
 
-  it("a form's /BBox does NOT clip its strokes or fills here: only the hidden words are dropped (glyph-positions)", () => {
-    // TRIED THEN NARROWED (4.1.0 -> 4.1.1, 05/12/2026): cutting strokes and fills to the window removed a false table from
-    // a CAD sheet (sd-4979761 p5) but also the whole-page tables of a Canva booklet (fixture 26), whose cells were what
-    // joined its short lines into sentences: the booklet came out with every line its own paragraph. Kept for the text.
-    const form = (...paths: Op[]) =>
-      walk([
+  const rule = (x1: number, y1: number, x2: number, y2: number): Op =>
+    path("stroke", [
+      [
+        { x: x1, y: y1 },
+        { x: x2, y: y2 },
+      ],
+    ]);
+  const ends = (ops: Op[]) => walk(ops).segments.map((s) => [s.x1, s.y1, s.x2, s.y2].map((v) => Math.round(v)));
+  const form = (bbox: unknown, ...paths: Op[]): Op[] => [
+    { operator: "paintFormXObjectBegin", operands: [[1, 0, 0, 1, 100, 100], bbox] },
+    ...paths,
+  ];
+  const clipTo = (x: number, y: number, w: number, h: number): Op => ({
+    operator: "constructPath",
+    operands: { paintOperator: 0, paint: "endPath", clip: true, subpaths: [box(x, y, w, h)] },
+  });
+
+  it("a form's /BBox clips its strokes and fills: outside it nothing reaches the grid, across it only the inside part does", () => {
+    // A form moved to (100, 100) whose box is 50 × 50 of its own space: the page sees 100..150 on both axes. Real case: a
+    // datasheet places a whole CAD sheet and shows one window of it (sd-4979761 p5). Mikolaj, 05/12/2026: everything the
+    // reader does not see is cleaned first (colour on colour aside).
+    expect(ends(form([0, 0, 50, 50], rule(-400, 20, -300, 20)))).toEqual([]);
+    expect(ends(form([0, 0, 50, 50], rule(-400, 20, 30, 20)))).toEqual([[100, 120, 130, 120]]);
+    expect(ends(form([0, 0, 50, 50], rule(10, 20, 30, 20)))).toEqual([[110, 120, 130, 120]]);
+    // Nested forms: the inner box is cut by the outer one. No usable box: nothing is clipped.
+    expect(
+      ends([
+        ...form([0, 0, 50, 50]),
         {
           operator: "paintFormXObjectBegin",
           operands: [
-            [1, 0, 0, 1, 100, 100],
-            [0, 0, 50, 50],
+            [1, 0, 0, 1, 0, 0],
+            [0, 0, 500, 500],
           ],
         },
-        ...paths,
-      ]);
-    const rule = path("stroke", [
-      [
-        { x: -400, y: 20 },
-        { x: -300, y: 20 },
-      ],
-    ]);
-    expect(form(rule).segments.map((s) => [s.x1, s.y1, s.x2, s.y2].map((v) => Math.round(v)))).toEqual([
-      [-300, 120, -200, 120],
-    ]);
-    expect(form(path("fill", [box(-400, 10, 20, 20)])).filled.map((f) => f.xMin)).toEqual([-300]);
+        rule(10, 80, 40, 80),
+      ]),
+    ).toEqual([]);
+    expect(ends(form([0, 0, 50], rule(-400, 20, -300, 20)))).toEqual([[-300, 120, -200, 120]]);
+    expect(ends(form(null, rule(-400, 20, -300, 20)))).toEqual([[-300, 120, -200, 120]]);
+    // After the form's end, its window is gone.
+    expect(
+      ends([...form([0, 0, 50, 50]), { operator: "paintFormXObjectEnd", operands: null }, rule(0, 5, 20, 5)]),
+    ).toEqual([[0, 5, 20, 5]]);
+    // A flat fill wholly outside the window is no fill; one across it is cut to it.
+    const fills = (x: number) =>
+      walk(form([0, 0, 50, 50], path("fill", [box(x, 10, 20, 20)]))).filled.map((f) => [f.xMin, f.xMax]);
+    expect(fills(-400)).toEqual([]);
+    expect(fills(40)).toEqual([[140, 150]]);
+  });
+
+  it("a clipping path (`W n`) clips the strokes and fills painted after it, until the `Q` that restores the state", () => {
+    expect(ends([clipTo(0, 0, 100, 100), rule(200, 50, 300, 50)])).toEqual([]);
+    expect(ends([clipTo(0, 0, 100, 100), rule(50, 50, 300, 50)])).toEqual([[50, 50, 100, 50]]);
+    expect(
+      ends([
+        { operator: "save", operands: null },
+        clipTo(0, 0, 100, 100),
+        { operator: "restore", operands: null },
+        rule(200, 50, 300, 50),
+      ]),
+    ).toEqual([[200, 50, 300, 50]]);
+    // Two clips intersect.
+    expect(ends([clipTo(0, 0, 100, 100), clipTo(60, 0, 100, 100), rule(0, 50, 300, 50)])).toEqual([[60, 50, 100, 50]]);
+    expect(walk([clipTo(0, 0, 100, 100), path("fill", [box(200, 0, 10, 10)])]).filled).toEqual([]);
+  });
+
+  it("a stroke at stroke opacity 0 and a pure fill at fill opacity 0 give no segment; a fill-and-stroke keeps its visible part", () => {
+    const gs = (key: "ca" | "CA"): Op => ({ operator: "setGState", operands: [[[key, 0]]] });
+    expect(ends([gs("CA"), rule(0, 5, 20, 5)])).toEqual([]);
+    expect(ends([gs("ca"), rule(0, 5, 20, 5)])).toEqual([[0, 5, 20, 5]]);
+    const square = (paint: string) => path(paint, [box(0, 0, 10, 10)]);
+    const plain = (paint: string) => walk([square(paint)]).segments.length;
+    expect(plain("fill")).toBeGreaterThan(0);
+    expect(walk([gs("ca"), square("fill")]).segments).toEqual([]);
+    expect(walk([gs("CA"), square("fill")]).segments).toHaveLength(plain("fill"));
+    expect(walk([gs("ca"), square("fillStroke")]).segments).toHaveLength(plain("fillStroke"));
+    expect(walk([gs("CA"), square("fillStroke")]).segments).toHaveLength(plain("fillStroke"));
+    // The visible fill of a fill-and-stroke whose stroke is invisible draws at its thinnest side, not the line width.
+    expect(
+      thicknesses([{ operator: "setLineWidth", operands: [2] }, gs("CA"), path("fillStroke", [box(0, 0, 100, 4)])]),
+    ).toEqual([4]);
+    expect(walk([gs("CA"), gs("ca"), path("fillStroke", [box(0, 0, 10, 10)])]).segments).toEqual([]);
   });
 });
 

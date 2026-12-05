@@ -18,10 +18,12 @@ import {
   GRAPHICS_STATE_MAX_DEPTH,
   GraphicsStateStack,
   HiddenLayerStack,
+  readFormBBox,
   readFormMatrix,
   type PdfOperator,
   type PdfPathOperand,
 } from "./pdf-ops";
+import { formWindow } from "./pdf-form-window";
 import { readPdfSource, type PdfSource, type PdfSourcePage } from "./pdf-source";
 import { encodePng } from "doc-ir/internal";
 
@@ -61,8 +63,10 @@ import { detectMergedCells } from "../layout/merged-cells";
 import {
   imageMark,
   MAX_VISIBLE_MARKS,
+  cutToClip,
   narrowClip,
   paintedPathMarks,
+  segmentInClip,
   shadingMark,
   type MarkBox,
   type VisibleMark,
@@ -325,11 +329,12 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
     case "paintFormXObjectBegin": {
       // A form XObject runs in its own graphics state, and its /Matrix is concatenated to the CTM before its content
       // (ISO 32000-1 §8.10.1). 🔴 Past the depth cap the form is not isolated; its End is paired the same way.
+      // Its /BBox clips what it draws (same section): read through the new CTM, it narrows the clip in force.
       const formMatrix = readFormMatrix(args);
-      stack.form((current) => ({
-        ...current,
-        matrix: formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix),
-      }));
+      stack.form((current) => {
+        const matrix = formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix);
+        return { ...current, matrix, clip: formWindow(readFormBBox(args), matrix, current.clip) };
+      });
       return;
     }
     case "transform":
@@ -422,11 +427,11 @@ function recordImage(walker: PageWalker, args: unknown): void {
  *  A STROKED path carries the thickness of its stroke (the line width through the CTM), whatever its shape — the outline
  *  of a rectangle is made of four rules. A FILLED path carries the smallest dimension of its box: its flat-fill
  *  thickness, lying or standing. */
-function pathThickness(paint: string, subpaths: PdfPathOperand["subpaths"], state: WalkState): number {
+function pathThickness(strokes: boolean, subpaths: PdfPathOperand["subpaths"], state: WalkState): number {
   const { a, b, c, d } = state.matrix;
   const scale = Math.sqrt(Math.abs(a * d - b * c));
   const thickness = state.lineWidth * scale;
-  if (STROKE_OPS.has(paint)) return thickness;
+  if (strokes) return thickness;
   const box = boundingBox(subpaths, state.matrix);
   return box === undefined ? 0 : Math.min(box.xMax - box.xMin, box.yMax - box.yMin);
 }
@@ -452,34 +457,39 @@ function recordPath(walker: PageWalker, args: unknown): void {
   // The painting shows under the OLD clip; a `W` before it narrows the clip only after it (§8.5.4).
   if (walker.visible !== undefined && paint !== undefined && PAINT_OPS.has(paint) && !walker.layers.isHidden)
     addMarks(walker, paintedPathMarks(path, state, walker.pageArea, MAX_VISIBLE_MARKS - walker.visible.length + 1));
+  const { clip } = state;
   if (path.clip === true) state.clip = narrowClip(path, state);
   if (paint === undefined || !PAINT_OPS.has(paint)) return;
+  // NOTHING THE READER DOES NOT SEE REACHES THE GRID (Mikolaj, 05/12/2026: « nettoyer tout ce qui est invisible »): a
+  // stroke at stroke opacity 0 or a fill at fill opacity 0 leaves no ink (`=== 0` is an exact value, not a threshold; a
+  // PARTIAL opacity is deliberately NOT decided: nothing to calibrate on), and only the part inside the clip in force (a
+  // clipping path, a form's /BBox: §8.5.4, §8.10.1) shows. Real case: a datasheet places a whole CAD sheet and shows one
+  // window of it (sd-4979761 p5): its hidden strokes drew a false table over the page.
+  // Still counted, decided apart: colour on colour (a white fill on the bare paper took the shaded cells of real Word
+  // tables, 22 x 2, report 16, and glued words, « approach.This », 05/12/2026).
+  const strokes = STROKE_OPS.has(paint) && state.strokeAlpha !== 0;
+  const fills = FILL_OPS.has(paint) && state.fillAlpha !== 0;
+  if (!strokes && !fills) return;
   const edgesFrom = walker.segments.length;
   // A loop, not a spread: a spread of a huge path overflows the argument limit.
-  // TRIED THEN DROPPED (05/12/2026), each measured on the 133 PDF of the fixtures:
-  //  - cutting strokes and fills to a form's /BBox window (pdf-skryba 4.1.0): a CAD sheet lost its false table, but a
-  //    Canva booklet (fixture 26) lost the whole-page tables whose cells joined its short lines into sentences, and came
-  //    out one line per paragraph. Only the hidden WORDS are dropped (`glyph-positions.ts`, `hiddenReason: "clip"`);
-  //  - giving no edge to a pure fill at zero opacity, or to a white fill on the bare paper: the white rule took the shaded
-  //    cells of real Word tables (22 x 2, report 16) and glued words (« approach.This »); the zero-opacity rule alone
-  //    turned a page of the booklet into a whole-page table (p9).
-  // Those edges stay counted: a written limit.
-  for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(paint, subpaths, state)))
-    walker.segments.push(segment);
+  for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(strokes, subpaths, state))) {
+    const shown = segmentInClip(segment, clip);
+    if (shown !== undefined) walker.segments.push(shown);
+  }
 
   // THE FLAT FILL ITSELF, kept in addition to its edges. A flat fill carries a datum that the text does not carry — the
-  // bars of a chart table, the legend dots — and its colour survives nowhere else.
-  // A FILL AT ZERO FILL OPACITY LEAVES NO INK, so it is no fill: a producer may end each page with invisible rectangles
-  // (`ca 0`, initial colour black) that would come out as black panels. `ca === 0` is an exact value, not a threshold. A
-  // PARTIAL opacity is deliberately NOT decided: nothing to calibrate on. Its edges still reach the grid vote.
-  if (FILL_OPS.has(paint) && state.fillAlpha !== 0) {
-    const box = boundingBox(subpaths, state.matrix);
+  // bars of a chart table, the legend dots — and its colour survives nowhere else. A fill at zero opacity is none: a
+  // producer may end each page with invisible rectangles (`ca 0`, initial colour black) that would come out as black
+  // panels.
+  if (fills) {
+    const whole = boundingBox(subpaths, state.matrix);
+    const box = whole === undefined ? undefined : cutToClip(whole, clip);
     // A DEGENERATE FILL CARRIES NO INK, and documents produce many: a bar encodes ALL its levels, including those whose
     // share is nil, and a curve read as one point leaves a dot of no area.
     if (box !== undefined && box.xMax - box.xMin > 0 && box.yMax - box.yMin > 0) {
       const fill = { color: state.fillColor, ...box };
       walker.filled.push(fill);
-      if (!STROKE_OPS.has(paint)) walker.fillEdges.push({ fill, from: edgesFrom, to: walker.segments.length });
+      if (!strokes) walker.fillEdges.push({ fill, from: edgesFrom, to: walker.segments.length });
     }
   }
 }

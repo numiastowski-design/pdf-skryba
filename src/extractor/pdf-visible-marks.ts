@@ -8,11 +8,11 @@
  *  Written limits: the stroke COLOUR is not read by our operator decoding (only the fill colour is), so a white stroke
  *  counts as visible; a stroke's width is not added to its box; a diagonal stroke side counts as its whole box; a
  *  stroked curve stops at its first curve (`decodePathSubpaths`), so a rounded frame is partly absent; a white fill
- *  hides nothing under it; a clip is approximated by its bounding box, and a form XObject's /BBox does not clip; a
+ *  hides nothing under it; a clip (a clipping path, a form XObject's /BBox) is approximated by its bounding box; a
  *  background (over `BACKGROUND_SHARE`) filled AND stroked loses its outline too; an IMAGE over the whole page (a
  *  background photo) stays a mark, so such a page has no column. */
 
-import { applyMatrix, type Matrix2D } from "../layout/geometry";
+import { applyMatrix, type LineSegment, type Matrix2D } from "../layout/geometry";
 import type { PdfPathOperand } from "./pdf-ops";
 
 export interface MarkBox {
@@ -96,10 +96,45 @@ export function pathBox(path: PdfPathOperand, matrix: Matrix2D): MarkBox | undef
 
 /** The clip after a clipping path (§8.5.4): the old clip narrowed to the path's box. A clip outside everything becomes
  *  an empty box at its corner, so that nothing painted after it shows. */
-export function narrowClip(path: PdfPathOperand, state: MarkState): MarkBox | undefined {
+export function narrowClip(path: PdfPathOperand, state: Pick<MarkState, "matrix" | "clip">): MarkBox | undefined {
   const box = pathBox(path, state.matrix);
   if (box === undefined) return state.clip;
   return cutToClip(box, state.clip) ?? { xMin: box.xMin, xMax: box.xMin - 1, yMin: box.yMin, yMax: box.yMin - 1 };
+}
+
+/** The part of a segment inside the clip (Liang-Barsky), its thickness kept; `undefined` when none of it is inside (an
+ *  empty clip hides all). Without a clip, the segment itself. */
+export function segmentInClip(segment: LineSegment, clip: MarkBox | undefined): LineSegment | undefined {
+  if (clip === undefined) return segment;
+  if (clip.xMin > clip.xMax || clip.yMin > clip.yMax) return undefined;
+  const dx = segment.x2 - segment.x1;
+  const dy = segment.y2 - segment.y1;
+  let enter = 0;
+  let leave = 1;
+  const edges: [number, number][] = [
+    [-dx, segment.x1 - clip.xMin],
+    [dx, clip.xMax - segment.x1],
+    [-dy, segment.y1 - clip.yMin],
+    [dy, clip.yMax - segment.y1],
+  ];
+  for (const [direction, room] of edges) {
+    if (direction === 0) {
+      if (room < 0) return undefined;
+      continue;
+    }
+    const at = room / direction;
+    if (direction < 0) enter = Math.max(enter, at);
+    else leave = Math.min(leave, at);
+    if (enter > leave) return undefined;
+  }
+  if (enter === 0 && leave === 1) return segment;
+  return {
+    ...segment,
+    x1: segment.x1 + enter * dx,
+    y1: segment.y1 + enter * dy,
+    x2: segment.x1 + leave * dx,
+    y2: segment.y1 + leave * dy,
+  };
 }
 
 /** The sides of a stroked path, one thin box per straight segment, each cut to the clip; at most `limit` of them (the
