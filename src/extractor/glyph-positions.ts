@@ -69,9 +69,11 @@ import {
   GRAPHICS_STATE_MAX_DEPTH,
   GraphicsStateStack,
   HiddenLayerStack,
+  readFormBBox,
   readFormMatrix,
   type PdfOperator,
 } from "./pdf-ops";
+import { formWindow, isOutsideWindow, type PageBox } from "./pdf-form-window";
 import { dropDoubleDraws } from "./glyph-double-draw";
 import { composeAccents } from "./glyph-accents";
 
@@ -155,7 +157,8 @@ export interface GlyphFragment {
    * optional content whose group is OFF (§8.11), `"paint"` for a glyph filled WHITE on the bare page — a typesetter's
    * marks drawn after `1 g`, for instance. A white glyph over a non-white box painted before it on the page is shown.
    * Written limit: only white is the page's colour here; a text painted in the colour of a coloured box is not caught.
-   * `"size"` marks a glyph under `MIN_VISIBLE_HEIGHT`, `"clip"` a mode 7 glyph through which nothing was painted.
+   * `"size"` marks a glyph under `MIN_VISIBLE_HEIGHT`; `"clip"` a glyph wholly outside the window of its forms (their
+   * `/BBox`, ISO 32000-1 §8.10.1) or a mode 7 glyph through which nothing was painted.
    * The rule is "nothing invisible is published".
    */
   hiddenReason?: "mode" | "layer" | "paint" | "size" | "clip";
@@ -242,6 +245,8 @@ const UNSUPPORTED_MOVING_OPERATORS = new Set(["nextLineShowText", "nextLineSetSp
  *  restores (§8.4.1). The text and text line matrices are NOT in it. */
 interface TextState {
   ctm: Matrix2D;
+  /** The window of the enclosing forms (`./pdf-form-window.ts`): a glyph wholly outside it is clipped away. */
+  window: PageBox | undefined;
   /** `Tf`'s size (Tfs), before the CTM. */
   fontSize: number;
   /** `Tf`'s font name. */
@@ -622,6 +627,14 @@ function rememberShelterBox(points: readonly { x: number; y: number }[], walk: G
   });
 }
 
+/** The box a glyph covers on the page: from its origin to the next, and up by its height along the text's vertical
+ *  (the rendering matrix's second column), so a turned glyph gives the box of its four corners. */
+function glyphBox(origin: { x: number; y: number }, next: { x: number; y: number }, rendering: Matrix2D): PageBox {
+  const xs = [origin.x, next.x, origin.x + rendering.c, next.x + rendering.c];
+  const ys = [origin.y, next.y, origin.y + rendering.d, next.y + rendering.d];
+  return { xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys) };
+}
+
 /** Is a glyph at (x, y) painted WHITE on the bare page — over no non-white box painted before it? Then a viewer does not show it. */
 const isWhiteOnBarePageAt = (walk: GlyphWalk, x: number, y: number): boolean =>
   walk.stack.current.fillColour === WHITE &&
@@ -636,9 +649,13 @@ function applyFormOperator(op: string, args: unknown, walk: GlyphWalk): boolean 
     // A form XObject runs in its own graphics state; its /Matrix is concatenated
     // to the CTM before its content (ISO 32000-1 8.10.1). Past the depth cap the
     // form is not isolated; its End is paired like a surplus `Q`.
+    // Its /BBox clips what it draws (same section), read through the new CTM.
     const { ctm } = stack.current;
     const formMatrix = readFormMatrix(args);
-    stack.form((top) => ({ ...top, ctm: formMatrix === undefined ? ctm : composeMatrix(formMatrix, ctm) }));
+    stack.form((top) => {
+      const next = formMatrix === undefined ? ctm : composeMatrix(formMatrix, ctm);
+      return { ...top, ctm: next, window: formWindow(readFormBBox(args), next, top.window) };
+    });
     walk.section += 1;
   } else if (op === "paintFormXObjectEnd") {
     stack.restore();
@@ -782,9 +799,11 @@ const LAYER_MARK = { hiddenReason: "layer" as const };
 const MODE_MARK = { hiddenReason: "mode" as const };
 const PAINT_MARK = { hiddenReason: "paint" as const };
 const SIZE_MARK = { hiddenReason: "size" as const };
+const CLIP_MARK = { hiddenReason: "clip" as const };
 const UNPAINTED_MARK = { isUnpainted: true as const };
 const UNREAD_FONT_MARK = { isFontUnread: true as const };
-/** A glyph's mark, in the order of the verdicts: its size first (it holds without a hiding policy), then its layer,
+/** A glyph's mark, in the order of the verdicts: its size first and its form window (both hold without a hiding
+ *  policy: neither shows in an operator a pre-scan could announce), then its layer,
  *  its mode, and white on white. `isWhiteOnBarePageAt` costs a search, so it is evaluated in its branch only. */
 function readGlyphMark(
   walk: GlyphWalk,
@@ -792,8 +811,13 @@ function readGlyphMark(
   textRenderMode: number,
   height: number,
   origin: { x: number; y: number },
+  next: { x: number; y: number },
+  rendering: Matrix2D,
 ): Pick<GlyphFragment, "hiddenReason" | "isUnpainted"> {
   if (height < MIN_VISIBLE_HEIGHT) return SIZE_MARK;
+  // The glyph's box is measured inside a form only: outside every form there is no window to leave.
+  const { window } = walk.stack.current;
+  if (window !== undefined && isOutsideWindow(glyphBox(origin, next, rendering), window)) return CLIP_MARK;
   if (isLayerVisible === undefined) return NO_MARK;
   return readHiddenMark(walk.layers.isHidden, textRenderMode, isWhiteOnBarePageAt(walk, origin.x, origin.y));
 }
@@ -935,7 +959,7 @@ function showGlyphs(
         section: walk.section,
         ...(mcid === undefined ? {} : { mcid }),
         isArtifact,
-        ...readGlyphMark(walk, isLayerVisible, textRenderMode, height, origin),
+        ...readGlyphMark(walk, isLayerVisible, textRenderMode, height, origin, nextOrigin, textRenderingMatrix),
       });
       // Its verdict waits for what gets painted: `settleClipGlyphs` gives it at the `Q` that closes its clip.
       if (textRenderMode === CLIP_ONLY_MODE)
@@ -978,6 +1002,7 @@ function createGlyphWalk(fontScaleOf: FontScaleOf | undefined, symbolFontOf: Sym
     layers: new HiddenLayerStack(),
     stack: new GraphicsStateStack<TextState>({
       ctm: IDENTITY_MATRIX,
+      window: undefined,
       fontSize: 0,
       fontName: "",
       rise: 0,

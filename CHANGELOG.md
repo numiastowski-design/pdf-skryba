@@ -11,6 +11,17 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.1.0] - 2026-12-05
+
+### Fixed
+
+- What a form XObject draws outside its `/BBox` is no longer read (ISO 32000-1 §8.10.1): a page that places a whole
+  drawing and shows one window of it published the hidden words (a CAD title block: DRAWN, CHECKED, TITLE…) and built
+  false tables from the hidden strokes. A glyph wholly outside the window is hidden (`clip`), one partly inside is kept;
+  a stroke is cut to the window, a flat fill wholly outside it is dropped; nested forms intersect their windows. On the
+  133 PDF of our fixtures: one document loses 17 hidden words and no visible one, one Canva document keeps every word
+  and loses its false whole-page tables (the page border crossed its form's window).
+
 ## [4.0.3] - 2026-12-03
 
 ### Changed

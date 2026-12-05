@@ -505,12 +505,24 @@ function readFormMatrixValues(doc: PdfObjectsDocument, form: PdfStream): number[
     : [1, 0, 0, 1, 0, 0];
 }
 
+/** The `/BBox` of a form, as the product reads it (`pdf-ops-ours.ts#readFormBBoxValues`): the oracle checks the walk of
+ *  the stream, not the reading of this entry, so it gives the same operand. */
+function readFormBBoxValues(doc: PdfObjectsDocument, form: PdfStream): number[] | undefined {
+  const box = doc.resolve(form.dictionary.get("BBox"));
+  if (box?.kind !== "array" || box.items.length !== 4) return undefined;
+  const values = box.items.map((item) => readNumber(doc.resolve(item)));
+  return values.every((value): value is number => value !== undefined) ? values : undefined;
+}
+
 /** One form drawn by `Do`: begin, its own stream inlined, end. */
 function emitForm(context: PageContext, frame: StreamFrame, name: string, form: PdfStream, out: PdfOperator[]): void {
   const childScope = frame.scope === "" ? `form:${name}` : `${frame.scope}/form:${name}`;
   const resources = context.doc.resolveDictionary(form.dictionary.get("Resources")) ?? frame.resources;
   chargeFormCall(context.budget);
-  out.push({ operator: "paintFormXObjectBegin", operands: [readFormMatrixValues(context.doc, form), undefined] });
+  out.push({
+    operator: "paintFormXObjectBegin",
+    operands: [readFormMatrixValues(context.doc, form), readFormBBoxValues(context.doc, form)],
+  });
   // A form starts from the text state of the stream that draws it, and leaves the outer one as it was (§8.10.1).
   const child: StreamFrame = {
     content: parsedFormOf(context.doc, form),

@@ -18,10 +18,12 @@ import {
   GRAPHICS_STATE_MAX_DEPTH,
   GraphicsStateStack,
   HiddenLayerStack,
+  readFormBBox,
   readFormMatrix,
   type PdfOperator,
   type PdfPathOperand,
 } from "./pdf-ops";
+import { formWindow, isOutsideWindow, segmentInWindow, type PageBox } from "./pdf-form-window";
 import { readPdfSource, type PdfSource, type PdfSourcePage } from "./pdf-source";
 import { encodePng } from "doc-ir/internal";
 
@@ -238,6 +240,8 @@ interface WalkState {
   lineWidth: number;
   fillColor: string;
   fillAlpha: number;
+  /** The window of the enclosing forms (`./pdf-form-window.ts`): what a form draws outside it is clipped. */
+  window: PageBox | undefined;
 }
 
 /** What one walk over a page's operators carries from one operator to the next, and what it collects. */
@@ -295,11 +299,12 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
     case "paintFormXObjectBegin": {
       // A form XObject runs in its own graphics state, and its /Matrix is concatenated to the CTM before its content
       // (ISO 32000-1 §8.10.1). 🔴 Past the depth cap the form is not isolated; its End is paired the same way.
+      // Its /BBox clips what it draws (same section): the window is read through the new CTM.
       const formMatrix = readFormMatrix(args);
-      stack.form((current) => ({
-        ...current,
-        matrix: formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix),
-      }));
+      stack.form((current) => {
+        const matrix = formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix);
+        return { ...current, matrix, window: formWindow(readFormBBox(args), matrix, current.window) };
+      });
       return;
     }
     case "transform":
@@ -400,8 +405,15 @@ function recordPath(walker: PageWalker, args: unknown): void {
   const state = walker.stack.current;
   const edgesFrom = walker.segments.length;
   // A loop, not a spread: a spread of a huge path overflows the argument limit.
-  for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(paint, subpaths, state)))
-    walker.segments.push(segment);
+  // Only the part inside the window of the enclosing forms reaches the grid: a hidden stroke draws no table.
+  // TRIED THEN DROPPED (05/12/2026): giving no edge to a pure fill at zero opacity, or to a white fill on the bare paper.
+  // On the 133 PDF of the fixtures the white rule took the shaded cells of real Word tables (22 x 2, report 16) and glued
+  // words (« approach.This »); the zero-opacity rule alone turned a Canva page into a whole-page table (fixture 26 p9).
+  // Their invisible edges stay counted: a written limit.
+  for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(paint, subpaths, state))) {
+    const shown = segmentInWindow(segment, state.window);
+    if (shown !== undefined) walker.segments.push(shown);
+  }
 
   // THE FLAT FILL ITSELF, kept in addition to its edges. A flat fill carries a datum that the text does not carry — the
   // bars of a chart table, the legend dots — and its colour survives nowhere else.
@@ -412,7 +424,13 @@ function recordPath(walker: PageWalker, args: unknown): void {
     const box = boundingBox(subpaths, state.matrix);
     // A DEGENERATE FILL CARRIES NO INK, and documents produce many: a bar encodes ALL its levels, including those whose
     // share is nil, and a curve read as one point leaves a dot of no area.
-    if (box !== undefined && box.xMax - box.xMin > 0 && box.yMax - box.yMin > 0) {
+    // A fill wholly outside the window of its forms is hidden: no ink either.
+    if (
+      box !== undefined &&
+      box.xMax - box.xMin > 0 &&
+      box.yMax - box.yMin > 0 &&
+      !isOutsideWindow(box, state.window)
+    ) {
       const fill = { color: state.fillColor, ...box };
       walker.filled.push(fill);
       if (!STROKE_OPS.has(paint)) walker.fillEdges.push({ fill, from: edgesFrom, to: walker.segments.length });
@@ -466,6 +484,7 @@ export function walkPage(
       lineWidth: 1,
       fillColor: "#000000",
       fillAlpha: 1,
+      window: undefined,
     }),
     markedIsArtifact: [],
     artifactDepth: 0,
