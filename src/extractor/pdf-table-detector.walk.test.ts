@@ -128,59 +128,31 @@ describe("walkPage: the paths", () => {
     expect(at([{ operator: "paintFormXObjectBegin", operands: [null] }])).toBe(0);
   });
 
-  it("a form's /BBox clips its strokes: outside it nothing reaches the grid, across it only the inside part does", () => {
-    // A form moved to (100, 100) whose box is 50 × 50 of its own space: the page sees 100..150 on both axes. Real case: a
-    // datasheet places a whole CAD sheet and shows one window of it (sd-4979761 p5).
-    const segments = (bbox: unknown, ...paths: Op[]) =>
-      walk([{ operator: "paintFormXObjectBegin", operands: [[1, 0, 0, 1, 100, 100], bbox] }, ...paths]).segments.map(
-        (s) => [s.x1, s.y1, s.x2, s.y2].map((v) => Math.round(v)),
-      );
-    const rule = (x1: number, y1: number, x2: number, y2: number): Op =>
-      path("stroke", [
-        [
-          { x: x1, y: y1 },
-          { x: x2, y: y2 },
-        ],
+  it("a form's /BBox does NOT clip its strokes or fills here: only the hidden words are dropped (glyph-positions)", () => {
+    // TRIED THEN NARROWED (4.1.0 -> 4.1.1, 05/12/2026): cutting strokes and fills to the window removed a false table from
+    // a CAD sheet (sd-4979761 p5) but also the whole-page tables of a Canva booklet (fixture 26), whose cells were what
+    // joined its short lines into sentences: the booklet came out with every line its own paragraph. Kept for the text.
+    const form = (...paths: Op[]) =>
+      walk([
+        {
+          operator: "paintFormXObjectBegin",
+          operands: [
+            [1, 0, 0, 1, 100, 100],
+            [0, 0, 50, 50],
+          ],
+        },
+        ...paths,
       ]);
-    expect(segments([0, 0, 50, 50], rule(-400, 20, -300, 20))).toEqual([]);
-    expect(segments([0, 0, 50, 50], rule(-400, 20, 30, 20))).toEqual([[100, 120, 130, 120]]);
-    expect(segments([0, 0, 50, 50], rule(10, 20, 30, 20))).toEqual([[110, 120, 130, 120]]);
-    // Nested forms: the inner box is cut by the outer one. No usable box: nothing is clipped, as before.
-    expect(
-      walk([
-        {
-          operator: "paintFormXObjectBegin",
-          operands: [
-            [1, 0, 0, 1, 100, 100],
-            [0, 0, 50, 50],
-          ],
-        },
-        {
-          operator: "paintFormXObjectBegin",
-          operands: [
-            [1, 0, 0, 1, 0, 0],
-            [0, 0, 500, 500],
-          ],
-        },
-        rule(10, 80, 40, 80),
-      ]).segments,
-    ).toEqual([]);
-    expect(segments([0, 0, 50], rule(-400, 20, -300, 20))).toEqual([[-300, 120, -200, 120]]);
-    expect(segments(null, rule(-400, 20, -300, 20))).toEqual([[-300, 120, -200, 120]]);
-    // A flat fill wholly outside the window is no fill either; one that meets it is kept whole.
-    const fills = (x: number) =>
-      walk([
-        {
-          operator: "paintFormXObjectBegin",
-          operands: [
-            [1, 0, 0, 1, 100, 100],
-            [0, 0, 50, 50],
-          ],
-        },
-        path("fill", [box(x, 10, 20, 20)]),
-      ]).filled.map((f) => f.xMin);
-    expect(fills(-400)).toEqual([]);
-    expect(fills(40)).toEqual([140]);
+    const rule = path("stroke", [
+      [
+        { x: -400, y: 20 },
+        { x: -300, y: 20 },
+      ],
+    ]);
+    expect(form(rule).segments.map((s) => [s.x1, s.y1, s.x2, s.y2].map((v) => Math.round(v)))).toEqual([
+      [-300, 120, -200, 120],
+    ]);
+    expect(form(path("fill", [box(-400, 10, 20, 20)])).filled.map((f) => f.xMin)).toEqual([-300]);
   });
 });
 
