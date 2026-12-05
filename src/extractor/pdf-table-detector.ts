@@ -456,6 +456,14 @@ function recordPath(walker: PageWalker, args: unknown): void {
   if (paint === undefined || !PAINT_OPS.has(paint)) return;
   const edgesFrom = walker.segments.length;
   // A loop, not a spread: a spread of a huge path overflows the argument limit.
+  // TRIED THEN DROPPED (05/12/2026), each measured on the 133 PDF of the fixtures:
+  //  - cutting strokes and fills to a form's /BBox window (pdf-skryba 4.1.0): a CAD sheet lost its false table, but a
+  //    Canva booklet (fixture 26) lost the whole-page tables whose cells joined its short lines into sentences, and came
+  //    out one line per paragraph. Only the hidden WORDS are dropped (`glyph-positions.ts`, `hiddenReason: "clip"`);
+  //  - giving no edge to a pure fill at zero opacity, or to a white fill on the bare paper: the white rule took the shaded
+  //    cells of real Word tables (22 x 2, report 16) and glued words (« approach.This »); the zero-opacity rule alone
+  //    turned a page of the booklet into a whole-page table (p9).
+  // Those edges stay counted: a written limit.
   for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(paint, subpaths, state)))
     walker.segments.push(segment);
 
