@@ -16,7 +16,7 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findBodySize } from "../layout/heading-sizes";
 import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
 import { findAsideFigures } from "./pdf-aside-figures";
-import { cellOfImage, cellOfLines, isSameCell } from "./pdf-zone-images";
+import { addPictureCells, cellOfImage, cellOfLines, isSameCell, pictureRows } from "./pdf-zone-images";
 import type { ReadSegment } from "./pdf-bands";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "./pdf-line-breaks";
@@ -329,8 +329,9 @@ const figuresUnder = (
   bands: readonly PdfTextRun[][][],
   { cuts, centres, pending, figure }: FigureContext,
 ): IRBlock[] => {
-  const inks = bands.map(filterInked);
-  if (inks.some((ink) => ink.length === 0)) return [];
+  // A cell holding only a picture (`pdf-zone-images.ts#addPictureCells`) has no ink and takes no part.
+  const inks = bands.map(filterInked).filter((ink) => ink.length > 0);
+  if (inks.length === 0) return [];
   const extent = measureExtent(inks.flat());
   const findColumn = (x: number): number => cuts.filter((cut) => cut <= x).length;
   const starts = inks.map((ink) => findColumn(measureExtent(ink).left));
@@ -797,15 +798,20 @@ function readColumnsWithImages(
   const right = computeMaximum(ink, (run) => run.x + run.width);
   // An image in a declared zone goes to the cell of its centre (`pdf-zone-images.ts`); only the others are placed on the
   // page-wide cuts.
-  const inCells = anchors.filter((anchor) => cellOfImage(zones, anchor) !== undefined);
+  // The pictures of a zone without text are placed page-wide, side by side in one row (`pictureRows`).
+  const rows = pictureRows(zones, anchors, items);
+  const placed = rows.anchors;
+  const inCells = placed.filter((anchor) => !rows.outOfCells.has(anchor) && cellOfImage(zones, anchor) !== undefined);
   const { spanning, overflowing, within } = partitionByPlacement(
-    anchors.filter((anchor) => !inCells.includes(anchor)),
+    placed.filter((anchor) => !inCells.includes(anchor)),
     (a) => placementOf(a, cuts, left, right, ink),
   );
 
-  const { captions, rest } = findCaptions(items, anchors, overflowing, ink);
+  const { captions, rest } = findCaptions(items, placed, overflowing, ink);
 
   const emitted = new Set<ImageAnchor>();
+  /** The empty bands standing for a zone cell that holds only pictures, and those pictures. */
+  const pictureCells = new Map<PdfTextRun[][], ImageAnchor[]>();
   /** The image and its caption, and the anchor is placed. */
   const figureBlocks = (anchor: ImageAnchor): IRBlock[] => {
     emitted.add(anchor);
@@ -825,7 +831,14 @@ function readColumnsWithImages(
     // leaves its cell nor splits it, and the cell's pictures go in at their height (04/12/2026, booklet p13: one small
     // table per boxed block, the pictures in the first one).
     framed: zones.length > 0 ? "flat" : (rendering.framed ?? DEFAULT_FRAMED_BLOCKS),
-    ...(zones.length > 0 ? { zoneOf: (band: PdfTextRun[][]) => cellOfLines(zones, band)?.zone } : {}),
+    ...(zones.length > 0
+      ? {
+          zoneOf: (band: PdfTextRun[][]) => {
+            const alone = pictureCells.get(band)?.[0];
+            return (alone === undefined ? cellOfLines(zones, band) : cellOfImage(zones, alone))?.zone;
+          },
+        }
+      : {}),
     frames: rendering.frames ?? [],
     figuresUnder: (bands) =>
       figuresUnder(bands, {
@@ -852,6 +865,8 @@ function readColumnsWithImages(
       .flatMap(figure);
   // An image within one column joins the flow of the band of that column it overlaps.
   const toBlocksWithImages = (lines: PdfTextRun[][]): IRBlock[] => {
+    const alone = pictureCells.get(lines);
+    if (alone !== undefined) return alone.filter((anchor) => !emitted.has(anchor)).flatMap(figureBlocks);
     const bandInk = filterInked(lines);
     const cell = cellOfLines(zones, lines);
     const mine =
@@ -872,7 +887,10 @@ function readColumnsWithImages(
   };
   const readChunk = (chunk: readonly PdfTextRun[]): IRBlock[] => {
     // The columns are read first: `within` images are emitted there, and `placeLiftedFigures` then takes what is left.
-    const columns = renderBands(plan.bands(chunk), toBlocksWithImages, rendering.layout, cuts, extras);
+    const pending = inCells.filter((anchor) => !emitted.has(anchor));
+    const { segments, pictures } = addPictureCells(plan.bands(chunk), zones, pending);
+    for (const [band, anchorsOfCell] of pictures) pictureCells.set(band, anchorsOfCell);
+    const columns = renderBands(segments, toBlocksWithImages, rendering.layout, cuts, extras);
     return [...columns, ...placeLiftedFigures(chunk)];
   };
   const out = interleaveImages(rest, spanning, readChunk, figures);

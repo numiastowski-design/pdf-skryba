@@ -147,7 +147,7 @@ describe("walkPage: the paths", () => {
 
   it("a form's /BBox clips its strokes and fills: outside it nothing reaches the grid, across it only the inside part does", () => {
     // A form moved to (100, 100) whose box is 50 × 50 of its own space: the page sees 100..150 on both axes. Real case: a
-    // datasheet places a whole CAD sheet and shows one window of it (sd-4979761 p5). Mikolaj, 05/12/2026: everything the
+    // datasheet places a whole CAD sheet and shows one window of it (sd-4979761 p5). Decided 05/12/2026: everything the
     // reader does not see is cleaned first (colour on colour aside).
     expect(ends(form([0, 0, 50, 50], rule(-400, 20, -300, 20)))).toEqual([]);
     expect(ends(form([0, 0, 50, 50], rule(-400, 20, 30, 20)))).toEqual([[100, 120, 130, 120]]);
@@ -211,6 +211,17 @@ describe("walkPage: the paths", () => {
       thicknesses([{ operator: "setLineWidth", operands: [2] }, gs("CA"), path("fillStroke", [box(0, 0, 100, 4)])]),
     ).toEqual([4]);
     expect(walk([gs("CA"), gs("ca"), path("fillStroke", [box(0, 0, 10, 10)])]).segments).toEqual([]);
+  });
+
+  it("a fill over the whole sheet, edge to edge, is the page's background: its sides are no table lines", () => {
+    // Real case: a Canva booklet (fixture 26) paints a white rectangle the size of each page; its four sides made one
+    // table of the whole page, which swallowed the titles and the column beside a picture (decided 06/12/2026: a frame
+    // nobody sees must not exist, and the page reads in layouts). The page is 600 x 800 here.
+    expect(walk([path("fill", [box(0, 0, 600, 800)])]).segments).toEqual([]);
+    expect(walk([path("fill", [box(-1, 9, 601, 801)])]).segments).toEqual([]);
+    // A large panel with a margin is not the background; nor is a stroked page border (a drawn, visible frame).
+    expect(walk([path("fill", [box(20, 20, 560, 760)])]).segments.length).toBeGreaterThan(0);
+    expect(walk([path("stroke", [box(0, 0, 600, 800)])]).segments.length).toBeGreaterThan(0);
   });
 });
 

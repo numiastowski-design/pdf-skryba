@@ -148,3 +148,64 @@ describe("readPageWithImages: a title is lifted above a zone only over running t
     ]);
   });
 });
+
+describe("readPageWithImages: a cell holding only a published picture is still a cell (06/12/2026, booklet p5)", () => {
+  const picture = (id: string, xMin: number, xMax: number, top: number, bottom: number) => ({
+    top,
+    bottom,
+    xMin,
+    xMax,
+    blocks: [{ kind: "image" as const, ref: { sha256: id, mimeType: "image/png" } }],
+  });
+
+  it("a list on the left, a picture alone on the right: one row of two cells, the picture beside the list", () => {
+    const page = [
+      run("Titre", 50, 780, 500),
+      ...[0, 1, 2].map((line) => run(`L${String(line)}`, 50, 700 - line * 12, 250)),
+      run("Pied", 50, 560, 500),
+    ];
+    const plan = createPagePlanReader({ cut: 366, all: [366], zones: [{ top: 712, bottom: 600, cuts: [366] }] });
+    // Failure value: the list as plain prose and the picture alone at the end of the page (its cell had no text, so the
+    // zone read as ONE band and the picture was « forgotten »).
+    expect(
+      labels(readPageWithImages(page, [picture("v", 380, 560, 690, 620)], plan, { layout: "rows" }, toBlocks)),
+    ).toEqual(["Titre", "table(L0+L1+L2 | image)", "Pied"]);
+  });
+
+  it("the picture on the left, the text on the right: the cells keep the page's order", () => {
+    const page = [...[0, 1].map((line) => run(`T${String(line)}`, 300, 700 - line * 12, 250))];
+    const plan = createPagePlanReader({ cut: 270, all: [270], zones: [{ top: 712, bottom: 600, cuts: [270] }] });
+    expect(
+      labels(readPageWithImages(page, [picture("p", 40, 250, 705, 610)], plan, { layout: "rows" }, toBlocks)),
+    ).toEqual(["table(image | T0+T1)"]);
+  });
+});
+
+describe("readPageWithImages: a zone of pictures with no text is one row of pictures at its height (06/12/2026, booklet p14)", () => {
+  const picture = (id: string, xMin: number, xMax: number, top: number, bottom: number) => ({
+    top,
+    bottom,
+    xMin,
+    xMax,
+    blocks: [{ kind: "image" as const, ref: { sha256: id, mimeType: "image/png" } }],
+  });
+
+  it("a logo beside a photo, between the text and a banner: one row of two pictures, before the banner", () => {
+    const page = [run("Titre", 50, 780, 500), run("Texte", 50, 760, 500), run("14", 500, 40, 10)];
+    const plan = createPagePlanReader({ cut: 280, all: [280], zones: [{ top: 720, bottom: 500, cuts: [280] }] });
+    const pictures = [
+      picture("logo", 60, 260, 680, 560),
+      picture("photo", 300, 560, 715, 505),
+      picture("banner", 40, 560, 470, 380),
+    ];
+    // Failure value: the banner placed, then the page number, then the logo and the photo alone at the end of the page
+    // (their zone had no text, so no band of it was read and both were « forgotten »).
+    expect(labels(readPageWithImages(page, pictures, plan, { layout: "rows" }, toBlocks))).toEqual([
+      "Titre",
+      "Texte",
+      "table(image | image)",
+      "image",
+      "14",
+    ]);
+  });
+});

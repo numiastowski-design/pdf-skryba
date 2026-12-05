@@ -2,10 +2,10 @@
  *  band holding its horizontal centre. The page columns already say what stands side by side, so inside a zone an
  *  image neither cuts the page by height (`pdf-image-anchors.ts#interleaveImages` on the whole page) nor becomes a
  *  « picture | text » row (`pdf-aside-figures.ts`): it joins the flow of its cell, at its height.
- *  Decides: the zone and band of an image, and of a band of lines. NOT here: reading the bands (`pdf-bands.ts`), placing
+ *  Decides: the zone and band of an image, and of a band of lines, and the cell a picture alone makes. NOT here: reading the bands (`pdf-bands.ts`), placing
  *  the image among the lines of its cell (`pdf-image-anchors.ts`). */
 
-import type { DeclaredZone } from "./pdf-bands";
+import type { DeclaredZone, ReadSegment } from "./pdf-bands";
 import type { ImageAnchor } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
 
@@ -44,3 +44,89 @@ export function cellOfLines(
 
 export const isSameCell = (a: ZoneCell | undefined, b: ZoneCell | undefined): boolean =>
   a !== undefined && b !== undefined && a.zone === b.zone && a.band === b.band;
+
+/** The reading segments of a page, plus one EMPTY band for each zone cell that holds a published picture and no text
+ *  (06/12/2026, booklet p5: a list beside a picture; the picture's cell had no line, so the zone read as one band, the
+ *  list as plain prose, and the picture fell to the end of the page). Only a published picture (an anchor) makes a cell:
+ *  a decoration the reader drops makes none, so no size threshold is needed. The new band goes among its zone's bands in
+ *  the order of the cuts; `pictures` gives each new band its pictures. A zone with no text at all is left as it was:
+ *  nothing in the band reading says where it stands (a row of logos, guide AAP p1). */
+export function addPictureCells(
+  segments: readonly ReadSegment<PdfTextRun>[],
+  zones: readonly DeclaredZone[],
+  anchors: readonly ImageAnchor[],
+): { segments: ReadSegment<PdfTextRun>[]; pictures: Map<PdfTextRun[][], ImageAnchor[]> } {
+  const pictures = new Map<PdfTextRun[][], ImageAnchor[]>();
+  const cells = segments.map((segment) => (segment.isColumn ? cellOfLines(zones, segment.lines) : undefined));
+  let out = [...segments];
+  let outCells = [...cells];
+  zones.forEach((_, zone) => {
+    const at = outCells.findIndex((cell) => cell?.zone === zone);
+    if (at < 0) return;
+    const written = new Set(outCells.flatMap((cell) => (cell?.zone === zone ? [cell.band] : [])));
+    const alone = new Map<number, ImageAnchor[]>();
+    for (const anchor of anchors) {
+      const cell = cellOfImage(zones, anchor);
+      if (cell?.zone !== zone || written.has(cell.band)) continue;
+      alone.set(cell.band, [...(alone.get(cell.band) ?? []), anchor]);
+    }
+    if (alone.size === 0) return;
+    const entries = out.flatMap((segment, index) => {
+      const cell = outCells[index];
+      return cell?.zone === zone ? [{ segment, cell }] : [];
+    });
+    for (const [band, pictured] of alone) {
+      const lines: PdfTextRun[][] = [];
+      pictures.set(lines, pictured);
+      entries.push({ segment: { lines, isColumn: true }, cell: { zone, band } });
+    }
+    entries.sort((first, second) => first.cell.band - second.cell.band);
+    const keep = out.flatMap((segment, index) =>
+      outCells[index]?.zone === zone ? [] : [{ segment, cell: outCells[index] }],
+    );
+    const merged = [...keep.slice(0, at), ...entries, ...keep.slice(at)];
+    out = merged.map((entry) => entry.segment);
+    outCells = merged.map((entry) => entry.cell);
+  });
+  return { segments: out, pictures };
+}
+
+/** The pictures of each zone that holds NO text, set side by side (06/12/2026, booklet p14: a logo beside a photo fell to
+ *  the end of the page, after the banner below them). Such a zone has no band to join, so its pictures are placed like any
+ *  wide picture of the page, at their height: two cells or more make ONE picture whose blocks are a row of cells, in the
+ *  order of the cuts; a single picture stays itself. `outOfCells` lists the pictures that must not be placed in a cell. */
+export function pictureRows(
+  zones: readonly DeclaredZone[],
+  anchors: readonly ImageAnchor[],
+  items: readonly PdfTextRun[],
+): { anchors: ImageAnchor[]; outOfCells: Set<ImageAnchor> } {
+  const outOfCells = new Set<ImageAnchor>();
+  let placed = [...anchors];
+  zones.forEach((zone, index) => {
+    const hasText = items.some((run) => run.text.trim() !== "" && run.y <= zone.top && run.y >= zone.bottom);
+    if (hasText) return;
+    const mine = placed.filter((anchor) => cellOfImage(zones, anchor)?.zone === index);
+    if (mine.length === 0) return;
+    const bands = [...new Set(mine.map((anchor) => cellOfImage(zones, anchor)!.band))].sort((a, b) => a - b);
+    if (bands.length < 2) {
+      for (const anchor of mine) outOfCells.add(anchor);
+      return;
+    }
+    const cells = bands.map((band) => ({
+      blocks: mine
+        .filter((anchor) => cellOfImage(zones, anchor)!.band === band)
+        .sort((first, second) => second.top - first.top)
+        .flatMap((anchor) => anchor.blocks),
+    }));
+    const row: ImageAnchor = {
+      top: Math.max(...mine.map((anchor) => anchor.top)),
+      bottom: Math.min(...mine.map((anchor) => anchor.bottom ?? anchor.top)),
+      xMin: Math.min(...mine.map((anchor) => anchor.xMin)),
+      xMax: Math.max(...mine.map((anchor) => anchor.xMax ?? anchor.xMin)),
+      blocks: [{ kind: "table", rows: [{ cells }] }],
+    };
+    outOfCells.add(row);
+    placed = [...placed.filter((anchor) => !mine.includes(anchor)), row];
+  });
+  return { anchors: placed, outOfCells };
+}

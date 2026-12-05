@@ -287,6 +287,8 @@ interface PageWalker {
   /** Optional-content levels (§8.11), beside the artifact stack (same independence from `q`/`Q`). */
   layers: HiddenLayerStack;
   pageArea: number;
+  pageWidth: number;
+  pageHeight: number;
   segments: LineSegment[];
   filled: FilledRect[];
   /** For each pure fill (no stroke), the range of `segments` its four edges produced, so the edges of a hidden repaint can be
@@ -448,6 +450,28 @@ function addMarks(walker: PageWalker, marks: readonly VisibleMark[]): void {
   for (const mark of marks) walker.visible.push(mark);
 }
 
+/** How far inside the sheet's edges a fill may stop and still be the page's background. Starting value to calibrate: the
+ *  page backgrounds seen (Canva booklet, fixture 26) cover the sheet exactly; the closest real panel measured, a coloured
+ *  cover page (NSERC plan p5), leaves margins of tens of points. */
+const PAGE_EDGE_TOLERANCE_PT = 2;
+
+/** Is this fill box the page's background — the whole sheet, edge to edge? Its sides are then no table lines (decided
+ *  06/12/2026): a Canva booklet paints a white rectangle the size of each page, whose four sides made one table of the
+ *  whole page and swallowed its titles and the column beside a picture. Only a FILL: a stroked page border is drawn,
+ *  visible. Judged on size alone, so the page's origin does not matter. */
+function isPageBackground(
+  box: { xMin: number; xMax: number; yMin: number; yMax: number } | undefined,
+  walker: PageWalker,
+) {
+  return (
+    box !== undefined &&
+    walker.pageWidth > 0 &&
+    walker.pageHeight > 0 &&
+    box.xMax - box.xMin >= walker.pageWidth - PAGE_EDGE_TOLERANCE_PT &&
+    box.yMax - box.yMin >= walker.pageHeight - PAGE_EDGE_TOLERANCE_PT
+  );
+}
+
 /** A painted path gives its segments, and, when it is filled, the fill itself. A path whose painting operator is not a
  *  known one (a clipping path ended by `n`) is not painted, so no segments come from it. */
 function recordPath(walker: PageWalker, args: unknown): void {
@@ -460,7 +484,7 @@ function recordPath(walker: PageWalker, args: unknown): void {
   const { clip } = state;
   if (path.clip === true) state.clip = narrowClip(path, state);
   if (paint === undefined || !PAINT_OPS.has(paint)) return;
-  // NOTHING THE READER DOES NOT SEE REACHES THE GRID (Mikolaj, 05/12/2026: « nettoyer tout ce qui est invisible »): a
+  // NOTHING THE READER DOES NOT SEE REACHES THE GRID (decided 05/12/2026: clean everything invisible): a
   // stroke at stroke opacity 0 or a fill at fill opacity 0 leaves no ink (`=== 0` is an exact value, not a threshold; a
   // PARTIAL opacity is deliberately NOT decided: nothing to calibrate on), and only the part inside the clip in force (a
   // clipping path, a form's /BBox: §8.5.4, §8.10.1) shows. Real case: a datasheet places a whole CAD sheet and shows one
@@ -471,18 +495,19 @@ function recordPath(walker: PageWalker, args: unknown): void {
   const fills = FILL_OPS.has(paint) && state.fillAlpha !== 0;
   if (!strokes && !fills) return;
   const edgesFrom = walker.segments.length;
+  const whole = boundingBox(subpaths, state.matrix);
   // A loop, not a spread: a spread of a huge path overflows the argument limit.
-  for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(strokes, subpaths, state))) {
-    const shown = segmentInClip(segment, clip);
-    if (shown !== undefined) walker.segments.push(shown);
-  }
+  if (strokes || !isPageBackground(whole, walker))
+    for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(strokes, subpaths, state))) {
+      const shown = segmentInClip(segment, clip);
+      if (shown !== undefined) walker.segments.push(shown);
+    }
 
   // THE FLAT FILL ITSELF, kept in addition to its edges. A flat fill carries a datum that the text does not carry — the
   // bars of a chart table, the legend dots — and its colour survives nowhere else. A fill at zero opacity is none: a
   // producer may end each page with invisible rectangles (`ca 0`, initial colour black) that would come out as black
   // panels.
   if (fills) {
-    const whole = boundingBox(subpaths, state.matrix);
     const box = whole === undefined ? undefined : cutToClip(whole, clip);
     // A DEGENERATE FILL CARRIES NO INK, and documents produce many: a bar encodes ALL its levels, including those whose
     // share is nil, and a curve read as one point leaves a dot of no area.
@@ -549,6 +574,8 @@ export function walkPage(
     artifactDepth: 0,
     layers: new HiddenLayerStack(),
     pageArea: Math.abs(pageWidth * pageHeight),
+    pageWidth: Math.abs(pageWidth),
+    pageHeight: Math.abs(pageHeight),
     segments: [],
     filled: [],
     fillEdges: [],

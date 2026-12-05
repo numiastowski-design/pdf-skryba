@@ -669,7 +669,7 @@ function applyFormOperator(op: string, args: unknown, walk: GlyphWalk): boolean 
 }
 
 /** A clipping path (`W`/`W*`, §8.5.4) narrows the window like a form's /BBox: a glyph wholly outside it is not shown
- *  (Mikolaj, 05/12/2026: everything the reader does not see is cleaned). Its box stands for its shape: a little more is
+ *  (decided 05/12/2026: everything the reader does not see is cleaned). Its box stands for its shape: a little more is
  *  shown than should be, never less. The path's painting, if any, is the shelter walk's (`applyShelterOperator`). */
 function narrowWindowToClipPath(args: unknown, walk: GlyphWalk): void {
   const path = args as PdfPathOperand | null;

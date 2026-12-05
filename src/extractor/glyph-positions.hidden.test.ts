@@ -166,7 +166,7 @@ describe("readGlyphs - form XObjects and the other operators", () => {
   });
 
   it("a clipping path (`W n`) hides the glyphs wholly outside it until the `Q` that restores the state; one partly inside is shown", () => {
-    // The glyph "a" sits at x 100..105, y 700..710. Mikolaj, 05/12/2026: everything the reader does not see is cleaned.
+    // The glyph "a" sits at x 100..105, y 700..710. Decided 05/12/2026: everything the reader does not see is cleaned.
     const clipTo = (x0: number, y0: number, x1: number, y1: number): NamedOperator => ({
       operator: "constructPath",
       operands: {
