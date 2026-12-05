@@ -590,12 +590,24 @@ function readFormMatrixValues(doc: PdfObjectsDocument, form: PdfStream): number[
     : [1, 0, 0, 1, 0, 0];
 }
 
+/** The `/BBox` of a form (required, ISO 32000-1 §8.10.2, Table 95): its four numbers, or `undefined` when it is absent
+ *  or not four numbers — then the walks clip nothing, as before it was read. */
+function readFormBBoxValues(doc: PdfObjectsDocument, form: PdfStream): number[] | undefined {
+  const box = doc.resolve(form.dictionary.get("BBox"));
+  if (box?.kind !== "array" || box.items.length !== 4) return undefined;
+  const values = box.items.map((item) => readNumber(doc.resolve(item)));
+  return values.every((value): value is number => value !== undefined) ? values : undefined;
+}
+
 /** One form drawn by `Do`: begin, its own stream inlined, end. */
 function emitForm(context: PageContext, frame: StreamFrame, name: string, form: PdfStream, out: PdfOperator[]): void {
   const childScope = childScopeOf(frame.scope, name);
   const resources = context.doc.resolveDictionary(form.dictionary.get("Resources")) ?? frame.resources;
   chargeFormCall(context.budget);
-  out.push({ operator: "paintFormXObjectBegin", operands: [readFormMatrixValues(context.doc, form), undefined] });
+  out.push({
+    operator: "paintFormXObjectBegin",
+    operands: [readFormMatrixValues(context.doc, form), readFormBBoxValues(context.doc, form)],
+  });
   // A form starts from the text state of the stream that draws it, and leaves the outer one as it was (§8.10.1).
   const child: StreamFrame = {
     program: formProgramOf(context.doc, form, OPS_PROGRAM, createOpsCompiler, priceOfStep),

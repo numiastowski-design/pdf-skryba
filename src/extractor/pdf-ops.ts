@@ -87,6 +87,13 @@ export function readFormMatrix(args: unknown): Matrix2D | undefined {
   return createMatrix(numbers);
 }
 
+/** The form XObject `/BBox` of a `paintFormXObjectBegin` op (`args[1]`: four numbers in the form's own space), or
+ *  `undefined` when it is not four finite numbers. */
+export function readFormBBox(args: unknown): [number, number, number, number] | undefined {
+  const box = Array.isArray(args) ? readNumbersAt(args[1], 4) : undefined;
+  return box !== undefined && box.every(Number.isFinite) ? (box as [number, number, number, number]) : undefined;
+}
+
 /** Deepest `q` nesting kept by the PDF walks. Past it `q` pushes nothing and the
  *  surplus is counted, so each later `Q` pairs with an unpushed `q` first.
  *  Starting value to calibrate: our own choice, not measured on a corpus (a legitimate
