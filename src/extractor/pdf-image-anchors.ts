@@ -17,7 +17,7 @@ import { findBodySize } from "../layout/heading-sizes";
 import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
 import { findAsideFigures } from "./pdf-aside-figures";
 import { buildContentsRows } from "./pdf-contents-rows";
-import { addPictureCells, cellOfImage, cellOfLines, isInNestedZone, isSameCell, pictureRows } from "./pdf-zone-images";
+import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "./pdf-zone-images";
 import type { ReadSegment } from "./pdf-bands";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "./pdf-line-breaks";
@@ -297,6 +297,16 @@ interface RowExtras {
   readonly figuresUnder: (bands: readonly PdfTextRun[][][]) => IRBlock[];
   /** The declared zone a band was read in (`pdf-zone-images.ts#cellOfLines`); undefined on a page without zones. */
   readonly zoneOf?: (band: PdfTextRun[][]) => number | undefined;
+  /** The images that take a cell across some of these bands, `from` to `to` (`pdf-zone-images.ts#imageSpan`), highest
+   *  first; `figure` gives the image and its caption, and marks it placed. */
+  readonly spanned?: (bands: readonly PdfTextRun[][][]) => SpannedFigure[];
+}
+
+interface SpannedFigure {
+  readonly from: number;
+  readonly to: number;
+  readonly bottom: number;
+  readonly figure: () => IRBlock[];
 }
 
 /** What the figures of a column table need: the cuts and the band centres of the page, the overflowing images still to
@@ -630,20 +640,43 @@ const renderRow = (
   if (items !== undefined) return [...left, ...above, items, ...right, ...underRow()];
   const contents = buildContentsRows(bands, toBlocks);
   if (contents !== undefined) return [...left, ...above, ...contents, ...right, ...underRow()];
-  const read = bands.map((band) => renderFramedCell(band, toBlocks, extras));
-  const cells = read.map(({ blocks }) => ({ blocks }));
+  // An image over more than half of two or more columns: a row of its own under them, one cell across them (the owner,
+  // 06/12/2026); the lines under it in those columns make a third row. One such image per row: a second one goes under
+  // the table (`figuresUnder`).
+  const span = extras.spanned?.(bands)[0];
+  const isSpanned = (index: number): boolean => span !== undefined && index >= span.from && index <= span.to;
+  const isUnder = (line: readonly PdfTextRun[]): boolean =>
+    span !== undefined && line.every((run) => run.y + run.height <= span.bottom + 1);
+  const read = bands.map((band, index) =>
+    renderFramedCell(isSpanned(index) ? band.filter((line) => !isUnder(line)) : band, toBlocks, extras),
+  );
+  const under = span === undefined ? [] : bands.slice(span.from, span.to + 1).map((band) => band.filter(isUnder));
+  const hasUnder = under.some((lines) => lines.length > 0);
+  const depth = span === undefined ? 1 : hasUnder ? 3 : 2;
+  const cells = read.map(({ blocks }, index) => ({
+    blocks,
+    ...(depth > 1 && !isSpanned(index) ? { rowspan: depth } : {}),
+  }));
+  const spanRows =
+    span === undefined
+      ? []
+      : [
+          { cells: [{ blocks: span.figure(), colspan: span.to - span.from + 1 }] },
+          ...(hasUnder ? [{ cells: under.map((lines) => ({ blocks: toBlocks(lines) })) }] : []),
+        ];
   const title = liftZoneTitle(cells);
   // The figures that overflow a column of this row FOLLOW its table (`figuresUnder`), then the boxed blocks that left
   // their cell (`below`), cell after cell, each in its reading order.
   // The title over the columns: one cell across them, above them; a block beside them: one cell on its side, down both
   // rows (the newspaper's editorial left of its article, under the masthead's height, owner 06/12/2026).
-  const span = above.length === 0 ? {} : { rowspan: 2 };
-  const leftCell = left.length === 0 ? [] : [{ blocks: left, ...span }];
-  const rightCell = right.length === 0 ? [] : [{ blocks: right, ...span }];
+  const sideDepth = depth + (above.length === 0 ? 0 : 1);
+  const side = sideDepth === 1 ? {} : { rowspan: sideDepth };
+  const leftCell = left.length === 0 ? [] : [{ blocks: left, ...side }];
+  const rightCell = right.length === 0 ? [] : [{ blocks: right, ...side }];
   const rows =
     above.length === 0
-      ? [{ cells: [...leftCell, ...cells, ...rightCell] }]
-      : [{ cells: [...leftCell, { blocks: above, colspan: cells.length }, ...rightCell] }, { cells }];
+      ? [{ cells: [...leftCell, ...cells, ...rightCell] }, ...spanRows]
+      : [{ cells: [...leftCell, { blocks: above, colspan: cells.length }, ...rightCell] }, { cells }, ...spanRows];
   const table: IRTable = { kind: "table", rows };
   return [...(title === undefined ? [] : [title]), table, ...underRow(), ...read.flatMap(({ below }) => below)];
 };
@@ -909,7 +942,14 @@ function readColumnsWithImages(
   // plus simple »).
   // A picture in such a band but in none of its cells (the iPad under two columns beside a long third, `sd-5832532` p3)
   // leaves too.
-  const lifted = placed.filter((anchor) => !rows.outOfCells.has(anchor) && isInNestedZone(zones, anchor));
+  // Where it stands against the columns decides (`imageSpan`): in its cell, in a cell across columns, or out.
+  const spans = new Map<ImageAnchor, { zone: number; first: number; last: number }>();
+  const lifted = placed.filter((anchor) => {
+    if (rows.outOfCells.has(anchor)) return false;
+    const where = imageSpan(zones, anchor, left, right);
+    if (where.kind === "span") spans.set(anchor, where);
+    return where.kind !== "cell";
+  });
   const inCells = placed.filter(
     (anchor) => !rows.outOfCells.has(anchor) && !lifted.includes(anchor) && cellOfImage(zones, anchor) !== undefined,
   );
@@ -953,6 +993,21 @@ function readColumnsWithImages(
         }
       : {}),
     frames: rendering.frames ?? [],
+    spanned: (bands) => {
+      const cells = bands.map((band) => cellOfLines(zones, band));
+      return [...spans]
+        .filter(([anchor]) => !emitted.has(anchor) && anchor.bottom !== undefined)
+        .sort(([first], [second]) => second.top - first.top)
+        .flatMap(([anchor, span]) => {
+          const columns = cells.flatMap((cell, index) =>
+            cell?.zone === span.zone && cell.band >= span.first && cell.band <= span.last ? [index] : [],
+          );
+          const from = columns[0];
+          const to = columns.at(-1);
+          const isWhole = from !== undefined && to !== undefined && to > from && columns.length === to - from + 1;
+          return isWhole ? [{ from, to, bottom: anchor.bottom!, figure: () => figureBlocks(anchor) }] : [];
+        });
+    },
     figuresUnder: (bands) =>
       figuresUnder(bands, {
         cuts,

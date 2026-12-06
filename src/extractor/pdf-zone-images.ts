@@ -58,6 +58,73 @@ export function isInNestedZone(zones: readonly DeclaredZone[], anchor: ImageAnch
   return zone?.inner?.[bandAt(zone, centreX, centreY)] !== undefined;
 }
 
+/** Starting value to calibrate: a column an image covers by less than this share is not touched (an image's edge a few
+ *  points past a gutter). Measured 06/12/2026: the photo of `sd-2479793` p1 runs 26 % into the columns under it, the
+ *  iPad of `sd-5832532` p3 0 % into the third column. */
+const TOUCHED_SHARE = 0.1;
+/** The owner's rule (06/12/2026): an image over more than half of the width of a further column takes a cell across it. */
+const SPANNED_SHARE = 0.5;
+
+/** Where an image of a band that holds zones goes, by the share of EACH column it covers (the owner, 06/12/2026):
+ *  - `cell`: it touches one column only, whatever its width;
+ *  - `span`: it covers more than half of two columns or more: a cell across those, `first` to `last` of the columns of
+ *    leaf `zone`, a smaller spill into another column ignored (the iPad of `sd-5832532` p3 under its two left columns);
+ *  - `out`: it covers more than half of one column only and spills into another, where no cell fits: under the table,
+ *    with its caption (`sd-2479793` p1, the owner's example of a straddle: within one column beside it, about 26 % of
+ *    each further column under it).
+ *  The columns are judged where the image stands, then under it, down to its leaf's foot: a gutter that steps counts at
+ *  each of its pieces. An image in no leaf is judged on the leaf right above it; none: `out`.
+ *  `left` and `right` close the page's outer columns (the edges of its ink). */
+export type ImageSpan =
+  { kind: "cell" } | { kind: "out" } | { kind: "span"; zone: number; first: number; last: number };
+
+export function imageSpan(zones: readonly DeclaredZone[], anchor: ImageAnchor, left: number, right: number): ImageSpan {
+  if (!isInNestedZone(zones, anchor)) return { kind: "cell" };
+  const leaves = leafZones(zones);
+  const bottom = anchor.bottom ?? anchor.top;
+  const centreY = (anchor.top + bottom) / 2;
+  const xMax = anchor.xMax ?? anchor.xMin;
+  const centreX = (anchor.xMin + xMax) / 2;
+  const holding = zoneAt(leaves, centreX, centreY);
+  const zone = holding >= 0 ? holding : leafAbove(leaves, centreX, anchor.top);
+  const leaf = leaves[zone];
+  if (leaf === undefined) return { kind: "out" };
+  const clamp = (y: number): number => Math.min(leaf.top, Math.max(leaf.bottom, y));
+  const pieces = leaf.steps?.flatMap((steps) => steps ?? []) ?? [];
+  const heights = [
+    clamp(centreY),
+    ...pieces.filter((piece) => piece.bottom < anchor.top).map((piece) => clamp((piece.top + piece.bottom) / 2)),
+  ];
+  let span: ImageSpan = { kind: "cell" };
+  for (const y of heights) {
+    const cuts = leaf.cuts.map((cut, index) => {
+      const steps = leaf.steps?.[index];
+      return steps === undefined ? cut : cutAt(steps, y);
+    });
+    const edges = [Math.max(leaf.xMin, left), ...cuts, Math.min(leaf.xMax, right)];
+    const shares = edges.slice(1).map((edge, column) => {
+      const from = edges[column]!;
+      return edge > from ? Math.max(0, Math.min(edge, xMax) - Math.max(from, anchor.xMin)) / (edge - from) : 0;
+    });
+    const touched = shares.flatMap((share, column) => (share >= TOUCHED_SHARE ? [column] : []));
+    if (touched.length <= 1) continue;
+    const covered = touched.filter((column) => shares[column]! > SPANNED_SHARE);
+    if (covered.length <= 1) return { kind: "out" };
+    if (span.kind === "cell") span = { kind: "span", zone, first: covered[0]!, last: covered.at(-1)! };
+  }
+  return span;
+}
+
+/** The leaf right above a point: its columns cover the point's x, its foot is the nearest above `top`. */
+const leafAbove = (leaves: readonly Leaf[], x: number, top: number): number => {
+  let found = -1;
+  leaves.forEach((leaf, index) => {
+    const isAbove = leaf.xMin <= x && leaf.xMax >= x && leaf.bottom >= top;
+    if (isAbove && (found < 0 || leaf.bottom < leaves[found]!.bottom)) found = index;
+  });
+  return found;
+};
+
 /** The cell of an image, by its centre; `undefined` outside every zone (it then keeps the page-wide placement). */
 export function cellOfImage(zones: readonly DeclaredZone[], anchor: ImageAnchor): ZoneCell | undefined {
   const leaves = leafZones(zones);

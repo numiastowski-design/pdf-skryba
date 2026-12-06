@@ -211,7 +211,7 @@ describe("readPageWithImages: a zone of pictures with no text is one row of pict
 });
 
 describe("readPageWithImages: a photo inside an article's columns goes under its table, with its caption (the owner, 06/12/2026, newspaper sd-2479793 p1: « sors la photo du table »)", () => {
-  it("the photo of a zone nested beside a sidebar is out of the table, its smaller lines under it as one caption", () => {
+  it("the photo of a zone nested beside a sidebar, within one column, stays in its cell", () => {
     const small = (text: string, x: number, y: number, width: number) =>
       ({ text, x, y, width, height: 8, fontSize: 8 }) as never;
     const page = [
@@ -247,19 +247,74 @@ describe("readPageWithImages: a photo inside an article's columns goes under its
       zones: [{ top: 748, bottom: 550, cuts: [185], inner: [undefined, [{ top: 748, bottom: 550, cuts: [315] }]] }],
     });
     // Failure value: the photo inside the right column, its caption read as two lines of that column.
+    // Within one column, the photo stays in its cell (the owner, 06/12/2026: it leaves only when it straddles columns,
+    // where no cell across them is possible).
     expect(labels(readPageWithImages(page, [photo, portrait], plan, { layout: "rows" }, toBlocks))).toEqual([
-      "table(S0+S1+S2+S3+image+sidebar small text | A0+A1+A2+A3 | B0+B1+B2+B3+B9 and the column goes on under it)",
-      "table(image+Joëlle Kuntz, marraine de l'édition 2009)",
+      "table(S0+S1+S2+S3+image+sidebar small text | A0+A1+A2+A3 | B0+B1+B2+B3+image+Joëlle Kuntz, marraine+de l'édition 2009+B9 and the column goes on under it)",
     ]);
+  });
+
+  it("a photo within one column above, straddling the columns under it, leaves the table with its caption (sd-2479793 p1)", () => {
+    const small = (text: string, x: number, y: number, width: number) =>
+      ({ text, x, y, width, height: 8, fontSize: 8 }) as never;
+    const page = [
+      ...[0, 1, 2, 3].flatMap((line) => [
+        run(`S${String(line)}`, 20, 740 - line * 12, 150),
+        run(`A${String(line)}`, 200, 740 - line * 12, 100),
+        run(`B${String(line)}`, 330, 740 - line * 12, 100),
+      ]),
+      small("Joëlle Kuntz, marraine", 320, 590, 100),
+      run("A9 under the photo", 200, 560, 150),
+      run("B9 under the photo", 370, 560, 60),
+    ];
+    const photo = {
+      top: 690,
+      bottom: 600,
+      xMin: 320,
+      xMax: 430,
+      blocks: [{ kind: "image" as const, ref: { sha256: "p", mimeType: "image/png" } }],
+    };
+    // The article's gutter is 315 beside the photo, 360 under it: the photo covers 23 % of the left column under it.
+    const plan = createPagePlanReader({
+      cut: 185,
+      all: [185, 315],
+      zones: [
+        {
+          top: 748,
+          bottom: 550,
+          cuts: [185],
+          inner: [
+            undefined,
+            [
+              {
+                top: 748,
+                bottom: 550,
+                cuts: [315],
+                steps: [
+                  [
+                    { x: 315, top: 748, bottom: 580 },
+                    { x: 360, top: 580, bottom: 550 },
+                  ],
+                ],
+              },
+            ],
+          ],
+        },
+      ],
+    });
+    const out = labels(readPageWithImages(page, [photo], plan, { layout: "rows" }, toBlocks));
+    // Failure value: the photo in the right cell, though it straddles the columns under it (the owner, 06/12/2026:
+    // « quand je dis chevauche, c'est l'image d'Alouette »).
+    expect(out.at(-1)).toBe("table(image+Joëlle Kuntz, marraine)");
   });
 });
 
 describe("the caption of a photo out of the table: under it, within its width, in a face apart (the owner, 06/12/2026)", () => {
-  // Body 10 pt; the article's right column at 330, the photo 330-430 above its foot.
+  // Body 10 pt; the article's right column at 330, the photo 270-430 straddling its gutter (315: 35 % of the left column), above its foot.
   const photo = {
     top: 690,
     bottom: 600,
-    xMin: 330,
+    xMin: 270,
     xMax: 430,
     blocks: [{ kind: "image" as const, ref: { sha256: "p", mimeType: "image/png" } }],
   };
@@ -331,8 +386,44 @@ describe("the caption of a photo out of the table: under it, within its width, i
   });
 });
 
-describe("a photo under the columns of a band, in no cell, leaves with its caption under the table (06/12/2026, `sd-5832532` p3)", () => {
-  it("the iPad under the two left columns, beside the long right one: under the table, its caption under it", () => {
+describe("the share of each column decides: a cell across the columns an image covers by more than half (the owner, 06/12/2026)", () => {
+  it("100 % of the middle column, 60 % of the right one, 26 % of the left one: a cell across the middle and the right", () => {
+    const page = [0, 1, 2, 3].flatMap((line) => [
+      run(`L${String(line)}`, 50, 740 - line * 12, 140),
+      run(`M${String(line)}`, 210, 740 - line * 12, 140),
+      run(`R${String(line)}`, 370, 740 - line * 12, 140),
+    ]);
+    const photo = {
+      top: 690,
+      bottom: 600,
+      xMin: 158,
+      xMax: 456,
+      blocks: [{ kind: "image" as const, ref: { sha256: "p", mimeType: "image/png" } }],
+    };
+    // A sidebar line at 40 holds the article's zone, as on the newspaper; the article's columns 50-200-360-510.
+    const plan = createPagePlanReader({
+      cut: 45,
+      all: [45, 200, 360],
+      zones: [{ top: 748, bottom: 550, cuts: [45], inner: [undefined, [{ top: 748, bottom: 700, cuts: [200, 360] }]] }],
+    });
+    const blocks = readPageWithImages(page, [photo], plan, { layout: "rows" }, toBlocks);
+    const table = blocks.find((block) => block.kind === "table") as Extract<IRBlock, { kind: "table" }>;
+    // Failure value: the photo out of the table (its 26 % of the left column taken as a straddle).
+    expect(
+      table.rows.map((row) => row.cells.map((cell) => [labels(cell.blocks).join("+"), cell.colspan ?? 1])),
+    ).toEqual([
+      [
+        ["L0+L1+L2+L3", 1],
+        ["M0+M1+M2+M3", 1],
+        ["R0+R1+R2+R3", 1],
+      ],
+      [["image", 2]],
+    ]);
+  });
+});
+
+describe("a photo under the columns of a band, in no cell, gets a cell across the columns it covers (06/12/2026, `sd-5832532` p3)", () => {
+  it("the iPad over more than half of the two left columns, beside the long right one: a row of its own, one cell across both", () => {
     const small = (text: string, x: number, y: number, width: number) =>
       ({ text, x, y, width, height: 8, fontSize: 8 }) as never;
     const page = [
@@ -358,8 +449,22 @@ describe("a photo under the columns of a band, in no cell, leaves with its capti
       all: [385],
       zones: [{ top: 748, bottom: 580, cuts: [385], inner: [[{ top: 748, bottom: 700, cuts: [200] }], undefined] }],
     });
-    const out = labels(readPageWithImages(page, [ipad], plan, { layout: "rows" }, toBlocks));
-    // Failure value: the photo last, after its caption read as text; then after the page's footer.
-    expect(out.slice(-2)).toEqual(["table(image+UC contacts on iPad)", "OpenScape Mobile Pro V10"]);
+    const blocks = readPageWithImages(page, [ipad], plan, { layout: "rows" }, toBlocks);
+    // It covers more than half of each of the two left columns: a row of its own under them, one cell across both
+    // (the owner, 06/12/2026: « si ça dépasse 50 % de la largeur d'une colonne supplémentaire, colspan »); the third
+    // column runs down both rows. Failure value: the photo out of the table, under it.
+    expect(labels(blocks)).toEqual([
+      "table(A0 the first column goes on+A1 the first column goes on+A2 the first column goes on+A3 the first column goes on | B0 the second column goes on+B1 the second column goes on+B2 the second column goes on+B3 the second column goes on | C0 the third column+C1 the third column+C2 the third column+C3 the third column+C4 the third column+C5 the third column+C6 the third column+C7 the third column+C8 the third column+C9 the third column / image+UC contacts on iPad)",
+      "OpenScape Mobile Pro V10",
+    ]);
+    const table = blocks[0] as Extract<IRBlock, { kind: "table" }>;
+    expect(table.rows.map((row) => row.cells.map((cell) => [cell.colspan ?? 1, cell.rowspan ?? 1]))).toEqual([
+      [
+        [1, 1],
+        [1, 1],
+        [1, 2],
+      ],
+      [[2, 1]],
+    ]);
   });
 });
