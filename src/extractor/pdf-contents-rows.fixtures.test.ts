@@ -46,19 +46,15 @@ describe("a contents list is one table row per entry", () => {
     expect(flat).toContain("2");
   });
 
-  it("47-GrandSoissons p3: 22 rows, « ARTICLE n TITLE » facing « P.n »", async () => {
+  it("47-GrandSoissons p3: one line per entry, each title with its number, no table (decision of 06/12/2026, option 1)", async () => {
+    // Title and number are ONE stretched space apart: the line joints read one line, no column, so no contents table.
     const { pages } = await extractPdf(fixture("pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf"), "fr", {
       firstPages: 3,
     });
-    const rows = rowsOf(pages[2]!);
-    // Failure value (4.2.0): one row, the 22 titles in one cell, the 22 « P.n » piled in the other.
-    expect(rows).toHaveLength(22);
-    expect(rows[0]).toEqual(["ARTICLE 1 OBJET DU PRÊT", "P.4"]);
-    expect(rows[5]).toEqual(["ARTICLE 6 CONDITIONS DE PRISE D’EFFET ET DATE LIMITE DE VALIDITÉ DU CONTRAT", "P.8"]);
-    expect(rows[21]).toEqual(["ARTICLE 22 ÉLECTION DE DOMICILE ET ATTRIBUTION DE COMPÉTENCE", "P.21"]);
-    // The logo over the contents list stays over the table. Failure value: in the cell of « ARTICLE 1 ».
-    const table = pages[2]!.find((b): b is IRTable => b.kind === "table")!;
-    expect(table.rows[0]!.cells[0]!.blocks.map((b) => b.kind)).toEqual(["paragraph"]);
-    expect(pages[2]!.indexOf(table)).toBeGreaterThan(pages[2]!.findIndex((b) => b.kind === "image"));
+    // Failure value (4.2.0): one row of two cells, the 22 titles in one, the 22 « P.n » piled in the other.
+    expect(rowsOf(pages[2]!)).toEqual([]);
+    const lines = pages[2]!.map(textOf);
+    expect(lines).toContain("ARTICLE 1 OBJET DU PRÊT P.4");
+    expect(lines).toContain("ARTICLE 22 ÉLECTION DE DOMICILE ET ATTRIBUTION DE COMPÉTENCE P.21");
   });
 });

@@ -19,7 +19,13 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
   facing its number, instead of one row whose right cell piled every number. Two readings must agree: page numbers
   only between the first and the last entry, each facing a title line, and numbers that never go down. What stands
   above the first entry (running header, title, logo) comes before the table, what stands below the last one after it.
-  The indentation of sub-entries is not published yet.
+  Indentation of sub-entries is not published: Confluence drops it inside a table cell. A contents list whose title and
+  number are one stretched space apart has no column and stays one line per entry, its number with it.
+
+### Fixed
+
+- A column line no longer runs between two words of one line (the line joints): a paragraph whose word spaces happen
+  to align from one line to the next is no longer cut into two cells.
 
 ## [4.2.0] - 2026-12-06
 
