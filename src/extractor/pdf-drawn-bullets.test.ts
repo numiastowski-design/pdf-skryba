@@ -43,7 +43,7 @@ describe("a drawn bullet opens its line", () => {
     expect(drawnBulletReader([dot(57.8, 379.9)])(line(363.4))).toBe(false);
   });
 
-  it("not a dot: a letter drawn as a path, taller than wide (the B&B logo, 4.8 × 6.6 pt)", () => {
+  it("not a dot: a letter drawn as a path, taller than wide (a logo letter, 4.8 × 6.6 pt)", () => {
     expect(drawnBulletReader([dot(57.8, 333.4, 4.8, 6.6)])(line(333.4))).toBe(false);
   });
 
