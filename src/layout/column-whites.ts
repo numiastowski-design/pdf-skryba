@@ -122,10 +122,12 @@ function cutByCorridors(rect: Rect, corridors: readonly Corridor[]): Rect[] {
   return pieces;
 }
 
-/** How many lines a side holds: its distinct baselines, a tall block (a table) counting as a whole column. Not an image:
- *  pictures alone beside a text are « picture | text », no column (booklet p9: the Jira and Swile logos, 06/12/2026). */
-const linesOf = (side: readonly Obstacle[], height: number): number =>
-  side.some((box) => box.kind === "other" && box.yMax - box.yMin >= height)
+/** How many lines a side holds: its distinct baselines, a tall block (a table) counting as a whole column, and so does a
+ *  picture with a column of text beyond it (`hasTextBeyond`: the newspaper `sd-2479793` p1, its photo between two columns).
+ *  A picture with nothing beyond does not: a logo at a text's edge is « picture | text », no column (booklet p9: the Jira
+ *  and Swile logos, 06/12/2026). */
+const linesOf = (side: readonly Obstacle[], height: number, hasTextBeyond: boolean): number =>
+  side.some((box) => (box.kind === "other" && box.yMax - box.yMin >= height) || (hasTextBeyond && box.kind === "image"))
     ? MIN_LINES
     : new Set(side.filter((box) => box.kind === "text").map((box) => Math.round(box.baseline ?? box.yMin))).size;
 
@@ -137,7 +139,20 @@ function asLine(rect: Rect, obstacles: readonly Obstacle[], emPt: number, height
   const across = (box: Obstacle): boolean => box.yMax > rect.bottom && box.yMin < rect.top;
   const left = beside.filter((box) => across(box) && box.xMax <= rect.xFrom && box.xMax >= rect.xFrom - reach);
   const right = beside.filter((box) => across(box) && box.xMin >= rect.xTo && box.xMin <= rect.xTo + reach);
-  if (linesOf(left, height) < MIN_LINES || linesOf(right, height) < MIN_LINES) return undefined;
+  const leftPictures = left.filter((box) => box.kind === "image");
+  const rightPictures = right.filter((box) => box.kind === "image");
+  const textBeyondLeft =
+    leftPictures.length > 0 &&
+    beside.some(
+      (box) => across(box) && box.kind === "text" && box.xMax <= Math.min(...leftPictures.map((pic) => pic.xMin)),
+    );
+  const textBeyondRight =
+    rightPictures.length > 0 &&
+    beside.some(
+      (box) => across(box) && box.kind === "text" && box.xMin >= Math.max(...rightPictures.map((pic) => pic.xMax)),
+    );
+  if (linesOf(left, height, textBeyondLeft) < MIN_LINES || linesOf(right, height, textBeyondRight) < MIN_LINES)
+    return undefined;
   const block = (side: readonly Obstacle[]): boolean => side.some((box) => box.kind !== "text");
   // A column's lines follow one another; a form's rows or a contents list's entries stand far apart (`49` p4, `47` p3).
   const dense = (side: readonly Obstacle[]): boolean => {
@@ -155,15 +170,15 @@ function asLine(rect: Rect, obstacles: readonly Obstacle[], emPt: number, height
     const first = Math.min(...right.map((box) => box.xMin));
     if (right.filter((box) => box.xMin - first <= ALIGNED_PT).length < MIN_LINES) return undefined;
   }
-  // The extent of the columns: every line of the left one, a short last line too (it ends far from the gutter, past the
-  // reach), and the right one's lines. `sd-5832532` p3: « their System Administrator. » fell out of the left column.
+  // The extent of the columns: their lines beside the gutter; at the foot, every line of the left column, a short last
+  // line too (it ends far from the gutter, past the reach: `sd-5832532` p3, « their System Administrator. »). Not at the
+  // top: a line over the left column is not in it (`sd-2479793` p1: « Numéro 1 Mars 2009 » over the sidebar).
   const leftEdge = Math.min(...left.map((box) => box.xMin));
   const leftColumn = beside.filter(
     (box) => across(box) && box.kind === "text" && box.xMax <= rect.xFrom && box.xMin >= leftEdge - emPt,
   );
-  const sides = [...left, ...leftColumn, ...right];
-  const top = Math.min(rect.top, Math.max(...sides.map((box) => box.yMax)));
-  const bottom = Math.max(rect.bottom, Math.min(...sides.map((box) => box.yMin)));
+  const top = Math.min(rect.top, Math.max(...[...left, ...right].map((box) => box.yMax)));
+  const bottom = Math.max(rect.bottom, Math.min(...[...left, ...leftColumn, ...right].map((box) => box.yMin)));
   // Rule 4 of `./page-columns.ts` kept: a white stopped by a picture or a drawn element (a figure over the gutter, a
   // rule across it) is no column; only a line of text (a title, a caption) or the page's edge may end it. What stops
   // the white touches its end; a white cut by a corridor or by the page's edge has nothing there. A stop counts only

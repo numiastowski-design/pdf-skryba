@@ -346,6 +346,12 @@ describe("the caption of a photo out of the table: under it, within its width, i
   const read = (lines: never[]) =>
     labels(readPageWithImages(under(lines), [photo], plan(), { layout: "rows" }, marked));
 
+  it("the next column's line, starting just past the photo's right edge on the caption's height, stays out of it (sd-2479793 p1)", () => {
+    expect(
+      read([line("Joëlle Kuntz,", 330, 590, 90, { isBold: true }), line("monde. Qu'ils", 432, 590, 60)]).at(-1),
+    ).toBe("table(image+Joëlle Kuntz,)");
+  });
+
   it("bold lines of the body's size, flush left under the photo, are its caption", () => {
     expect(
       read([

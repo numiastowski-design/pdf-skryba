@@ -137,3 +137,26 @@ describe("a side of pictures only is no column: a picture beside a text is « pi
     );
   });
 });
+
+describe("the newspaper's columns stand again (sd-2479793 p1, 06/12/2026)", () => {
+  it("a line above the left column does not raise the gutter: only the column's foot reaches its short last line", () => {
+    const texts = [...lines(50, 250, 700, 20), ...lines(50, 120, 760, 1), ...lines(300, 500, 700, 20)].map((text) => ({
+      ...text,
+      kind: "text" as const,
+    }));
+    // Failure value: 768 (the line above the column, as on the newspaper « Numéro 1 Mars 2009 » over its sidebar).
+    expect(whiteColumns(texts, [], PAGE, 10, { left: 1e9 }).map((line) => Math.round(line.top))).toEqual([708]);
+  });
+
+  it("a photo with a column of text beyond it is a side: the gutter between the photo and the next column stands", () => {
+    const texts = [...lines(50, 250, 700, 20), ...lines(450, 550, 700, 20)].map((text) => ({
+      ...text,
+      kind: "text" as const,
+    }));
+    const photo = { xMin: 300, xMax: 400, yMin: 520, yMax: 690, kind: "image" as const };
+    // Failure value: no line near 425 (the photo's side refused as pictures only).
+    expect(
+      whiteColumns([...texts, photo], [], PAGE, 10, { left: 1e9 }).some((line) => Math.abs(line.x - 425) <= 10),
+    ).toBe(true);
+  });
+});

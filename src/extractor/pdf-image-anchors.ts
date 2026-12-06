@@ -791,13 +791,15 @@ const findCaption = (
   const [bottom, xMin, xMax] = [anchor.bottom, anchor.xMin, anchor.xMax];
   const overhang = (xMax - xMin) * MAX_CAPTION_OVERHANG_RATIO;
   // Every fragment under the image that meets its width: a line that runs past an edge must be seen whole to be refused.
+  // Its width itself, not the overhang: a fragment that starts past the image's edge is the next column's, on the same
+  // height (`sd-2479793` p1: the right column 4 pt past the photo, its line made the caption's first line overrun).
   const fragments = items.filter(
     (run) =>
       run.text.trim() !== "" &&
       run.y >= floor &&
       run.y + run.height <= bottom + run.fontSize &&
-      run.x < xMax + overhang &&
-      run.x + run.width > xMin - overhang,
+      run.x < xMax &&
+      run.x + run.width > xMin,
   );
   const under = groupItemsIntoLines(fragments)
     .map((line) => ({ line, ink: filterInked([line]) }))
