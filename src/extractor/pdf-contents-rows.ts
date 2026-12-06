@@ -1,0 +1,117 @@
+/**
+ * A TABLE OF CONTENTS, ONE TABLE ROW PER ENTRY (decision of 06/12/2026, option B, chosen on drawings of `02-jvmalin` p2
+ * and `47-GrandSoissons` p3). The page columns read a contents list as two columns, titles | page numbers; published as
+ * one row of two cells, every number piled in the right cell, away from its title. Here each entry gets its row:
+ * its title in the left cell(s), its number in the last one.
+ *
+ * TWO READINGS MUST AGREE, or the row of columns is left as it was:
+ * 1. between its first and its last entry, the last column holds page numbers only (« 5 », « P.4 », « page 12 »), each
+ *    on the baseline of a line of the columns to its left;
+ * 2. those numbers never go down, top to bottom (a contents list follows the document; a column of prices rarely does).
+ * Tried then dropped: an internal link on each entry as the second reading. Word exports one per entry (`02-jvmalin`:
+ * 26 links, 26 entries), but a PDF printed to PDF loses them (`47`: none).
+ *
+ * An entry is the line facing its number, with the lines just above it that follow the previous entry (a title on two
+ * lines). The first entry is its own line only: what stands above it (the running header, « SOMMAIRE ») is published
+ * before the table, what stands below the last one (the page number, an entry without a number) after it.
+ * Limit, written: the indentation of sub-entries is not published (no indentation in the IR yet, lot 2 of 06/12/2026).
+ * NOT here: the column reading (`./pdf-bands.ts#readingZones`), the other row renderings (`./pdf-image-anchors.ts#renderRow`).
+ */
+
+import type { IRBlock } from "doc-ir";
+import type { IRTable } from "doc-ir/internal";
+import type { PdfTextRun } from "./pdf-source";
+
+/** A page number as a contents list prints it. */
+const PAGE_NUMBER = /^(?:p\.?|page)?\s*(\d{1,4})$/iu;
+/** Fewer entries than this is no contents list. Starting value to calibrate. */
+const MIN_ENTRIES = 3;
+
+type Line = PdfTextRun[];
+
+const isInked = (run: PdfTextRun): boolean => run.text.trim().length > 0;
+const textOfLine = (line: Line): string =>
+  line
+    .filter(isInked)
+    .map((run) => run.text.trim())
+    .join(" ");
+const baselineOf = (line: Line): number => line.find(isInked)!.y;
+const sizeOf = (line: Line): number => line.find(isInked)!.fontSize;
+
+interface Entry {
+  readonly y: number;
+  readonly line: Line;
+  readonly value: number;
+}
+
+/** The ink width of a column, for the table's column proportions. */
+const widthOf = (lines: readonly Line[]): number => {
+  let left = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  for (const run of lines.flat()) {
+    if (!isInked(run)) continue;
+    left = Math.min(left, run.x);
+    right = Math.max(right, run.x + run.width);
+  }
+  return Math.max(1, right - left);
+};
+
+/**
+ * The blocks of a row of columns read as a contents list: what stands above the first entry, the table, what stands
+ * below the last entry. Undefined when the two readings do not agree.
+ */
+export const buildContentsRows = (
+  bands: readonly Line[][],
+  toBlocks: (segment: Line[]) => IRBlock[],
+): IRBlock[] | undefined => {
+  if (bands.length < 2) return undefined;
+  const numberLines = bands[bands.length - 1]!.filter((line) => line.some(isInked));
+  const leftBands = bands.slice(0, -1).map((band) => band.filter((line) => line.some(isInked)));
+  const leftLines = leftBands.flat();
+  const faces = (y: number, size: number): boolean =>
+    leftLines.some((line) => Math.abs(baselineOf(line) - y) <= size / 2);
+
+  const entries: Entry[] = [];
+  const loose: Line[] = [];
+  for (const line of numberLines) {
+    const match = PAGE_NUMBER.exec(textOfLine(line));
+    const y = baselineOf(line);
+    if (match !== null && faces(y, sizeOf(line))) entries.push({ y, line, value: Number(match[1]) });
+    else loose.push(line);
+  }
+  if (entries.length < MIN_ENTRIES) return undefined;
+  entries.sort((a, b) => b.y - a.y);
+  if (entries.some((entry, i) => i > 0 && entry.value < entries[i - 1]!.value)) return undefined;
+  const top = entries[0]!;
+  const bottom = entries[entries.length - 1]!;
+  const tolerance = sizeOf(top.line) / 2;
+  // Anything else in the last column (a number away from every title, the page's « 3/21 ») stands above the first entry
+  // or below the last one, never between two.
+  if (loose.some((line) => baselineOf(line) < top.y && baselineOf(line) > bottom.y)) return undefined;
+
+  const byHeight = (lines: Line[]): Line[] => {
+    const sorted = [...lines];
+    sorted.sort((a, b) => baselineOf(b) - baselineOf(a));
+    return sorted;
+  };
+  const above = byHeight([...leftLines, ...loose].filter((line) => baselineOf(line) >= top.y + tolerance));
+  const below = byHeight([...leftLines, ...loose].filter((line) => baselineOf(line) < bottom.y - tolerance));
+  // 🔴 ORDER OF THE CALLS: the caller's `toBlocks` hands a cell's pictures to the FIRST call that reads a line of that
+  // cell (`pdf-image-anchors.ts#toBlocksWithImages`). What stands above the table is read first, so a logo over the
+  // contents list stays over it (`47` p3: it went into the cell of « ARTICLE 1 »).
+  const aboveBlocks = above.length > 0 ? toBlocks(above) : [];
+  const rows = entries.map((entry, i) => {
+    const upper = i === 0 ? entry.y + tolerance : entries[i - 1]!.y - tolerance;
+    const lower = entry.y - tolerance;
+    const cells = leftBands.map((band) => ({
+      blocks: toBlocks(band.filter((line) => baselineOf(line) >= lower && baselineOf(line) < upper)),
+    }));
+    return { cells: [...cells, { blocks: toBlocks([entry.line]) }] };
+  });
+  const table: IRTable = {
+    kind: "table",
+    rows,
+    columnWidths: [...leftBands.map(widthOf), widthOf(entries.map((entry) => entry.line))],
+  };
+  return [...aboveBlocks, table, ...(below.length > 0 ? toBlocks(below) : [])];
+};
