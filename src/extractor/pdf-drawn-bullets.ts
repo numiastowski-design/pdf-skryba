@@ -26,6 +26,10 @@ const MAX_SIDE_DIFFERENCE = 0.15;
 const MAX_CENTRE_RISE = 0.6;
 /** The most a dot stands before the line's first word, in body sizes (the booklet: 0.75). */
 const MAX_GAP_TO_TEXT = 1;
+/** Past this many round fills, a page has no drawn bullet: a crafted page would otherwise cost lines × marks (code
+ *  review of 06/12/2026, up to 20 000 marks a page). The booklet has 5; a list with 1 000 painted bullets on one page is
+ *  not a document. The model: `pdf-lines.ts#MAX_DROP_CAP_CANDIDATES`. */
+export const MAX_BULLET_CANDIDATES = 1_000;
 
 /** The small, round fills of a page: the only marks that can be a drawn bullet, kept once per page. */
 export const drawnBulletCandidates = (marks: readonly VisibleMark[]): VisibleMark[] =>
@@ -36,24 +40,43 @@ export const drawnBulletCandidates = (marks: readonly VisibleMark[]): VisibleMar
     return width > 0 && height > 0 && Math.abs(width - height) <= MAX_SIDE_DIFFERENCE * Math.max(width, height);
   });
 
+const centreOf = (dot: VisibleMark): number => (dot.yMin + dot.yMax) / 2;
+
+/** The index of the first dot whose centre is at least `y`, in dots sorted by centre. */
+const firstAtOrAbove = (dots: readonly VisibleMark[], y: number): number => {
+  let low = 0;
+  let high = dots.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (centreOf(dots[middle]!) < y) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+};
+
 /** Whether a dot of the page's `marks` stands just before a line's first word, at its letters' height, sized to its
- *  text. The candidates are sorted out once, when the reader is made, not once per line. */
+ *  text. The candidates are sorted out once, by the height of their centre, when the reader is made; a line only looks
+ *  at the dots of its own height. */
 export const drawnBulletReader = (marks: readonly VisibleMark[]): ((line: Line) => boolean) => {
-  const candidates = drawnBulletCandidates(marks);
+  const candidates = drawnBulletCandidates(marks).filter((dot) => Number.isFinite(centreOf(dot)));
+  if (candidates.length === 0 || candidates.length > MAX_BULLET_CANDIDATES) return () => false;
+  candidates.sort((a, b) => centreOf(a) - centreOf(b));
   return (line) => {
     const size = line.fontSize;
-    if (candidates.length === 0 || !(size > 0)) return false;
-    return candidates.some((dot) => {
+    if (!(size > 0)) return false;
+    const highest = line.y + MAX_CENTRE_RISE * size;
+    for (let i = firstAtOrAbove(candidates, line.y); i < candidates.length; i += 1) {
+      const dot = candidates[i]!;
+      if (centreOf(dot) > highest) return false;
       const side = Math.max(dot.xMax - dot.xMin, dot.yMax - dot.yMin);
-      const centre = (dot.yMin + dot.yMax) / 2;
-      return (
+      if (
         side >= MIN_SIDE_RATIO * size &&
         side <= MAX_SIDE_RATIO * size &&
         dot.xMax <= line.left &&
-        line.left - dot.xMax <= MAX_GAP_TO_TEXT * size &&
-        centre >= line.y &&
-        centre <= line.y + MAX_CENTRE_RISE * size
-      );
-    });
+        line.left - dot.xMax <= MAX_GAP_TO_TEXT * size
+      )
+        return true;
+    }
+    return false;
   };
 };

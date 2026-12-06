@@ -26,6 +26,9 @@ import type { PdfTextRun } from "./pdf-source";
 const PAGE_NUMBER = /^(?:p\.?|page)?\s*(\d{1,4})$/iu;
 /** Fewer entries than this is no contents list. Starting value to calibrate. */
 const MIN_ENTRIES = 3;
+/** More lines than this in the number column is no contents list of one page (`02-jvmalin` p2: 26 entries). A bound
+ *  against a crafted page (code review of 06/12/2026): every number line is matched to a title, every entry is one row. */
+export const MAX_ENTRIES = 200;
 
 type Line = PdfTextRun[];
 
@@ -43,6 +46,37 @@ interface Entry {
   readonly line: Line;
   readonly value: number;
 }
+
+/** The index of the first value at least `y`, in values sorted up. */
+const firstAtLeast = (values: readonly number[], y: number): number => {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (values[middle]! < y) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+};
+
+/**
+ * The entry whose span holds the baseline `y`, entries sorted top down: the first one spans its own line only
+ * (`[y₀ − t, y₀ + t)`), each next one from just under the previous entry down to its own line (`[yᵢ − t, yᵢ₋₁ − t)`).
+ * Undefined above the first entry or below the last.
+ */
+const entryOf = (entries: readonly Entry[], y: number, tolerance: number): number | undefined => {
+  // The first entry whose lower bound is at or below `y` (lower bounds go down with the index).
+  let low = 0;
+  let high = entries.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (entries[middle]!.y - tolerance > y) low = middle + 1;
+    else high = middle;
+  }
+  if (low === entries.length) return undefined;
+  const upper = low === 0 ? entries[0]!.y + tolerance : entries[low - 1]!.y - tolerance;
+  return y < upper ? low : undefined;
+};
 
 /** The ink width of a column, for the table's column proportions. */
 const widthOf = (lines: readonly Line[]): number => {
@@ -66,10 +100,15 @@ export const buildContentsRows = (
 ): IRBlock[] | undefined => {
   if (bands.length < 2) return undefined;
   const numberLines = bands[bands.length - 1]!.filter((line) => line.some(isInked));
+  if (numberLines.length > MAX_ENTRIES) return undefined;
   const leftBands = bands.slice(0, -1).map((band) => band.filter((line) => line.some(isInked)));
   const leftLines = leftBands.flat();
-  const faces = (y: number, size: number): boolean =>
-    leftLines.some((line) => Math.abs(baselineOf(line) - y) <= size / 2);
+  // The title baselines sorted once: a number asks only for the nearest of them.
+  const baselines = leftLines.map(baselineOf).sort((a, b) => a - b);
+  const faces = (y: number, size: number): boolean => {
+    const i = firstAtLeast(baselines, y - size / 2);
+    return i < baselines.length && baselines[i]! <= y + size / 2;
+  };
 
   const entries: Entry[] = [];
   const loose: Line[] = [];
@@ -100,14 +139,18 @@ export const buildContentsRows = (
   // cell (`pdf-image-anchors.ts#toBlocksWithImages`). What stands above the table is read first, so a logo over the
   // contents list stays over it (`47` p3: it went into the cell of « ARTICLE 1 »).
   const aboveBlocks = above.length > 0 ? toBlocks(above) : [];
-  const rows = entries.map((entry, i) => {
-    const upper = i === 0 ? entry.y + tolerance : entries[i - 1]!.y - tolerance;
-    const lower = entry.y - tolerance;
-    const cells = leftBands.map((band) => ({
-      blocks: toBlocks(band.filter((line) => baselineOf(line) >= lower && baselineOf(line) < upper)),
-    }));
-    return { cells: [...cells, { blocks: toBlocks([entry.line]) }] };
+  // Each title line goes to the entry whose span holds its baseline, in one pass over each band.
+  const cellLines = leftBands.map((band) => {
+    const buckets: Line[][] = entries.map(() => []);
+    for (const line of band) {
+      const i = entryOf(entries, baselineOf(line), tolerance);
+      if (i !== undefined) buckets[i]!.push(line);
+    }
+    return buckets;
   });
+  const rows = entries.map((entry, i) => ({
+    cells: [...cellLines.map((buckets) => ({ blocks: toBlocks(buckets[i]!) })), { blocks: toBlocks([entry.line]) }],
+  }));
   const table: IRTable = {
     kind: "table",
     rows,

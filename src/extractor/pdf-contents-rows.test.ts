@@ -80,3 +80,30 @@ describe("buildContentsRows", () => {
     expect(buildContentsRows([titles(false), numbers], recorder().toBlocks)).toBeUndefined();
   });
 });
+
+describe("a hostile page is bounded (code review, 06/12/2026)", () => {
+  it("a « contents list » of more than 200 entries is not one: the rule abstains", () => {
+    // Failure value: a table of 201 rows, after scanning every title line for each number (lines of « 1 » on a crafted
+    // page: equal numbers pass the « never down » reading).
+    const count = 201;
+    const left = Array.from({ length: count }, (_, i) => line("Titre", 50, 4000 - i * 15));
+    const right = Array.from({ length: count }, (_, i) => line("1", 400, 4000 - i * 15));
+    expect(buildContentsRows([left, right], recorder().toBlocks)).toBeUndefined();
+  });
+
+  it("200 entries are still a contents list, each title facing its number", () => {
+    const count = 200;
+    const left = Array.from({ length: count }, (_, i) => line(`Titre ${i}`, 50, 4000 - i * 15));
+    const right = Array.from({ length: count }, (_, i) => line(String(i + 1), 400, 4000 - i * 15));
+    const table = buildContentsRows([left, right], recorder().toBlocks)!.find((b): b is IRTable => b.kind === "table")!;
+    expect(table.rows).toHaveLength(200);
+    const cellText = (r: number, c: number): string =>
+      (table.rows[r]!.cells[c]!.blocks[0] as { inlines: { text: string }[] }).inlines[0]!.text;
+    expect([cellText(0, 0), cellText(0, 1), cellText(199, 0), cellText(199, 1)]).toEqual([
+      "Titre 0",
+      "1",
+      "Titre 199",
+      "200",
+    ]);
+  });
+});

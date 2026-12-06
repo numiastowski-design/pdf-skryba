@@ -70,3 +70,18 @@ describe("a speck is not a bullet (`11-pmogo` p22, 06/12/2026)", () => {
     expect(drawnBulletReader([dot(113.3, 212.8, 0.96, 0.96)])(small)).toBe(false);
   });
 });
+
+describe("a hostile page is bounded (code review, 06/12/2026)", () => {
+  it("past 1 000 round fills, a page has no drawn bullet: the reader abstains", () => {
+    // Failure value: true, after comparing every line with every dot (lines × 20 000 marks on a crafted page).
+    const many = Array.from({ length: 1_001 }, (_, i) => dot(57.8, 334.9 - i * 0.001));
+    expect(drawnBulletReader(many)(line(333.4))).toBe(false);
+  });
+
+  it("among dots at every height, the one facing the line is found, and only it", () => {
+    const column = Array.from({ length: 900 }, (_, i) => dot(57.8, 100 + i * 15 + 1.5));
+    const reader = drawnBulletReader(column);
+    expect(reader(line(100 + 450 * 15))).toBe(true);
+    expect(reader(line(100 + 450 * 15 + 8))).toBe(false);
+  });
+});
