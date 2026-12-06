@@ -131,14 +131,6 @@ const linesOf = (side: readonly Obstacle[], height: number): number =>
 /** The white as a column line, trimmed to the content beside it, or `undefined` when a side is too thin, too short, or
  *  (on the right) does not start together. */
 function asLine(rect: Rect, obstacles: readonly Obstacle[], emPt: number, height: number): WhiteLine | undefined {
-  // Rule 4 of `./page-columns.ts` kept: a white stopped by a picture or a drawn element (a figure over the gutter, a
-  // rule across it) is no column; only a line of text (a title, a caption) or the page's edge may end it.
-  const over = (box: Obstacle): boolean => box.xMin < rect.xTo && box.xMax > rect.xFrom;
-  // What stops the white touches its end; a white cut by a corridor or by the page's edge has nothing there.
-  const stops = obstacles.filter(
-    (box) => over(box) && (Math.abs(box.yMin - rect.top) <= EDGE_PT || Math.abs(box.yMax - rect.bottom) <= EDGE_PT),
-  );
-  if (stops.some((box) => box.kind !== "text")) return undefined;
   const reach = SIDE_REACH_EM * emPt;
   const beside = obstacles.filter((box) => box.kind !== "other" || box.yMax - box.yMin >= height);
   const across = (box: Obstacle): boolean => box.yMax > rect.bottom && box.yMin < rect.top;
@@ -162,13 +154,30 @@ function asLine(rect: Rect, obstacles: readonly Obstacle[], emPt: number, height
     const first = Math.min(...right.map((box) => box.xMin));
     if (right.filter((box) => box.xMin - first <= ALIGNED_PT).length < MIN_LINES) return undefined;
   }
-  const sides = [...left, ...right];
-  return {
-    x: (rect.xFrom + rect.xTo) / 2,
-    width: rect.xTo - rect.xFrom,
-    top: Math.min(rect.top, Math.max(...sides.map((box) => box.yMax))),
-    bottom: Math.max(rect.bottom, Math.min(...sides.map((box) => box.yMin))),
-  };
+  // The extent of the columns: every line of the left one, a short last line too (it ends far from the gutter, past the
+  // reach), and the right one's lines. `sd-5832532` p3: « their System Administrator. » fell out of the left column.
+  const leftEdge = Math.min(...left.map((box) => box.xMin));
+  const leftColumn = beside.filter(
+    (box) => across(box) && box.kind === "text" && box.xMax <= rect.xFrom && box.xMin >= leftEdge - emPt,
+  );
+  const sides = [...left, ...leftColumn, ...right];
+  const top = Math.min(rect.top, Math.max(...sides.map((box) => box.yMax)));
+  const bottom = Math.max(rect.bottom, Math.min(...sides.map((box) => box.yMin)));
+  // Rule 4 of `./page-columns.ts` kept: a white stopped by a picture or a drawn element (a figure over the gutter, a
+  // rule across it) is no column; only a line of text (a title, a caption) or the page's edge may end it. What stops
+  // the white touches its end; a white cut by a corridor or by the page's edge has nothing there. A stop counts only
+  // where the columns reach it: a line's height of white between their last line and a photo under them is a
+  // horizontal that ends the columns first (the owner, 06/12/2026, `sd-5832532` p3: the iPad under the left columns).
+  const over = (box: Obstacle): boolean => box.xMin < rect.xTo && box.xMax > rect.xFrom;
+  const line = LEADING * emPt;
+  const stops = obstacles.filter(
+    (box) =>
+      over(box) &&
+      ((Math.abs(box.yMin - rect.top) <= EDGE_PT && box.yMin - top < line) ||
+        (Math.abs(box.yMax - rect.bottom) <= EDGE_PT && bottom - box.yMax < line)),
+  );
+  if (stops.some((box) => box.kind !== "text")) return undefined;
+  return { x: (rect.xFrom + rect.xTo) / 2, width: rect.xTo - rect.xFrom, top, bottom };
 }
 
 /** The big whites of a page that are columns, the tallest first kept when two touch. */
@@ -201,4 +210,34 @@ export function whiteColumns(
     if (!kept.some(touches)) kept.push(line);
   }
   return kept;
+}
+
+/** A column line: its x, top and bottom. */
+interface ColumnLine {
+  x: number;
+  top: number;
+  bottom: number;
+}
+
+/** The page search's lines with the big whites: a white where no line stands is added; a white that covers every line
+ *  meeting it at its x (within `emPt`), and is taller than each, replaces them — the page search breaks a gutter where
+ *  a line's joint crosses it (`sd-5832532` p3: 783-682 and 673-426 for one gutter, the line between them read alone;
+ *  the owner, 06/12/2026); a white that meets a line it does not cover is dropped, the line stands. Sorted by x. */
+export function withWhites(columns: readonly ColumnLine[], whites: readonly WhiteLine[], emPt: number): ColumnLine[] {
+  let lines = [...columns];
+  for (const white of whites) {
+    const meets = lines.filter(
+      (line) =>
+        line.bottom < white.top && white.bottom < line.top && Math.abs(line.x - white.x) <= emPt + white.width / 2,
+    );
+    const covers = meets.every(
+      (line) =>
+        line.top <= white.top + emPt &&
+        line.bottom >= white.bottom - emPt &&
+        line.top - line.bottom < white.top - white.bottom,
+    );
+    if (!covers) continue;
+    lines = [...lines.filter((line) => !meets.includes(line)), { x: white.x, top: white.top, bottom: white.bottom }];
+  }
+  return lines.sort((a, b) => a.x - b.x);
 }

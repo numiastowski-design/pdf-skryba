@@ -713,15 +713,14 @@ const filterInked = (lines: readonly (readonly PdfTextRun[])[]): PdfTextRun[] =>
 export const MAX_CAPTION_OVERHANG_RATIO = 0.02;
 
 /** THE CAPTION OF A LIFTED IMAGE (the owner, 06/12/2026): the lines right under it, each WHOLE within its width
- *  (`MAX_CAPTION_OVERHANG_RATIO`), flush with its left edge (`CAPTION_ALIGN_PT`), in a face apart from the body — another
- *  size, or every piece bold or italic — nearest first, up to the first line that is not. Starting values to calibrate:
- *   `CAPTION_ALIGN_PT`  2  the newspaper `sd-2479793` p1 caption starts 0.3 pt left of its photo
+ *  (`MAX_CAPTION_OVERHANG_RATIO`), in a face apart from the body — another size, or every piece bold or italic — nearest
+ *  first, up to the first line that is not. Left, centred or right: no alignment is asked (the owner withdrew it the same
+ *  day, `sd-5832532` p1 centres its caption). Starting value to calibrate:
  *   `CAPTION_GAP_SIZES` 2  between the image and the caption, and between two of its lines, in sizes
  *  Before 06/12/2026 it took every fragment within the width smaller than the body, and only stopped at a line of the
  *  body's size: under the portrait of a sidebar set in 8.5 pt beside a 9 pt body, it went down the whole page and took
  *  each short word that fitted the portrait's width (`sd-2479793` p1). A fragment stands no lower than `floor`: the top
  *  of the next image under this one (two stacked images: the upper one would otherwise swallow the lower one's caption). */
-const CAPTION_ALIGN_PT = 2;
 const CAPTION_GAP_SIZES = 2;
 /** Two sizes this close are one. */
 const SAME_SIZE_PT = 0.25;
@@ -773,7 +772,6 @@ const findCaption = (
     const size = computeMaximum(ink, (run) => run.fontSize);
     if (above - top > CAPTION_GAP_SIZES * size) break;
     if (ink.some((run) => run.x < xMin - overhang || run.x + run.width > xMax + overhang)) break;
-    if (Math.abs(computeMinimum(ink, (run) => run.x) - xMin) > CAPTION_ALIGN_PT) break;
     if (!isFaceApart(ink, line, bodySize, toBlocks)) break;
     caption.push(line);
     above = computeMinimum(ink, (run) => run.y);

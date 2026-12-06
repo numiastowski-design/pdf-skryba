@@ -36,7 +36,7 @@
 import { withSides, type Obstacle } from "./column-sides";
 import { extended, withoutTwins, type Channel, type Slice } from "./column-reach";
 import { OutOfWork, spend, type Budget } from "./column-work";
-import { whiteColumns, type WhiteLine } from "./column-whites";
+import { whiteColumns, withWhites, type WhiteLine } from "./column-whites";
 
 export interface ColumnBox {
   xMin: number;
@@ -417,16 +417,10 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
       top,
       bottom,
     }));
-    // The big whites, where no line of the full-width search stands (`./column-whites.ts`); not the joints: a white
-    // keeps only the lines right of it that start together, which no river of justified spaces does.
-    const whites = bigWhites([...texts, ...drawn, ...blocks], corridors, page, emPt).filter(
-      (white) =>
-        !columns.some(
-          (line) =>
-            line.bottom < white.top && white.bottom < line.top && Math.abs(line.x - white.x) <= emPt + white.width / 2,
-        ),
-    );
-    const all = [...columns, ...whites.map(({ x, top, bottom }) => ({ x, top, bottom }))].sort(byX);
+    // The big whites (`./column-whites.ts`): where no line of the full-width search stands, or over the pieces it broke
+    // a gutter into (`withWhites`); not the joints: a white keeps only the lines right of it that start together, which
+    // no river of justified spaces does.
+    const all = withWhites(columns, bigWhites([...texts, ...drawn, ...blocks], corridors, page, emPt), emPt);
     return { corridors, columns: all, work: MAX_COLUMN_WORK - budget.left };
   } catch (error) {
     if (error instanceof OutOfWork) return NONE;

@@ -3,7 +3,7 @@
  *  whose title runs over its two columns. Each case states its failure value. */
 import { describe, expect, it } from "vitest";
 
-import { whiteColumns } from "./column-whites";
+import { whiteColumns, withWhites } from "./column-whites";
 import { findPageColumns, type ColumnText } from "./page-columns";
 
 const PAGE = { xMin: 0, xMax: 600, yMin: 0, yMax: 800 };
@@ -61,5 +61,65 @@ describe("a big white is a column where no full-width white opens one", () => {
     const bullets = [...lines(50, 55, 700, 4), ...lines(70, 500, 700, 4)];
     // Failure value: [63] (the white between the bullets and their text).
     expect(whitesOf([...lines(50, 500, 740, 1), ...bullets, ...lines(50, 500, 640, 1)])).toEqual([]);
+  });
+});
+
+describe("a big white that covers the pieces of a line at its x replaces them (the owner, 06/12/2026, `sd-5832532` p3)", () => {
+  // The full-width search's left gutter in two pieces, 783-682 and 673-426; the big white at 208 runs 783-398.
+  const pieces = [
+    { x: 209, top: 783, bottom: 682 },
+    { x: 209, top: 673, bottom: 426 },
+    { x: 386, top: 783, bottom: 28 },
+  ];
+  const white = { x: 208, top: 783, bottom: 398, width: 6 };
+
+  it("the white stands for the gutter, whole; the other lines stay", () => {
+    // Failure value: the two pieces kept and the white dropped (the line « out a desk phone » between them read alone).
+    expect(withWhites(pieces, [white], 10)).toEqual([
+      { x: 208, top: 783, bottom: 398 },
+      { x: 386, top: 783, bottom: 28 },
+    ]);
+  });
+
+  it("a white that only meets a longer line at its x is dropped: the line stands", () => {
+    expect(withWhites(pieces, [{ x: 386, top: 783, bottom: 475, width: 6 }], 10)).toEqual(pieces);
+  });
+
+  it("a white where no line stands is added", () => {
+    expect(withWhites([], [white], 10)).toEqual([{ x: 208, top: 783, bottom: 398 }]);
+  });
+});
+
+describe("a picture far under a gutter does not stop it: a horizontal white ends the columns first (the owner, 06/12/2026, `sd-5832532` p3)", () => {
+  it("two columns, then three lines of white, then a photo across the gutter: the gutter is a column", () => {
+    const photo = { xMin: 50, xMax: 400, yMin: 300, yMax: 420, kind: "image" as const };
+    const texts = [...lines(50, 250, 700, 20), ...lines(300, 500, 700, 20)].map((text) => ({
+      ...text,
+      kind: "text" as const,
+    }));
+    // Failure value: [] (the white runs down to the photo, a picture stops it, so rule 4 refused it).
+    expect(whiteColumns([...texts, photo], [], PAGE, 10, { left: 1e9 }).map((line) => Math.round(line.x))).toEqual([
+      275,
+    ]);
+  });
+
+  it("a photo right under the columns' last line still stops the white: a figure over the gutter", () => {
+    const photo = { xMin: 50, xMax: 400, yMin: 300, yMax: 468, kind: "image" as const };
+    const texts = [...lines(50, 250, 700, 20), ...lines(300, 500, 700, 20)].map((text) => ({
+      ...text,
+      kind: "text" as const,
+    }));
+    expect(whiteColumns([...texts, photo], [], PAGE, 10, { left: 1e9 })).toEqual([]);
+  });
+});
+
+describe("a column's short last line is still in it (06/12/2026, `sd-5832532` p3: « their System Administrator. »)", () => {
+  it("the line runs down to the short last line of the left column, though it stops far from the gutter", () => {
+    const texts = [...lines(50, 250, 700, 20), ...lines(50, 120, 460, 1), ...lines(300, 500, 700, 20)].map((text) => ({
+      ...text,
+      kind: "text" as const,
+    }));
+    // Failure value: 470 (the bottom of the last full line: the short one stands beyond the side's reach).
+    expect(whiteColumns(texts, [], PAGE, 10, { left: 1e9 }).map((line) => Math.round(line.bottom))).toEqual([458]);
   });
 });

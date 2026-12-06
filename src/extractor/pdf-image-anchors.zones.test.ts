@@ -254,7 +254,7 @@ describe("readPageWithImages: a photo inside an article's columns goes under its
   });
 });
 
-describe("the caption of a photo out of the table: under it, flush with its left edge, in a face apart (the owner, 06/12/2026)", () => {
+describe("the caption of a photo out of the table: under it, within its width, in a face apart (the owner, 06/12/2026)", () => {
   // Body 10 pt; the article's right column at 330, the photo 330-430 above its foot.
   const photo = {
     top: 690,
@@ -300,13 +300,14 @@ describe("the caption of a photo out of the table: under it, flush with its left
     ).toBe("table(image+Joëlle Kuntz, marraine)");
   });
 
-  it("a line shifted off the photo's left edge is no caption", () => {
-    // Failure value: "table(image+Joëlle Kuntz, marraine)" (the old rule took any small line within the width).
+  it("a centred line under the photo is its caption: no alignment asked (the owner, 06/12/2026: « I was wrong about x align »)", () => {
+    // Failure value: "table(image)" (the rule of the morning asked the caption flush with the photo's left edge;
+    // `sd-5832532` p1 centres « Video on iPhone with OpenScape Mobile Client » under its phone).
     const lines = [
-      line("Joëlle Kuntz,", 336, 590, 80, { fontSize: 8, height: 8 }),
-      line("marraine", 336, 580, 60, { fontSize: 8, height: 8 }),
+      line("Joëlle Kuntz,", 345, 590, 70, { fontSize: 8, height: 8 }),
+      line("marraine", 360, 580, 40, { fontSize: 8, height: 8 }),
     ];
-    expect(read(lines).at(-1)).toBe("table(image)");
+    expect(read(lines).at(-1)).toBe("table(image+Joëlle Kuntz, marraine)");
   });
 
   it("a line running past the photo's right edge is no caption: the column's text, though smaller", () => {
