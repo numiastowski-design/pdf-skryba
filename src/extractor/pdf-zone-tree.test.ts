@@ -56,7 +56,7 @@ describe("declaredZones: a tree, not slices across the page", () => {
 });
 
 describe("readingZones on the tree: the owner's reading order", () => {
-  it("sidebar whole, then the title, then the left, middle and right columns, each across its step", () => {
+  it("the sidebar whole on the left, the article's title over its left, middle and right columns, each across its step", () => {
     const page = [
       item("sidebar top", 60, 800),
       item("title", 220, 600, 400),
@@ -72,7 +72,8 @@ describe("readingZones on the tree: the owner's reading order", () => {
     const order = readingZones(page, declaredZones(NEWSPAPER)).map((segment) =>
       segment.lines.flat().map((it) => it.text),
     );
-    // Failure value: the sidebar in three pieces between the article's slices.
+    // Failure value: the sidebar in three pieces between the article's slices. As the PDF stands (the owner,
+    // 06/12/2026): the editorial on the left, the article's title over its three columns.
     expect(order).toEqual([
       ["sidebar top", "sidebar middle", "sidebar bottom"],
       ["title"],
@@ -80,5 +81,14 @@ describe("readingZones on the tree: the owner's reading order", () => {
       ["photo caption", "middle bottom"],
       ["right top", "right bottom"],
     ]);
+    const segments = readingZones(page, declaredZones(NEWSPAPER));
+    expect(segments.map((segment) => segment.besideColumns ?? segment.capsColumns ?? segment.isColumn)).toEqual([
+      "left",
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(segments[1]!.capsColumns).toBe(true);
   });
 });

@@ -6,6 +6,7 @@
  *  the image among the lines of its cell (`pdf-image-anchors.ts`). */
 
 import type { DeclaredZone, ReadSegment } from "./pdf-bands";
+import { cutAt } from "./pdf-zone-tree";
 import type { ImageAnchor } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
 
@@ -15,18 +16,56 @@ export interface ZoneCell {
   band: number;
 }
 
-const bandAt = (zone: DeclaredZone, x: number): number => zone.cuts.filter((cut) => x >= cut).length;
+/** A zone with no zone inside it, and the width it covers (the whole page when it was not inside a band). */
+interface Leaf extends DeclaredZone {
+  xMin: number;
+  xMax: number;
+}
 
-const zoneAt = (zones: readonly DeclaredZone[], y: number): number =>
-  zones.findIndex((zone) => y <= zone.top && y >= zone.bottom);
+/** The zones of a tree (`./pdf-zone-tree.ts`) whose cells hold no zone, in reading order: a band that holds zones gives
+ *  their leaves, a band beside it (a sidebar) a zone of one cell. A flat list gives itself. The cells of an image and of
+ *  a band of lines are those of the leaves: on the newspaper `sd-2479793` p1, the photo goes to the article's middle
+ *  column (06/12/2026), not to the whole article's band. */
+export function leafZones(zones: readonly DeclaredZone[], xMin = -Infinity, xMax = Infinity): Leaf[] {
+  return zones.flatMap((zone) => {
+    if (zone.inner === undefined) return [{ ...zone, xMin, xMax }];
+    const edges = [xMin, ...zone.cuts, xMax];
+    return edges.slice(1).flatMap((right, band) => {
+      const inner = zone.inner?.[band];
+      const left = edges[band]!;
+      return inner === undefined
+        ? [{ top: zone.top, bottom: zone.bottom, cuts: [], xMin: left, xMax: right }]
+        : leafZones(inner, left, right);
+    });
+  });
+}
+
+const bandAt = (zone: DeclaredZone, x: number, y: number): number =>
+  zone.cuts.filter((cut, index) => {
+    const steps = zone.steps?.[index];
+    return x >= (steps === undefined ? cut : cutAt(steps, y));
+  }).length;
+
+const zoneAt = (zones: readonly Leaf[], x: number, y: number): number =>
+  zones.findIndex((zone) => y <= zone.top && y >= zone.bottom && x >= zone.xMin && x < zone.xMax);
+
+/** Whether an image stands in a band that holds zones (an article's columns beside the page's sidebar), not in a band
+ *  of its own (the sidebar's portrait). */
+export function isInNestedZone(zones: readonly DeclaredZone[], anchor: ImageAnchor): boolean {
+  const centreY = anchor.bottom === undefined ? anchor.top : (anchor.top + anchor.bottom) / 2;
+  const centreX = anchor.xMax === undefined ? anchor.xMin : (anchor.xMin + anchor.xMax) / 2;
+  const zone = zones.find((candidate) => centreY <= candidate.top && centreY >= candidate.bottom);
+  return zone?.inner?.[bandAt(zone, centreX, centreY)] !== undefined;
+}
 
 /** The cell of an image, by its centre; `undefined` outside every zone (it then keeps the page-wide placement). */
 export function cellOfImage(zones: readonly DeclaredZone[], anchor: ImageAnchor): ZoneCell | undefined {
+  const leaves = leafZones(zones);
   const centreY = anchor.bottom === undefined ? anchor.top : (anchor.top + anchor.bottom) / 2;
-  const zone = zoneAt(zones, centreY);
-  if (zone < 0) return undefined;
   const centreX = anchor.xMax === undefined ? anchor.xMin : (anchor.xMin + anchor.xMax) / 2;
-  return { zone, band: bandAt(zones[zone]!, centreX) };
+  const zone = zoneAt(leaves, centreX, centreY);
+  if (zone < 0) return undefined;
+  return { zone, band: bandAt(leaves[zone]!, centreX, centreY) };
 }
 
 /** The cell a band of lines was read in (`pdf-bands.ts#readingZones`), from its first inked run; `undefined` for
@@ -37,9 +76,11 @@ export function cellOfLines(
 ): ZoneCell | undefined {
   const first = lines.flat().find((run) => run.text.trim() !== "");
   if (first === undefined) return undefined;
-  const zone = zoneAt(zones, first.y);
+  const leaves = leafZones(zones);
+  const centreX = first.x + first.width / 2;
+  const zone = zoneAt(leaves, centreX, first.y);
   if (zone < 0) return undefined;
-  return { zone, band: bandAt(zones[zone]!, first.x + first.width / 2) };
+  return { zone, band: bandAt(leaves[zone]!, centreX, first.y) };
 }
 
 export const isSameCell = (a: ZoneCell | undefined, b: ZoneCell | undefined): boolean =>
@@ -60,7 +101,7 @@ export function addPictureCells(
   const cells = segments.map((segment) => (segment.isColumn ? cellOfLines(zones, segment.lines) : undefined));
   let out = [...segments];
   let outCells = [...cells];
-  zones.forEach((_, zone) => {
+  leafZones(zones).forEach((_, zone) => {
     const at = outCells.findIndex((cell) => cell?.zone === zone);
     if (at < 0) return;
     const written = new Set(outCells.flatMap((cell) => (cell?.zone === zone ? [cell.band] : [])));
@@ -102,8 +143,15 @@ export function pictureRows(
 ): { anchors: ImageAnchor[]; outOfCells: Set<ImageAnchor> } {
   const outOfCells = new Set<ImageAnchor>();
   let placed = [...anchors];
-  zones.forEach((zone, index) => {
-    const hasText = items.some((run) => run.text.trim() !== "" && run.y <= zone.top && run.y >= zone.bottom);
+  leafZones(zones).forEach((zone, index) => {
+    const hasText = items.some(
+      (run) =>
+        run.text.trim() !== "" &&
+        run.y <= zone.top &&
+        run.y >= zone.bottom &&
+        run.x + run.width / 2 >= zone.xMin &&
+        run.x + run.width / 2 < zone.xMax,
+    );
     if (hasText) return;
     const mine = placed.filter((anchor) => cellOfImage(zones, anchor)?.zone === index);
     if (mine.length === 0) return;

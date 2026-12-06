@@ -364,6 +364,12 @@ export const readingSegments = <T extends PositionedItem>(
 export interface ReadSegment<T> {
   lines: T[][];
   isColumn: boolean;
+  /** Full-width lines of a band that open the columns right after them (the article's title and kicker over its
+   *  columns, `readingTree`): published as the first row of their table, across all its cells. */
+  capsColumns?: true;
+  /** A block set beside the columns that follow or precede it (a sidebar left of an article, `readingTree`): published
+   *  as a cell of their table on that side, down all its rows. */
+  besideColumns?: "left" | "right";
 }
 
 /** The page read in bands on its cuts, top to bottom and left to right (see `readBands`). */
@@ -473,6 +479,7 @@ export const readingZones = <T extends PositionedItem>(
   pageItems: readonly T[],
   zones: readonly DeclaredZone[],
 ): ReadSegment<T>[] => {
+  if (zones.some((zone) => zone.inner !== undefined)) return readingTree(pageItems, zones);
   const groups = groupItemsIntoLines(pageItems).sort((a, b) => b[0]!.y - a[0]!.y);
   const zoneOf = (group: readonly T[]): DeclaredZone | undefined =>
     zones.find((zone) => group[0]!.y <= zone.top && group[0]!.y >= zone.bottom);
@@ -504,12 +511,77 @@ export const readingZones = <T extends PositionedItem>(
         .map((line) => sideWithoutBlankEnds(line, (item) => bandOf(item) === band))
         .filter((part) => part.length > 0);
       if (lines.length === 0) continue;
-      const nested = zone.inner?.[band];
-      // A band that holds zones is read on them, as a page of its own: its title full width, then its columns.
-      if (nested !== undefined) segments.push(...readingZones(lines.flat(), nested));
-      else segments.push({ lines, isColumn: true });
+      segments.push({ lines, isColumn: true });
     }
   }
   if (fullWidth.length > 0) segments.push({ lines: fullWidth, isColumn: false });
   return segments;
 };
+
+/** The band of an item in a zone: how many cuts stand left of its centre, a cut that steps standing where its piece at
+ *  the item's height stands (`./pdf-zone-tree.ts`). */
+const bandIn =
+  (zone: DeclaredZone) =>
+  (item: PositionedItem): number =>
+    zone.cuts.filter((cut, index) => {
+      const steps = zone.steps?.[index];
+      return item.x + item.width / 2 >= (steps === undefined ? cut : cutAt(steps, item.y));
+    }).length;
+
+/** The lines of some items, top first: a line stands at its highest baseline, so a drop cap moved to its head
+ *  (`./pdf-lines.ts#liftDropCaps`, on the baseline of the last line it spans) does not send it below the next one. */
+const linesOf = <T extends PositionedItem>(items: readonly T[]): T[][] =>
+  groupItemsIntoLines(items)
+    .map((line) => sideWithoutBlankEnds(line, () => true))
+    .filter((line) => line.length > 0)
+    .sort((a, b) => Math.max(...b.map((item) => item.y)) - Math.max(...a.map((item) => item.y)));
+
+/**
+ * THE PAGE READ ON A ZONE TREE (`./pdf-zone-tree.ts`, 06/12/2026). Each item goes to its zone and band BEFORE the lines
+ * are grouped: grouped across the whole page, the newspaper's masthead (a 100 pt « Alouette ») took the sidebar's lines
+ * at its height for its superscripts, and a drop cap pulled the first lines of two columns below the second. The items
+ * outside every zone are read full width, in their place above, between and below the zones; a band that holds zones is
+ * read on them, as a page of its own.
+ */
+function readingTree<T extends PositionedItem>(
+  items: readonly T[],
+  zones: readonly DeclaredZone[],
+  isNested = false,
+): ReadSegment<T>[] {
+  const sorted = [...zones].sort((a, b) => b.top - a.top);
+  const inZone: T[][] = sorted.map(() => []);
+  const between: T[][] = Array.from({ length: sorted.length + 1 }, () => []);
+  for (const item of items) {
+    const at = sorted.findIndex((zone) => item.y <= zone.top && item.y >= zone.bottom);
+    if (at >= 0) inZone[at]!.push(item);
+    else between[sorted.filter((zone) => zone.bottom > item.y).length]!.push(item);
+  }
+  const segments: ReadSegment<T>[] = [];
+  const pushFullWidth = (part: readonly T[], capsColumns: boolean): void => {
+    const lines = linesOf(part);
+    if (lines.length > 0)
+      segments.push({ lines, isColumn: false, ...(capsColumns ? { capsColumns: true as const } : {}) });
+  };
+  sorted.forEach((zone, at) => {
+    // Inside a band, what stands above its columns is their title (the owner, 06/12/2026: « titre et titraille en
+    // haut », across the columns' table).
+    pushFullWidth(between[at]!, isNested && zone.cuts.length > 0);
+    const bandOf = bandIn(zone);
+    const main = zone.inner?.findIndex((cell) => cell !== undefined) ?? -1;
+    for (let band = 0; band <= zone.cuts.length; band += 1) {
+      const mine = inZone[at]!.filter((item) => bandOf(item) === band);
+      const nested = zone.inner?.[band];
+      if (nested !== undefined) segments.push(...readingTree(mine, nested, true));
+      else {
+        // Beside a band that holds zones, a band is a block of its own (the newspaper's editorial left of its article):
+        // a cell of the article's table on its side, not one of its columns (the owner, 06/12/2026).
+        const lines = linesOf(mine);
+        if (lines.length === 0) continue;
+        if (main < 0) segments.push({ lines, isColumn: true });
+        else segments.push({ lines, isColumn: false, besideColumns: band < main ? "left" : "right" });
+      }
+    }
+  });
+  pushFullWidth(between[sorted.length]!, false);
+  return segments;
+}

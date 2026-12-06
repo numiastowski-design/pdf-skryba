@@ -17,7 +17,14 @@ import { findBodySize } from "../layout/heading-sizes";
 import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
 import { findAsideFigures } from "./pdf-aside-figures";
 import { buildContentsRows } from "./pdf-contents-rows";
-import { addPictureCells, cellOfImage, cellOfLines, isSameCell, pictureRows } from "./pdf-zone-images";
+import {
+  addPictureCells,
+  cellOfImage,
+  cellOfLines,
+  isInNestedZone,
+  isSameCell,
+  pictureRows,
+} from "./pdf-zone-images";
 import type { ReadSegment } from "./pdf-bands";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "./pdf-line-breaks";
@@ -368,22 +375,64 @@ function renderBands(
 interface BandRun<T> {
   readonly column: boolean;
   readonly bands: T[][][];
+  /** The lines over the run's columns (`ReadSegment.capsColumns`): the first row of its table, across all its cells. */
+  title?: T[][];
+  /** The blocks beside the run's columns (`ReadSegment.besideColumns`): a cell on that side, down all the rows. */
+  left?: T[][];
+  right?: T[][];
 }
 
-/** The segments in runs: neighbouring column bands together, every full-width block on its own. */
+/** The segments in runs: neighbouring column bands together, every full-width block on its own; the title over some
+ *  columns and the blocks beside them go with them. */
 const groupBandRuns = <T>(segments: readonly ReadSegment<T>[]): BandRun<T>[] => {
   const runs: BandRun<T>[] = [];
+  let title: T[][] | undefined;
+  let left: T[][] | undefined;
+  const flush = (): void => {
+    if (left !== undefined) runs.push({ column: false, bands: [left] });
+    if (title !== undefined) runs.push({ column: false, bands: [title] });
+    left = undefined;
+    title = undefined;
+  };
   for (const segment of segments) {
     const last = runs[runs.length - 1];
-    if (last !== undefined && last.column && segment.isColumn) last.bands.push(segment.lines);
-    else runs.push({ column: segment.isColumn, bands: [segment.lines] });
+    if (segment.besideColumns === "left") {
+      flush();
+      left = segment.lines;
+    } else if (segment.besideColumns === "right") {
+      flush();
+      if (last !== undefined && last.column && last.right === undefined) last.right = segment.lines;
+      else runs.push({ column: false, bands: [segment.lines] });
+    } else if (segment.capsColumns === true) {
+      if (title !== undefined) runs.push({ column: false, bands: [title] });
+      title = segment.lines;
+    } else if (segment.isColumn && (title !== undefined || left !== undefined)) {
+      runs.push({
+        column: true,
+        bands: [segment.lines],
+        ...(title === undefined ? {} : { title }),
+        ...(left === undefined ? {} : { left }),
+      });
+      title = undefined;
+      left = undefined;
+    } else if (last !== undefined && last.column && segment.isColumn && last.right === undefined)
+      last.bands.push(segment.lines);
+    else {
+      flush();
+      runs.push({ column: segment.isColumn, bands: [segment.lines] });
+    }
   }
+  flush();
   return runs;
 };
 
-/** The blocks of a run read as prose, band after band. */
-const renderFlatRun = (run: BandRun<PdfTextRun>, toBlocks: (segment: PdfTextRun[][]) => IRBlock[]): IRBlock[] =>
-  run.bands.flatMap(toBlocks);
+/** The blocks of a run read as prose, its title first, then band after band. */
+const renderFlatRun = (run: BandRun<PdfTextRun>, toBlocks: (segment: PdfTextRun[][]) => IRBlock[]): IRBlock[] => [
+  ...(run.left === undefined ? [] : toBlocks(run.left)),
+  ...(run.title === undefined ? [] : toBlocks(run.title)),
+  ...run.bands.flatMap(toBlocks),
+  ...(run.right === undefined ? [] : toBlocks(run.right)),
+];
 
 /**
  * THE BLOCKS OF ONE CELL, AND THE BOXED BLOCKS THAT LEAVE IT. The lines a drawn frame holds (`splitFramed`) become a
@@ -526,8 +575,8 @@ const rowBlocks = (
     for (const fragment of lines.flat()) if (fragment.text.trim().length > 0 && fragment.x < left) left = fragment.x;
     return cuts.filter((cut) => cut <= left).length;
   };
-  return groupIntoRows(run.bands, findColumn, extras.zoneOf).flatMap((bands) =>
-    renderRow(bands, toBlocks, extras, bandLayout),
+  return groupIntoRows(run.bands, findColumn, extras.zoneOf).flatMap((bands, row) =>
+    renderRow(bands, toBlocks, extras, bandLayout, row === 0 ? run : undefined),
   );
 };
 
@@ -567,21 +616,34 @@ const renderRow = (
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
   extras: RowExtras,
   bandLayout: BandLayout,
+  around?: Pick<BandRun<PdfTextRun>, "title" | "left" | "right">,
 ): IRBlock[] => {
-  if (bands.length < 2) return bands.flatMap(toBlocks);
+  const above = around?.title === undefined ? [] : toBlocks(around.title);
+  const left = around?.left === undefined ? [] : toBlocks(around.left);
+  const right = around?.right === undefined ? [] : toBlocks(around.right);
+  if (bands.length < 2) return [...left, ...above, ...bands.flatMap(toBlocks), ...right];
   const items =
     bandLayout === "items" || bandLayout === "item-cells"
       ? buildItemRows(bands, toBlocks, bandLayout === "item-cells")
       : undefined;
-  if (items !== undefined) return [items, ...extras.figuresUnder(bands)];
+  if (items !== undefined) return [...left, ...above, items, ...right, ...extras.figuresUnder(bands)];
   const contents = buildContentsRows(bands, toBlocks);
-  if (contents !== undefined) return [...contents, ...extras.figuresUnder(bands)];
+  if (contents !== undefined) return [...left, ...above, ...contents, ...right, ...extras.figuresUnder(bands)];
   const read = bands.map((band) => renderFramedCell(band, toBlocks, extras));
   const cells = read.map(({ blocks }) => ({ blocks }));
   const title = liftZoneTitle(cells);
   // The figures that overflow a column of this row FOLLOW its table (`figuresUnder`), then the boxed blocks that left
   // their cell (`below`), cell after cell, each in its reading order.
-  const table: IRTable = { kind: "table", rows: [{ cells }] };
+  // The title over the columns: one cell across them, above them; a block beside them: one cell on its side, down both
+  // rows (the newspaper's editorial left of its article, under the masthead's height, owner 06/12/2026).
+  const span = above.length === 0 ? {} : { rowspan: 2 };
+  const leftCell = left.length === 0 ? [] : [{ blocks: left, ...span }];
+  const rightCell = right.length === 0 ? [] : [{ blocks: right, ...span }];
+  const rows =
+    above.length === 0
+      ? [{ cells: [...leftCell, ...cells, ...rightCell] }]
+      : [{ cells: [...leftCell, { blocks: above, colspan: cells.length }, ...rightCell] }, { cells }];
+  const table: IRTable = { kind: "table", rows };
   return [
     ...(title === undefined ? [] : [title]),
     table,
@@ -804,11 +866,18 @@ function readColumnsWithImages(
   // The pictures of a zone without text are placed page-wide, side by side in one row (`pictureRows`).
   const rows = pictureRows(zones, anchors, items);
   const placed = rows.anchors;
-  const inCells = placed.filter((anchor) => !rows.outOfCells.has(anchor) && cellOfImage(zones, anchor) !== undefined);
-  const { spanning, overflowing, within } = partitionByPlacement(
-    placed.filter((anchor) => !inCells.includes(anchor)),
+  // A picture inside zones nested in a band (an article's photo beside the page's sidebar) leaves the table: it goes
+  // under it, with its caption (the owner, 06/12/2026, newspaper `sd-2479793` p1: « sors la photo du table, ça sera
+  // plus simple »).
+  const inZones = placed.filter((anchor) => !rows.outOfCells.has(anchor) && cellOfImage(zones, anchor) !== undefined);
+  const lifted = inZones.filter((anchor) => isInNestedZone(zones, anchor));
+  const inCells = inZones.filter((anchor) => !lifted.includes(anchor));
+  const partition = partitionByPlacement(
+    placed.filter((anchor) => !inZones.includes(anchor)),
     (a) => placementOf(a, cuts, left, right, ink),
   );
+  const { spanning, within } = partition;
+  const overflowing = [...partition.overflowing, ...lifted];
 
   const { captions, rest } = findCaptions(items, placed, overflowing, ink);
 

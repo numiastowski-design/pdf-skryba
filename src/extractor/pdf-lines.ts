@@ -404,6 +404,7 @@ export const linesFromGroups = (
         maxInnerGap: inner.gap,
         ...(inner.end !== undefined ? { valueStart: inner.end } : {}),
         ...(byX.length >= 2 ? { lead: { text: byX[0]!.text, nextLeft: byX[1]!.x } } : {}),
+        ...(leadingCap === undefined ? {} : { opensWithDropCap: true as const }),
       };
     })
     .map(settleSoftHyphens);

@@ -209,3 +209,49 @@ describe("readPageWithImages: a zone of pictures with no text is one row of pict
     ]);
   });
 });
+
+describe("readPageWithImages: a photo inside an article's columns goes under its table, with its caption (the owner, 06/12/2026, newspaper sd-2479793 p1: « sors la photo du table »)", () => {
+  it("the photo of a zone nested beside a sidebar is out of the table, its smaller lines under it as one caption", () => {
+    const small = (text: string, x: number, y: number, width: number) =>
+      ({ text, x, y, width, height: 8, fontSize: 8 }) as never;
+    const page = [
+      ...[0, 1, 2, 3].flatMap((line) => [
+        run(`S${String(line)}`, 20, 740 - line * 12, 150),
+        run(`A${String(line)}`, 200, 740 - line * 12, 100),
+        run(`B${String(line)}`, 330, 740 - line * 12, 100),
+      ]),
+      small("Joëlle Kuntz, marraine", 330, 590, 100),
+      small("de l'édition 2009", 330, 580, 90),
+      run("B9 and the column goes on under it", 330, 560, 100),
+    ];
+    const photo = {
+      top: 690,
+      bottom: 600,
+      xMin: 330,
+      xMax: 430,
+      blocks: [{ kind: "image" as const, ref: { sha256: "p", mimeType: "image/png" } }],
+    };
+    // The sidebar's portrait, its small text under it: it stays in its cell, the text with it (failure value: the portrait
+    // lifted under the table too, the sidebar's small lines taken as its caption).
+    const portrait = {
+      top: 700,
+      bottom: 650,
+      xMin: 20,
+      xMax: 170,
+      blocks: [{ kind: "image" as const, ref: { sha256: "q", mimeType: "image/png" } }],
+    };
+    page.push(small("sidebar small text", 20, 640, 100));
+    const plan = createPagePlanReader({
+      cut: 185,
+      all: [185, 315],
+      zones: [
+        { top: 748, bottom: 550, cuts: [185], inner: [undefined, [{ top: 748, bottom: 550, cuts: [315] }]] },
+      ],
+    });
+    // Failure value: the photo inside the right column, its caption read as two lines of that column.
+    expect(labels(readPageWithImages(page, [photo, portrait], plan, { layout: "rows" }, toBlocks))).toEqual([
+      "table(S0+S1+S2+S3+image+sidebar small text | A0+A1+A2+A3 | B0+B1+B2+B3+B9 and the column goes on under it)",
+      "table(image+Joëlle Kuntz, marraine de l'édition 2009)",
+    ]);
+  });
+});

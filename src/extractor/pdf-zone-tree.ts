@@ -66,12 +66,18 @@ function chainsOf(columns: readonly ColumnLine[]): Chain[] {
  *  cuts the long one's whole height (invoice 15: the line between the price columns split the client block above
  *  them). Tried then dropped: the tallest line making a zone that every overlapping line joined. */
 function slicesOf(chains: readonly Chain[]): { top: number; bottom: number; chains: Chain[] }[] {
-  const edges = [...new Set(chains.flatMap((chain) => [chain.top, chain.bottom]))].sort((a, b) => b - a);
+  // Edges closer than `EDGE_PT` are one: two gutters of one row of columns end a fraction of a point apart, and the
+  // sliver between them is no zone.
+  const edges: number[] = [];
+  for (const edge of chains.flatMap((chain) => [chain.top, chain.bottom]).sort((a, b) => b - a))
+    if (edges.length === 0 || edges[edges.length - 1]! - edge > EDGE_PT) edges.push(edge);
   const zones: { top: number; bottom: number; chains: Chain[] }[] = [];
   for (let index = 0; index + 1 < edges.length; index += 1) {
     const top = edges[index]!;
     const bottom = edges[index + 1]!;
-    const across = chains.filter((chain) => chain.top >= top && chain.bottom <= bottom).sort((a, b) => a.x - b.x);
+    const across = chains
+      .filter((chain) => chain.top >= top - EDGE_PT && chain.bottom <= bottom + EDGE_PT)
+      .sort((a, b) => a.x - b.x);
     if (across.length === 0) continue;
     const last = zones[zones.length - 1];
     if (last !== undefined && last.bottom === top && sameChains(last.chains, across))

@@ -91,6 +91,9 @@ export interface Line {
   /** A bullet the document PAINTS stands just before the line (`pdf-drawn-bullets.ts`): the line opens a paragraph.
    *  Absent everywhere else. */
   opensWithDrawnBullet?: true;
+  /** The line opens with a drop cap (`pdf-lines.ts#dropCapOf`): a drop cap is always the first letter of a paragraph
+   *  (the owner, 06/12/2026). Absent everywhere else. */
+  opensWithDropCap?: true;
 }
 
 /** A piece of a line. One that carries a bitmap `marker` is never merged with its neighbours. */

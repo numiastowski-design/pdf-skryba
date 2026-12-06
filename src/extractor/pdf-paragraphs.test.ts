@@ -508,3 +508,18 @@ describe("paragraphsFromLines: a line opened by a drawn bullet (06/12/2026)", ()
     expect(paragraphsFromLines([first, second({})])).toHaveLength(1);
   });
 });
+
+describe("paragraphsFromLines: a drop cap opens a paragraph (the owner, 06/12/2026: « une lettrine est toujours la 1re lettre d'un paragraphe »)", () => {
+  // The newspaper `sd-2479793` p1: « C’est devenu un ri- » under a full line of the same column.
+  const above = line(484.7, "le 13 et le 22 mars 2009, dans toute la Suisse", { left: 207.6, right: 312.4, fontSize: 9 });
+  const opened = (extra: Partial<Line>): Line =>
+    line(475.2, "C’est devenu un ri-", { left: 207.2, right: 312.4, fontSize: 9, firstWordWidth: 30, ...extra });
+
+  it("the line its drop cap opens starts a paragraph", () => {
+    expect(paragraphsFromLines([above, opened({ opensWithDropCap: true })])).toHaveLength(2);
+  });
+
+  it("without the drop cap, the same pair is one paragraph", () => {
+    expect(paragraphsFromLines([above, opened({})])).toHaveLength(1);
+  });
+});

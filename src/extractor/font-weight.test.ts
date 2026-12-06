@@ -29,6 +29,14 @@ describe("classifyFontWeight: the declared /FontWeight, then the name", () => {
     expect(classifyFontWeight(undefined, "Foo-ExtraBold")).toBe("bold");
   });
 
+  it("« Demi » is a bold weight: the newspaper sd-2479793 p1 sets its photo caption in FranklinGothic-Demi (06/12/2026)", () => {
+    // Failure value: "unknown" (the caption published in roman, the page shows it bold).
+    expect(classifyFontWeight(undefined, "FranklinGothic-Demi")).toBe("bold");
+    expect(classifyFontWeight(undefined, "AAAAAA+Garamond-DemiBold")).toBe("bold");
+    // A word that merely holds the letters is no weight.
+    expect(classifyFontWeight(undefined, "AAAAAA+Demeter")).toBe("unknown");
+  });
+
   it("ABSTENTION: a mute name that is no base font, or no name at all", () => {
     expect(classifyFontWeight(undefined, "AAAAAA+F1")).toBe("unknown");
     expect(classifyFontWeight(undefined, undefined)).toBe("unknown");

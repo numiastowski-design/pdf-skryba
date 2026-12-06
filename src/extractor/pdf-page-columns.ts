@@ -129,19 +129,40 @@ const SAME_ROW_PT = 1;
  *  share their rows. */
 const SHARED_ROWS = 0.5;
 
-/** Whether the text on the two sides of a line, over its height, stands on shared rows: half the baselines on its right
- *  meet one on its left (invoice 15: every value beside its label; the newspaper's sidebar and article, set on their
- *  own leadings, do not). */
+/** Starting value to calibrate: a side whose lines reach this share of its width, in the median, is prose. Measured
+ *  06/12/2026: the newspaper's sidebar 0.90, invoice 15's labels 0.46. */
+const PROSE_FILL = 0.75;
+
+/** Whether the text on the two sides of a line, over its height, stands in ROWS: half the baselines on its right meet
+ *  one on its left, and the left is not prose. Invoice 15: every value beside its label, the labels short. The
+ *  newspaper's sidebar and article share every baseline (one baseline grid for the page), but the sidebar's lines fill
+ *  their column: two texts side by side, not rows. */
 export function rowsMeet(page: PdfSourcePage): RowsMeet {
   const runs = page.runs.filter((run) => !run.isRotated && run.text.trim() !== "");
   return (x, top, bottom) => {
     const within = runs.filter((run) => run.y <= top && run.y >= bottom);
-    const left = within.filter((run) => run.x + run.width <= x).map((run) => run.y);
+    const left = within.filter((run) => run.x + run.width <= x);
     const right = [...new Set(within.filter((run) => run.x >= x).map((run) => run.y))];
     if (left.length === 0 || right.length === 0) return false;
-    const met = right.filter((y) => left.some((other) => Math.abs(other - y) <= SAME_ROW_PT)).length;
-    return met >= SHARED_ROWS * right.length;
+    const met = right.filter((y) => left.some((other) => Math.abs(other.y - y) <= SAME_ROW_PT)).length;
+    return met >= SHARED_ROWS * right.length && !isProse(left, x);
   };
+}
+
+/** Whether runs left of `x` are prose: grouped by baseline, the median line reaches `PROSE_FILL` of the width from the
+ *  leftmost start to `x`. */
+function isProse(runs: readonly PdfSourcePage["runs"][number][], x: number): boolean {
+  const ends = new Map<number, number>();
+  let start = Number.POSITIVE_INFINITY;
+  for (const run of runs) {
+    const key = Math.round(run.y / SAME_ROW_PT);
+    ends.set(key, Math.max(ends.get(key) ?? Number.NEGATIVE_INFINITY, run.x + run.width));
+    start = Math.min(start, run.x);
+  }
+  const width = x - start;
+  if (!(width > 0)) return false;
+  const fills = [...ends.values()].map((end) => (end - start) / width).sort((a, b) => a - b);
+  return fills[fills.length >> 1]! >= PROSE_FILL;
 }
 
 /** The columns of every page of a PDF, from its bytes: for tests and drawing tools. */
