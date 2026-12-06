@@ -23,18 +23,59 @@ import { readPdfSource, type PdfSourcePage } from "./pdf-source";
 const DESCENT_EM = 0.22;
 const ASCENT_EM = 0.78;
 
+/** Float noise between two runs drawn end to end on one baseline (`11-pmogo` p6: « d » ends at 462.29, « ’ » starts at
+ *  462.34). Not a word gap: a word gap is a space character, or a white the page leaves empty. */
+const TOUCH_PT = 0.5;
+
+/** One run as a column box. */
+const boxOf = (run: PdfSourcePage["runs"][number]): ColumnText => ({
+  xMin: run.x,
+  xMax: run.x + run.width,
+  yMin: run.y - DESCENT_EM * run.fontSize,
+  yMax: run.y + ASCENT_EM * run.fontSize,
+  baseline: run.y,
+  fontSize: run.fontSize,
+});
+
 /** The text of a page as column boxes: rotated and blank runs left out (they do not shape a column). */
 function textBoxes(page: PdfSourcePage): ColumnText[] {
-  return page.runs
-    .filter((run) => !run.isRotated && run.text.trim() !== "")
-    .map((run) => ({
-      xMin: run.x,
-      xMax: run.x + run.width,
-      yMin: run.y - DESCENT_EM * run.fontSize,
-      yMax: run.y + ASCENT_EM * run.fontSize,
-      baseline: run.y,
-      fontSize: run.fontSize,
-    }));
+  return page.runs.filter((run) => !run.isRotated && run.text.trim() !== "").map(boxOf);
+}
+
+/** The joints of the text lines: between two runs of one baseline that touch, or that a single space run joins, the
+ *  box that closes the gap (06/12/2026, with the owner: a column never passes between two words of a line; `11-pmogo`
+ *  p6 had a line through « livrables␣qui » once the space run was dropped, and through « d » | « ’obtenir », touching).
+ *  A space run joins whatever its width (justification stretches it); a white with no character in it, or a run of
+ *  several blanks (a tab drawn as spaces), keeps the pieces apart. The joints only block: the runs stay the text boxes,
+ *  so the line whites and the font size the corridors are measured on do not move. Tried then dropped: merging the
+ *  runs of a line into one text box, which cut the line whites' sample per line and raised their median (`06-sshrcs`
+ *  p56: 4.4 → 9.5 pt), removing the corridors beside an icon. */
+function lineJoints(page: PdfSourcePage): ColumnBox[] {
+  const runs = page.runs.filter((run) => !run.isRotated && run.text !== "").sort((a, b) => b.y - a.y || a.x - b.x);
+  const joints: ColumnBox[] = [];
+  let last: ColumnText | undefined; // the last text run of the current line
+  let reach = -Infinity; // how far right the line runs on from `last`: its end, or the end of a single space after it
+  for (const run of runs) {
+    const box = boxOf(run);
+    const sameLine = last !== undefined && Math.abs(run.y - last.baseline) <= TOUCH_PT;
+    const continues = sameLine && run.x <= reach + TOUCH_PT;
+    if (run.text.trim() === "") {
+      // A single space carries the line on; anything else blank (a tab drawn as spaces) ends its reach.
+      reach = continues && run.text === " " ? Math.max(reach, box.xMax) : -Infinity;
+      continue;
+    }
+    if (continues) {
+      joints.push({
+        xMin: Math.min(last!.xMax, run.x) - TOUCH_PT,
+        xMax: Math.max(last!.xMax, run.x) + TOUCH_PT,
+        yMin: Math.max(last!.yMin, box.yMin),
+        yMax: Math.min(last!.yMax, box.yMax),
+      });
+    }
+    last = box;
+    reach = box.xMax;
+  }
+  return joints;
 }
 
 /** The table regions the detector found on a page, as boxes, exactly as given: a grid's boundaries are already in
@@ -72,6 +113,7 @@ export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: P
     texts: textBoxes(page),
     marks: signals.visibleByPage.get(pageIndex) ?? [],
     tables: tableBoxes(signals, pageIndex),
+    joints: lineJoints(page),
   });
 }
 

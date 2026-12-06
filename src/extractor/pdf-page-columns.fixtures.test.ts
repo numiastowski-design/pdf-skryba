@@ -74,6 +74,26 @@ describe("page columns on real pages", () => {
     expect(xs(pages[8])).toEqual([]);
   });
 
+  // 06/12/2026, looked at with the owner: the pieces of one text line, a space between them or none, are one line; a
+  // column never passes between two words of a line.
+  it("justified prose has no column between the words of a line (`11-pmogo` p6, « livrables␣qui », « d’obtenir »)", async () => {
+    const pages = await columnsOf("../docx-heading-reel/11-pmogo-cra-2015-Word.pdf");
+    // Failure value: [462], a line through the space run « ␣ » (460.8-463.3) and the touching runs « d » | « ’ ».
+    expect(xs(pages[5])).toEqual([]);
+  });
+
+  it("a bulleted list has no column between a bold lead and its text (`01-use` p69, « 27 per cent␣for »)", async () => {
+    const pages = await columnsOf("../docx-heading-reel/01-use_of_force_technical_report_2020-2022_en-Word.pdf");
+    // Failure value: [173], a line through the space after each bold lead.
+    expect(xs(pages[68])).toEqual([]);
+  });
+
+  it("a bulleted list line has no column inside a number (`14-policing` p75, « 78,4 »)", async () => {
+    const pages = await columnsOf("../docx-heading-reel/14-policing_ara_technical_report_2026_fr-Word.pdf");
+    // Failure value: [196, 236], two lines through « 78,4 pour cent ».
+    expect(xs(pages[74])).toEqual([]);
+  });
+
   it("a bar chart page has no column (`dgf` p2)", async () => {
     const pages = await columnsOf("sauvages-revus/dgf-587c284cc386.pdf");
     expect(xs(pages[1])).toEqual([]);
