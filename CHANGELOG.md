@@ -11,6 +11,16 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [Unreleased]
+
+### Changed
+
+- A table of contents read as two columns (titles | page numbers) is published as one table row per entry, each title
+  facing its number, instead of one row whose right cell piled every number. Two readings must agree: page numbers
+  only between the first and the last entry, each facing a title line, and numbers that never go down. What stands
+  above the first entry (running header, title, logo) comes before the table, what stands below the last one after it.
+  The indentation of sub-entries is not published yet.
+
 ## [4.2.0] - 2026-12-06
 
 ### Added
