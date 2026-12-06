@@ -442,3 +442,53 @@ const readBands = <T extends PositionedItem>(
     (segment) => segment.lines.length > 0,
   );
 };
+
+/** A column zone the page columns declared (`layout/page-columns.ts`): its height, and the column lines across it. */
+export interface DeclaredZone {
+  top: number;
+  bottom: number;
+  cuts: readonly number[];
+}
+
+/**
+ * THE PAGE READ ON DECLARED ZONES (04/12/2026). The page columns say where each column zone starts and ends; here no zone
+ * is guessed (`longestRun` is not called). A line whose baseline lies in a zone is split by the centre of its fragments
+ * into the zone's bands, each band read top to bottom; the lines between, above and below the zones stay full width, in
+ * their place. Tried then dropped: handing only the zones' cuts to `readingBands`, which guessed the zone again and left
+ * the foot of the booklet p13's right column outside its cell.
+ */
+export const readingZones = <T extends PositionedItem>(
+  pageItems: readonly T[],
+  zones: readonly DeclaredZone[],
+): ReadSegment<T>[] => {
+  const groups = groupItemsIntoLines(pageItems).sort((a, b) => b[0]!.y - a[0]!.y);
+  const zoneOf = (group: readonly T[]): DeclaredZone | undefined =>
+    zones.find((zone) => group[0]!.y <= zone.top && group[0]!.y >= zone.bottom);
+  const segments: ReadSegment<T>[] = [];
+  const done = new Set<DeclaredZone>();
+  let fullWidth: T[][] = [];
+  // One walk, top to bottom: a full-width line joins the run in progress; the first line of a zone closes that run and
+  // emits the zone's bands at once (all its lines, wherever their neighbours stand).
+  for (const group of groups) {
+    const zone = zoneOf(group);
+    if (zone === undefined) {
+      fullWidth.push(group);
+      continue;
+    }
+    if (done.has(zone)) continue;
+    done.add(zone);
+    if (fullWidth.length > 0) segments.push({ lines: fullWidth, isColumn: false });
+    fullWidth = [];
+    const inside = groups.filter((line) => zoneOf(line) === zone);
+    const cuts = [...zone.cuts].sort((a, b) => a - b);
+    const bandOf = (item: T): number => cuts.filter((cut) => item.x + item.width / 2 >= cut).length;
+    for (let band = 0; band <= cuts.length; band += 1) {
+      const lines = inside
+        .map((line) => sideWithoutBlankEnds(line, (item) => bandOf(item) === band))
+        .filter((part) => part.length > 0);
+      if (lines.length > 0) segments.push({ lines, isColumn: true });
+    }
+  }
+  if (fullWidth.length > 0) segments.push({ lines: fullWidth, isColumn: false });
+  return segments;
+};

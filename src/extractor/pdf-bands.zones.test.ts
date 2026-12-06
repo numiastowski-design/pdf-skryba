@@ -1,0 +1,63 @@
+/** A page read on DECLARED zones (`readingZones`): the page columns (`layout/page-columns.ts`) say where each column zone
+ *  starts and ends; the band reading no longer guesses it (04/12/2026). Geometry of the booklet p13: one line at 278
+ *  over the whole page, the left column ending higher than the right one. */
+import { describe, expect, it } from "vitest";
+
+import type { PositionedItem } from "./pdf-model";
+import { readingBands, readingZones } from "./pdf-bands";
+
+const item = (text: string, x: number, y: number, width = 180): PositionedItem => ({ text, x, y, width, fontSize: 10 });
+
+/** Left column: a heading, a subtitle, two paragraphs. Right column: a heading lower down, a paragraph, a list, a last
+ *  heading and its list, the page number. The left column ends at 600, the right one goes on to 300. */
+const booklet = (): PositionedItem[] => [
+  item("7.Diversité", 60, 780),
+  item("NOUS CÉLÉBRONS", 60, 750),
+  item("LA DIVERSITÉ", 60, 738),
+  ...[0, 1, 2, 3, 4].map((line) => item(`gauche ${String(line)}`, 60, 700 - line * 12)),
+  item("8.Environnement", 290, 540),
+  ...[0, 1, 2].map((line) => item(`droite ${String(line)}`, 290, 500 - line * 12)),
+  ...[0, 1, 2].map((line) => item(`puce ${String(line)}`, 300, 440 - line * 12)),
+  item("Moyens de Communication", 290, 380),
+  item("Le chat", 300, 366),
+  item("13", 470, 300, 12),
+];
+
+const texts = (segments: readonly { lines: PositionedItem[][] }[]): string[][] =>
+  segments.map((segment) => segment.lines.flat().map((it) => it.text));
+
+describe("readingZones: the zones come from the page columns, not from the band reading", () => {
+  it("each item goes to the cell of its centre over the whole declared zone, read top to bottom", () => {
+    const segments = readingZones(booklet(), [{ top: 800, bottom: 290, cuts: [278] }]);
+    expect(segments.map((segment) => segment.isColumn)).toEqual([true, true]);
+    expect(texts(segments)).toEqual([
+      ["7.Diversité", "NOUS CÉLÉBRONS", "LA DIVERSITÉ", "gauche 0", "gauche 1", "gauche 2", "gauche 3", "gauche 4"],
+      [
+        "8.Environnement",
+        "droite 0",
+        "droite 1",
+        "droite 2",
+        "puce 0",
+        "puce 1",
+        "puce 2",
+        "Moyens de Communication",
+        "Le chat",
+        "13",
+      ],
+    ]);
+  });
+
+  it("what lies outside every zone stays full width, in its place above, between and below", () => {
+    const page = [item("Titre", 60, 900, 400), ...booklet(), item("Pied de page", 60, 100, 400)];
+    const segments = readingZones(page, [{ top: 800, bottom: 290, cuts: [278] }]);
+    expect(segments.map((segment) => segment.isColumn)).toEqual([false, true, true, false]);
+    expect(texts(segments)[0]).toEqual(["Titre"]);
+    expect(texts(segments)[3]).toEqual(["Pied de page"]);
+  });
+
+  it("the band reading alone, on the same cut, does not give these cells (the defect this replaces)", () => {
+    // Failure value of the first test, kept as a witness: the guessed zone leaves the right column's foot outside.
+    const guessed = texts(readingBands(booklet(), [278]));
+    expect(guessed).not.toEqual(texts(readingZones(booklet(), [{ top: 800, bottom: 290, cuts: [278] }])));
+  });
+});

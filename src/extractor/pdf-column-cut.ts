@@ -3,6 +3,7 @@
  *  NOT here: where either cut comes from (`extractor/pdf-table-detector.ts` paints, `layout/gutter.ts` infers), nor the
  *  band reading that uses it (`extractor/pdf-bands.ts`). */
 
+import type { DeclaredZone } from "./pdf-bands";
 import type { PdfTextRun } from "./pdf-source";
 
 /** A column cut: its abscissa, and the bound above which it holds. */
@@ -12,6 +13,9 @@ export interface ColumnCut {
   /** Every cut of the document, ascending, when it has more than one; `cut` is one of them. Absent on a painted cut:
    *  a cell edge speaks of its cell, not of the gutters of the rest of the document. */
   all?: readonly number[];
+  /** The column zones the page columns declared (`pdf-page-columns.ts`): when present, the page is read on them and no
+   *  zone is guessed (`pdf-bands.ts#readingZones`). */
+  zones?: readonly DeclaredZone[];
 }
 
 /** Whether an inked run crosses the abscissa `x`, above the bound `above` when there is one. Above, not below: the band

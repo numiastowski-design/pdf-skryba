@@ -59,7 +59,9 @@ import {
 import { pageMarkers } from "./pdf-page-markers";
 import { findPageFigures } from "./pdf-page-figures";
 import { createPagePlanReader, type PagePlan } from "./pdf-page-plan";
-import { pageColumnCut } from "./pdf-column-cut";
+import type { DeclaredZone } from "./pdf-bands";
+import { pageColumnCut, type ColumnCut } from "./pdf-column-cut";
+import { declaredZones, pageColumnsOf } from "./pdf-page-columns";
 import { declaredRanks } from "./pdf-reading-order";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
 
@@ -222,6 +224,8 @@ interface DocumentSignals {
   readonly gridByPage: Map<number, PageTableGrid>;
   readonly cutByPage: Map<number, PdfPageSignals["columnCuts"][number]>;
   readonly tableDetections: PdfTableDetection[];
+  /** The column zones of each page, from what is visible on it (`pdf-page-columns.ts`). */
+  readonly zonesByPage: Map<number, DeclaredZone[]>;
 }
 
 /** The document's second reading, indexed by page. */
@@ -230,7 +234,14 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
   const gridByPage = new Map(signals.grids.map((grid) => [grid.pageIndex, grid]));
   const cutByPage = new Map(signals.columnCuts.map((cut) => [cut.pageIndex, cut]));
   const tableDetections: PdfTableDetection[] = signals.grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
-  return { signals, gridByPage, cutByPage, tableDetections };
+  const zonesByPage = new Map<number, DeclaredZone[]>();
+  source.pages.forEach((page, pageIndex) => {
+    const zones = declaredZones(pageColumnsOf(page, pageIndex, signals).columns);
+    if (zones.length > 0) zonesByPage.set(pageIndex, zones);
+  });
+  // The marks have served: dropped now, not kept for the whole extraction.
+  signals.visibleByPage.clear();
+  return { signals, gridByPage, cutByPage, tableDetections, zonesByPage };
 };
 
 /** The pictures of the document: the large ones of each page, the furniture among them, the store the kept ones go
@@ -388,12 +399,20 @@ const pageLayoutReader = (
       readEmbedded: images.readEmbedded,
     });
     lostImageCounts.set(pageIndex, lost);
-    // Without a dominant cut, the N cuts are dropped, on purpose: a document none of whose pages has a single gutter
-    // has no dominant one. Tried then dropped: falling back on the first of the N cuts, which gave a one-column
-    // document several close cuts and split sentences in another. No threshold separates the two populations; what
-    // is missing is whether the cuts together describe one column grid. Until then, abstention is the chosen bias.
-    const gutter = scale.gutterCut === undefined ? undefined : { cut: scale.gutterCut, all: scale.gutterCuts };
-    const cut = pageColumnCut(pageItems, cutByPage.get(pageIndex), gutter);
+    // The page columns decide (04/12/2026): their zones when they found some; else only a painted cut bound above a
+    // table (`boundedCutAboveGrids`, kept until its witness is seen), never the old statistical gutter.
+    const zones = detected.zonesByPage.get(pageIndex);
+    const painted = cutByPage.get(pageIndex);
+    const cut: ColumnCut | undefined =
+      zones !== undefined
+        ? {
+            cut: zones[0]!.cuts[0]!,
+            all: [...new Set(zones.flatMap((zone) => zone.cuts))].sort((a, b) => a - b),
+            zones,
+          }
+        : painted?.above !== undefined
+          ? pageColumnCut(pageItems, painted, undefined)
+          : undefined;
     const boxes = boxesOfPage(signals, pageIndex);
     const planner = createPagePlanReader(cut);
     pagePlans?.set(pageIndex, planner.plan);

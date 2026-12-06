@@ -16,6 +16,7 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findBodySize } from "../layout/heading-sizes";
 import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
 import { findAsideFigures } from "./pdf-aside-figures";
+import { addPictureCells, cellOfImage, cellOfLines, isSameCell, pictureRows } from "./pdf-zone-images";
 import type { ReadSegment } from "./pdf-bands";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "./pdf-line-breaks";
@@ -293,6 +294,8 @@ interface RowExtras {
   readonly framed: FramedBlocks;
   readonly frames: readonly ContainerBox[];
   readonly figuresUnder: (bands: readonly PdfTextRun[][][]) => IRBlock[];
+  /** The declared zone a band was read in (`pdf-zone-images.ts#cellOfLines`); undefined on a page without zones. */
+  readonly zoneOf?: (band: PdfTextRun[][]) => number | undefined;
 }
 
 /** What the figures of a column table need: the cuts and the band centres of the page, the overflowing images still to
@@ -326,8 +329,9 @@ const figuresUnder = (
   bands: readonly PdfTextRun[][][],
   { cuts, centres, pending, figure }: FigureContext,
 ): IRBlock[] => {
-  const inks = bands.map(filterInked);
-  if (inks.some((ink) => ink.length === 0)) return [];
+  // A cell holding only a picture (`pdf-zone-images.ts#addPictureCells`) has no ink and takes no part.
+  const inks = bands.map(filterInked).filter((ink) => ink.length > 0);
+  if (inks.length === 0) return [];
   const extent = measureExtent(inks.flat());
   const findColumn = (x: number): number => cuts.filter((cut) => cut <= x).length;
   const starts = inks.map((ink) => findColumn(measureExtent(ink).left));
@@ -521,18 +525,31 @@ const rowBlocks = (
     for (const fragment of lines.flat()) if (fragment.text.trim().length > 0 && fragment.x < left) left = fragment.x;
     return cuts.filter((cut) => cut <= left).length;
   };
-  return groupIntoRows(run.bands, findColumn).flatMap((bands) => renderRow(bands, toBlocks, extras, bandLayout));
+  return groupIntoRows(run.bands, findColumn, extras.zoneOf).flatMap((bands) =>
+    renderRow(bands, toBlocks, extras, bandLayout),
+  );
 };
 
-/** The bands of a run grouped into table rows: a band whose column does not rise above the previous one's opens the
- *  next row. */
+/** The bands of a run grouped into table rows: on declared zones, one row per zone; otherwise a band whose column does
+ *  not rise above the previous one's opens the next row. */
 const groupIntoRows = (
   bands: readonly PdfTextRun[][][],
   findColumn: (lines: PdfTextRun[][]) => number,
+  zoneOf?: (band: PdfTextRun[][]) => number | undefined,
 ): PdfTextRun[][][][] => {
   const rows: PdfTextRun[][][][] = [];
   let previous = Number.POSITIVE_INFINITY;
+  let previousZone: number | undefined;
   for (const band of bands) {
+    const zone = zoneOf?.(band);
+    if (zone !== undefined) {
+      if (rows.length > 0 && zone === previousZone) rows[rows.length - 1]!.push(band);
+      else rows.push([band]);
+      previousZone = zone;
+      previous = Number.POSITIVE_INFINITY;
+      continue;
+    }
+    previousZone = undefined;
     const column = findColumn(band);
     if (column > previous) rows[rows.length - 1]!.push(band);
     else rows.push([band]);
@@ -585,8 +602,8 @@ const liftZoneTitle = (cells: readonly { blocks: IRBlock[] }[]): IRBlock | undef
   const isZoneTitle =
     first?.kind === "heading" &&
     cells[0]!.blocks.length > 1 &&
-    neighbourFirst !== undefined &&
-    neighbourFirst.kind !== "heading";
+    // Running text, as the rule says: a picture opening the neighbour is no running text (04/12/2026, booklet p13).
+    neighbourFirst?.kind === "paragraph";
   return isZoneTitle ? cells[0]!.blocks.shift() : undefined;
 };
 
@@ -775,17 +792,26 @@ function readColumnsWithImages(
   anchors: readonly ImageAnchor[],
   { plan, rendering, toBlocks, figures }: ColumnReading,
 ): IRBlock[] {
-  const { cuts } = plan;
+  const { cuts, zones } = plan;
   const ink = filterInked([items]);
   const left = computeMinimum(ink, (run) => run.x);
   const right = computeMaximum(ink, (run) => run.x + run.width);
-  const { spanning, overflowing, within } = partitionByPlacement(anchors, (a) =>
-    placementOf(a, cuts, left, right, ink),
+  // An image in a declared zone goes to the cell of its centre (`pdf-zone-images.ts`); only the others are placed on the
+  // page-wide cuts.
+  // The pictures of a zone without text are placed page-wide, side by side in one row (`pictureRows`).
+  const rows = pictureRows(zones, anchors, items);
+  const placed = rows.anchors;
+  const inCells = placed.filter((anchor) => !rows.outOfCells.has(anchor) && cellOfImage(zones, anchor) !== undefined);
+  const { spanning, overflowing, within } = partitionByPlacement(
+    placed.filter((anchor) => !inCells.includes(anchor)),
+    (a) => placementOf(a, cuts, left, right, ink),
   );
 
-  const { captions, rest } = findCaptions(items, anchors, overflowing, ink);
+  const { captions, rest } = findCaptions(items, placed, overflowing, ink);
 
   const emitted = new Set<ImageAnchor>();
+  /** The empty bands standing for a zone cell that holds only pictures, and those pictures. */
+  const pictureCells = new Map<PdfTextRun[][], ImageAnchor[]>();
   /** The image and its caption, and the anchor is placed. */
   const figureBlocks = (anchor: ImageAnchor): IRBlock[] => {
     emitted.add(anchor);
@@ -801,7 +827,18 @@ function readColumnsWithImages(
       : blocks;
   };
   const extras: RowExtras = {
-    framed: rendering.framed ?? DEFAULT_FRAMED_BLOCKS,
+    // Inside declared zones a cell is read whole: a boxed block (a Canva page draws every text block in a box) neither
+    // leaves its cell nor splits it, and the cell's pictures go in at their height (04/12/2026, booklet p13: one small
+    // table per boxed block, the pictures in the first one).
+    framed: zones.length > 0 ? "flat" : (rendering.framed ?? DEFAULT_FRAMED_BLOCKS),
+    ...(zones.length > 0
+      ? {
+          zoneOf: (band: PdfTextRun[][]) => {
+            const alone = pictureCells.get(band)?.[0];
+            return (alone === undefined ? cellOfLines(zones, band) : cellOfImage(zones, alone))?.zone;
+          },
+        }
+      : {}),
     frames: rendering.frames ?? [],
     figuresUnder: (bands) =>
       figuresUnder(bands, {
@@ -828,27 +865,36 @@ function readColumnsWithImages(
       .flatMap(figure);
   // An image within one column joins the flow of the band of that column it overlaps.
   const toBlocksWithImages = (lines: PdfTextRun[][]): IRBlock[] => {
+    const alone = pictureCells.get(lines);
+    if (alone !== undefined) return alone.filter((anchor) => !emitted.has(anchor)).flatMap(figureBlocks);
     const bandInk = filterInked(lines);
+    const cell = cellOfLines(zones, lines);
     const mine =
       bandInk.length === 0
         ? []
-        : within.filter(
-            (anchor) =>
-              !emitted.has(anchor) &&
-              findBand(anchor.xMin) === findBand(computeMinimum(bandInk, (run) => run.x)) &&
-              overlaps(anchor, lines),
-          );
+        : [
+            ...within.filter(
+              (anchor) =>
+                !emitted.has(anchor) &&
+                findBand(anchor.xMin) === findBand(computeMinimum(bandInk, (run) => run.x)) &&
+                overlaps(anchor, lines),
+            ),
+            ...inCells.filter((anchor) => !emitted.has(anchor) && isSameCell(cellOfImage(zones, anchor), cell)),
+          ];
     if (mine.length === 0) return toBlocks(lines);
     for (const anchor of mine) emitted.add(anchor);
     return interleaveImages(lines.flat(), mine, (runs) => toBlocks(groupItemsIntoLines(runs)));
   };
   const readChunk = (chunk: readonly PdfTextRun[]): IRBlock[] => {
     // The columns are read first: `within` images are emitted there, and `placeLiftedFigures` then takes what is left.
-    const columns = renderBands(plan.bands(chunk), toBlocksWithImages, rendering.layout, cuts, extras);
+    const pending = inCells.filter((anchor) => !emitted.has(anchor));
+    const { segments, pictures } = addPictureCells(plan.bands(chunk), zones, pending);
+    for (const [band, anchorsOfCell] of pictures) pictureCells.set(band, anchorsOfCell);
+    const columns = renderBands(segments, toBlocksWithImages, rendering.layout, cuts, extras);
     return [...columns, ...placeLiftedFigures(chunk)];
   };
   const out = interleaveImages(rest, spanning, readChunk, figures);
-  const forgotten = [...overflowing, ...within].filter((anchor) => !emitted.has(anchor)).flatMap(figure);
+  const forgotten = [...overflowing, ...within, ...inCells].filter((anchor) => !emitted.has(anchor)).flatMap(figure);
   return [...out, ...forgotten];
 }
 
@@ -886,7 +932,9 @@ export function readPageWithImages(
   // that runs along its whole height, and no frontier value changes that. It becomes a two-cell row with the text it
   // runs along. Both paths go through here, so a tagged page is treated like any other.
   // Text beside a picture is published as a table row: read there as a table cell.
-  const aside = findAsideFigures(items, anchors, (segment) => toBlocks(segment, { movesSideBlocks: false }));
+  // Inside a declared column zone the columns already say what stands side by side: no « picture | text » row there.
+  const outsideZones = anchors.filter((anchor) => cellOfImage(plan.zones, anchor) === undefined);
+  const aside = findAsideFigures(items, outsideZones, (segment) => toBlocks(segment, { movesSideBlocks: false }));
   plan.recordAsides(
     aside.figures.map(({ anchor, lines }) => ({
       picture: {
@@ -904,7 +952,11 @@ export function readPageWithImages(
       ? anchors
       : anchors.filter((anchor) => !aside.figures.some((asideFigure) => asideFigure.anchor === anchor));
   const figures = aside.figures.map((asideFigure) => asideFigure.region);
-  if (declaredRank === undefined) return readColumnsWithImages(flow, free, { plan, rendering, toBlocks, figures });
+  // A page with declared column zones is read on them, tagged or not (04/12/2026): the zones come from what is visible,
+  // and a tag tree does not say which blocks stand side by side. Written limit: inside a cell the order is top to
+  // bottom, not the declared one.
+  if (declaredRank === undefined || plan.zones.length > 0)
+    return readColumnsWithImages(flow, free, { plan, rendering, toBlocks, figures });
   // ONE pass on a tagged page, blocks built as we go: deciding the rewrite needs only the ranks, but `interleaveImages`
   // redoes the whole page geometry (visual lines, gutters, frontiers) on a second call, and the page that KEEPS its
   // chunked reading — the common case — would pay that twice for a byte-identical output. The rewrite is the rare case,

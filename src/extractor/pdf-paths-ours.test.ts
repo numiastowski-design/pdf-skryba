@@ -104,3 +104,24 @@ describe("a painted path carries its box, curves included (05/11/2026)", () => {
     expect(pathsOf("f")[0]?.minMax).toBeUndefined();
   });
 });
+
+describe("a clipping path says it is one (04/12/2026, page columns)", () => {
+  it("`W n` is a clip, painted with nothing", () => {
+    expect(pathsOf("10 10 50 50 re W n")).toMatchObject([{ paint: "endPath", clip: true }]);
+  });
+
+  it("`W* f` clips AND fills", () => {
+    expect(pathsOf("10 10 50 50 re W* f")).toMatchObject([{ paint: "fill", clip: true }]);
+  });
+
+  it("a path ended by `n` without `W` is no clip, and a painting carries no clip flag", () => {
+    const [ended, filled] = pathsOf("10 10 50 50 re n 10 10 50 50 re f");
+    expect(ended?.clip).toBeUndefined();
+    expect(filled?.clip).toBeUndefined();
+  });
+
+  it("the clip flag does not leak to the next path", () => {
+    const [, next] = pathsOf("10 10 50 50 re W n 0 0 5 5 re f");
+    expect(next?.clip).toBeUndefined();
+  });
+});

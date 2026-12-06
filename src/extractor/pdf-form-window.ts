@@ -1,12 +1,12 @@
 /** THE WINDOW A FORM XOBJECT SHOWS: its `/BBox` clips everything it draws (ISO 32000-1 §8.10.1). A datasheet may place a
  *  whole CAD sheet, title block included, and show one window of it (sd-4979761 p5): without the window, the hidden
- *  words of the title block were published. Only the words use it: strokes are not cut (why: `./pdf-table-detector.ts`,
- *  « TRIED THEN DROPPED »).
+ *  words of the title block were published, and its hidden strokes drew a false table over the page.
  *  Decides: the window in page space (nested forms intersect), and whether a box is wholly outside it.
- *  NOT here: reading the `/BBox` operand (`./pdf-ops.ts#readFormBBox`), nor what the text walk does with a hidden glyph
- *  (`./glyph-positions.ts`).
+ *  NOT here: reading the `/BBox` operand (`./pdf-ops.ts#readFormBBox`); the clipping paths (`W n`), which narrow the same
+ *  window (`./pdf-visible-marks.ts#narrowClip`); what the walks do with a hidden glyph or stroke (`./glyph-positions.ts`,
+ *  `./pdf-table-detector.ts`).
  *  Written limit: a window turned by the matrix is taken as its bounding box, so it shows a little more than it should,
- *  never less. The clipping paths (`W n`) are not read here. */
+ *  never less. */
 
 import { applyMatrix, type Matrix2D } from "../layout/geometry";
 

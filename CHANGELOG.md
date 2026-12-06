@@ -11,6 +11,30 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.2.0] - 2026-12-06
+
+### Added
+
+- Page columns: a page is cut into column zones from what is visible on it (vertical lines no text crosses, bounded by
+  what they meet), and each zone is read as one row of cells, top to bottom, its pictures in the cell of their centre.
+  A borderless table of contents or table is read in columns.
+- A zone cell that holds a published picture and no text is still a cell: a list beside a picture comes out side by
+  side, no longer the picture alone at the end of the page. A zone of pictures with no text is one row of pictures, at
+  its height.
+
+### Fixed
+
+- Nothing the reader does not see makes a table line: strokes and fills are cut to the clip in force (a clipping path,
+  a form XObject's `/BBox`, ISO 32000-1 §8.5.4, §8.10.1), a stroke or fill at opacity 0 draws none, and a glyph wholly
+  outside a clipping path is hidden. Colour on colour is still counted.
+- A fill that covers the whole sheet, edge to edge, is the page's background: its sides no longer make one table of the
+  whole page (a Canva document lost its headings and its paragraphs to it).
+
+### Known limits
+
+- A list number set apart from its first word by a gap can be glued to it (« 1.Confirmer ») where the page was read as
+  a table cell before.
+
 ## [4.1.1] - 2026-12-05
 
 ### Fixed

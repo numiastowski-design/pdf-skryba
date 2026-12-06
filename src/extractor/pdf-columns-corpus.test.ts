@@ -62,31 +62,28 @@ const textes = async (nom: string): Promise<string[]> => {
   );
 };
 
-describe("15 — la facture est déjà mélangée aujourd'hui", () => {
-  it("le bloc émetteur et le bloc client s'entrelacent", async () => {
-    // The two blocks are placed at the same y coordinates, as on any invoice.
+describe("15 — la facture en colonnes (choix accepté le 04/12/2026)", () => {
+  // The page columns read the invoice as columns, ACCEPTED by the owner on 04/12/2026 (« c'est parfait les cols là »):
+  // a header row « sender | recipient », then a row of four columns. Known price: a label and its value sit in two cells.
+  it("l'émetteur et le destinataire ne s'entrelacent plus : chacun dans sa cellule, l'émetteur d'abord", async () => {
     const t = await textes("15-Facture-Libelle-Valeur.pdf");
-    expect(t.some((x) => x.includes("14 rue des Archives") && x.includes("Cabinet Lenoir et Associes"))).toBe(true);
+    expect(t.some((x) => x.includes("14 rue des Archives") && x.includes("Cabinet Lenoir et Associes"))).toBe(false);
+    expect(t.findIndex((x) => x.includes("14 rue des Archives"))).toBeLessThan(
+      t.findIndex((x) => x.includes("Cabinet Lenoir et Associes")),
+    );
   });
 
-  it("libellé et valeur restent collés sur une MÊME ligne — l'entrelacement, lui, demeure", async () => {
-    // AMENDED ON 10/09/2026, and the nuance matters. This test asserted that two
-    // neighbouring lines came out in the same paragraph. This is no longer true
-    // since the next-word rule separates them, and it is PROGRESS: these
-    // are indeed two distinct data items.
-    //
-    // The defect this file documents is not there: it is the HORIZONTAL
-    // mixing of the label and its value, placed at the same y coordinates. It is
-    // intact, and it is what the test must hold.
+  it("les libellés précèdent leurs valeurs, sans s'y mêler", async () => {
     const t = await textes("15-Facture-Libelle-Valeur.pdf");
-    expect(t.some((x) => x.includes("Numero de facture F-2026-0147"))).toBe(true);
-    expect(t.some((x) => x.includes("Date d'emission 12 mars 2026"))).toBe(true);
+    expect(t.some((x) => x.includes("Numero de facture F-2026-0147"))).toBe(false);
+    expect(t.findIndex((x) => x.includes("Numero de facture"))).toBeLessThan(
+      t.findIndex((x) => x.includes("F-2026-0147")),
+    );
   });
 
-  it("les totaux restent lisibles — c'est le témoin", async () => {
-    // The totals block is alone on its y coordinates: nothing to interleave with.
+  it("les montants restent lisibles, dans leur colonne", async () => {
     const t = await textes("15-Facture-Libelle-Valeur.pdf");
-    expect(t.some((x) => x.includes("Total TTC 1 136,40"))).toBe(true);
+    expect(t.some((x) => x.includes("1 136,40"))).toBe(true);
   });
 });
 
@@ -156,26 +153,20 @@ describe("16 — les deux colonnes se lisent dans l'ordre (lot 3)", () => {
   });
 });
 
-describe("17 — les cellules du tableau sans bordure s'entrelacent rangée par rangée", () => {
-  it("la cellule de gauche suit celle de droite, séparée par un espace", async () => {
-    // Still interleaved row by row, but no longer glued: the 61.7 pt gap between
-    // the two cells is a word break (`pdf-lines.ts#WORD_GAP_EM`, 21/09/2026).
+describe("17 — le tableau sans bordure en colonnes (choix accepté le 04/12/2026)", () => {
+  // Its two columns of sentences read as columns, ACCEPTED on 04/12/2026: the left column whole, then the right one.
+  it("les deux en-têtes sont séparés, chacun en tête de sa colonne", async () => {
     const t = await textes("17-Tableau-Sans-Bordure-Cellules-Longues.pdf");
-    expect(t.some((x) => x.includes("Perte d'une unite entre le local de depot et la Cote provisoire portee"))).toBe(
-      true,
-    );
+    expect(t).not.toContain("Risque identifie Mesure de mitigation");
+    expect(t).toContain("Risque identifie");
+    expect(t).toContain("Mesure de mitigation");
   });
 
-  it("l'en-tête des deux colonnes fusionne aussi", async () => {
+  it("toute la colonne des risques précède celle des mesures", async () => {
     const t = await textes("17-Tableau-Sans-Bordure-Cellules-Longues.pdf");
-    expect(t).toContain("Risque identifie Mesure de mitigation");
-  });
-
-  it("une rangée dont la cellule droite tient sur une seule ligne survit", async () => {
-    // "Perte du fichier maitre" faces a short measure: both
-    // cells fit on the same number of lines, so nothing overflows onto
-    // the next row. It is the only clean case of the document.
-    const t = await textes("17-Tableau-Sans-Bordure-Cellules-Longues.pdf");
-    expect(t.some((x) => x.startsWith("Perte du fichier maitre Conservation sans compression destructive"))).toBe(true);
+    const lastRisk = t.findIndex((x) => x.startsWith("Perte du fichier maitre"));
+    const firstMeasure = t.findIndex((x) => x.startsWith("Mesure de mitigation"));
+    expect(lastRisk).toBeGreaterThanOrEqual(0);
+    expect(firstMeasure).toBeGreaterThan(lastRisk);
   });
 });

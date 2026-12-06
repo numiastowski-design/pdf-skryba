@@ -106,7 +106,8 @@ export const readPageSignals = async (
 ): Promise<PdfPageSignals> => {
   try {
     // The detector shares this reading: without it, it reopened the document and re-extracted all its text.
-    return await detectPdfPageSignals(bytes, source, cost);
+    // The visible marks are kept: the page columns read them (`pdf-page-columns.ts`).
+    return await detectPdfPageSignals(bytes, source, cost, true);
   } catch (error) {
     if (error instanceof ReaderError) throw error;
     throw new ReaderError("EXTRACT_FAILED", "PDF page signals could not be read");

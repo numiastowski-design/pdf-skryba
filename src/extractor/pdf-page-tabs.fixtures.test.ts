@@ -41,10 +41,16 @@ const tabsOf = (blocks: readonly IRBlock[]): IRTab[] => {
 
 describe("02-jvmalin (first 15 pages) — the running header and footer stay in their tab", () => {
   it("tabs: « Guide d'intégration » and the page number are in the tab of pages 2 to 15; the furniture is not declared", async () => {
+    // On pages 2 to 4 (the contents list read as two columns, accepted 04/12/2026) they sit in the columns' cells,
+    // « pas bien grave »: they are looked for in the whole page, cells included.
     const tabs = await extractPdf(fixture(JVMALIN), "en", { firstPages: 15 });
     expect(tabs.pages).toHaveLength(15);
     for (let page = 2; page <= 15; page++) {
-      const lines = tabs.pages[page - 1]!.map((b) => textOf(b).trim());
+      const lines = tabs.pages[page - 1]!.flatMap((b) =>
+        b.kind === "table"
+          ? b.rows.flatMap((r) => r.cells.flatMap((c) => c.blocks.map((x) => textOf(x).trim())))
+          : [textOf(b).trim()],
+      );
       expect(lines, `page ${page}`).toContain("Guide d'intégration");
       expect(lines, `page ${page}`).toContain(String(page));
     }

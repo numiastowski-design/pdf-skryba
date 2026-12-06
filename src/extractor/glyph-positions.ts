@@ -72,8 +72,10 @@ import {
   readFormBBox,
   readFormMatrix,
   type PdfOperator,
+  type PdfPathOperand,
 } from "./pdf-ops";
 import { formWindow, isOutsideWindow, type PageBox } from "./pdf-form-window";
+import { narrowClip } from "./pdf-visible-marks";
 import { dropDoubleDraws } from "./glyph-double-draw";
 import { composeAccents } from "./glyph-accents";
 
@@ -157,8 +159,8 @@ export interface GlyphFragment {
    * optional content whose group is OFF (§8.11), `"paint"` for a glyph filled WHITE on the bare page — a typesetter's
    * marks drawn after `1 g`, for instance. A white glyph over a non-white box painted before it on the page is shown.
    * Written limit: only white is the page's colour here; a text painted in the colour of a coloured box is not caught.
-   * `"size"` marks a glyph under `MIN_VISIBLE_HEIGHT`; `"clip"` a glyph wholly outside the window of its forms (their
-   * `/BBox`, ISO 32000-1 §8.10.1) or a mode 7 glyph through which nothing was painted.
+   * `"size"` marks a glyph under `MIN_VISIBLE_HEIGHT`; `"clip"` a glyph wholly outside the window in force (its forms'
+   * `/BBox`, ISO 32000-1 §8.10.1, and its clipping paths, §8.5.4) or a mode 7 glyph through which nothing was painted.
    * The rule is "nothing invisible is published".
    */
   hiddenReason?: "mode" | "layer" | "paint" | "size" | "clip";
@@ -666,6 +668,16 @@ function applyFormOperator(op: string, args: unknown, walk: GlyphWalk): boolean 
   return true;
 }
 
+/** A clipping path (`W`/`W*`, §8.5.4) narrows the window like a form's /BBox: a glyph wholly outside it is not shown
+ *  (decided 05/12/2026: everything the reader does not see is cleaned). Its box stands for its shape: a little more is
+ *  shown than should be, never less. The path's painting, if any, is the shelter walk's (`applyShelterOperator`). */
+function narrowWindowToClipPath(args: unknown, walk: GlyphWalk): void {
+  const path = args as PdfPathOperand | null;
+  if (path === null || typeof path !== "object" || path.clip !== true || !Array.isArray(path.subpaths)) return;
+  const top = walk.stack.current;
+  top.window = narrowClip(path, { matrix: top.ctm, clip: top.window });
+}
+
 /** `BMC`/`BDC`/`EMC`: the marked-content operators. Returns false for any other operator. */
 function applyMarkedContentOperator(
   op: string,
@@ -709,6 +721,7 @@ function applyNonTextOperator(
   walk: GlyphWalk,
   isLayerVisible: ((group: unknown) => boolean) | undefined,
 ): boolean {
+  if (op === "constructPath") narrowWindowToClipPath(args, walk);
   return (
     applyGraphicsStateOperator(op, args, walk) ||
     applyFillColourOperator(op, args, walk) ||
@@ -815,7 +828,7 @@ function readGlyphMark(
   rendering: Matrix2D,
 ): Pick<GlyphFragment, "hiddenReason" | "isUnpainted"> {
   if (height < MIN_VISIBLE_HEIGHT) return SIZE_MARK;
-  // The glyph's box is measured inside a form only: outside every form there is no window to leave.
+  // The glyph's box is measured inside a window only (a form, a clipping path): without one there is none to leave.
   const { window } = walk.stack.current;
   if (window !== undefined && isOutsideWindow(glyphBox(origin, next, rendering), window)) return CLIP_MARK;
   if (isLayerVisible === undefined) return NO_MARK;

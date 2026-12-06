@@ -14,7 +14,7 @@
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 
-import { readingBands, readingSegments, type ReadSegment } from "./pdf-bands";
+import { readingBands, readingSegments, readingZones, type DeclaredZone, type ReadSegment } from "./pdf-bands";
 import type { ColumnCut } from "./pdf-column-cut";
 import {
   inkOfLine,
@@ -116,6 +116,8 @@ export interface PagePlanReader {
    *  in, where a column is centred). The plan is their one holder, so they cannot drift from what it read on. */
   readonly cuts: readonly number[];
   readonly bound: number | undefined;
+  /** The column zones the page columns declared; empty when the page is read on its cuts alone. */
+  readonly zones: readonly DeclaredZone[];
   /** Puts the page's large pictures on the plan and returns the SAME candidates, each wrapped so that the plan
    *  learns whether its pixels came out. Called once per page, before any stage reads them. */
   watchPictures: (candidates: readonly ImageCandidate[]) => ImageCandidate[];
@@ -308,6 +310,10 @@ const watchedCandidate = (candidate: ImageCandidate, place: WatchedPlace): Image
 export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader => {
   const cuts = cut === undefined ? [] : (cut.all ?? [cut.cut]);
   const bound = cut?.above;
+  const zones = cut?.zones;
+  /** The page's reading segments: on the declared zones when the page columns gave some, else on the cuts. */
+  const bandsOf = (items: readonly PdfTextRun[]): ReadSegment<PdfTextRun>[] =>
+    zones !== undefined && zones.length > 0 ? readingZones(items, zones) : readingBands(items, cuts, bound);
   const slices: PageSlice[] = [];
   const pictures: PicturePlace[] = [];
   const dropCaps: DropCapPlace[] = [];
@@ -330,7 +336,14 @@ export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader
     rankOf: (item: PdfTextRun) => number | undefined,
     isWholePage: boolean,
   ): PdfTextRun[][][] => {
-    const read = seat(segmentsInDeclaredOrder(readingSegments(items, cuts, bound), rankOf));
+    const read = seat(
+      segmentsInDeclaredOrder(
+        zones !== undefined && zones.length > 0
+          ? bandsOf(items).map((segment) => segment.lines)
+          : readingSegments(items, cuts, bound),
+        rankOf,
+      ),
+    );
     slices.push({
       items,
       ...extentOf(items),
@@ -349,6 +362,7 @@ export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader
     },
     cuts,
     bound,
+    zones: zones ?? [],
     // 🔴 THE PLAN LEARNS READABILITY FROM THE READ ITSELF, by wrapping `read()`. The alternative was to compare the
     // candidates with the anchors `placeImages` kept, and it is worse twice over: it would have to match them by box —
     // two pictures sharing one box become one — and it would have to be called at each of the THREE places that place
@@ -368,7 +382,7 @@ export const createPagePlanReader = (cut: ColumnCut | undefined): PagePlanReader
         return watchedCandidate(candidate, place);
       }),
     bands: (items) => {
-      const banded = readingBands(items, cuts, bound);
+      const banded = bandsOf(items);
       const seated = seat(banded.map((segment) => segment.lines));
       const read = banded.map((segment, index) => ({ ...segment, lines: seated[index]! }));
       slices.push({ items, ...extentOf(items), bands: read, extents: seated.map(segmentExtent) });

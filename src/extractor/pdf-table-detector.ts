@@ -18,10 +18,12 @@ import {
   GRAPHICS_STATE_MAX_DEPTH,
   GraphicsStateStack,
   HiddenLayerStack,
+  readFormBBox,
   readFormMatrix,
   type PdfOperator,
   type PdfPathOperand,
 } from "./pdf-ops";
+import { formWindow } from "./pdf-form-window";
 import { readPdfSource, type PdfSource, type PdfSourcePage } from "./pdf-source";
 import { encodePng } from "doc-ir/internal";
 
@@ -58,6 +60,17 @@ import {
 } from "../layout/geometry";
 import { findHiddenRepaintFills, type PaintedBox } from "../layout/hidden-repaints";
 import { detectMergedCells } from "../layout/merged-cells";
+import {
+  imageMark,
+  MAX_VISIBLE_MARKS,
+  cutToClip,
+  narrowClip,
+  paintedPathMarks,
+  segmentInClip,
+  shadingMark,
+  type MarkBox,
+  type VisibleMark,
+} from "./pdf-visible-marks";
 import { mergeDoubledBoundaries } from "../layout/straddled-boundaries";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
@@ -180,6 +193,17 @@ interface PageWalk {
   /** The page carries text AND all that text is invisible AND an image
    *  covers the page. All three together, never one alone. */
   hasOcrLayer: boolean;
+  /** What the eye sees painted, cut to its clip: fills, stroke sides, images, shadings (`./pdf-visible-marks`). Nothing
+   *  of a switched-off layer. Only when asked (`collectVisible`): undefined otherwise, and undefined past
+   *  `MAX_VISIBLE_MARKS` (then `visibleOverflow`), never a truncated list. */
+  visible?: VisibleMark[];
+  visibleOverflow: boolean;
+}
+
+/** What a caller asks of `walkPage` beyond what every caller gets. */
+export interface WalkOptions {
+  /** Collect the visible marks (the page columns need them; table detection does not). */
+  collectVisible?: boolean;
 }
 
 /** The path-painting operators (ISO 32000-1 §8.5.3), BY the names our operator decoding gives them: `S`, `s`, `f`/`F`,
@@ -238,6 +262,13 @@ interface WalkState {
   lineWidth: number;
   fillColor: string;
   fillAlpha: number;
+  /** The stroke constant alpha `CA` (§8.4.5), and the clip in force (§8.5.4, as a box): both part of the graphics
+   *  state, saved and restored with it. Read for the visible marks only (`./pdf-visible-marks`). */
+  strokeAlpha: number;
+  clip: MarkBox | undefined;
+  /** The fill colour is in a space we do not convert (`setFillColourUnknown`). Read for the visible marks only: the fill
+   *  colour of `filled` keeps its old meaning. */
+  isFillUnknown: boolean;
 }
 
 /** What one walk over a page's operators carries from one operator to the next, and what it collects. */
@@ -256,25 +287,30 @@ interface PageWalker {
   /** Optional-content levels (§8.11), beside the artifact stack (same independence from `q`/`Q`). */
   layers: HiddenLayerStack;
   pageArea: number;
+  pageWidth: number;
+  pageHeight: number;
   segments: LineSegment[];
   filled: FilledRect[];
   /** For each pure fill (no stroke), the range of `segments` its four edges produced, so the edges of a hidden repaint can be
    *  dropped at the end of the page, once every fill is known. */
   fillEdges: { fill: FilledRect; from: number; to: number }[];
   imageBoxes: ImageBox[];
+  /** Undefined when not collected or past the cap (`visibleOverflow`). */
+  visible: VisibleMark[] | undefined;
+  visibleOverflow: boolean;
   visibleTextOps: number;
   invisibleTextOps: number;
   maxImageCoverage: number;
 }
 
-/** The fill opacity an ExtGState sets: it arrives as `[[key, value], …]`; only `ca` is read, the last one wins.
+/** An opacity an ExtGState sets (`ca` fill, `CA` stroke): it arrives as `[[key, value], …]`; the last one wins.
  *  `current` when it sets none. */
-function fillAlphaOf(args: unknown, current: number): number {
+function alphaOf(args: unknown, current: number, key: "ca" | "CA"): number {
   let alpha = current;
   const entries = (args as unknown[] | null)?.[0];
   if (Array.isArray(entries)) {
     for (const entry of entries) {
-      if (Array.isArray(entry) && entry[0] === "ca" && typeof entry[1] === "number") alpha = entry[1];
+      if (Array.isArray(entry) && entry[0] === key && typeof entry[1] === "number") alpha = entry[1];
     }
   }
   return alpha;
@@ -295,11 +331,12 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
     case "paintFormXObjectBegin": {
       // A form XObject runs in its own graphics state, and its /Matrix is concatenated to the CTM before its content
       // (ISO 32000-1 §8.10.1). 🔴 Past the depth cap the form is not isolated; its End is paired the same way.
+      // Its /BBox clips what it draws (same section): read through the new CTM, it narrows the clip in force.
       const formMatrix = readFormMatrix(args);
-      stack.form((current) => ({
-        ...current,
-        matrix: formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix),
-      }));
+      stack.form((current) => {
+        const matrix = formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix);
+        return { ...current, matrix, clip: formWindow(readFormBBox(args), matrix, current.clip) };
+      });
       return;
     }
     case "transform":
@@ -312,9 +349,14 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
     case "setFillRGBColor":
       // The colour arrives as a hexadecimal STRING (`"#f80a0a"`), never as three numbers.
       state.fillColor = String((args as string[])[0] ?? state.fillColor);
+      state.isFillUnknown = false;
+      return;
+    case "setFillColourUnknown":
+      state.isFillUnknown = true;
       return;
     case "setGState":
-      state.fillAlpha = fillAlphaOf(args, state.fillAlpha);
+      state.fillAlpha = alphaOf(args, state.fillAlpha, "ca");
+      state.strokeAlpha = alphaOf(args, state.strokeAlpha, "CA");
       return;
     case "setTextRenderingMode":
       state.textMode = (args as number[])[0] ?? 0;
@@ -360,6 +402,10 @@ function recordImage(walker: PageWalker, args: unknown): void {
   const area = Math.abs(a * d - b * c);
   if (walker.pageArea > 0) walker.maxImageCoverage = Math.max(walker.maxImageCoverage, area / walker.pageArea);
 
+  if (walker.visible !== undefined && !walker.layers.isHidden) {
+    const mark = imageMark(state);
+    if (mark !== undefined) addMarks(walker, [mark]);
+  }
   const name = (args as unknown[])[0];
   if (typeof name === "string") {
     const origin = applyMatrix(state.matrix, 0, 0);
@@ -383,47 +429,92 @@ function recordImage(walker: PageWalker, args: unknown): void {
  *  A STROKED path carries the thickness of its stroke (the line width through the CTM), whatever its shape — the outline
  *  of a rectangle is made of four rules. A FILLED path carries the smallest dimension of its box: its flat-fill
  *  thickness, lying or standing. */
-function pathThickness(paint: string, subpaths: PdfPathOperand["subpaths"], state: WalkState): number {
+function pathThickness(strokes: boolean, subpaths: PdfPathOperand["subpaths"], state: WalkState): number {
   const { a, b, c, d } = state.matrix;
   const scale = Math.sqrt(Math.abs(a * d - b * c));
   const thickness = state.lineWidth * scale;
-  if (STROKE_OPS.has(paint)) return thickness;
+  if (strokes) return thickness;
   const box = boundingBox(subpaths, state.matrix);
   return box === undefined ? 0 : Math.min(box.xMax - box.xMin, box.yMax - box.yMin);
+}
+
+/** Adds marks under the cap: past `MAX_VISIBLE_MARKS` the page's marks are dropped and the page flagged, never kept
+ *  truncated (a truncated list would show whites that are not there). */
+function addMarks(walker: PageWalker, marks: readonly VisibleMark[]): void {
+  if (walker.visible === undefined) return;
+  if (walker.visible.length + marks.length > MAX_VISIBLE_MARKS) {
+    walker.visible = undefined;
+    walker.visibleOverflow = true;
+    return;
+  }
+  for (const mark of marks) walker.visible.push(mark);
+}
+
+/** How far inside the sheet's edges a fill may stop and still be the page's background. Starting value to calibrate: the
+ *  page backgrounds seen (Canva booklet, fixture 26) cover the sheet exactly; the closest real panel measured, a coloured
+ *  cover page (NSERC plan p5), leaves margins of tens of points. */
+const PAGE_EDGE_TOLERANCE_PT = 2;
+
+/** Is this fill box the page's background — the whole sheet, edge to edge? Its sides are then no table lines (decided
+ *  06/12/2026): a Canva booklet paints a white rectangle the size of each page, whose four sides made one table of the
+ *  whole page and swallowed its titles and the column beside a picture. Only a FILL: a stroked page border is drawn,
+ *  visible. Judged on size alone, so the page's origin does not matter. */
+function isPageBackground(
+  box: { xMin: number; xMax: number; yMin: number; yMax: number } | undefined,
+  walker: PageWalker,
+) {
+  return (
+    box !== undefined &&
+    walker.pageWidth > 0 &&
+    walker.pageHeight > 0 &&
+    box.xMax - box.xMin >= walker.pageWidth - PAGE_EDGE_TOLERANCE_PT &&
+    box.yMax - box.yMin >= walker.pageHeight - PAGE_EDGE_TOLERANCE_PT
+  );
 }
 
 /** A painted path gives its segments, and, when it is filled, the fill itself. A path whose painting operator is not a
  *  known one (a clipping path ended by `n`) is not painted, so no segments come from it. */
 function recordPath(walker: PageWalker, args: unknown): void {
-  const { paint, subpaths } = args as PdfPathOperand;
-  if (paint === undefined || !PAINT_OPS.has(paint)) return;
+  const path = args as PdfPathOperand;
+  const { paint, subpaths } = path;
   const state = walker.stack.current;
+  // The painting shows under the OLD clip; a `W` before it narrows the clip only after it (§8.5.4).
+  if (walker.visible !== undefined && paint !== undefined && PAINT_OPS.has(paint) && !walker.layers.isHidden)
+    addMarks(walker, paintedPathMarks(path, state, walker.pageArea, MAX_VISIBLE_MARKS - walker.visible.length + 1));
+  const { clip } = state;
+  if (path.clip === true) state.clip = narrowClip(path, state);
+  if (paint === undefined || !PAINT_OPS.has(paint)) return;
+  // NOTHING THE READER DOES NOT SEE REACHES THE GRID (decided 05/12/2026: clean everything invisible): a
+  // stroke at stroke opacity 0 or a fill at fill opacity 0 leaves no ink (`=== 0` is an exact value, not a threshold; a
+  // PARTIAL opacity is deliberately NOT decided: nothing to calibrate on), and only the part inside the clip in force (a
+  // clipping path, a form's /BBox: §8.5.4, §8.10.1) shows. Real case: a datasheet places a whole CAD sheet and shows one
+  // window of it (sd-4979761 p5): its hidden strokes drew a false table over the page.
+  // Still counted, decided apart: colour on colour (a white fill on the bare paper took the shaded cells of real Word
+  // tables, 22 x 2, report 16, and glued words, « approach.This », 05/12/2026).
+  const strokes = STROKE_OPS.has(paint) && state.strokeAlpha !== 0;
+  const fills = FILL_OPS.has(paint) && state.fillAlpha !== 0;
+  if (!strokes && !fills) return;
   const edgesFrom = walker.segments.length;
+  const whole = boundingBox(subpaths, state.matrix);
   // A loop, not a spread: a spread of a huge path overflows the argument limit.
-  // TRIED THEN DROPPED (05/12/2026), each measured on the 133 PDF of the fixtures:
-  //  - cutting strokes and fills to a form's /BBox window (pdf-skryba 4.1.0): a CAD sheet lost its false table, but a
-  //    Canva booklet (fixture 26) lost the whole-page tables whose cells joined its short lines into sentences, and came
-  //    out one line per paragraph. Only the hidden WORDS are dropped (`glyph-positions.ts`, `hiddenReason: "clip"`);
-  //  - giving no edge to a pure fill at zero opacity, or to a white fill on the bare paper: the white rule took the shaded
-  //    cells of real Word tables (22 x 2, report 16) and glued words (« approach.This »); the zero-opacity rule alone
-  //    turned a page of the booklet into a whole-page table (p9).
-  // Those edges stay counted: a written limit.
-  for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(paint, subpaths, state)))
-    walker.segments.push(segment);
+  if (strokes || !isPageBackground(whole, walker))
+    for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(strokes, subpaths, state))) {
+      const shown = segmentInClip(segment, clip);
+      if (shown !== undefined) walker.segments.push(shown);
+    }
 
   // THE FLAT FILL ITSELF, kept in addition to its edges. A flat fill carries a datum that the text does not carry — the
-  // bars of a chart table, the legend dots — and its colour survives nowhere else.
-  // A FILL AT ZERO FILL OPACITY LEAVES NO INK, so it is no fill: a producer may end each page with invisible rectangles
-  // (`ca 0`, initial colour black) that would come out as black panels. `ca === 0` is an exact value, not a threshold. A
-  // PARTIAL opacity is deliberately NOT decided: nothing to calibrate on. Its edges still reach the grid vote.
-  if (FILL_OPS.has(paint) && state.fillAlpha !== 0) {
-    const box = boundingBox(subpaths, state.matrix);
+  // bars of a chart table, the legend dots — and its colour survives nowhere else. A fill at zero opacity is none: a
+  // producer may end each page with invisible rectangles (`ca 0`, initial colour black) that would come out as black
+  // panels.
+  if (fills) {
+    const box = whole === undefined ? undefined : cutToClip(whole, clip);
     // A DEGENERATE FILL CARRIES NO INK, and documents produce many: a bar encodes ALL its levels, including those whose
     // share is nil, and a curve read as one point leaves a dot of no area.
     if (box !== undefined && box.xMax - box.xMin > 0 && box.yMax - box.yMin > 0) {
       const fill = { color: state.fillColor, ...box };
       walker.filled.push(fill);
-      if (!STROKE_OPS.has(paint)) walker.fillEdges.push({ fill, from: edgesFrom, to: walker.segments.length });
+      if (!strokes) walker.fillEdges.push({ fill, from: edgesFrom, to: walker.segments.length });
     }
   }
 }
@@ -466,6 +557,7 @@ export function walkPage(
   pageWidth: number,
   pageHeight: number,
   isLayerVisible?: (group: unknown) => boolean,
+  options: WalkOptions = {},
 ): PageWalk {
   const walker: PageWalker = {
     stack: new GraphicsStateStack<WalkState>({
@@ -474,15 +566,22 @@ export function walkPage(
       lineWidth: 1,
       fillColor: "#000000",
       fillAlpha: 1,
+      strokeAlpha: 1,
+      clip: undefined,
+      isFillUnknown: false,
     }),
     markedIsArtifact: [],
     artifactDepth: 0,
     layers: new HiddenLayerStack(),
     pageArea: Math.abs(pageWidth * pageHeight),
+    pageWidth: Math.abs(pageWidth),
+    pageHeight: Math.abs(pageHeight),
     segments: [],
     filled: [],
     fillEdges: [],
     imageBoxes: [],
+    visible: options.collectVisible === true ? [] : undefined,
+    visibleOverflow: false,
     visibleTextOps: 0,
     invisibleTextOps: 0,
     maxImageCoverage: 0,
@@ -510,6 +609,12 @@ export function walkPage(
       case "endMarkedContent":
         applyMarkedContentOp(operator, operands, walker, isLayerVisible);
         break;
+      case "paintShading":
+        if (walker.visible !== undefined && !walker.layers.isHidden) {
+          const mark = shadingMark(walker.stack.current, walker.pageArea);
+          if (mark !== undefined) addMarks(walker, [mark]);
+        }
+        break;
       default:
         applyStateOp(operator, operands, walker);
     }
@@ -519,6 +624,8 @@ export function walkPage(
     segments: withoutHiddenRepaintHorizontals(walker),
     filled: walker.filled,
     imageBoxes: walker.imageBoxes,
+    ...(walker.visible === undefined ? {} : { visible: walker.visible }),
+    visibleOverflow: walker.visibleOverflow,
     hasOcrLayer:
       walker.invisibleTextOps > 0 && walker.visibleTextOps === 0 && walker.maxImageCoverage >= FULL_PAGE_IMAGE_COVERAGE,
   };
@@ -579,7 +686,17 @@ export interface PdfPageSignals {
   /** Every closed rectangle drawn on a page (`findCellsByIntersection` over all its strokes). Absent for a page without
    *  any. */
   boxesByPage: Map<number, CellRect[]>;
+  /** What the eye sees painted on each page with text (`walkPage(...).visible`), for the page columns
+   *  (`./pdf-page-columns.ts`). Filled only when asked (`keepVisibleMarks`): production keeps nothing it does not read.
+   *  Absent for a page without any. */
+  visibleByPage: Map<number, VisibleMark[]>;
+  /** The pages whose marks passed `MAX_VISIBLE_MARKS`: they have no column. */
+  visibleOverflowPages: Set<number>;
 }
+
+/** Bound on the visible marks one document keeps at once (`detectPdfPageSignals`, `keepVisibleMarks`): ten pages at the
+ *  per-page cap. Starting value: the densest real document seen keeps far less (d55, 36 pages). */
+const MAX_DOCUMENT_VISIBLE_MARKS = 10 * MAX_VISIBLE_MARKS;
 
 /** The cut of a page read as two columns of prose: a gutter, no repeated second line rhythm (a table's), and prose on both
  *  sides. `secondRhythm` is a thunk so the rhythm is only measured once a gutter exists. */
@@ -789,6 +906,8 @@ export async function detectPdfPageSignals(
   sharedSource?: PdfSource,
   /** Work counter, fed at the call sites — see `extraction-cost`. */
   cost?: ExtractionCost,
+  /** Keep each page's visible marks, for the page columns. Off by default: nothing in production reads them yet. */
+  keepVisibleMarks = false,
 ): Promise<PdfPageSignals> {
   // THE BOUNDARY IS THE ONLY READING: runs that already carry their weight and their rotation, and operators that are
   // already decoded.
@@ -804,6 +923,9 @@ export async function detectPdfPageSignals(
   const blockImagesByPage = new Map<number, BlockImage[]>();
   const droppedImagesByPage = new Map<number, { slow: number; unreadable: number; places: LostPlace[] }>();
   const boxesByPage = new Map<number, CellRect[]>();
+  const visibleByPage = new Map<number, VisibleMark[]>();
+  const visibleOverflowPages = new Set<number>();
+  let keptMarks = 0;
 
   const images: ImageSignals = { inlineImagesByPage, blockImagesByPage, droppedImagesByPage };
   for (const [pageIndex, page] of source.pages.entries()) {
@@ -849,8 +971,19 @@ export async function detectPdfPageSignals(
       filled,
       imageBoxes,
       hasOcrLayer,
-    } = walkPage(page.operators, page.width, page.height, page.isLayerVisible);
+      visible,
+      visibleOverflow,
+    } = walkPage(page.operators, page.width, page.height, page.isLayerVisible, { collectVisible: keepVisibleMarks });
     if (filled.length > 0) filledByPage.set(pageIndex, filled);
+    // A document-wide cap on the marks kept: past it, the next pages have no column (memory stays bounded however
+    // many vector pages a document holds).
+    if (visible !== undefined && keptMarks + visible.length > MAX_DOCUMENT_VISIBLE_MARKS)
+      visibleOverflowPages.add(pageIndex);
+    else if (visible !== undefined && visible.length > 0) {
+      keptMarks += visible.length;
+      visibleByPage.set(pageIndex, visible);
+    }
+    if (visibleOverflow) visibleOverflowPages.add(pageIndex);
 
     // IMAGES THE SIZE OF A CHARACTER: badges on a legend line, right before their labels. They are neither paths nor
     // text: nothing but their PIXELS describes them, so we copy them. The threshold is relative to the page's body text
@@ -952,6 +1085,8 @@ export async function detectPdfPageSignals(
     blockImagesByPage,
     droppedImagesByPage,
     boxesByPage,
+    visibleByPage,
+    visibleOverflowPages,
   };
 }
 
