@@ -134,21 +134,11 @@ function asLine(rect: Rect, obstacles: readonly Obstacle[], emPt: number, height
   // Rule 4 of `./page-columns.ts` kept: a white stopped by a picture or a drawn element (a figure over the gutter, a
   // rule across it) is no column; only a line of text (a title, a caption) or the page's edge may end it.
   const over = (box: Obstacle): boolean => box.xMin < rect.xTo && box.xMax > rect.xFrom;
-  const above = obstacles.filter((box) => over(box) && box.yMin >= rect.top - EDGE_PT);
-  const below = obstacles.filter((box) => over(box) && box.yMax <= rect.bottom + EDGE_PT);
-  const nearestAbove = above.reduce<Obstacle | undefined>(
-    (best, box) => (best === undefined || box.yMin < best.yMin ? box : best),
-    undefined,
+  // What stops the white touches its end; a white cut by a corridor or by the page's edge has nothing there.
+  const stops = obstacles.filter(
+    (box) => over(box) && (Math.abs(box.yMin - rect.top) <= EDGE_PT || Math.abs(box.yMax - rect.bottom) <= EDGE_PT),
   );
-  const nearestBelow = below.reduce<Obstacle | undefined>(
-    (best, box) => (best === undefined || box.yMax > best.yMax ? box : best),
-    undefined,
-  );
-  if (
-    (nearestAbove !== undefined && nearestAbove.kind !== "text") ||
-    (nearestBelow !== undefined && nearestBelow.kind !== "text")
-  )
-    return undefined;
+  if (stops.some((box) => box.kind !== "text")) return undefined;
   const reach = SIDE_REACH_EM * emPt;
   const beside = obstacles.filter((box) => box.kind !== "other" || box.yMax - box.yMin >= height);
   const across = (box: Obstacle): boolean => box.yMax > rect.bottom && box.yMin < rect.top;

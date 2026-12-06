@@ -7,6 +7,7 @@
  *  NOT here: the column rules (`layout/page-columns.ts`), the reading of a page on its zones (`pdf-bands.ts`), which
  *  `pdf.ts` asks for with the zones made here. */
 
+import { zoneTree, type RowsMeet } from "./pdf-zone-tree";
 import {
   findPageColumns,
   type ColumnBox,
@@ -117,28 +118,30 @@ export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: P
   });
 }
 
-/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): the page cut, top to bottom, where
- *  the set of lines changes; each slice holds the lines that cover it, neighbouring slices with the same lines are one
- *  zone. A short line beside a long one thus makes its own zone and never cuts the long line's whole height (invoice
- *  15: the line between the price columns split the client block above them). Tried then dropped: the tallest line
- *  making a zone that every overlapping line joined. */
-export function declaredZones(columns: readonly ColumnLine[]): DeclaredZone[] {
-  const edges = [...new Set(columns.flatMap((line) => [line.top, line.bottom]))].sort((a, b) => b - a);
-  const zones: DeclaredZone[] = [];
-  for (let index = 0; index + 1 < edges.length; index += 1) {
-    const top = edges[index]!;
-    const bottom = edges[index + 1]!;
-    const cuts = columns
-      .filter((line) => line.top >= top && line.bottom <= bottom)
-      .map((line) => line.x)
-      .sort((a, b) => a - b);
-    if (cuts.length === 0) continue;
-    const last = zones[zones.length - 1];
-    if (last !== undefined && last.bottom === top && last.cuts.join() === cuts.join())
-      zones[zones.length - 1] = { ...last, bottom };
-    else zones.push({ top, bottom, cuts });
-  }
-  return zones;
+/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): a tree (`./pdf-zone-tree.ts`). */
+export function declaredZones(columns: readonly ColumnLine[], rowsMeet?: RowsMeet): DeclaredZone[] {
+  return zoneTree(columns, rowsMeet);
+}
+
+/** Starting value to calibrate: two baselines this close are one row. */
+const SAME_ROW_PT = 1;
+/** Starting value to calibrate: the share of the right side's baselines that meet one on the left for the two sides to
+ *  share their rows. */
+const SHARED_ROWS = 0.5;
+
+/** Whether the text on the two sides of a line, over its height, stands on shared rows: half the baselines on its right
+ *  meet one on its left (invoice 15: every value beside its label; the newspaper's sidebar and article, set on their
+ *  own leadings, do not). */
+export function rowsMeet(page: PdfSourcePage): RowsMeet {
+  const runs = page.runs.filter((run) => !run.isRotated && run.text.trim() !== "");
+  return (x, top, bottom) => {
+    const within = runs.filter((run) => run.y <= top && run.y >= bottom);
+    const left = within.filter((run) => run.x + run.width <= x).map((run) => run.y);
+    const right = [...new Set(within.filter((run) => run.x >= x).map((run) => run.y))];
+    if (left.length === 0 || right.length === 0) return false;
+    const met = right.filter((y) => left.some((other) => Math.abs(other - y) <= SAME_ROW_PT)).length;
+    return met >= SHARED_ROWS * right.length;
+  };
 }
 
 /** The columns of every page of a PDF, from its bytes: for tests and drawing tools. */

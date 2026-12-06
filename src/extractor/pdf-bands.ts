@@ -3,6 +3,7 @@
  *  what each band becomes (`extractor/pdf-image-anchors.ts` for the container, `extractor/pdf-paragraphs.ts` for the
  *  paragraphs). */
 
+import { cutAt } from "./pdf-zone-tree";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findMode } from "../layout/mode";
 import type { PositionedItem } from "./pdf-model";
@@ -448,6 +449,17 @@ export interface DeclaredZone {
   top: number;
   bottom: number;
   cuts: readonly number[];
+  /** Per cut, its pieces top to bottom when it steps (`./pdf-zone-tree.ts`); absent: every cut is straight. */
+  steps?: readonly (readonly CutStep[] | undefined)[];
+  /** Per band, the zones inside it (`./pdf-zone-tree.ts`); absent: no band holds zones. */
+  inner?: readonly (readonly DeclaredZone[] | undefined)[];
+}
+
+/** One piece of a cut that steps. */
+export interface CutStep {
+  x: number;
+  top: number;
+  bottom: number;
 }
 
 /**
@@ -480,13 +492,22 @@ export const readingZones = <T extends PositionedItem>(
     if (fullWidth.length > 0) segments.push({ lines: fullWidth, isColumn: false });
     fullWidth = [];
     const inside = groups.filter((line) => zoneOf(line) === zone);
-    const cuts = [...zone.cuts].sort((a, b) => a - b);
-    const bandOf = (item: T): number => cuts.filter((cut) => item.x + item.width / 2 >= cut).length;
-    for (let band = 0; band <= cuts.length; band += 1) {
+    const order = zone.cuts.map((_, index) => index).sort((a, b) => zone.cuts[a]! - zone.cuts[b]!);
+    // A cut that steps stands where its piece at the item's height stands (`./pdf-zone-tree.ts`).
+    const cutOf = (index: number, y: number): number => {
+      const steps = zone.steps?.[index];
+      return steps === undefined ? zone.cuts[index]! : cutAt(steps, y);
+    };
+    const bandOf = (item: T): number => order.filter((index) => item.x + item.width / 2 >= cutOf(index, item.y)).length;
+    for (let band = 0; band <= order.length; band += 1) {
       const lines = inside
         .map((line) => sideWithoutBlankEnds(line, (item) => bandOf(item) === band))
         .filter((part) => part.length > 0);
-      if (lines.length > 0) segments.push({ lines, isColumn: true });
+      if (lines.length === 0) continue;
+      const nested = zone.inner?.[band];
+      // A band that holds zones is read on them, as a page of its own: its title full width, then its columns.
+      if (nested !== undefined) segments.push(...readingZones(lines.flat(), nested));
+      else segments.push({ lines, isColumn: true });
     }
   }
   if (fullWidth.length > 0) segments.push({ lines: fullWidth, isColumn: false });
