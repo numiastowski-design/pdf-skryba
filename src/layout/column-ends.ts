@@ -1,5 +1,5 @@
 /** WHERE A COLUMN LINE ENDS: under the last thing standing beside it, not only at a white across the whole page (the
- *  owner, 06/12/2026: « une horizontale ne doit pas forcément faire toute la page »): the white under its columns is that
+ *  owner, 06/12/2026: a horizontal need not cross the whole page): the white under its columns is that
  *  horizontal. The full-width search
  *  (`./page-columns.ts`) only stops a line on a corridor: on `sd-5832532` p3 a photo's caption fills the left of the
  *  page under the columns, no white crosses the page, and the right gutter ran down to the page's foot, the footer read
