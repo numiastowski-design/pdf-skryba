@@ -244,14 +244,81 @@ describe("readPageWithImages: a photo inside an article's columns goes under its
     const plan = createPagePlanReader({
       cut: 185,
       all: [185, 315],
-      zones: [
-        { top: 748, bottom: 550, cuts: [185], inner: [undefined, [{ top: 748, bottom: 550, cuts: [315] }]] },
-      ],
+      zones: [{ top: 748, bottom: 550, cuts: [185], inner: [undefined, [{ top: 748, bottom: 550, cuts: [315] }]] }],
     });
     // Failure value: the photo inside the right column, its caption read as two lines of that column.
     expect(labels(readPageWithImages(page, [photo, portrait], plan, { layout: "rows" }, toBlocks))).toEqual([
       "table(S0+S1+S2+S3+image+sidebar small text | A0+A1+A2+A3 | B0+B1+B2+B3+B9 and the column goes on under it)",
       "table(image+Joëlle Kuntz, marraine de l'édition 2009)",
     ]);
+  });
+});
+
+describe("the caption of a photo out of the table: under it, flush with its left edge, in a face apart (the owner, 06/12/2026)", () => {
+  // Body 10 pt; the article's right column at 330, the photo 330-430 above its foot.
+  const photo = {
+    top: 690,
+    bottom: 600,
+    xMin: 330,
+    xMax: 430,
+    blocks: [{ kind: "image" as const, ref: { sha256: "p", mimeType: "image/png" } }],
+  };
+  const plan = () =>
+    createPagePlanReader({
+      cut: 185,
+      all: [185, 315],
+      zones: [{ top: 748, bottom: 550, cuts: [185], inner: [undefined, [{ top: 748, bottom: 550, cuts: [315] }]] }],
+    });
+  const under = (lines: never[]) => [
+    ...[0, 1, 2, 3].flatMap((line) => [
+      run(`S${String(line)} the sidebar text goes on`, 20, 740 - line * 12, 150),
+      run(`A${String(line)} the left column goes on`, 200, 740 - line * 12, 100),
+      run(`B${String(line)} the right column goes on`, 330, 740 - line * 12, 100),
+    ]),
+    ...lines,
+    run("B9 the column goes on under it", 330, 560, 100),
+  ];
+  const line = (text: string, x: number, y: number, width: number, extra: object = {}) =>
+    ({ text, x, y, width, height: 10, fontSize: 10, ...extra }) as never;
+  /** Bold runs come out `strong`, as the paragraph builder marks them. */
+  const marked = (segment: { text: string; isBold?: boolean }[][]): IRBlock[] =>
+    segment.map((runs) => ({
+      kind: "paragraph",
+      inlines: runs.map((it) =>
+        it.isBold === true ? { text: it.text, marks: ["strong" as const] } : { text: it.text },
+      ),
+    }));
+  const read = (lines: never[]) =>
+    labels(readPageWithImages(under(lines), [photo], plan(), { layout: "rows" }, marked));
+
+  it("bold lines of the body's size, flush left under the photo, are its caption", () => {
+    expect(
+      read([
+        line("Joëlle Kuntz,", 330, 590, 90, { isBold: true }),
+        line("marraine", 330, 578, 60, { isBold: true }),
+      ]).at(-1),
+    ).toBe("table(image+Joëlle Kuntz, marraine)");
+  });
+
+  it("a line shifted off the photo's left edge is no caption", () => {
+    // Failure value: "table(image+Joëlle Kuntz, marraine)" (the old rule took any small line within the width).
+    const lines = [
+      line("Joëlle Kuntz,", 336, 590, 80, { fontSize: 8, height: 8 }),
+      line("marraine", 336, 580, 60, { fontSize: 8, height: 8 }),
+    ];
+    expect(read(lines).at(-1)).toBe("table(image)");
+  });
+
+  it("a line running past the photo's right edge is no caption: the column's text, though smaller", () => {
+    // Failure value: the fragments within the width taken, the rest of the line left in the column (`sd-2479793` p1).
+    const lines = [
+      line("pondre par", 330, 590, 40, { fontSize: 8, height: 8 }),
+      line("une formule toute", 372, 590, 70, { fontSize: 8, height: 8 }),
+    ];
+    expect(read(lines).at(-1)).toBe("table(image)");
+  });
+
+  it("a roman line of the body's size is no caption", () => {
+    expect(read([line("Joëlle Kuntz, marraine", 330, 590, 90)]).at(-1)).toBe("table(image)");
   });
 });

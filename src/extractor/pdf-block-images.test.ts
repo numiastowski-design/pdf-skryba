@@ -347,8 +347,9 @@ describe("readPageWithImages — deux colonnes et une image", () => {
   it("🔴 sa légende — les lignes plus petites que le corps, juste sous elle, dans sa largeur — sort avec elle, en UN paragraphe", () => {
     // Width decides: the lines of a caption fit in the picture's width and are one paragraph whatever their size (a
     // title at 8.15 pt inside an 8 pt caption used to cut it in two).
+    // Flush with the picture's left edge (the owner's caption rule, 06/12/2026; the lines stood at 210 before it).
     const small = (text: string, y: number, fontSize = 7) =>
-      ({ text, x: 210, y, width: 150, height: 7, fontSize }) as never;
+      ({ text, x: 200, y, width: 150, height: 7, fontSize }) as never;
     const page = [...items, small("cap1", 440), small("cap2", 430, 7.15)];
     expect(labels(readPageWithImages(page, [picture(200, 400)], planOn(300), { layout: "flow" }, lines))).toEqual([
       "G1",
@@ -373,7 +374,8 @@ describe("readPageWithImages — deux colonnes et une image", () => {
       xMax: 400,
       blocks: [{ kind: "image", ref: { sha256: "j", mimeType: "image/png" } }],
     };
-    const capB = { text: "capB", x: 210, y: 290, width: 150, height: 7, fontSize: 7 } as never;
+    // Flush with the lower picture's left edge (06/12/2026; 210 before the owner's caption rule).
+    const capB = { text: "capB", x: 205, y: 290, width: 150, height: 7, fontSize: 7 } as never;
     const blocks = readPageWithImages([...items, capB], [upper, lower], planOn(300), { layout: "flow" }, lines);
     expect(labels(blocks).slice(-2)).toEqual(["table(image)", "table(image,capB)"]);
   });

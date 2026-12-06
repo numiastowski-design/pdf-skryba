@@ -17,14 +17,7 @@ import { findBodySize } from "../layout/heading-sizes";
 import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
 import { findAsideFigures } from "./pdf-aside-figures";
 import { buildContentsRows } from "./pdf-contents-rows";
-import {
-  addPictureCells,
-  cellOfImage,
-  cellOfLines,
-  isInNestedZone,
-  isSameCell,
-  pictureRows,
-} from "./pdf-zone-images";
+import { addPictureCells, cellOfImage, cellOfLines, isInNestedZone, isSameCell, pictureRows } from "./pdf-zone-images";
 import type { ReadSegment } from "./pdf-bands";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "./pdf-line-breaks";
@@ -719,36 +712,71 @@ const filterInked = (lines: readonly (readonly PdfTextRun[])[]): PdfTextRun[] =>
  *  past the photo's edge but runs on to 47 %, and the column before it starts far before the left edge. */
 export const MAX_CAPTION_OVERHANG_RATIO = 0.02;
 
-/** The caption of a lifted image: the FRAGMENTS under its bottom edge and within its width (`MAX_CAPTION_OVERHANG_RATIO`)
- *  — not the page's lines, which would weld the caption to the neighbouring column at the same height — grouped into
- *  lines, nearest first, smaller than the body, up to the first line that is not. A fragment stands no lower than `floor`:
- *  the top of the next image under this one (two stacked images with no body line between them: the upper one would
- *  otherwise swallow the lower one's caption, and the words would come out twice). */
+/** THE CAPTION OF A LIFTED IMAGE (the owner, 06/12/2026): the lines right under it, each WHOLE within its width
+ *  (`MAX_CAPTION_OVERHANG_RATIO`), flush with its left edge (`CAPTION_ALIGN_PT`), in a face apart from the body — another
+ *  size, or every piece bold or italic — nearest first, up to the first line that is not. Starting values to calibrate:
+ *   `CAPTION_ALIGN_PT`  2  the newspaper `sd-2479793` p1 caption starts 0.3 pt left of its photo
+ *   `CAPTION_GAP_SIZES` 2  between the image and the caption, and between two of its lines, in sizes
+ *  Before 06/12/2026 it took every fragment within the width smaller than the body, and only stopped at a line of the
+ *  body's size: under the portrait of a sidebar set in 8.5 pt beside a 9 pt body, it went down the whole page and took
+ *  each short word that fitted the portrait's width (`sd-2479793` p1). A fragment stands no lower than `floor`: the top
+ *  of the next image under this one (two stacked images: the upper one would otherwise swallow the lower one's caption). */
+const CAPTION_ALIGN_PT = 2;
+const CAPTION_GAP_SIZES = 2;
+/** Two sizes this close are one. */
+const SAME_SIZE_PT = 0.25;
+
+/** Whether a caption line's face stands apart from the body: every inked piece at another size, or every piece of its
+ *  published paragraphs bold or italic (the paragraph builder knows the weight, a run does not). */
+const isFaceApart = (
+  ink: readonly PdfTextRun[],
+  line: PdfTextRun[],
+  bodySize: number,
+  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
+): boolean => {
+  if (ink.every((run) => Math.abs(run.fontSize - bodySize) > SAME_SIZE_PT)) return true;
+  const inlines = toBlocks([line]).flatMap((block) => ("inlines" in block ? block.inlines : []));
+  const inked = inlines.filter((inline) => (inline.text ?? "").trim() !== "");
+  return (
+    inked.length > 0 &&
+    inked.every((inline) => inline.marks?.some((mark) => mark === "strong" || mark === "em") === true)
+  );
+};
+
 const findCaption = (
   anchor: ImageAnchor,
   items: readonly PdfTextRun[],
   bodySize: number,
   floor: number,
+  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
 ): PdfTextRun[][] => {
   if (anchor.bottom === undefined || anchor.xMax === undefined) return [];
   const [bottom, xMin, xMax] = [anchor.bottom, anchor.xMin, anchor.xMax];
   const overhang = (xMax - xMin) * MAX_CAPTION_OVERHANG_RATIO;
+  // Every fragment under the image that meets its width: a line that runs past an edge must be seen whole to be refused.
   const fragments = items.filter(
     (run) =>
       run.text.trim() !== "" &&
       run.y >= floor &&
       run.y + run.height <= bottom + run.fontSize &&
-      run.x >= xMin - overhang &&
-      run.x + run.width <= xMax + overhang,
+      run.x < xMax + overhang &&
+      run.x + run.width > xMin - overhang,
   );
   const under = groupItemsIntoLines(fragments)
     .map((line) => ({ line, ink: filterInked([line]) }))
     .filter(({ ink }) => ink.length > 0)
     .sort((first, second) => second.ink[0]!.y - first.ink[0]!.y);
   const caption: PdfTextRun[][] = [];
+  let above = bottom;
   for (const { line, ink } of under) {
-    if (ink.some((run) => run.fontSize >= bodySize)) break;
+    const top = computeMaximum(ink, (run) => run.y + run.height);
+    const size = computeMaximum(ink, (run) => run.fontSize);
+    if (above - top > CAPTION_GAP_SIZES * size) break;
+    if (ink.some((run) => run.x < xMin - overhang || run.x + run.width > xMax + overhang)) break;
+    if (Math.abs(computeMinimum(ink, (run) => run.x) - xMin) > CAPTION_ALIGN_PT) break;
+    if (!isFaceApart(ink, line, bodySize, toBlocks)) break;
     caption.push(line);
+    above = computeMinimum(ink, (run) => run.y);
   }
   return caption;
 };
@@ -801,6 +829,7 @@ function findCaptions(
   anchors: readonly ImageAnchor[],
   overflowing: readonly ImageAnchor[],
   ink: readonly PdfTextRun[],
+  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
 ): { captions: Map<ImageAnchor, PdfTextRun[][]>; rest: PdfTextRun[] } {
   const charsBySize = new Map<number, number>();
   for (const run of ink) charsBySize.set(run.fontSize, (charsBySize.get(run.fontSize) ?? 0) + run.text.trim().length);
@@ -814,6 +843,7 @@ function findCaptions(
       items.filter((run) => !claimed.has(run)),
       bodySize,
       findNextImageTop(anchor, anchors),
+      toBlocks,
     );
     for (const run of own.flat()) claimed.add(run);
     captions.set(anchor, own);
@@ -879,7 +909,7 @@ function readColumnsWithImages(
   const { spanning, within } = partition;
   const overflowing = [...partition.overflowing, ...lifted];
 
-  const { captions, rest } = findCaptions(items, placed, overflowing, ink);
+  const { captions, rest } = findCaptions(items, placed, overflowing, ink, toBlocks);
 
   const emitted = new Set<ImageAnchor>();
   /** The empty bands standing for a zone cell that holds only pictures, and those pictures. */
