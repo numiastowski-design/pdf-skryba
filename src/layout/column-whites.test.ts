@@ -123,3 +123,17 @@ describe("a column's short last line is still in it (06/12/2026, `sd-5832532` p3
     expect(whiteColumns(texts, [], PAGE, 10, { left: 1e9 }).map((line) => Math.round(line.bottom))).toEqual([458]);
   });
 });
+
+describe("a side of pictures only is no column: a picture beside a text is « picture | text » (booklet p9, 06/12/2026)", () => {
+  it("a text with two logos on its right gives no column line", () => {
+    const texts = lines(50, 450, 700, 20).map((text) => ({ ...text, kind: "text" as const }));
+    const logos = [
+      { xMin: 495, xMax: 585, yMin: 640, yMax: 680, kind: "image" as const },
+      { xMin: 510, xMax: 580, yMin: 520, yMax: 590, kind: "image" as const },
+    ];
+    // Failure value: [473] (an image counted as a whole column of lines).
+    expect(whiteColumns([...texts, ...logos], [], PAGE, 10, { left: 1e9 }).map((line) => Math.round(line.x))).toEqual(
+      [],
+    );
+  });
+});

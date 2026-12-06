@@ -122,9 +122,10 @@ function cutByCorridors(rect: Rect, corridors: readonly Corridor[]): Rect[] {
   return pieces;
 }
 
-/** How many lines a side holds: its distinct baselines, an image or a tall block counting as a whole column. */
+/** How many lines a side holds: its distinct baselines, a tall block (a table) counting as a whole column. Not an image:
+ *  pictures alone beside a text are « picture | text », no column (booklet p9: the Jira and Swile logos, 06/12/2026). */
 const linesOf = (side: readonly Obstacle[], height: number): number =>
-  side.some((box) => box.kind === "image" || (box.kind === "other" && box.yMax - box.yMin >= height))
+  side.some((box) => box.kind === "other" && box.yMax - box.yMin >= height)
     ? MIN_LINES
     : new Set(side.filter((box) => box.kind === "text").map((box) => Math.round(box.baseline ?? box.yMin))).size;
 
