@@ -220,7 +220,7 @@ describe("readPageWithImages: a photo inside an article's columns goes under its
         run(`A${String(line)}`, 200, 740 - line * 12, 100),
         run(`B${String(line)}`, 330, 740 - line * 12, 100),
       ]),
-      small("Joëlle Kuntz, marraine", 330, 590, 100),
+      small("The caption, first line", 330, 590, 100),
       small("de l'édition 2009", 330, 580, 90),
       run("B9 and the column goes on under it", 330, 560, 100),
     ];
@@ -250,7 +250,7 @@ describe("readPageWithImages: a photo inside an article's columns goes under its
     // Within one column, the photo stays in its cell (the owner, 06/12/2026: it leaves only when it straddles columns,
     // where no cell across them is possible).
     expect(labels(readPageWithImages(page, [photo, portrait], plan, { layout: "rows" }, toBlocks))).toEqual([
-      "table(S0+S1+S2+S3+image+sidebar small text | A0+A1+A2+A3 | B0+B1+B2+B3+image+Joëlle Kuntz, marraine+de l'édition 2009+B9 and the column goes on under it)",
+      "table(S0+S1+S2+S3+image+sidebar small text | A0+A1+A2+A3 | B0+B1+B2+B3+image+The caption, first line+de l'édition 2009+B9 and the column goes on under it)",
     ]);
   });
 
@@ -263,7 +263,7 @@ describe("readPageWithImages: a photo inside an article's columns goes under its
         run(`A${String(line)}`, 200, 740 - line * 12, 100),
         run(`B${String(line)}`, 330, 740 - line * 12, 100),
       ]),
-      small("Joëlle Kuntz, marraine", 320, 590, 100),
+      small("The caption, first line", 320, 590, 100),
       run("A9 under the photo", 200, 560, 150),
       run("B9 under the photo", 370, 560, 60),
     ];
@@ -305,7 +305,7 @@ describe("readPageWithImages: a photo inside an article's columns goes under its
     const out = labels(readPageWithImages(page, [photo], plan, { layout: "rows" }, toBlocks));
     // Failure value: the photo in the right cell, though it straddles the columns under it (the owner, 06/12/2026:
     // « quand je dis chevauche, c'est l'image d'Alouette »).
-    expect(out.at(-1)).toBe("table(image+Joëlle Kuntz, marraine)");
+    expect(out.at(-1)).toBe("table(image+The caption, first line)");
   });
 });
 
@@ -348,27 +348,26 @@ describe("the caption of a photo out of the table: under it, within its width, i
 
   it("the next column's line, starting just past the photo's right edge on the caption's height, stays out of it (sd-2479793 p1)", () => {
     expect(
-      read([line("Joëlle Kuntz,", 330, 590, 90, { isBold: true }), line("monde. Qu'ils", 432, 590, 60)]).at(-1),
-    ).toBe("table(image+Joëlle Kuntz,)");
+      read([line("The caption,", 330, 590, 90, { isBold: true }), line("monde. Qu'ils", 432, 590, 60)]).at(-1),
+    ).toBe("table(image+The caption,)");
   });
 
   it("bold lines of the body's size, flush left under the photo, are its caption", () => {
     expect(
-      read([
-        line("Joëlle Kuntz,", 330, 590, 90, { isBold: true }),
-        line("marraine", 330, 578, 60, { isBold: true }),
-      ]).at(-1),
-    ).toBe("table(image+Joëlle Kuntz, marraine)");
+      read([line("The caption,", 330, 590, 90, { isBold: true }), line("marraine", 330, 578, 60, { isBold: true })]).at(
+        -1,
+      ),
+    ).toBe("table(image+The caption, marraine)");
   });
 
   it("a centred line under the photo is its caption: no alignment asked (the owner, 06/12/2026: « I was wrong about x align »)", () => {
     // Failure value: "table(image)" (the rule of the morning asked the caption flush with the photo's left edge;
     // `sd-5832532` p1 centres « Video on iPhone with OpenScape Mobile Client » under its phone).
     const lines = [
-      line("Joëlle Kuntz,", 345, 590, 70, { fontSize: 8, height: 8 }),
+      line("The caption,", 345, 590, 70, { fontSize: 8, height: 8 }),
       line("marraine", 360, 580, 40, { fontSize: 8, height: 8 }),
     ];
-    expect(read(lines).at(-1)).toBe("table(image+Joëlle Kuntz, marraine)");
+    expect(read(lines).at(-1)).toBe("table(image+The caption, marraine)");
   });
 
   it("a line running past the photo's right edge is no caption: the column's text, though smaller", () => {
@@ -388,7 +387,7 @@ describe("the caption of a photo out of the table: under it, within its width, i
   });
 
   it("a roman line of the body's size is no caption", () => {
-    expect(read([line("Joëlle Kuntz, marraine", 330, 590, 90)]).at(-1)).toBe("table(image)");
+    expect(read([line("The caption, first line", 330, 590, 90)]).at(-1)).toBe("table(image)");
   });
 });
 
