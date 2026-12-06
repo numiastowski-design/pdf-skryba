@@ -331,80 +331,111 @@ export const linesFromGroups = (
    *  the pictures comes from a second reading of the document, which this module need not know. */
   markerBefore: (item: PositionedItem) => ImageRef | undefined = () => undefined,
 ): Line[] =>
-  groups.map((all) => {
-    // A whitespace-only item at either end of a line contributes nothing: a blank run between two columns that share a
-    // baseline would end the left line, and the paragraph joiner would add its own space. Between two letter items it
-    // stays. A line made only of blanks keeps them.
-    const group = trimBlankEnds(all);
-    const runs: TextRun[] = [];
-    const separators = group.map((_, index) => separatorBefore(group, index));
-    const hostSize = dominantSize(group.filter((item) => item.text.trim() !== ""));
-    const host = hostOf(group, hostSize);
-    const leadingCap = dropCapOf(group, hostSize);
-    for (const [index, item] of group.entries()) {
-      const bold = isBold(item) || item === leadingCap;
-      const italic = item.isItalic === true;
-      const sup = isRaisedCall(item, host, hostSize);
-      const separator = separators[index]!;
-      // A bitmap MARKER goes before its label, as a piece of its own; it replaces nothing, the next word stays whole.
-      // The space between them is the document's; it goes INTO the label's text rather than as a separate piece.
-      const before = markerBefore(item);
-      if (before !== undefined) runs.push({ text: EMPTY_MARKER_TEXT, isBold: false, marker: before });
-      // The item's pieces, each with the link it carries (`pdf-links.ts`); one piece when it carries none.
-      const pieces = linkPieces(item);
-      const href = pieces[0]!.href;
-      const last = runs[runs.length - 1];
-      if (before === undefined && last !== undefined && continuesRun(last, bold, italic, href, sup))
-        last.text += separator + pieces[0]!.text;
-      else {
-        const continuesLink = href === undefined || last?.href === href;
-        const lead = leadingSeparator(before !== undefined, sup, continuesLink, separator);
-        if (separator !== "" && lead === "" && before === undefined) {
-          if (last !== undefined && last.marker === undefined && last.href === undefined) last.text += separator;
-          else runs.push({ text: separator, isBold: false });
+  groups
+    .map((all) => {
+      // A whitespace-only item at either end of a line contributes nothing: a blank run between two columns that share a
+      // baseline would end the left line, and the paragraph joiner would add its own space. Between two letter items it
+      // stays. A line made only of blanks keeps them.
+      const group = trimBlankEnds(all);
+      const runs: TextRun[] = [];
+      const separators = group.map((_, index) => separatorBefore(group, index));
+      const hostSize = dominantSize(group.filter((item) => item.text.trim() !== ""));
+      const host = hostOf(group, hostSize);
+      const leadingCap = dropCapOf(group, hostSize);
+      for (const [index, item] of group.entries()) {
+        const bold = isBold(item) || item === leadingCap;
+        const italic = item.isItalic === true;
+        const sup = isRaisedCall(item, host, hostSize);
+        const separator = separators[index]!;
+        // A bitmap MARKER goes before its label, as a piece of its own; it replaces nothing, the next word stays whole.
+        // The space between them is the document's; it goes INTO the label's text rather than as a separate piece.
+        const before = markerBefore(item);
+        if (before !== undefined) runs.push({ text: EMPTY_MARKER_TEXT, isBold: false, marker: before });
+        // The item's pieces, each with the link it carries (`pdf-links.ts`); one piece when it carries none.
+        const pieces = linkPieces(item);
+        const href = pieces[0]!.href;
+        const last = runs[runs.length - 1];
+        if (before === undefined && last !== undefined && continuesRun(last, bold, italic, href, sup))
+          last.text += separator + pieces[0]!.text;
+        else {
+          const continuesLink = href === undefined || last?.href === href;
+          const lead = leadingSeparator(before !== undefined, sup, continuesLink, separator);
+          if (separator !== "" && lead === "" && before === undefined) {
+            if (last !== undefined && last.marker === undefined && last.href === undefined) last.text += separator;
+            else runs.push({ text: separator, isBold: false });
+          }
+          runs.push({
+            text: lead + pieces[0]!.text,
+            isBold: bold,
+            ...(italic ? { isItalic: italic } : {}),
+            ...(href !== undefined ? { href } : {}),
+            ...(sup ? { isSuperscript: sup } : {}),
+          });
         }
-        runs.push({
-          text: lead + pieces[0]!.text,
-          isBold: bold,
-          ...(italic ? { isItalic: italic } : {}),
-          ...(href !== undefined ? { href } : {}),
-          ...(sup ? { isSuperscript: sup } : {}),
-        });
+        for (const piece of pieces.slice(1))
+          runs.push({
+            text: piece.text,
+            isBold: bold,
+            ...(italic ? { isItalic: italic } : {}),
+            ...(piece.href !== undefined ? { href: piece.href } : {}),
+            ...(sup ? { isSuperscript: sup } : {}),
+          });
       }
-      for (const piece of pieces.slice(1))
-        runs.push({
-          text: piece.text,
-          isBold: bold,
-          ...(italic ? { isItalic: italic } : {}),
-          ...(piece.href !== undefined ? { href: piece.href } : {}),
-          ...(sup ? { isSuperscript: sup } : {}),
-        });
-    }
-    // THE EDGES ARE MEASURED ON THE INKED TEXT, never on blank filler items, whose width may cover ALL the visual space
-    // up to the next fragment: a line stopping short would be seen as full.
-    const inked = group.filter((item) => item.text.trim().length > 0);
-    const measured = inked.length > 0 ? inked : group;
-    const firstWordEstimate = estimateFirstWord(inked[0]);
-    const inner = innerGapOf(measured);
-    const byX = [...inked].sort((a, b) => a.x - b.x);
-    return {
-      y: all[0]!.y,
-      fontSize: dominantSize(measured),
-      text: group.map((item, index) => separators[index]! + item.text).join(""),
-      runs,
-      left: computeMinimum(measured, (item) => item.x),
-      right: computeMaximum(measured, (item) => item.x + item.width),
-      // The first word of THIS line: measured from its own left edge, never from the leftmost column at that height.
-      firstWordWidth: firstWordWidthAt(
-        all[0]!.y,
-        computeMinimum(measured, (item) => item.x),
-      ),
-      ...(firstWordEstimate !== undefined ? { firstWordEstimate } : {}),
-      maxInnerGap: inner.gap,
-      ...(inner.end !== undefined ? { valueStart: inner.end } : {}),
-      ...(byX.length >= 2 ? { lead: { text: byX[0]!.text, nextLeft: byX[1]!.x } } : {}),
-    };
-  });
+      // THE EDGES ARE MEASURED ON THE INKED TEXT, never on blank filler items, whose width may cover ALL the visual space
+      // up to the next fragment: a line stopping short would be seen as full.
+      const inked = group.filter((item) => item.text.trim().length > 0);
+      const measured = inked.length > 0 ? inked : group;
+      const firstWordEstimate = estimateFirstWord(inked[0]);
+      const inner = innerGapOf(measured);
+      const byX = [...inked].sort((a, b) => a.x - b.x);
+      return {
+        y: all[0]!.y,
+        fontSize: dominantSize(measured),
+        text: group.map((item, index) => separators[index]! + item.text).join(""),
+        runs,
+        left: computeMinimum(measured, (item) => item.x),
+        right: computeMaximum(measured, (item) => item.x + item.width),
+        // The first word of THIS line: measured from its own left edge, never from the leftmost column at that height.
+        firstWordWidth: firstWordWidthAt(
+          all[0]!.y,
+          computeMinimum(measured, (item) => item.x),
+        ),
+        ...(firstWordEstimate !== undefined ? { firstWordEstimate } : {}),
+        maxInnerGap: inner.gap,
+        ...(inner.end !== undefined ? { valueStart: inner.end } : {}),
+        ...(byX.length >= 2 ? { lead: { text: byX[0]!.text, nextLeft: byX[1]!.x } } : {}),
+      };
+    })
+    .map(settleSoftHyphens);
+
+/** The soft hyphen, U+00AD. */
+const SOFT_HYPHEN = String.fromCharCode(0xad);
+const SOFT_HYPHEN_AT_END = new RegExp(String.raw`${SOFT_HYPHEN}(\s*)$`, "u");
+const SOFT_HYPHENS = new RegExp(SOFT_HYPHEN, "gu");
+
+/**
+ * A SOFT HYPHEN THE DOCUMENT WRITES is invisible inside a line and goes; at the end of the line it is the hyphen of a cut
+ * word and becomes « - », which the page-flow join reads as any other (`layout/cut-word.ts#isCutAcrossLines`). Left as
+ * it was, it is the very character that join writes for a cut word (`CUT_MARK`), and the resolution of the document
+ * turned it into a visible hyphen in the middle of a line (06/12/2026, `a-quick-guide-to-the-4cs-map.pdf` p1:
+ * « 10--‐20 minutes » for the document's « 10-⟨U+00AD⟩‐20 »). Written limit: a table cell's text comes from the glyphs
+ * (`layout/cell-text.ts`), not from these lines, and keeps its soft hyphens.
+ */
+const settleSoftHyphens = (line: Line): Line => {
+  if (!line.text.includes(SOFT_HYPHEN)) return line;
+  const settle = (text: string, isLineEnd: boolean): string =>
+    (isLineEnd ? text.replace(SOFT_HYPHEN_AT_END, "-$1") : text).replace(SOFT_HYPHENS, "");
+  let lastInked = line.runs.length - 1;
+  while (lastInked >= 0 && line.runs[lastInked]!.text.trim().length === 0) lastInked -= 1;
+  return {
+    ...line,
+    text: settle(line.text, true),
+    runs: line.runs.map((run, index) => {
+      const text = settle(run.text, index === lastInked);
+      return text === run.text ? run : { ...run, text };
+    }),
+  };
+};
 
 /**
  * The first word's width, ESTIMATED by character count on the run that starts the line (see `Line.firstWordEstimate`,
