@@ -614,14 +614,22 @@ const renderRow = (
   const above = around?.title === undefined ? [] : toBlocks(around.title);
   const left = around?.left === undefined ? [] : toBlocks(around.left);
   const right = around?.right === undefined ? [] : toBlocks(around.right);
+  // The figures under the row are measured on the cells beside it too: a long third column beside two short ones holds
+  // the photo under them (`sd-5832532` p3: the iPad, then the page's footer).
+  const underRow = (): IRBlock[] =>
+    extras.figuresUnder([
+      ...(around?.left === undefined ? [] : [around.left]),
+      ...bands,
+      ...(around?.right === undefined ? [] : [around.right]),
+    ]);
   if (bands.length < 2) return [...left, ...above, ...bands.flatMap(toBlocks), ...right];
   const items =
     bandLayout === "items" || bandLayout === "item-cells"
       ? buildItemRows(bands, toBlocks, bandLayout === "item-cells")
       : undefined;
-  if (items !== undefined) return [...left, ...above, items, ...right, ...extras.figuresUnder(bands)];
+  if (items !== undefined) return [...left, ...above, items, ...right, ...underRow()];
   const contents = buildContentsRows(bands, toBlocks);
-  if (contents !== undefined) return [...left, ...above, ...contents, ...right, ...extras.figuresUnder(bands)];
+  if (contents !== undefined) return [...left, ...above, ...contents, ...right, ...underRow()];
   const read = bands.map((band) => renderFramedCell(band, toBlocks, extras));
   const cells = read.map(({ blocks }) => ({ blocks }));
   const title = liftZoneTitle(cells);
@@ -637,12 +645,7 @@ const renderRow = (
       ? [{ cells: [...leftCell, ...cells, ...rightCell] }]
       : [{ cells: [...leftCell, { blocks: above, colspan: cells.length }, ...rightCell] }, { cells }];
   const table: IRTable = { kind: "table", rows };
-  return [
-    ...(title === undefined ? [] : [title]),
-    table,
-    ...extras.figuresUnder(bands),
-    ...read.flatMap(({ below }) => below),
-  ];
+  return [...(title === undefined ? [] : [title]), table, ...underRow(), ...read.flatMap(({ below }) => below)];
 };
 
 /**
@@ -725,15 +728,17 @@ const CAPTION_GAP_SIZES = 2;
 /** Two sizes this close are one. */
 const SAME_SIZE_PT = 0.25;
 
-/** Whether a caption line's face stands apart from the body: every inked piece at another size, or every piece of its
- *  published paragraphs bold or italic (the paragraph builder knows the weight, a run does not). */
+/** Whether a caption line's face stands apart from the body: every inked piece at another size or in another font, or
+ *  every piece of its published paragraphs bold or italic (the paragraph builder knows the weight, a run does not). */
 const isFaceApart = (
   ink: readonly PdfTextRun[],
   line: PdfTextRun[],
-  bodySize: number,
+  body: { size: number; fontId: string | undefined },
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
 ): boolean => {
-  if (ink.every((run) => Math.abs(run.fontSize - bodySize) > SAME_SIZE_PT)) return true;
+  if (ink.every((run) => Math.abs(run.fontSize - body.size) > SAME_SIZE_PT)) return true;
+  // Another font than the body's (`sd-5832532` p3: StagSans-Book under a StagSans-Light body, same size, roman).
+  if (ink.every((run) => run.fontId !== undefined && run.fontId !== body.fontId)) return true;
   const inlines = toBlocks([line]).flatMap((block) => ("inlines" in block ? block.inlines : []));
   const inked = inlines.filter((inline) => (inline.text ?? "").trim() !== "");
   return (
@@ -745,7 +750,7 @@ const isFaceApart = (
 const findCaption = (
   anchor: ImageAnchor,
   items: readonly PdfTextRun[],
-  bodySize: number,
+  body: { size: number; fontId: string | undefined },
   floor: number,
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
 ): PdfTextRun[][] => {
@@ -772,7 +777,7 @@ const findCaption = (
     const size = computeMaximum(ink, (run) => run.fontSize);
     if (above - top > CAPTION_GAP_SIZES * size) break;
     if (ink.some((run) => run.x < xMin - overhang || run.x + run.width > xMax + overhang)) break;
-    if (!isFaceApart(ink, line, bodySize, toBlocks)) break;
+    if (!isFaceApart(ink, line, body, toBlocks)) break;
     caption.push(line);
     above = computeMinimum(ink, (run) => run.y);
   }
@@ -831,7 +836,12 @@ function findCaptions(
 ): { captions: Map<ImageAnchor, PdfTextRun[][]>; rest: PdfTextRun[] } {
   const charsBySize = new Map<number, number>();
   for (const run of ink) charsBySize.set(run.fontSize, (charsBySize.get(run.fontSize) ?? 0) + run.text.trim().length);
-  const bodySize = findBodySize(charsBySize) ?? 0;
+  const charsByFont = new Map<string | undefined, number>();
+  for (const run of ink) charsByFont.set(run.fontId, (charsByFont.get(run.fontId) ?? 0) + run.text.trim().length);
+  const body = {
+    size: findBodySize(charsBySize) ?? 0,
+    fontId: [...charsByFont].sort((a, b) => b[1] - a[1])[0]?.[0],
+  };
   // Highest image first, so that a fragment claimed by one caption is not offered to the next: it belongs to ONE caption.
   const claimed = new Set<PdfTextRun>();
   const captions = new Map<ImageAnchor, PdfTextRun[][]>();
@@ -839,7 +849,7 @@ function findCaptions(
     const own = findCaption(
       anchor,
       items.filter((run) => !claimed.has(run)),
-      bodySize,
+      body,
       findNextImageTop(anchor, anchors),
       toBlocks,
     );
@@ -897,11 +907,14 @@ function readColumnsWithImages(
   // A picture inside zones nested in a band (an article's photo beside the page's sidebar) leaves the table: it goes
   // under it, with its caption (the owner, 06/12/2026, newspaper `sd-2479793` p1: « sors la photo du table, ça sera
   // plus simple »).
-  const inZones = placed.filter((anchor) => !rows.outOfCells.has(anchor) && cellOfImage(zones, anchor) !== undefined);
-  const lifted = inZones.filter((anchor) => isInNestedZone(zones, anchor));
-  const inCells = inZones.filter((anchor) => !lifted.includes(anchor));
+  // A picture in such a band but in none of its cells (the iPad under two columns beside a long third, `sd-5832532` p3)
+  // leaves too.
+  const lifted = placed.filter((anchor) => !rows.outOfCells.has(anchor) && isInNestedZone(zones, anchor));
+  const inCells = placed.filter(
+    (anchor) => !rows.outOfCells.has(anchor) && !lifted.includes(anchor) && cellOfImage(zones, anchor) !== undefined,
+  );
   const partition = partitionByPlacement(
-    placed.filter((anchor) => !inZones.includes(anchor)),
+    placed.filter((anchor) => !lifted.includes(anchor) && !inCells.includes(anchor)),
     (a) => placementOf(a, cuts, left, right, ink),
   );
   const { spanning, within } = partition;

@@ -319,7 +319,47 @@ describe("the caption of a photo out of the table: under it, within its width, i
     expect(read(lines).at(-1)).toBe("table(image)");
   });
 
+  it("a roman line of the body's size in another font than the body's is a caption (`sd-5832532` p3: StagSans-Book under a StagSans-Light body)", () => {
+    // Failure value: "table(image)" (only weight, slant and size told a caption apart).
+    expect(read([line("UC contacts on iPad", 330, 590, 90, { fontId: "book" })]).at(-1)).toBe(
+      "table(image+UC contacts on iPad)",
+    );
+  });
+
   it("a roman line of the body's size is no caption", () => {
     expect(read([line("Joëlle Kuntz, marraine", 330, 590, 90)]).at(-1)).toBe("table(image)");
+  });
+});
+
+describe("a photo under the columns of a band, in no cell, leaves with its caption under the table (06/12/2026, `sd-5832532` p3)", () => {
+  it("the iPad under the two left columns, beside the long right one: under the table, its caption under it", () => {
+    const small = (text: string, x: number, y: number, width: number) =>
+      ({ text, x, y, width, height: 8, fontSize: 8 }) as never;
+    const page = [
+      ...[0, 1, 2, 3].flatMap((line) => [
+        run(`A${String(line)} the first column goes on`, 40, 740 - line * 12, 150),
+        run(`B${String(line)} the second column goes on`, 210, 740 - line * 12, 150),
+      ]),
+      ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((line) =>
+        run(`C${String(line)} the third column`, 400, 740 - line * 12, 150),
+      ),
+      small("UC contacts on iPad", 40, 590, 120),
+      run("OpenScape Mobile Pro V10", 440, 40, 80),
+    ];
+    const ipad = {
+      top: 690,
+      bottom: 600,
+      xMin: 40,
+      xMax: 360,
+      blocks: [{ kind: "image" as const, ref: { sha256: "ipad", mimeType: "image/png" } }],
+    };
+    const plan = createPagePlanReader({
+      cut: 385,
+      all: [385],
+      zones: [{ top: 748, bottom: 580, cuts: [385], inner: [[{ top: 748, bottom: 700, cuts: [200] }], undefined] }],
+    });
+    const out = labels(readPageWithImages(page, [ipad], plan, { layout: "rows" }, toBlocks));
+    // Failure value: the photo last, after its caption read as text; then after the page's footer.
+    expect(out.slice(-2)).toEqual(["table(image+UC contacts on iPad)", "OpenScape Mobile Pro V10"]);
   });
 });

@@ -36,6 +36,7 @@
 import { withSides, type Obstacle } from "./column-sides";
 import { extended, withoutTwins, type Channel, type Slice } from "./column-reach";
 import { OutOfWork, spend, type Budget } from "./column-work";
+import { endAtHorizontals } from "./column-ends";
 import { whiteColumns, withWhites, type WhiteLine } from "./column-whites";
 
 export interface ColumnBox {
@@ -420,7 +421,12 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
     // The big whites (`./column-whites.ts`): where no line of the full-width search stands, or over the pieces it broke
     // a gutter into (`withWhites`); not the joints: a white keeps only the lines right of it that start together, which
     // no river of justified spaces does.
-    const all = withWhites(columns, bigWhites([...texts, ...drawn, ...blocks], corridors, page, emPt), emPt);
+    // Each line then ends at the first horizontal white of its columns (`./column-ends.ts`).
+    const all = endAtHorizontals(
+      withWhites(columns, bigWhites([...texts, ...drawn, ...blocks], corridors, page, emPt), emPt),
+      [...texts, ...drawn, ...blocks],
+      emPt,
+    );
     return { corridors, columns: all, work: MAX_COLUMN_WORK - budget.left };
   } catch (error) {
     if (error instanceof OutOfWork) return NONE;
