@@ -36,6 +36,7 @@
 import { withSides, type Obstacle } from "./column-sides";
 import { extended, withoutTwins, type Channel, type Slice } from "./column-reach";
 import { OutOfWork, spend, type Budget } from "./column-work";
+import { whiteColumns, type WhiteLine } from "./column-whites";
 
 export interface ColumnBox {
   xMin: number;
@@ -317,6 +318,21 @@ function findChannels(
   return [...done, ...open.values()];
 }
 
+/** The big whites on their own work bound: past it there are none, and the full-width search's lines stand. */
+function bigWhites(
+  obstacles: readonly Obstacle[],
+  corridors: readonly Corridor[],
+  page: ColumnBox,
+  emPt: number,
+): WhiteLine[] {
+  try {
+    return whiteColumns(obstacles, corridors, page, emPt, { left: MAX_COLUMN_WORK });
+  } catch (error) {
+    if (error instanceof OutOfWork) return [];
+    throw error;
+  }
+}
+
 /** The corridors and column lines of one page. A page past the bounds, or with no text, has none. */
 export function findPageColumns(input: ColumnsInput): PageColumns {
   const { page } = input;
@@ -401,7 +417,17 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
       top,
       bottom,
     }));
-    return { corridors, columns, work: MAX_COLUMN_WORK - budget.left };
+    // The big whites, where no line of the full-width search stands (`./column-whites.ts`); not the joints: a white
+    // keeps only the lines right of it that start together, which no river of justified spaces does.
+    const whites = bigWhites([...texts, ...drawn, ...blocks], corridors, page, emPt).filter(
+      (white) =>
+        !columns.some(
+          (line) =>
+            line.bottom < white.top && white.bottom < line.top && Math.abs(line.x - white.x) <= emPt + white.width / 2,
+        ),
+    );
+    const all = [...columns, ...whites.map(({ x, top, bottom }) => ({ x, top, bottom }))].sort(byX);
+    return { corridors, columns: all, work: MAX_COLUMN_WORK - budget.left };
   } catch (error) {
     if (error instanceof OutOfWork) return NONE;
     throw error;
