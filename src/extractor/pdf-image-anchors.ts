@@ -17,7 +17,7 @@ import { findBodySize } from "../layout/heading-sizes";
 import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
 import { findAsideFigures } from "./pdf-aside-figures";
 import { buildContentsRows } from "./pdf-contents-rows";
-import { addPictureCells, cellOfImage, cellOfLines, isSameCell, pictureRows } from "./pdf-zone-images";
+import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "./pdf-zone-images";
 import type { ReadSegment } from "./pdf-bands";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "./pdf-line-breaks";
@@ -297,6 +297,16 @@ interface RowExtras {
   readonly figuresUnder: (bands: readonly PdfTextRun[][][]) => IRBlock[];
   /** The declared zone a band was read in (`pdf-zone-images.ts#cellOfLines`); undefined on a page without zones. */
   readonly zoneOf?: (band: PdfTextRun[][]) => number | undefined;
+  /** The images that take a cell across some of these bands, `from` to `to` (`pdf-zone-images.ts#imageSpan`), highest
+   *  first; `figure` gives the image and its caption, and marks it placed. */
+  readonly spanned?: (bands: readonly PdfTextRun[][][]) => SpannedFigure[];
+}
+
+interface SpannedFigure {
+  readonly from: number;
+  readonly to: number;
+  readonly bottom: number;
+  readonly figure: () => IRBlock[];
 }
 
 /** What the figures of a column table need: the cuts and the band centres of the page, the overflowing images still to
@@ -368,22 +378,64 @@ function renderBands(
 interface BandRun<T> {
   readonly column: boolean;
   readonly bands: T[][][];
+  /** The lines over the run's columns (`ReadSegment.capsColumns`): the first row of its table, across all its cells. */
+  title?: T[][];
+  /** The blocks beside the run's columns (`ReadSegment.besideColumns`): a cell on that side, down all the rows. */
+  left?: T[][];
+  right?: T[][];
 }
 
-/** The segments in runs: neighbouring column bands together, every full-width block on its own. */
+/** The segments in runs: neighbouring column bands together, every full-width block on its own; the title over some
+ *  columns and the blocks beside them go with them. */
 const groupBandRuns = <T>(segments: readonly ReadSegment<T>[]): BandRun<T>[] => {
   const runs: BandRun<T>[] = [];
+  let title: T[][] | undefined;
+  let left: T[][] | undefined;
+  const flush = (): void => {
+    if (left !== undefined) runs.push({ column: false, bands: [left] });
+    if (title !== undefined) runs.push({ column: false, bands: [title] });
+    left = undefined;
+    title = undefined;
+  };
   for (const segment of segments) {
     const last = runs[runs.length - 1];
-    if (last !== undefined && last.column && segment.isColumn) last.bands.push(segment.lines);
-    else runs.push({ column: segment.isColumn, bands: [segment.lines] });
+    if (segment.besideColumns === "left") {
+      flush();
+      left = segment.lines;
+    } else if (segment.besideColumns === "right") {
+      flush();
+      if (last !== undefined && last.column && last.right === undefined) last.right = segment.lines;
+      else runs.push({ column: false, bands: [segment.lines] });
+    } else if (segment.capsColumns === true) {
+      if (title !== undefined) runs.push({ column: false, bands: [title] });
+      title = segment.lines;
+    } else if (segment.isColumn && (title !== undefined || left !== undefined)) {
+      runs.push({
+        column: true,
+        bands: [segment.lines],
+        ...(title === undefined ? {} : { title }),
+        ...(left === undefined ? {} : { left }),
+      });
+      title = undefined;
+      left = undefined;
+    } else if (last !== undefined && last.column && segment.isColumn && last.right === undefined)
+      last.bands.push(segment.lines);
+    else {
+      flush();
+      runs.push({ column: segment.isColumn, bands: [segment.lines] });
+    }
   }
+  flush();
   return runs;
 };
 
-/** The blocks of a run read as prose, band after band. */
-const renderFlatRun = (run: BandRun<PdfTextRun>, toBlocks: (segment: PdfTextRun[][]) => IRBlock[]): IRBlock[] =>
-  run.bands.flatMap(toBlocks);
+/** The blocks of a run read as prose, its title first, then band after band. */
+const renderFlatRun = (run: BandRun<PdfTextRun>, toBlocks: (segment: PdfTextRun[][]) => IRBlock[]): IRBlock[] => [
+  ...(run.left === undefined ? [] : toBlocks(run.left)),
+  ...(run.title === undefined ? [] : toBlocks(run.title)),
+  ...run.bands.flatMap(toBlocks),
+  ...(run.right === undefined ? [] : toBlocks(run.right)),
+];
 
 /**
  * THE BLOCKS OF ONE CELL, AND THE BOXED BLOCKS THAT LEAVE IT. The lines a drawn frame holds (`splitFramed`) become a
@@ -526,8 +578,8 @@ const rowBlocks = (
     for (const fragment of lines.flat()) if (fragment.text.trim().length > 0 && fragment.x < left) left = fragment.x;
     return cuts.filter((cut) => cut <= left).length;
   };
-  return groupIntoRows(run.bands, findColumn, extras.zoneOf).flatMap((bands) =>
-    renderRow(bands, toBlocks, extras, bandLayout),
+  return groupIntoRows(run.bands, findColumn, extras.zoneOf).flatMap((bands, row) =>
+    renderRow(bands, toBlocks, extras, bandLayout, row === 0 ? run : undefined),
   );
 };
 
@@ -567,27 +619,66 @@ const renderRow = (
   toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
   extras: RowExtras,
   bandLayout: BandLayout,
+  around?: Pick<BandRun<PdfTextRun>, "title" | "left" | "right">,
 ): IRBlock[] => {
-  if (bands.length < 2) return bands.flatMap(toBlocks);
+  const above = around?.title === undefined ? [] : toBlocks(around.title);
+  const left = around?.left === undefined ? [] : toBlocks(around.left);
+  const right = around?.right === undefined ? [] : toBlocks(around.right);
+  // The figures under the row are measured on the cells beside it too: a long third column beside two short ones holds
+  // the photo under them (`sd-5832532` p3: the iPad, then the page's footer).
+  const underRow = (): IRBlock[] =>
+    extras.figuresUnder([
+      ...(around?.left === undefined ? [] : [around.left]),
+      ...bands,
+      ...(around?.right === undefined ? [] : [around.right]),
+    ]);
+  if (bands.length < 2) return [...left, ...above, ...bands.flatMap(toBlocks), ...right];
   const items =
     bandLayout === "items" || bandLayout === "item-cells"
       ? buildItemRows(bands, toBlocks, bandLayout === "item-cells")
       : undefined;
-  if (items !== undefined) return [items, ...extras.figuresUnder(bands)];
+  if (items !== undefined) return [...left, ...above, items, ...right, ...underRow()];
   const contents = buildContentsRows(bands, toBlocks);
-  if (contents !== undefined) return [...contents, ...extras.figuresUnder(bands)];
-  const read = bands.map((band) => renderFramedCell(band, toBlocks, extras));
-  const cells = read.map(({ blocks }) => ({ blocks }));
+  if (contents !== undefined) return [...left, ...above, ...contents, ...right, ...underRow()];
+  // An image over more than half of two or more columns: a row of its own under them, one cell across them (the owner,
+  // 06/12/2026); the lines under it in those columns make a third row. One such image per row: a second one goes under
+  // the table (`figuresUnder`).
+  const span = extras.spanned?.(bands)[0];
+  const isSpanned = (index: number): boolean => span !== undefined && index >= span.from && index <= span.to;
+  const isUnder = (line: readonly PdfTextRun[]): boolean =>
+    span !== undefined && line.every((run) => run.y + run.height <= span.bottom + 1);
+  const read = bands.map((band, index) =>
+    renderFramedCell(isSpanned(index) ? band.filter((line) => !isUnder(line)) : band, toBlocks, extras),
+  );
+  const under = span === undefined ? [] : bands.slice(span.from, span.to + 1).map((band) => band.filter(isUnder));
+  const hasUnder = under.some((lines) => lines.length > 0);
+  const depth = span === undefined ? 1 : hasUnder ? 3 : 2;
+  const cells = read.map(({ blocks }, index) => ({
+    blocks,
+    ...(depth > 1 && !isSpanned(index) ? { rowspan: depth } : {}),
+  }));
+  const spanRows =
+    span === undefined
+      ? []
+      : [
+          { cells: [{ blocks: span.figure(), colspan: span.to - span.from + 1 }] },
+          ...(hasUnder ? [{ cells: under.map((lines) => ({ blocks: toBlocks(lines) })) }] : []),
+        ];
   const title = liftZoneTitle(cells);
   // The figures that overflow a column of this row FOLLOW its table (`figuresUnder`), then the boxed blocks that left
   // their cell (`below`), cell after cell, each in its reading order.
-  const table: IRTable = { kind: "table", rows: [{ cells }] };
-  return [
-    ...(title === undefined ? [] : [title]),
-    table,
-    ...extras.figuresUnder(bands),
-    ...read.flatMap(({ below }) => below),
-  ];
+  // The title over the columns: one cell across them, above them; a block beside them: one cell on its side, down both
+  // rows (the newspaper's editorial left of its article, under the masthead's height, owner 06/12/2026).
+  const sideDepth = depth + (above.length === 0 ? 0 : 1);
+  const side = sideDepth === 1 ? {} : { rowspan: sideDepth };
+  const leftCell = left.length === 0 ? [] : [{ blocks: left, ...side }];
+  const rightCell = right.length === 0 ? [] : [{ blocks: right, ...side }];
+  const rows =
+    above.length === 0
+      ? [{ cells: [...leftCell, ...cells, ...rightCell] }, ...spanRows]
+      : [{ cells: [...leftCell, { blocks: above, colspan: cells.length }, ...rightCell] }, { cells }, ...spanRows];
+  const table: IRTable = { kind: "table", rows };
+  return [...(title === undefined ? [] : [title]), table, ...underRow(), ...read.flatMap(({ below }) => below)];
 };
 
 /**
@@ -657,36 +748,73 @@ const filterInked = (lines: readonly (readonly PdfTextRun[])[]): PdfTextRun[] =>
  *  past the photo's edge but runs on to 47 %, and the column before it starts far before the left edge. */
 export const MAX_CAPTION_OVERHANG_RATIO = 0.02;
 
-/** The caption of a lifted image: the FRAGMENTS under its bottom edge and within its width (`MAX_CAPTION_OVERHANG_RATIO`)
- *  — not the page's lines, which would weld the caption to the neighbouring column at the same height — grouped into
- *  lines, nearest first, smaller than the body, up to the first line that is not. A fragment stands no lower than `floor`:
- *  the top of the next image under this one (two stacked images with no body line between them: the upper one would
- *  otherwise swallow the lower one's caption, and the words would come out twice). */
+/** THE CAPTION OF A LIFTED IMAGE (the owner, 06/12/2026): the lines right under it, each WHOLE within its width
+ *  (`MAX_CAPTION_OVERHANG_RATIO`), in a face apart from the body — another size, or every piece bold or italic — nearest
+ *  first, up to the first line that is not. Left, centred or right: no alignment is asked (the owner withdrew it the same
+ *  day, `sd-5832532` p1 centres its caption). Starting value to calibrate:
+ *   `CAPTION_GAP_SIZES` 2  between the image and the caption, and between two of its lines, in sizes
+ *  Before 06/12/2026 it took every fragment within the width smaller than the body, and only stopped at a line of the
+ *  body's size: under the portrait of a sidebar set in 8.5 pt beside a 9 pt body, it went down the whole page and took
+ *  each short word that fitted the portrait's width (`sd-2479793` p1). A fragment stands no lower than `floor`: the top
+ *  of the next image under this one (two stacked images: the upper one would otherwise swallow the lower one's caption). */
+const CAPTION_GAP_SIZES = 2;
+/** Two sizes this close are one. */
+const SAME_SIZE_PT = 0.25;
+
+/** Whether a caption line's face stands apart from the body: every inked piece at another size or in another font, or
+ *  every piece of its published paragraphs bold or italic (the paragraph builder knows the weight, a run does not). */
+const isFaceApart = (
+  ink: readonly PdfTextRun[],
+  line: PdfTextRun[],
+  body: { size: number; fontId: string | undefined },
+  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
+): boolean => {
+  if (ink.every((run) => Math.abs(run.fontSize - body.size) > SAME_SIZE_PT)) return true;
+  // Another font than the body's (`sd-5832532` p3: StagSans-Book under a StagSans-Light body, same size, roman).
+  if (ink.every((run) => run.fontId !== undefined && run.fontId !== body.fontId)) return true;
+  const inlines = toBlocks([line]).flatMap((block) => ("inlines" in block ? block.inlines : []));
+  const inked = inlines.filter((inline) => (inline.text ?? "").trim() !== "");
+  return (
+    inked.length > 0 &&
+    inked.every((inline) => inline.marks?.some((mark) => mark === "strong" || mark === "em") === true)
+  );
+};
+
 const findCaption = (
   anchor: ImageAnchor,
   items: readonly PdfTextRun[],
-  bodySize: number,
+  body: { size: number; fontId: string | undefined },
   floor: number,
+  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
 ): PdfTextRun[][] => {
   if (anchor.bottom === undefined || anchor.xMax === undefined) return [];
   const [bottom, xMin, xMax] = [anchor.bottom, anchor.xMin, anchor.xMax];
   const overhang = (xMax - xMin) * MAX_CAPTION_OVERHANG_RATIO;
+  // Every fragment under the image that meets its width: a line that runs past an edge must be seen whole to be refused.
+  // Its width itself, not the overhang: a fragment that starts past the image's edge is the next column's, on the same
+  // height (`sd-2479793` p1: the right column 4 pt past the photo, its line made the caption's first line overrun).
   const fragments = items.filter(
     (run) =>
       run.text.trim() !== "" &&
       run.y >= floor &&
       run.y + run.height <= bottom + run.fontSize &&
-      run.x >= xMin - overhang &&
-      run.x + run.width <= xMax + overhang,
+      run.x < xMax &&
+      run.x + run.width > xMin,
   );
   const under = groupItemsIntoLines(fragments)
     .map((line) => ({ line, ink: filterInked([line]) }))
     .filter(({ ink }) => ink.length > 0)
     .sort((first, second) => second.ink[0]!.y - first.ink[0]!.y);
   const caption: PdfTextRun[][] = [];
+  let above = bottom;
   for (const { line, ink } of under) {
-    if (ink.some((run) => run.fontSize >= bodySize)) break;
+    const top = computeMaximum(ink, (run) => run.y + run.height);
+    const size = computeMaximum(ink, (run) => run.fontSize);
+    if (above - top > CAPTION_GAP_SIZES * size) break;
+    if (ink.some((run) => run.x < xMin - overhang || run.x + run.width > xMax + overhang)) break;
+    if (!isFaceApart(ink, line, body, toBlocks)) break;
     caption.push(line);
+    above = computeMinimum(ink, (run) => run.y);
   }
   return caption;
 };
@@ -739,10 +867,16 @@ function findCaptions(
   anchors: readonly ImageAnchor[],
   overflowing: readonly ImageAnchor[],
   ink: readonly PdfTextRun[],
+  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
 ): { captions: Map<ImageAnchor, PdfTextRun[][]>; rest: PdfTextRun[] } {
   const charsBySize = new Map<number, number>();
   for (const run of ink) charsBySize.set(run.fontSize, (charsBySize.get(run.fontSize) ?? 0) + run.text.trim().length);
-  const bodySize = findBodySize(charsBySize) ?? 0;
+  const charsByFont = new Map<string | undefined, number>();
+  for (const run of ink) charsByFont.set(run.fontId, (charsByFont.get(run.fontId) ?? 0) + run.text.trim().length);
+  const body = {
+    size: findBodySize(charsBySize) ?? 0,
+    fontId: [...charsByFont].sort((a, b) => b[1] - a[1])[0]?.[0],
+  };
   // Highest image first, so that a fragment claimed by one caption is not offered to the next: it belongs to ONE caption.
   const claimed = new Set<PdfTextRun>();
   const captions = new Map<ImageAnchor, PdfTextRun[][]>();
@@ -750,8 +884,9 @@ function findCaptions(
     const own = findCaption(
       anchor,
       items.filter((run) => !claimed.has(run)),
-      bodySize,
+      body,
       findNextImageTop(anchor, anchors),
+      toBlocks,
     );
     for (const run of own.flat()) claimed.add(run);
     captions.set(anchor, own);
@@ -804,13 +939,32 @@ function readColumnsWithImages(
   // The pictures of a zone without text are placed page-wide, side by side in one row (`pictureRows`).
   const rows = pictureRows(zones, anchors, items);
   const placed = rows.anchors;
-  const inCells = placed.filter((anchor) => !rows.outOfCells.has(anchor) && cellOfImage(zones, anchor) !== undefined);
-  const { spanning, overflowing, within } = partitionByPlacement(
-    placed.filter((anchor) => !inCells.includes(anchor)),
+  // A picture inside zones nested in a band (an article's photo beside the page's sidebar) leaves the table: it goes
+  // under it, with its caption (the owner, 06/12/2026, newspaper `sd-2479793` p1: « sors la photo du table, ça sera
+  // plus simple »).
+  // A picture in such a band but in none of its cells (the iPad under two columns beside a long third, `sd-5832532` p3)
+  // leaves too.
+  // Where it stands against the columns decides (`imageSpan`): in its cell, in a cell across columns, or out.
+  const spans = new Map<ImageAnchor, { zone: number; first: number; last: number }>();
+  const lifted = placed.filter((anchor) => {
+    if (rows.outOfCells.has(anchor)) return false;
+    const where = imageSpan(zones, anchor, left, right);
+    if (where.kind === "span") spans.set(anchor, where);
+    return where.kind !== "cell";
+  });
+  const liftedSet = new Set(lifted);
+  const inCells = placed.filter(
+    (anchor) => !rows.outOfCells.has(anchor) && !liftedSet.has(anchor) && cellOfImage(zones, anchor) !== undefined,
+  );
+  const inCellsSet = new Set(inCells);
+  const partition = partitionByPlacement(
+    placed.filter((anchor) => !liftedSet.has(anchor) && !inCellsSet.has(anchor)),
     (a) => placementOf(a, cuts, left, right, ink),
   );
+  const { spanning, within } = partition;
+  const overflowing = [...partition.overflowing, ...lifted];
 
-  const { captions, rest } = findCaptions(items, placed, overflowing, ink);
+  const { captions, rest } = findCaptions(items, placed, overflowing, ink, toBlocks);
 
   const emitted = new Set<ImageAnchor>();
   /** The empty bands standing for a zone cell that holds only pictures, and those pictures. */
@@ -843,6 +997,21 @@ function readColumnsWithImages(
         }
       : {}),
     frames: rendering.frames ?? [],
+    spanned: (bands) => {
+      const cells = bands.map((band) => cellOfLines(zones, band));
+      return [...spans]
+        .filter(([anchor]) => !emitted.has(anchor) && anchor.bottom !== undefined)
+        .sort(([first], [second]) => second.top - first.top)
+        .flatMap(([anchor, span]) => {
+          const columns = cells.flatMap((cell, index) =>
+            cell?.zone === span.zone && cell.band >= span.first && cell.band <= span.last ? [index] : [],
+          );
+          const from = columns[0];
+          const to = columns.at(-1);
+          const isWhole = from !== undefined && to !== undefined && to > from && columns.length === to - from + 1;
+          return isWhole ? [{ from, to, bottom: anchor.bottom!, figure: () => figureBlocks(anchor) }] : [];
+        });
+    },
     figuresUnder: (bands) =>
       figuresUnder(bands, {
         cuts,

@@ -6,6 +6,7 @@
  *  the image among the lines of its cell (`pdf-image-anchors.ts`). */
 
 import type { DeclaredZone, ReadSegment } from "./pdf-bands";
+import { cutAt } from "./pdf-zone-tree";
 import type { ImageAnchor } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
 
@@ -15,18 +16,135 @@ export interface ZoneCell {
   band: number;
 }
 
-const bandAt = (zone: DeclaredZone, x: number): number => zone.cuts.filter((cut) => x >= cut).length;
+/** A zone with no zone inside it, and the width it covers (the whole page when it was not inside a band). */
+interface Leaf extends DeclaredZone {
+  xMin: number;
+  xMax: number;
+}
 
-const zoneAt = (zones: readonly DeclaredZone[], y: number): number =>
-  zones.findIndex((zone) => y <= zone.top && y >= zone.bottom);
+/** The leaves of a page's zones, computed once per zone list: every image and every band asked for them again (review
+ *  of 06/12/2026). */
+const leafCache = new WeakMap<readonly DeclaredZone[], Leaf[]>();
+const leavesOf = (zones: readonly DeclaredZone[]): Leaf[] => {
+  let leaves = leafCache.get(zones);
+  if (leaves === undefined) {
+    leaves = leafZones(zones);
+    leafCache.set(zones, leaves);
+  }
+  return leaves;
+};
+
+/** The zones of a tree (`./pdf-zone-tree.ts`) whose cells hold no zone, in reading order: a band that holds zones gives
+ *  their leaves, a band beside it (a sidebar) a zone of one cell. A flat list gives itself. The cells of an image and of
+ *  a band of lines are those of the leaves: on the newspaper `sd-2479793` p1, the photo goes to the article's middle
+ *  column (06/12/2026), not to the whole article's band. */
+export function leafZones(zones: readonly DeclaredZone[], xMin = -Infinity, xMax = Infinity): Leaf[] {
+  return zones.flatMap((zone) => {
+    if (zone.inner === undefined) return [{ ...zone, xMin, xMax }];
+    const edges = [xMin, ...zone.cuts, xMax];
+    return edges.slice(1).flatMap((right, band) => {
+      const inner = zone.inner?.[band];
+      const left = edges[band]!;
+      return inner === undefined
+        ? [{ top: zone.top, bottom: zone.bottom, cuts: [], xMin: left, xMax: right }]
+        : leafZones(inner, left, right);
+    });
+  });
+}
+
+const bandAt = (zone: DeclaredZone, x: number, y: number): number =>
+  zone.cuts.filter((cut, index) => {
+    const steps = zone.steps?.[index];
+    return x >= (steps === undefined ? cut : cutAt(steps, y));
+  }).length;
+
+const zoneAt = (zones: readonly Leaf[], x: number, y: number): number =>
+  zones.findIndex((zone) => y <= zone.top && y >= zone.bottom && x >= zone.xMin && x < zone.xMax);
+
+/** Whether an image stands in a band that holds zones (an article's columns beside the page's sidebar), not in a band
+ *  of its own (the sidebar's portrait). */
+export function isInNestedZone(zones: readonly DeclaredZone[], anchor: ImageAnchor): boolean {
+  const centreY = anchor.bottom === undefined ? anchor.top : (anchor.top + anchor.bottom) / 2;
+  const centreX = anchor.xMax === undefined ? anchor.xMin : (anchor.xMin + anchor.xMax) / 2;
+  const zone = zones.find((candidate) => centreY <= candidate.top && centreY >= candidate.bottom);
+  return zone?.inner?.[bandAt(zone, centreX, centreY)] !== undefined;
+}
+
+/** Starting value to calibrate: a column an image covers by less than this share is not touched (an image's edge a few
+ *  points past a gutter). Measured 06/12/2026: the photo of `sd-2479793` p1 runs 26 % into the columns under it, the
+ *  iPad of `sd-5832532` p3 0 % into the third column. */
+const TOUCHED_SHARE = 0.1;
+/** The owner's rule (06/12/2026): an image over more than half of the width of a further column takes a cell across it. */
+const SPANNED_SHARE = 0.5;
+
+/** Where an image of a band that holds zones goes, by the share of EACH column it covers (the owner, 06/12/2026):
+ *  - `cell`: it touches one column only, whatever its width;
+ *  - `span`: it covers more than half of two columns or more: a cell across those, `first` to `last` of the columns of
+ *    leaf `zone`, a smaller spill into another column ignored (the iPad of `sd-5832532` p3 under its two left columns);
+ *  - `out`: it covers more than half of one column only and spills into another, where no cell fits: under the table,
+ *    with its caption (`sd-2479793` p1, the owner's example of a straddle: within one column beside it, about 26 % of
+ *    each further column under it).
+ *  The columns are judged where the image stands, then under it, down to its leaf's foot: a gutter that steps counts at
+ *  each of its pieces. An image in no leaf is judged on the leaf right above it; none: `out`.
+ *  `left` and `right` close the page's outer columns (the edges of its ink). */
+export type ImageSpan =
+  { kind: "cell" } | { kind: "out" } | { kind: "span"; zone: number; first: number; last: number };
+
+export function imageSpan(zones: readonly DeclaredZone[], anchor: ImageAnchor, left: number, right: number): ImageSpan {
+  if (!isInNestedZone(zones, anchor)) return { kind: "cell" };
+  const leaves = leavesOf(zones);
+  const bottom = anchor.bottom ?? anchor.top;
+  const centreY = (anchor.top + bottom) / 2;
+  const xMax = anchor.xMax ?? anchor.xMin;
+  const centreX = (anchor.xMin + xMax) / 2;
+  const holding = zoneAt(leaves, centreX, centreY);
+  const zone = holding >= 0 ? holding : leafAbove(leaves, centreX, anchor.top);
+  const leaf = leaves[zone];
+  if (leaf === undefined) return { kind: "out" };
+  const clamp = (y: number): number => Math.min(leaf.top, Math.max(leaf.bottom, y));
+  const pieces = leaf.steps?.flatMap((steps) => steps ?? []) ?? [];
+  const heights = [
+    clamp(centreY),
+    ...pieces.filter((piece) => piece.bottom < anchor.top).map((piece) => clamp((piece.top + piece.bottom) / 2)),
+  ];
+  let span: ImageSpan = { kind: "cell" };
+  for (const y of heights) {
+    const cuts = leaf.cuts.map((cut, index) => {
+      const steps = leaf.steps?.[index];
+      return steps === undefined ? cut : cutAt(steps, y);
+    });
+    const edges = [Math.max(leaf.xMin, left), ...cuts, Math.min(leaf.xMax, right)];
+    const shares = edges.slice(1).map((edge, column) => {
+      const from = edges[column]!;
+      return edge > from ? Math.max(0, Math.min(edge, xMax) - Math.max(from, anchor.xMin)) / (edge - from) : 0;
+    });
+    const touched = shares.flatMap((share, column) => (share >= TOUCHED_SHARE ? [column] : []));
+    if (touched.length <= 1) continue;
+    const covered = touched.filter((column) => shares[column]! > SPANNED_SHARE);
+    if (covered.length <= 1) return { kind: "out" };
+    if (span.kind === "cell") span = { kind: "span", zone, first: covered[0]!, last: covered.at(-1)! };
+  }
+  return span;
+}
+
+/** The leaf right above a point: its columns cover the point's x, its foot is the nearest above `top`. */
+const leafAbove = (leaves: readonly Leaf[], x: number, top: number): number => {
+  let found = -1;
+  leaves.forEach((leaf, index) => {
+    const isAbove = leaf.xMin <= x && leaf.xMax >= x && leaf.bottom >= top;
+    if (isAbove && (found < 0 || leaf.bottom < leaves[found]!.bottom)) found = index;
+  });
+  return found;
+};
 
 /** The cell of an image, by its centre; `undefined` outside every zone (it then keeps the page-wide placement). */
 export function cellOfImage(zones: readonly DeclaredZone[], anchor: ImageAnchor): ZoneCell | undefined {
+  const leaves = leavesOf(zones);
   const centreY = anchor.bottom === undefined ? anchor.top : (anchor.top + anchor.bottom) / 2;
-  const zone = zoneAt(zones, centreY);
-  if (zone < 0) return undefined;
   const centreX = anchor.xMax === undefined ? anchor.xMin : (anchor.xMin + anchor.xMax) / 2;
-  return { zone, band: bandAt(zones[zone]!, centreX) };
+  const zone = zoneAt(leaves, centreX, centreY);
+  if (zone < 0) return undefined;
+  return { zone, band: bandAt(leaves[zone]!, centreX, centreY) };
 }
 
 /** The cell a band of lines was read in (`pdf-bands.ts#readingZones`), from its first inked run; `undefined` for
@@ -37,9 +155,11 @@ export function cellOfLines(
 ): ZoneCell | undefined {
   const first = lines.flat().find((run) => run.text.trim() !== "");
   if (first === undefined) return undefined;
-  const zone = zoneAt(zones, first.y);
+  const leaves = leavesOf(zones);
+  const centreX = first.x + first.width / 2;
+  const zone = zoneAt(leaves, centreX, first.y);
   if (zone < 0) return undefined;
-  return { zone, band: bandAt(zones[zone]!, first.x + first.width / 2) };
+  return { zone, band: bandAt(leaves[zone]!, centreX, first.y) };
 }
 
 export const isSameCell = (a: ZoneCell | undefined, b: ZoneCell | undefined): boolean =>
@@ -60,7 +180,7 @@ export function addPictureCells(
   const cells = segments.map((segment) => (segment.isColumn ? cellOfLines(zones, segment.lines) : undefined));
   let out = [...segments];
   let outCells = [...cells];
-  zones.forEach((_, zone) => {
+  leavesOf(zones).forEach((_, zone) => {
     const at = outCells.findIndex((cell) => cell?.zone === zone);
     if (at < 0) return;
     const written = new Set(outCells.flatMap((cell) => (cell?.zone === zone ? [cell.band] : [])));
@@ -102,8 +222,15 @@ export function pictureRows(
 ): { anchors: ImageAnchor[]; outOfCells: Set<ImageAnchor> } {
   const outOfCells = new Set<ImageAnchor>();
   let placed = [...anchors];
-  zones.forEach((zone, index) => {
-    const hasText = items.some((run) => run.text.trim() !== "" && run.y <= zone.top && run.y >= zone.bottom);
+  leavesOf(zones).forEach((zone, index) => {
+    const hasText = items.some(
+      (run) =>
+        run.text.trim() !== "" &&
+        run.y <= zone.top &&
+        run.y >= zone.bottom &&
+        run.x + run.width / 2 >= zone.xMin &&
+        run.x + run.width / 2 < zone.xMax,
+    );
     if (hasText) return;
     const mine = placed.filter((anchor) => cellOfImage(zones, anchor)?.zone === index);
     if (mine.length === 0) return;

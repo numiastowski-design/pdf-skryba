@@ -403,6 +403,7 @@ const junctionOf = (
     (previous.y - line.y) / line.fontSize > PARAGRAPH_BREAK_GAP_RATIO ||
     startsNewItem(previous, line) ||
     line.opensWithDrawnBullet === true ||
+    line.opensWithDropCap === true ||
     opensWithNoteNumber(line)
   )
     return "paragraph";

@@ -24,7 +24,8 @@ import { standardFontOf } from "./pdf-fonts/names";
 export type FontWeight = "bold" | "normal" | "unknown";
 
 /** The weight of a font. Order: the descriptor's `/FontWeight` (ISO 32000-1 Table 122, 100 to 900; from 600, bold),
- *  then the `/BaseFont` name (Bold, Black, Heavy — `SemiBold`, `ExtraBold` included) when the descriptor says nothing.
+ *  then the `/BaseFont` name (Bold, Black, Heavy, Demi — `SemiBold`, `ExtraBold` included; Demi since 06/12/2026, the
+ *  newspaper `sd-2479793` p1 caption in `FranklinGothic-Demi`) when the descriptor says nothing.
  *  Bit 19 of `/Flags` (ForceBold) does NOT count: the standard reserves it for rendering small sizes, and forbids using
  *  it to fix the weight (Table 331). A mute name gives "unknown", not "normal". */
 export function classifyFontWeight(weightValue: number | undefined, name: string | undefined): FontWeight {
@@ -32,7 +33,7 @@ export function classifyFontWeight(weightValue: number | undefined, name: string
     return weightValue >= 600 ? "bold" : "normal";
   }
   if (name === undefined) return "unknown";
-  if (/bold|black|heavy/iu.test(name)) return "bold";
+  if (/bold|black|heavy|demi/iu.test(name)) return "bold";
   // A base font (the fourteen of the standard, Table 9) with no "Bold" in its name is regular: that is a fact,
   // not an absence of answer. Any other font with a mute name stays "unknown".
   return standardFontOf(name) !== undefined ? "normal" : "unknown";

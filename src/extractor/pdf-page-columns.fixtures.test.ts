@@ -159,11 +159,14 @@ describe("the work bound leaves real pages far below it (counter-review, 04/12/2
 
 describe("declared zones: a zone is cut where the set of lines changes (04/12/2026, invoice 15)", () => {
   it("a long line beside two shorter ones gives two zones, never the short lines cutting the long line's whole height", () => {
-    const zones = declaredZones([
-      { x: 258, top: 791, bottom: 416 },
-      { x: 378, top: 702, bottom: 416 },
-      { x: 473, top: 702, bottom: 416 },
-    ]);
+    const zones = declaredZones(
+      [
+        { x: 258, top: 791, bottom: 416 },
+        { x: 378, top: 702, bottom: 416 },
+        { x: 473, top: 702, bottom: 416 },
+      ],
+      () => true,
+    );
     // Failure value: one zone 416-791 cut at 258, 378 and 473 (the client block above split by 378).
     expect(zones).toEqual([
       { top: 791, bottom: 702, cuts: [258] },

@@ -209,3 +209,267 @@ describe("readPageWithImages: a zone of pictures with no text is one row of pict
     ]);
   });
 });
+
+describe("readPageWithImages: a photo inside an article's columns goes under its table, with its caption (the owner, 06/12/2026, newspaper sd-2479793 p1: « sors la photo du table »)", () => {
+  it("the photo of a zone nested beside a sidebar, within one column, stays in its cell", () => {
+    const small = (text: string, x: number, y: number, width: number) =>
+      ({ text, x, y, width, height: 8, fontSize: 8 }) as never;
+    const page = [
+      ...[0, 1, 2, 3].flatMap((line) => [
+        run(`S${String(line)}`, 20, 740 - line * 12, 150),
+        run(`A${String(line)}`, 200, 740 - line * 12, 100),
+        run(`B${String(line)}`, 330, 740 - line * 12, 100),
+      ]),
+      small("The caption, first line", 330, 590, 100),
+      small("de l'édition 2009", 330, 580, 90),
+      run("B9 and the column goes on under it", 330, 560, 100),
+    ];
+    const photo = {
+      top: 690,
+      bottom: 600,
+      xMin: 330,
+      xMax: 430,
+      blocks: [{ kind: "image" as const, ref: { sha256: "p", mimeType: "image/png" } }],
+    };
+    // The sidebar's portrait, its small text under it: it stays in its cell, the text with it (failure value: the portrait
+    // lifted under the table too, the sidebar's small lines taken as its caption).
+    const portrait = {
+      top: 700,
+      bottom: 650,
+      xMin: 20,
+      xMax: 170,
+      blocks: [{ kind: "image" as const, ref: { sha256: "q", mimeType: "image/png" } }],
+    };
+    page.push(small("sidebar small text", 20, 640, 100));
+    const plan = createPagePlanReader({
+      cut: 185,
+      all: [185, 315],
+      zones: [{ top: 748, bottom: 550, cuts: [185], inner: [undefined, [{ top: 748, bottom: 550, cuts: [315] }]] }],
+    });
+    // Failure value: the photo inside the right column, its caption read as two lines of that column.
+    // Within one column, the photo stays in its cell (the owner, 06/12/2026: it leaves only when it straddles columns,
+    // where no cell across them is possible).
+    expect(labels(readPageWithImages(page, [photo, portrait], plan, { layout: "rows" }, toBlocks))).toEqual([
+      "table(S0+S1+S2+S3+image+sidebar small text | A0+A1+A2+A3 | B0+B1+B2+B3+image+The caption, first line+de l'édition 2009+B9 and the column goes on under it)",
+    ]);
+  });
+
+  it("a photo within one column above, straddling the columns under it, leaves the table with its caption (sd-2479793 p1)", () => {
+    const small = (text: string, x: number, y: number, width: number) =>
+      ({ text, x, y, width, height: 8, fontSize: 8 }) as never;
+    const page = [
+      ...[0, 1, 2, 3].flatMap((line) => [
+        run(`S${String(line)}`, 20, 740 - line * 12, 150),
+        run(`A${String(line)}`, 200, 740 - line * 12, 100),
+        run(`B${String(line)}`, 330, 740 - line * 12, 100),
+      ]),
+      small("The caption, first line", 320, 590, 100),
+      run("A9 under the photo", 200, 560, 150),
+      run("B9 under the photo", 370, 560, 60),
+    ];
+    const photo = {
+      top: 690,
+      bottom: 600,
+      xMin: 320,
+      xMax: 430,
+      blocks: [{ kind: "image" as const, ref: { sha256: "p", mimeType: "image/png" } }],
+    };
+    // The article's gutter is 315 beside the photo, 360 under it: the photo covers 23 % of the left column under it.
+    const plan = createPagePlanReader({
+      cut: 185,
+      all: [185, 315],
+      zones: [
+        {
+          top: 748,
+          bottom: 550,
+          cuts: [185],
+          inner: [
+            undefined,
+            [
+              {
+                top: 748,
+                bottom: 550,
+                cuts: [315],
+                steps: [
+                  [
+                    { x: 315, top: 748, bottom: 580 },
+                    { x: 360, top: 580, bottom: 550 },
+                  ],
+                ],
+              },
+            ],
+          ],
+        },
+      ],
+    });
+    const out = labels(readPageWithImages(page, [photo], plan, { layout: "rows" }, toBlocks));
+    // Failure value: the photo in the right cell, though it straddles the columns under it (the owner, 06/12/2026:
+    // « quand je dis chevauche, c'est l'image d'Alouette »).
+    expect(out.at(-1)).toBe("table(image+The caption, first line)");
+  });
+});
+
+describe("the caption of a photo out of the table: under it, within its width, in a face apart (the owner, 06/12/2026)", () => {
+  // Body 10 pt; the article's right column at 330, the photo 270-430 straddling its gutter (315: 35 % of the left column), above its foot.
+  const photo = {
+    top: 690,
+    bottom: 600,
+    xMin: 270,
+    xMax: 430,
+    blocks: [{ kind: "image" as const, ref: { sha256: "p", mimeType: "image/png" } }],
+  };
+  const plan = () =>
+    createPagePlanReader({
+      cut: 185,
+      all: [185, 315],
+      zones: [{ top: 748, bottom: 550, cuts: [185], inner: [undefined, [{ top: 748, bottom: 550, cuts: [315] }]] }],
+    });
+  const under = (lines: never[]) => [
+    ...[0, 1, 2, 3].flatMap((line) => [
+      run(`S${String(line)} the sidebar text goes on`, 20, 740 - line * 12, 150),
+      run(`A${String(line)} the left column goes on`, 200, 740 - line * 12, 100),
+      run(`B${String(line)} the right column goes on`, 330, 740 - line * 12, 100),
+    ]),
+    ...lines,
+    run("B9 the column goes on under it", 330, 560, 100),
+  ];
+  const line = (text: string, x: number, y: number, width: number, extra: object = {}) =>
+    ({ text, x, y, width, height: 10, fontSize: 10, ...extra }) as never;
+  /** Bold runs come out `strong`, as the paragraph builder marks them. */
+  const marked = (segment: { text: string; isBold?: boolean }[][]): IRBlock[] =>
+    segment.map((runs) => ({
+      kind: "paragraph",
+      inlines: runs.map((it) =>
+        it.isBold === true ? { text: it.text, marks: ["strong" as const] } : { text: it.text },
+      ),
+    }));
+  const read = (lines: never[]) =>
+    labels(readPageWithImages(under(lines), [photo], plan(), { layout: "rows" }, marked));
+
+  it("the next column's line, starting just past the photo's right edge on the caption's height, stays out of it (sd-2479793 p1)", () => {
+    expect(
+      read([line("The caption,", 330, 590, 90, { isBold: true }), line("monde. Qu'ils", 432, 590, 60)]).at(-1),
+    ).toBe("table(image+The caption,)");
+  });
+
+  it("bold lines of the body's size, flush left under the photo, are its caption", () => {
+    expect(
+      read([line("The caption,", 330, 590, 90, { isBold: true }), line("marraine", 330, 578, 60, { isBold: true })]).at(
+        -1,
+      ),
+    ).toBe("table(image+The caption, marraine)");
+  });
+
+  it("a centred line under the photo is its caption: no alignment asked (the owner, 06/12/2026: « I was wrong about x align »)", () => {
+    // Failure value: "table(image)" (the rule of the morning asked the caption flush with the photo's left edge;
+    // `sd-5832532` p1 centres « Video on iPhone with OpenScape Mobile Client » under its phone).
+    const lines = [
+      line("The caption,", 345, 590, 70, { fontSize: 8, height: 8 }),
+      line("marraine", 360, 580, 40, { fontSize: 8, height: 8 }),
+    ];
+    expect(read(lines).at(-1)).toBe("table(image+The caption, marraine)");
+  });
+
+  it("a line running past the photo's right edge is no caption: the column's text, though smaller", () => {
+    // Failure value: the fragments within the width taken, the rest of the line left in the column (`sd-2479793` p1).
+    const lines = [
+      line("pondre par", 330, 590, 40, { fontSize: 8, height: 8 }),
+      line("une formule toute", 372, 590, 70, { fontSize: 8, height: 8 }),
+    ];
+    expect(read(lines).at(-1)).toBe("table(image)");
+  });
+
+  it("a roman line of the body's size in another font than the body's is a caption (`sd-5832532` p3: StagSans-Book under a StagSans-Light body)", () => {
+    // Failure value: "table(image)" (only weight, slant and size told a caption apart).
+    expect(read([line("UC contacts on iPad", 330, 590, 90, { fontId: "book" })]).at(-1)).toBe(
+      "table(image+UC contacts on iPad)",
+    );
+  });
+
+  it("a roman line of the body's size is no caption", () => {
+    expect(read([line("The caption, first line", 330, 590, 90)]).at(-1)).toBe("table(image)");
+  });
+});
+
+describe("the share of each column decides: a cell across the columns an image covers by more than half (the owner, 06/12/2026)", () => {
+  it("100 % of the middle column, 60 % of the right one, 26 % of the left one: a cell across the middle and the right", () => {
+    const page = [0, 1, 2, 3].flatMap((line) => [
+      run(`L${String(line)}`, 50, 740 - line * 12, 140),
+      run(`M${String(line)}`, 210, 740 - line * 12, 140),
+      run(`R${String(line)}`, 370, 740 - line * 12, 140),
+    ]);
+    const photo = {
+      top: 690,
+      bottom: 600,
+      xMin: 158,
+      xMax: 456,
+      blocks: [{ kind: "image" as const, ref: { sha256: "p", mimeType: "image/png" } }],
+    };
+    // A sidebar line at 40 holds the article's zone, as on the newspaper; the article's columns 50-200-360-510.
+    const plan = createPagePlanReader({
+      cut: 45,
+      all: [45, 200, 360],
+      zones: [{ top: 748, bottom: 550, cuts: [45], inner: [undefined, [{ top: 748, bottom: 700, cuts: [200, 360] }]] }],
+    });
+    const blocks = readPageWithImages(page, [photo], plan, { layout: "rows" }, toBlocks);
+    const table = blocks.find((block) => block.kind === "table") as Extract<IRBlock, { kind: "table" }>;
+    // Failure value: the photo out of the table (its 26 % of the left column taken as a straddle).
+    expect(
+      table.rows.map((row) => row.cells.map((cell) => [labels(cell.blocks).join("+"), cell.colspan ?? 1])),
+    ).toEqual([
+      [
+        ["L0+L1+L2+L3", 1],
+        ["M0+M1+M2+M3", 1],
+        ["R0+R1+R2+R3", 1],
+      ],
+      [["image", 2]],
+    ]);
+  });
+});
+
+describe("a photo under the columns of a band, in no cell, gets a cell across the columns it covers (06/12/2026, `sd-5832532` p3)", () => {
+  it("the iPad over more than half of the two left columns, beside the long right one: a row of its own, one cell across both", () => {
+    const small = (text: string, x: number, y: number, width: number) =>
+      ({ text, x, y, width, height: 8, fontSize: 8 }) as never;
+    const page = [
+      ...[0, 1, 2, 3].flatMap((line) => [
+        run(`A${String(line)} the first column goes on`, 40, 740 - line * 12, 150),
+        run(`B${String(line)} the second column goes on`, 210, 740 - line * 12, 150),
+      ]),
+      ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((line) =>
+        run(`C${String(line)} the third column`, 400, 740 - line * 12, 150),
+      ),
+      small("UC contacts on iPad", 40, 590, 120),
+      run("OpenScape Mobile Pro V10", 440, 40, 80),
+    ];
+    const ipad = {
+      top: 690,
+      bottom: 600,
+      xMin: 40,
+      xMax: 360,
+      blocks: [{ kind: "image" as const, ref: { sha256: "ipad", mimeType: "image/png" } }],
+    };
+    const plan = createPagePlanReader({
+      cut: 385,
+      all: [385],
+      zones: [{ top: 748, bottom: 580, cuts: [385], inner: [[{ top: 748, bottom: 700, cuts: [200] }], undefined] }],
+    });
+    const blocks = readPageWithImages(page, [ipad], plan, { layout: "rows" }, toBlocks);
+    // It covers more than half of each of the two left columns: a row of its own under them, one cell across both
+    // (the owner, 06/12/2026: « si ça dépasse 50 % de la largeur d'une colonne supplémentaire, colspan »); the third
+    // column runs down both rows. Failure value: the photo out of the table, under it.
+    expect(labels(blocks)).toEqual([
+      "table(A0 the first column goes on+A1 the first column goes on+A2 the first column goes on+A3 the first column goes on | B0 the second column goes on+B1 the second column goes on+B2 the second column goes on+B3 the second column goes on | C0 the third column+C1 the third column+C2 the third column+C3 the third column+C4 the third column+C5 the third column+C6 the third column+C7 the third column+C8 the third column+C9 the third column / image+UC contacts on iPad)",
+      "OpenScape Mobile Pro V10",
+    ]);
+    const table = blocks[0] as Extract<IRBlock, { kind: "table" }>;
+    expect(table.rows.map((row) => row.cells.map((cell) => [cell.colspan ?? 1, cell.rowspan ?? 1]))).toEqual([
+      [
+        [1, 1],
+        [1, 1],
+        [1, 2],
+      ],
+      [[2, 1]],
+    ]);
+  });
+});

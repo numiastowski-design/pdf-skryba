@@ -7,6 +7,7 @@
  *  NOT here: the column rules (`layout/page-columns.ts`), the reading of a page on its zones (`pdf-bands.ts`), which
  *  `pdf.ts` asks for with the zones made here. */
 
+import { zoneTree, type RowsMeet } from "./pdf-zone-tree";
 import {
   findPageColumns,
   type ColumnBox,
@@ -117,28 +118,65 @@ export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: P
   });
 }
 
-/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): the page cut, top to bottom, where
- *  the set of lines changes; each slice holds the lines that cover it, neighbouring slices with the same lines are one
- *  zone. A short line beside a long one thus makes its own zone and never cuts the long line's whole height (invoice
- *  15: the line between the price columns split the client block above them). Tried then dropped: the tallest line
- *  making a zone that every overlapping line joined. */
-export function declaredZones(columns: readonly ColumnLine[]): DeclaredZone[] {
-  const edges = [...new Set(columns.flatMap((line) => [line.top, line.bottom]))].sort((a, b) => b - a);
-  const zones: DeclaredZone[] = [];
-  for (let index = 0; index + 1 < edges.length; index += 1) {
-    const top = edges[index]!;
-    const bottom = edges[index + 1]!;
-    const cuts = columns
-      .filter((line) => line.top >= top && line.bottom <= bottom)
-      .map((line) => line.x)
-      .sort((a, b) => a - b);
-    if (cuts.length === 0) continue;
-    const last = zones[zones.length - 1];
-    if (last !== undefined && last.bottom === top && last.cuts.join() === cuts.join())
-      zones[zones.length - 1] = { ...last, bottom };
-    else zones.push({ top, bottom, cuts });
+/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): a tree (`./pdf-zone-tree.ts`). */
+export function declaredZones(columns: readonly ColumnLine[], rowsMeet?: RowsMeet): DeclaredZone[] {
+  return zoneTree(columns, rowsMeet);
+}
+
+/** Starting value to calibrate: two baselines this close are one row. */
+const SAME_ROW_PT = 1;
+/** Starting value to calibrate: the share of the right side's baselines that meet one on the left for the two sides to
+ *  share their rows. */
+const SHARED_ROWS = 0.5;
+
+/** Starting value to calibrate: a side whose lines reach this share of its width, in the median, is prose. Measured
+ *  06/12/2026: the newspaper's sidebar 0.90, invoice 15's labels 0.46. */
+const PROSE_FILL = 0.75;
+
+/** Whether the text on the two sides of a line, over its height, stands in ROWS: half the baselines on its right meet
+ *  one on its left, and the left is not prose. Invoice 15: every value beside its label, the labels short. The
+ *  newspaper's sidebar and article share every baseline (one baseline grid for the page), but the sidebar's lines fill
+ *  their column: two texts side by side, not rows. */
+export function rowsMeet(page: PdfSourcePage): RowsMeet {
+  const runs = page.runs.filter((run) => !run.isRotated && run.text.trim() !== "");
+  return (x, top, bottom) => {
+    const within = runs.filter((run) => run.y <= top && run.y >= bottom);
+    const left = within.filter((run) => run.x + run.width <= x);
+    const right = [...new Set(within.filter((run) => run.x >= x).map((run) => run.y))];
+    if (left.length === 0 || right.length === 0) return false;
+    // The left baselines sorted once, each right one searched by halves: linear in the runs (review of 06/12/2026).
+    const baselines = left.map((run) => run.y).sort((a, b) => a - b);
+    const met = right.filter((y) => hasNear(baselines, y, SAME_ROW_PT)).length;
+    return met >= SHARED_ROWS * right.length && !isProse(left, x);
+  };
+}
+
+/** Whether a sorted list holds a value within `within` of `y`. */
+function hasNear(sorted: readonly number[], y: number, within: number): boolean {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle]! < y - within) low = middle + 1;
+    else high = middle;
   }
-  return zones;
+  return low < sorted.length && sorted[low]! <= y + within;
+}
+
+/** Whether runs left of `x` are prose: grouped by baseline, the median line reaches `PROSE_FILL` of the width from the
+ *  leftmost start to `x`. */
+function isProse(runs: readonly PdfSourcePage["runs"][number][], x: number): boolean {
+  const ends = new Map<number, number>();
+  let start = Number.POSITIVE_INFINITY;
+  for (const run of runs) {
+    const key = Math.round(run.y / SAME_ROW_PT);
+    ends.set(key, Math.max(ends.get(key) ?? Number.NEGATIVE_INFINITY, run.x + run.width));
+    start = Math.min(start, run.x);
+  }
+  const width = x - start;
+  if (!(width > 0)) return false;
+  const fills = [...ends.values()].map((end) => (end - start) / width).sort((a, b) => a - b);
+  return fills[fills.length >> 1]! >= PROSE_FILL;
 }
 
 /** The columns of every page of a PDF, from its bytes: for tests and drawing tools. */

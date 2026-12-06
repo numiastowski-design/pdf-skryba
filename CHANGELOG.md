@@ -11,6 +11,33 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [Unreleased]
+
+## [4.4.0] - 2026-12-06
+
+### Added
+
+- Big vertical whites are columns where no full-width white opens one: a sidebar beside an article, the article's
+  gutters under its title.
+- Column zones as a tree: a line that holds others cuts the page first (a sidebar read whole, then the article); a
+  gutter that steps is one cut. The title over some columns spans them; a block beside them spans their rows.
+- An image of a zone of columns is placed by the share of each column it covers: one column touched, it stays in its
+  cell; more than half of two columns or more, a row of its own with one cell across them; more than half of one column
+  and a spill into another, it leaves the table, under it, with its caption.
+- An image's caption: the lines right under it, each within its width, in a face apart from the body (another size,
+  another font, bold or italic).
+- A drop cap opens a paragraph. « Demi » font names are bold.
+
+### Changed
+
+- A column line ends under the last thing beside it, not only at a white across the whole page; a big white that covers
+  the pieces of a broken gutter replaces them.
+
+### Fixed
+
+- A soft hyphen the document writes inside a line is dropped instead of being published as a visible hyphen; at the
+  end of a line it is the hyphen of a cut word. Table cells keep theirs (written limit).
+
 ## [4.3.0] - 2026-12-06
 
 ### Changed

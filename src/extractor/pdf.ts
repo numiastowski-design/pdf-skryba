@@ -63,7 +63,7 @@ import { createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import type { DeclaredZone } from "./pdf-bands";
 import { pageColumnCut, type ColumnCut } from "./pdf-column-cut";
 import { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";
-import { declaredZones, pageColumnsOf } from "./pdf-page-columns";
+import { declaredZones, pageColumnsOf, rowsMeet } from "./pdf-page-columns";
 import { declaredRanks } from "./pdf-reading-order";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
 
@@ -242,7 +242,7 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
   const zonesByPage = new Map<number, DeclaredZone[]>();
   const bulletsByPage = new Map<number, VisibleMark[]>();
   source.pages.forEach((page, pageIndex) => {
-    const zones = declaredZones(pageColumnsOf(page, pageIndex, signals).columns);
+    const zones = declaredZones(pageColumnsOf(page, pageIndex, signals).columns, rowsMeet(page));
     if (zones.length > 0) zonesByPage.set(pageIndex, zones);
     const bullets = drawnBulletCandidates(signals.visibleByPage.get(pageIndex) ?? []);
     if (bullets.length > 0) bulletsByPage.set(pageIndex, bullets);
