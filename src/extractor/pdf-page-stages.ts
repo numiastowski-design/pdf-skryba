@@ -54,6 +54,8 @@ export interface PageLayout extends PageMarkers {
   placeDocumentImages: (blocks: readonly IRBlock[]) => void;
   /** Where this page's columns are cut, if anywhere. */
   cut: ColumnCut | undefined;
+  /** A painted bullet stands before the line (`pdf-drawn-bullets.ts`). */
+  drawnBulletBefore: (line: Line) => boolean;
   /** 🔴 THE PAGE'S PLAN, built once here and asked for every reading of this page
    *  (`extractor/pdf-page-plan.ts`): it holds the cuts above, and records the slices the page is read in. */
   planner: PagePlanReader;
@@ -241,6 +243,7 @@ const flowingPage: PageStage = {
             isSmallSize: page.isSmallSize,
             centredContainer: laid.centredContainer,
             asidePicture: asidePictureReader(laid.imageCandidates),
+            drawnBulletBefore: laid.drawnBulletBefore,
             // A page with column cuts is read in columns: no small block moves below its neighbours there.
             movesSideBlocks: (reading?.movesSideBlocks ?? true) && laid.planner.cuts.length === 0,
           }),

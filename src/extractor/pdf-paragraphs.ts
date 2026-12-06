@@ -402,6 +402,7 @@ const junctionOf = (
     line.fontSize !== previous.fontSize ||
     (previous.y - line.y) / line.fontSize > PARAGRAPH_BREAK_GAP_RATIO ||
     startsNewItem(previous, line) ||
+    line.opensWithDrawnBullet === true ||
     opensWithNoteNumber(line)
   )
     return "paragraph";
@@ -633,6 +634,8 @@ export interface SegmentReading {
   asidePicture?: ((line: Line) => number | undefined) | undefined;
   /** False on a page read in columns or as a table: no small block moves below its neighbours there. Absent, true. */
   movesSideBlocks?: boolean | undefined;
+  /** A painted bullet stands before the line (`pdf-drawn-bullets.ts`). Absent, no line has one. */
+  drawnBulletBefore?: ((line: Line) => boolean) | undefined;
 }
 
 /** THE PICTURE A LINE RUNS BESIDE, identified by its left edge: one whose box holds the line's baseline and which
@@ -643,6 +646,14 @@ export const asidePictureReader =
   (line: Line): number | undefined =>
     pictures.find((picture) => line.y <= picture.top && line.y >= picture.bottom && picture.xMin >= line.right)?.xMin;
 
+/** The lines a painted bullet opens, marked so (`Line.opensWithDrawnBullet`); the others as they are. */
+const withDrawnBullets = (lines: Line[], reading: SegmentReading): Line[] => {
+  const opens = reading.drawnBulletBefore;
+  return opens === undefined
+    ? lines
+    : lines.map((line) => (opens(line) ? { ...line, opensWithDrawnBullet: true } : line));
+};
+
 /** The blocks of one segment of grouped items. `classe` false gives no headings and no small text: the content of a
  *  block set beside another. */
 export const paragraphsFromSegment = (
@@ -651,7 +662,7 @@ export const paragraphsFromSegment = (
   shouldClassifyTextSizes = true,
 ): IRBlock[] =>
   paragraphsFromLines(
-    linesFromGroups(segment, reading.isBold, reading.wordWidthAt, reading.markerBefore),
+    withDrawnBullets(linesFromGroups(segment, reading.isBold, reading.wordWidthAt, reading.markerBefore), reading),
     shouldClassifyTextSizes ? reading.headingLevelOf : undefined,
     reading.centredContainer,
     shouldClassifyTextSizes ? reading.isSmallSize : undefined,

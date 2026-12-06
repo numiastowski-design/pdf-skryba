@@ -26,6 +26,8 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 - A column line no longer runs between two words of one line (the line joints): a paragraph whose word spaces happen
   to align from one line to the next is no longer cut into two cells.
+- A line opened by a painted bullet (a small round dot drawn before its first word, not in the text) opens a new
+  paragraph: two items of a narrow column are no longer joined as one wrapped sentence. No list is made from it.
 
 ## [4.2.0] - 2026-12-06
 
