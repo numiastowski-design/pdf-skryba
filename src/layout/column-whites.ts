@@ -11,6 +11,7 @@
  *  bottom while its right gutter moves under the photo's caption, so no full-width white of the cell cuts it either.
  *  PURE: no I/O, no clock, no randomness. */
 
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { Obstacle } from "./column-sides";
 import { spend, type Budget } from "./column-work";
 import type { ColumnBox, Corridor } from "./page-columns";
@@ -87,6 +88,8 @@ function whiteRects(obstacles: readonly Obstacle[], page: ColumnBox, height: num
       active.filter((box) => box.xMin <= a && box.xMax >= b),
       page,
     ).filter((stretch) => stretch.top - stretch.bottom >= height);
+    // Every open white is compared with every tall stretch: that is the work (review of 06/12/2026: it was not charged).
+    spend(budget, open.length * tall.length);
     const kept = new Map<string, Rect>();
     for (const rect of open) {
       // A white kept at its full height goes on; one that only goes on narrower (or not at all) ends here.
@@ -141,16 +144,14 @@ function asLine(rect: Rect, obstacles: readonly Obstacle[], emPt: number, height
   const right = beside.filter((box) => across(box) && box.xMin >= rect.xTo && box.xMin <= rect.xTo + reach);
   const leftPictures = left.filter((box) => box.kind === "image");
   const rightPictures = right.filter((box) => box.kind === "image");
+  // The pictures' outer edges once, not per box (review of 06/12/2026).
+  const leftPicturesEdge = computeMinimum(leftPictures, (pic) => pic.xMin);
+  const rightPicturesEdge = computeMaximum(rightPictures, (pic) => pic.xMax);
   const textBeyondLeft =
-    leftPictures.length > 0 &&
-    beside.some(
-      (box) => across(box) && box.kind === "text" && box.xMax <= Math.min(...leftPictures.map((pic) => pic.xMin)),
-    );
+    leftPictures.length > 0 && beside.some((box) => across(box) && box.kind === "text" && box.xMax <= leftPicturesEdge);
   const textBeyondRight =
     rightPictures.length > 0 &&
-    beside.some(
-      (box) => across(box) && box.kind === "text" && box.xMin >= Math.max(...rightPictures.map((pic) => pic.xMax)),
-    );
+    beside.some((box) => across(box) && box.kind === "text" && box.xMin >= rightPicturesEdge);
   if (linesOf(left, height, textBeyondLeft) < MIN_LINES || linesOf(right, height, textBeyondRight) < MIN_LINES)
     return undefined;
   const block = (side: readonly Obstacle[]): boolean => side.some((box) => box.kind !== "text");

@@ -144,9 +144,23 @@ export function rowsMeet(page: PdfSourcePage): RowsMeet {
     const left = within.filter((run) => run.x + run.width <= x);
     const right = [...new Set(within.filter((run) => run.x >= x).map((run) => run.y))];
     if (left.length === 0 || right.length === 0) return false;
-    const met = right.filter((y) => left.some((other) => Math.abs(other.y - y) <= SAME_ROW_PT)).length;
+    // The left baselines sorted once, each right one searched by halves: linear in the runs (review of 06/12/2026).
+    const baselines = left.map((run) => run.y).sort((a, b) => a - b);
+    const met = right.filter((y) => hasNear(baselines, y, SAME_ROW_PT)).length;
     return met >= SHARED_ROWS * right.length && !isProse(left, x);
   };
+}
+
+/** Whether a sorted list holds a value within `within` of `y`. */
+function hasNear(sorted: readonly number[], y: number, within: number): boolean {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle]! < y - within) low = middle + 1;
+    else high = middle;
+  }
+  return low < sorted.length && sorted[low]! <= y + within;
 }
 
 /** Whether runs left of `x` are prose: grouped by baseline, the median line reaches `PROSE_FILL` of the width from the

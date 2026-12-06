@@ -534,7 +534,10 @@ const linesOf = <T extends PositionedItem>(items: readonly T[]): T[][] =>
   groupItemsIntoLines(items)
     .map((line) => sideWithoutBlankEnds(line, () => true))
     .filter((line) => line.length > 0)
-    .sort((a, b) => Math.max(...b.map((item) => item.y)) - Math.max(...a.map((item) => item.y)));
+    // Each line's highest baseline once, never spread in the comparator (`../lib/extent.ts`; review of 06/12/2026).
+    .map((line) => ({ line, top: computeMaximum(line, (item) => item.y) }))
+    .sort((a, b) => b.top - a.top)
+    .map(({ line }) => line);
 
 /**
  * THE PAGE READ ON A ZONE TREE (`./pdf-zone-tree.ts`, 06/12/2026). Each item goes to its zone and band BEFORE the lines

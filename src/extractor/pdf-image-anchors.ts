@@ -952,11 +952,13 @@ function readColumnsWithImages(
     if (where.kind === "span") spans.set(anchor, where);
     return where.kind !== "cell";
   });
+  const liftedSet = new Set(lifted);
   const inCells = placed.filter(
-    (anchor) => !rows.outOfCells.has(anchor) && !lifted.includes(anchor) && cellOfImage(zones, anchor) !== undefined,
+    (anchor) => !rows.outOfCells.has(anchor) && !liftedSet.has(anchor) && cellOfImage(zones, anchor) !== undefined,
   );
+  const inCellsSet = new Set(inCells);
   const partition = partitionByPlacement(
-    placed.filter((anchor) => !lifted.includes(anchor) && !inCells.includes(anchor)),
+    placed.filter((anchor) => !liftedSet.has(anchor) && !inCellsSet.has(anchor)),
     (a) => placementOf(a, cuts, left, right, ink),
   );
   const { spanning, within } = partition;

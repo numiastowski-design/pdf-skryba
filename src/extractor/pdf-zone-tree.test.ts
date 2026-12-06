@@ -92,3 +92,15 @@ describe("readingZones on the tree: the owner's reading order", () => {
     expect(segments[1]!.capsColumns).toBe(true);
   });
 });
+
+describe("the rows of a line are measured once (review of 06/12/2026: every pair of cuts measured them again)", () => {
+  it("the newspaper's four cuts: at most one measure each", () => {
+    let calls = 0;
+    declaredZones(NEWSPAPER, () => {
+      calls += 1;
+      return false;
+    });
+    // Failure value: one measure per ordered pair of cuts, at each level of the tree.
+    expect(calls).toBeLessThanOrEqual(4);
+  });
+});

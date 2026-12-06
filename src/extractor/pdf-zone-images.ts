@@ -22,6 +22,18 @@ interface Leaf extends DeclaredZone {
   xMax: number;
 }
 
+/** The leaves of a page's zones, computed once per zone list: every image and every band asked for them again (review
+ *  of 06/12/2026). */
+const leafCache = new WeakMap<readonly DeclaredZone[], Leaf[]>();
+const leavesOf = (zones: readonly DeclaredZone[]): Leaf[] => {
+  let leaves = leafCache.get(zones);
+  if (leaves === undefined) {
+    leaves = leafZones(zones);
+    leafCache.set(zones, leaves);
+  }
+  return leaves;
+};
+
 /** The zones of a tree (`./pdf-zone-tree.ts`) whose cells hold no zone, in reading order: a band that holds zones gives
  *  their leaves, a band beside it (a sidebar) a zone of one cell. A flat list gives itself. The cells of an image and of
  *  a band of lines are those of the leaves: on the newspaper `sd-2479793` p1, the photo goes to the article's middle
@@ -80,7 +92,7 @@ export type ImageSpan =
 
 export function imageSpan(zones: readonly DeclaredZone[], anchor: ImageAnchor, left: number, right: number): ImageSpan {
   if (!isInNestedZone(zones, anchor)) return { kind: "cell" };
-  const leaves = leafZones(zones);
+  const leaves = leavesOf(zones);
   const bottom = anchor.bottom ?? anchor.top;
   const centreY = (anchor.top + bottom) / 2;
   const xMax = anchor.xMax ?? anchor.xMin;
@@ -127,7 +139,7 @@ const leafAbove = (leaves: readonly Leaf[], x: number, top: number): number => {
 
 /** The cell of an image, by its centre; `undefined` outside every zone (it then keeps the page-wide placement). */
 export function cellOfImage(zones: readonly DeclaredZone[], anchor: ImageAnchor): ZoneCell | undefined {
-  const leaves = leafZones(zones);
+  const leaves = leavesOf(zones);
   const centreY = anchor.bottom === undefined ? anchor.top : (anchor.top + anchor.bottom) / 2;
   const centreX = anchor.xMax === undefined ? anchor.xMin : (anchor.xMin + anchor.xMax) / 2;
   const zone = zoneAt(leaves, centreX, centreY);
@@ -143,7 +155,7 @@ export function cellOfLines(
 ): ZoneCell | undefined {
   const first = lines.flat().find((run) => run.text.trim() !== "");
   if (first === undefined) return undefined;
-  const leaves = leafZones(zones);
+  const leaves = leavesOf(zones);
   const centreX = first.x + first.width / 2;
   const zone = zoneAt(leaves, centreX, first.y);
   if (zone < 0) return undefined;
@@ -168,7 +180,7 @@ export function addPictureCells(
   const cells = segments.map((segment) => (segment.isColumn ? cellOfLines(zones, segment.lines) : undefined));
   let out = [...segments];
   let outCells = [...cells];
-  leafZones(zones).forEach((_, zone) => {
+  leavesOf(zones).forEach((_, zone) => {
     const at = outCells.findIndex((cell) => cell?.zone === zone);
     if (at < 0) return;
     const written = new Set(outCells.flatMap((cell) => (cell?.zone === zone ? [cell.band] : [])));
@@ -210,7 +222,7 @@ export function pictureRows(
 ): { anchors: ImageAnchor[]; outOfCells: Set<ImageAnchor> } {
   const outOfCells = new Set<ImageAnchor>();
   let placed = [...anchors];
-  leafZones(zones).forEach((zone, index) => {
+  leavesOf(zones).forEach((zone, index) => {
     const hasText = items.some(
       (run) =>
         run.text.trim() !== "" &&

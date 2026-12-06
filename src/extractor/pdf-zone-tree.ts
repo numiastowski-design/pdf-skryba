@@ -16,6 +16,9 @@ import type { ColumnLine } from "../layout/page-columns";
  *   `EDGE_PT`       2  two heights this close are the same height */
 const MAX_STEP_PT = 60;
 const EDGE_PT = 2;
+/** Hardening, no layout measured: past this many nested levels, the cuts inside a cell are not read as zones (review of
+ *  06/12/2026: a staircase of nested lines recursed once per level). The newspaper p1 nests 2. */
+const MAX_DEPTH = 8;
 
 /** A cut: its pieces top to bottom (one when it does not step). */
 interface Chain {
@@ -96,12 +99,29 @@ export type RowsMeet = (x: number, top: number, bottom: number) => boolean;
 /** Whether `outer` holds `inner`: `inner`'s height inside `outer`'s, `outer` taller, and its two sides NOT on shared
  *  rows: a form's labels and values (invoice 15) are read row by row across the line, a sidebar beside an article is
  *  not. */
-const holds = (outer: Chain, inner: Chain, rowsMeet: RowsMeet | undefined): boolean =>
+const holds = (outer: Chain, inner: Chain, rowsMeet: ChainRows): boolean =>
   outer !== inner &&
-  rowsMeet?.(outer.x, outer.top, outer.bottom) !== true &&
   inner.top <= outer.top + EDGE_PT &&
   inner.bottom >= outer.bottom - EDGE_PT &&
-  height(outer) > height(inner) + EDGE_PT;
+  height(outer) > height(inner) + EDGE_PT &&
+  !rowsMeet(outer);
+
+/** `RowsMeet` on a cut, measured once per cut: the geometry is tested first, and each measure scans the page's runs
+ *  (review of 06/12/2026: every pair of cuts measured them again, at every level of the tree). */
+type ChainRows = (chain: Chain) => boolean;
+
+const onceEach = (rowsMeet: RowsMeet | undefined): ChainRows => {
+  const known = new Map<Chain, boolean>();
+  return (chain) => {
+    if (rowsMeet === undefined) return false;
+    let meets = known.get(chain);
+    if (meets === undefined) {
+      meets = rowsMeet(chain.x, chain.top, chain.bottom);
+      known.set(chain, meets);
+    }
+    return meets;
+  };
+};
 
 /** Where a cut stands at height `y`: the piece above its step, or below it; a step is taken in the middle of the two
  *  pieces' overlap (or of the white between them). */
@@ -114,7 +134,7 @@ export function cutAt(steps: readonly CutStep[], y: number): number {
 }
 
 /** The zones of some cuts: the cuts that hold every other one cut first, the others become the zones of their cells. */
-function zonesOf(chains: readonly Chain[], rowsMeet: RowsMeet | undefined): DeclaredZone[] {
+function zonesOf(chains: readonly Chain[], rowsMeet: ChainRows, depth = 1): DeclaredZone[] {
   const outer = chains.filter((chain) => chains.every((other) => other === chain || !holds(other, chain, rowsMeet)));
   const inside = chains.filter((chain) => !outer.includes(chain));
   return slicesOf(outer).map((slice) => {
@@ -130,7 +150,7 @@ function zonesOf(chains: readonly Chain[], rowsMeet: RowsMeet | undefined): Decl
           chain.top <= slice.top + EDGE_PT &&
           chain.bottom >= slice.bottom - EDGE_PT,
       );
-      return mine.length === 0 ? undefined : zonesOf(mine, rowsMeet);
+      return mine.length === 0 || depth >= MAX_DEPTH ? undefined : zonesOf(mine, rowsMeet, depth + 1);
     });
     return {
       ...zone,
@@ -142,5 +162,5 @@ function zonesOf(chains: readonly Chain[], rowsMeet: RowsMeet | undefined): Decl
 
 /** The column zones of a page, from its column lines. */
 export function zoneTree(columns: readonly ColumnLine[], rowsMeet?: RowsMeet): DeclaredZone[] {
-  return zonesOf(chainsOf(columns), rowsMeet);
+  return zonesOf(chainsOf(columns), onceEach(rowsMeet));
 }

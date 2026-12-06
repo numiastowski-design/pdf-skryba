@@ -160,3 +160,32 @@ describe("the newspaper's columns stand again (sd-2479793 p1, 06/12/2026)", () =
     ).toBe(true);
   });
 });
+
+describe("the sweep pays for what it compares (review of 06/12/2026)", () => {
+  it("a stack of boxes under a row of tiny ones: every open white against every tall stretch is charged", () => {
+    // 60 boxes stacked down one x range, each gap tall; 300 tiny boxes in a row above, each at its own x: 300 intervals,
+    // each comparing about 60 open whites with about 60 stretches.
+    const stack = Array.from({ length: 60 }, (_, index) => ({
+      xMin: 100,
+      xMax: 500,
+      yMin: 700 - index * 11,
+      yMax: 700 - index * 11 + 1,
+      kind: "text" as const,
+      baseline: 700 - index * 11,
+      fontSize: 1,
+    }));
+    const row = Array.from({ length: 300 }, (_, index) => ({
+      xMin: 100 + index,
+      xMax: 100.5 + index,
+      yMin: 790,
+      yMax: 791,
+      kind: "text" as const,
+      baseline: 790,
+      fontSize: 1,
+    }));
+    const budget = { left: 1e12 };
+    whiteColumns([...stack, ...row], [], PAGE, 1, budget);
+    // Failure value: about 1e5 charged (2 * active + open per interval) for about 1e6 comparisons.
+    expect(1e12 - budget.left).toBeGreaterThanOrEqual(5e5);
+  });
+});
