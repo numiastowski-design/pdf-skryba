@@ -14,7 +14,8 @@
  *     or a table are not corridors. Below three such whites, 1 em alone decides. Tried then dropped: the median of the
  *     FULL-WIDTH whites (the first drawings), which a photo beside a column leaves with two or three values.
  *     The page's top and bottom are corridors.
- *  3. A column line runs from a corridor to a corridor, possibly across several; nothing visible crosses it.
+ *  3. A column line runs from a corridor to a corridor, possibly across several; nothing visible crosses it, nor a text
+ *     line between two of its words (the joints, given by the caller; 06/12/2026).
  *  4. Cut by something between two corridors, it is no column there.
  *  5. Each slice between two corridors it crosses has content on both sides (any visible element: a rule or a table
  *     block counts here; rule 6 then asks for text or an image over the line's whole height); the line covers that
@@ -59,6 +60,9 @@ export interface ColumnsInput {
   marks: readonly ColumnMark[];
   /** Table regions, set aside as opaque blocks: the text and marks inside one do not count on their own. */
   tables: readonly ColumnBox[];
+  /** The joints of the text lines (between two runs of one line), which no column crosses; neither text nor drawn, they
+   *  only block (rule 3). Absent: none. */
+  joints?: readonly ColumnBox[];
 }
 
 export interface Corridor {
@@ -346,7 +350,11 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
     const cut = cutTo(table, page);
     return cut === undefined ? [] : [{ ...cut, kind: "other" as const }];
   });
-  const obstacles = [...texts, ...drawn, ...blocks];
+  const joints: Obstacle[] = (input.joints ?? []).flatMap((joint) => {
+    const cut = hasFiniteEdges(joint) && free(joint) ? cutTo(joint, page) : undefined;
+    return cut === undefined ? [] : [{ ...cut, kind: "other" as const }];
+  });
+  const obstacles = [...texts, ...drawn, ...blocks, ...joints];
   if (texts.length === 0 || obstacles.length > MAX_COLUMN_OBSTACLES) return NONE;
 
   const emPt = median(texts.map((text) => text.fontSize ?? 0)) ?? 0;
