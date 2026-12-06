@@ -11,6 +11,24 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.3.0] - 2026-12-06
+
+### Changed
+
+- A table of contents read as two columns (titles | page numbers) is published as one table row per entry, each title
+  facing its number, instead of one row whose right cell piled every number. Two readings must agree: page numbers
+  only between the first and the last entry, each facing a title line, and numbers that never go down. What stands
+  above the first entry (running header, title, logo) comes before the table, what stands below the last one after it.
+  Indentation of sub-entries is not published: Confluence drops it inside a table cell. A contents list whose title and
+  number are one stretched space apart has no column and stays one line per entry, its number with it.
+
+### Fixed
+
+- A column line no longer runs between two words of one line (the line joints): a paragraph whose word spaces happen
+  to align from one line to the next is no longer cut into two cells.
+- A line opened by a painted bullet (a small round dot drawn before its first word, not in the text) opens a new
+  paragraph: two items of a narrow column are no longer joined as one wrapped sentence. No list is made from it.
+
 ## [4.2.0] - 2026-12-06
 
 ### Added

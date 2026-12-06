@@ -50,6 +50,7 @@ import { buildPageLinkTie } from "./pdf-links";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
 import type { BlockImage, PageTableGrid, PdfPageSignals } from "./pdf-table-detector";
+import type { VisibleMark } from "./pdf-visible-marks";
 import {
   createCentredContainerReader,
   createFirstWordWidthReader,
@@ -61,6 +62,7 @@ import { findPageFigures } from "./pdf-page-figures";
 import { createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import type { DeclaredZone } from "./pdf-bands";
 import { pageColumnCut, type ColumnCut } from "./pdf-column-cut";
+import { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";
 import { declaredZones, pageColumnsOf } from "./pdf-page-columns";
 import { declaredRanks } from "./pdf-reading-order";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
@@ -226,6 +228,9 @@ interface DocumentSignals {
   readonly tableDetections: PdfTableDetection[];
   /** The column zones of each page, from what is visible on it (`pdf-page-columns.ts`). */
   readonly zonesByPage: Map<number, DeclaredZone[]>;
+  /** The small round fills of each page that may be painted bullets (`pdf-drawn-bullets.ts`), kept when the other
+   *  marks are dropped. */
+  readonly bulletsByPage: Map<number, VisibleMark[]>;
 }
 
 /** The document's second reading, indexed by page. */
@@ -235,13 +240,16 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
   const cutByPage = new Map(signals.columnCuts.map((cut) => [cut.pageIndex, cut]));
   const tableDetections: PdfTableDetection[] = signals.grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
   const zonesByPage = new Map<number, DeclaredZone[]>();
+  const bulletsByPage = new Map<number, VisibleMark[]>();
   source.pages.forEach((page, pageIndex) => {
     const zones = declaredZones(pageColumnsOf(page, pageIndex, signals).columns);
     if (zones.length > 0) zonesByPage.set(pageIndex, zones);
+    const bullets = drawnBulletCandidates(signals.visibleByPage.get(pageIndex) ?? []);
+    if (bullets.length > 0) bulletsByPage.set(pageIndex, bullets);
   });
-  // The marks have served: dropped now, not kept for the whole extraction.
+  // The marks have served: dropped now, not kept for the whole extraction (the bullet candidates alone stay).
   signals.visibleByPage.clear();
-  return { signals, gridByPage, cutByPage, tableDetections, zonesByPage };
+  return { signals, gridByPage, cutByPage, tableDetections, zonesByPage, bulletsByPage };
 };
 
 /** The pictures of the document: the large ones of each page, the furniture among them, the store the kept ones go
@@ -428,6 +436,7 @@ const pageLayoutReader = (
       imageCandidates: planner.watchPictures(candidates),
       placeDocumentImages: place,
       cut,
+      drawnBulletBefore: drawnBulletReader(detected.bulletsByPage.get(pageIndex) ?? []),
       planner,
       frames: boxes,
     };

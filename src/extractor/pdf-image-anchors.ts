@@ -16,6 +16,7 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findBodySize } from "../layout/heading-sizes";
 import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
 import { findAsideFigures } from "./pdf-aside-figures";
+import { buildContentsRows } from "./pdf-contents-rows";
 import { addPictureCells, cellOfImage, cellOfLines, isSameCell, pictureRows } from "./pdf-zone-images";
 import type { ReadSegment } from "./pdf-bands";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
@@ -573,6 +574,8 @@ const renderRow = (
       ? buildItemRows(bands, toBlocks, bandLayout === "item-cells")
       : undefined;
   if (items !== undefined) return [items, ...extras.figuresUnder(bands)];
+  const contents = buildContentsRows(bands, toBlocks);
+  if (contents !== undefined) return [...contents, ...extras.figuresUnder(bands)];
   const read = bands.map((band) => renderFramedCell(band, toBlocks, extras));
   const cells = read.map(({ blocks }) => ({ blocks }));
   const title = liftZoneTitle(cells);

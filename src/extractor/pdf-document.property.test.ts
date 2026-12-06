@@ -143,7 +143,13 @@ async function trial(seed: Seed, target: Target, damage: Damage): Promise<"read"
     return "refused";
   }
   const words = publishedWords(result.pages);
-  expect(words, `the same words as the intact ${seed.name} (object ${target.num}, ${target.kind})`).toEqual(seed.words);
+  // THE SAME WORDS, NOT THE SAME ORDER (decision of 06/12/2026): a damaged image is no longer published, and a cell that
+  // held only that picture goes with it (`pdf-zone-images.ts#addPictureCells`), so the page around it may read in
+  // another, equally right order (run 47638932659: `40` p1, « Purpose » left the logo's cell and came after the title).
+  const sorted = (list: readonly string[]): string[] => [...list].sort((a, b) => a.localeCompare(b));
+  expect(sorted(words), `the same words as the intact ${seed.name} (object ${target.num}, ${target.kind})`).toEqual(
+    sorted(seed.words),
+  );
   expect([...result.textUnreadByPage], "a page lost its text").toEqual(seed.textUnread);
   expect(inventedTokens(words, source), "published words the reading does not hold").toEqual([]);
   return "read";

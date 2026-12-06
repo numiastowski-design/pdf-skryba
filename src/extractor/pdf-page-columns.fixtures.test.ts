@@ -5,7 +5,8 @@
  *  ACCEPTED, looked at and chosen by the owner on 04/12/2026: borderless tables and a contents list read as columns —
  *  `15-Facture-Libelle-Valeur.pdf` p1 (3 lines: labels | values, price columns; the header blocks above stay full width since a line goes on where one side is blank), `17-Tableau-Sans-Bordure-Cellules-
  *  Longues.pdf` p1 (1 line), `11-Brochure-Deux-Colonnes.pdf` p1 (1 line, an « Étape | Règle » block),
- *  `47-GrandSoissons-Deliberations-2022-PDFium.pdf` p3 (1 line, titles | page numbers). The detector only suspects a
+ *  `47-GrandSoissons-Deliberations-2022-PDFium.pdf` p3 (1 line, titles | page numbers; replaced on 06/12/2026 by lines,
+ *  its test below). The detector only suspects a
  *  table there (`alignment-no-borders`, no region) and no criterion separates them from a real column page (a festival
  *  booklet carries the same signals). Known price: a cell that wraps shifts the facing values; a narrow screen stacks
  *  the cells. Tried then dropped: a contents-list zone (a line ending in a page number, three in a row), one rule less. */
@@ -74,6 +75,26 @@ describe("page columns on real pages", () => {
     expect(xs(pages[8])).toEqual([]);
   });
 
+  // 06/12/2026, looked at with the owner: the pieces of one text line, a space between them or none, are one line; a
+  // column never passes between two words of a line.
+  it("justified prose has no column between the words of a line (`11-pmogo` p6, « livrables␣qui », « d’obtenir »)", async () => {
+    const pages = await columnsOf("../docx-heading-reel/11-pmogo-cra-2015-Word.pdf");
+    // Failure value: [462], a line through the space run « ␣ » (460.8-463.3) and the touching runs « d » | « ’ ».
+    expect(xs(pages[5])).toEqual([]);
+  });
+
+  it("a bulleted list has no column between a bold lead and its text (`01-use` p69, « 27 per cent␣for »)", async () => {
+    const pages = await columnsOf("../docx-heading-reel/01-use_of_force_technical_report_2020-2022_en-Word.pdf");
+    // Failure value: [173], a line through the space after each bold lead.
+    expect(xs(pages[68])).toEqual([]);
+  });
+
+  it("a bulleted list line has no column inside a number (`14-policing` p75, « 78,4 »)", async () => {
+    const pages = await columnsOf("../docx-heading-reel/14-policing_ara_technical_report_2026_fr-Word.pdf");
+    // Failure value: [196, 236], two lines through « 78,4 pour cent ».
+    expect(xs(pages[74])).toEqual([]);
+  });
+
   it("a bar chart page has no column (`dgf` p2)", async () => {
     const pages = await columnsOf("sauvages-revus/dgf-587c284cc386.pdf");
     expect(xs(pages[1])).toEqual([]);
@@ -108,10 +129,13 @@ describe("borderless tables and contents lists read as columns, as chosen", () =
     expect(page?.columns).toHaveLength(1);
   });
 
-  it("a contents list reads as one column line, titles | page numbers (`47` p3)", async () => {
+  it("a contents list whose title and page number are ONE stretched space apart reads as lines (`47` p3)", async () => {
+    // Decision of 06/12/2026 (option 1): the line joints (`pdf-page-columns.ts#lineJoints`) read « ARTICLE 1 OBJET DU
+    // PRÊT … P.4 » as one line, so no column crosses it; each entry is published as one line, its number with it. A
+    // contents list with a real white between title and number keeps its column and becomes one table row per entry
+    // (`pdf-contents-rows.ts`, `02-jvmalin` p2). Failure value: one column line at x = 473 (the 04/12 choice, replaced).
     const pages = await columnsOf("47-GrandSoissons-Deliberations-2022-PDFium.pdf");
-    // Failure value: [] (the table or contents list set aside, which the owner declined).
-    expect(pages[2]?.columns).toHaveLength(1);
+    expect(pages[2]?.columns).toHaveLength(0);
   });
 });
 

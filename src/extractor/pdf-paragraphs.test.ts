@@ -478,3 +478,33 @@ describe("a line that opens with a note number opens a paragraph (05/11/2026)", 
     expect(paragraphsFromLines([first, line(688, "proceedings would continue", { right: 240 })])).toHaveLength(1);
   });
 });
+
+describe("paragraphsFromLines: a line opened by a drawn bullet (06/12/2026)", () => {
+  // The Canva booklet p5: « 🚀Entrepreneuriat : grandir et réussir ensemble » then « 🌍Inclusion : … », two values of a
+  // list whose bullets are painted dots. The first word of the second line would not have fitted at the end of the
+  // first (a narrow column), so the typographer's question says « wrap » and the two values became one sentence.
+  const first = line(348.4, "Entrepreneuriat : grandir et réussir ensemble", {
+    left: 69.8,
+    right: 336.1,
+    fontSize: 11,
+  });
+  const second = (extra: Partial<Line>): Line =>
+    line(333.4, "Inclusion : respecter et célébrer la diversité", {
+      left: 69.8,
+      right: 320.8,
+      fontSize: 11,
+      firstWordWidth: 66,
+      ...extra,
+    });
+
+  it("the line its dot opens starts a paragraph, though its first word would not have fitted", () => {
+    expect(paragraphsFromLines([first, second({ opensWithDrawnBullet: true })]).map(textOf)).toEqual([
+      "Entrepreneuriat : grandir et réussir ensemble",
+      "Inclusion : respecter et célébrer la diversité",
+    ]);
+  });
+
+  it("without the dot, the same pair is one paragraph (failure value of 4.3.0 before the rule)", () => {
+    expect(paragraphsFromLines([first, second({})])).toHaveLength(1);
+  });
+});

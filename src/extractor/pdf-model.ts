@@ -88,6 +88,9 @@ export interface Line {
    *  readings of `layout/list.ts#findItemTextLeft`. Absent with fewer than two real
    *  items. */
   lead?: { text: string; nextLeft: number };
+  /** A bullet the document PAINTS stands just before the line (`pdf-drawn-bullets.ts`): the line opens a paragraph.
+   *  Absent everywhere else. */
+  opensWithDrawnBullet?: true;
 }
 
 /** A piece of a line. One that carries a bitmap `marker` is never merged with its neighbours. */
