@@ -46,15 +46,16 @@ describe("a contents list is one table row per entry", () => {
     expect(flat).toContain("2");
   });
 
-  it("47-GrandSoissons p3: one line per entry, each title with its number, no table (decision of 06/12/2026, option 1)", async () => {
-    // Title and number are ONE stretched space apart: the line joints read one line, no column, so no contents table.
+  it("47-GrandSoissons p3: 22 rows, each title facing its number (the owner's word, 07/12/2026)", async () => {
+    // 33.5 pt of white part titles from numbers, no space written: a column, so the contents table. The « one line per
+    // entry » of 06/12 came from joints built backwards across that white (`pdf-page-columns.ts`).
     const { pages } = await extractPdf(fixture("pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf"), "fr", {
       firstPages: 3,
     });
-    // Failure value (4.2.0): one row of two cells, the 22 titles in one, the 22 « P.n » piled in the other.
-    expect(rowsOf(pages[2]!)).toEqual([]);
-    const lines = pages[2]!.map(textOf);
-    expect(lines).toContain("ARTICLE 1 OBJET DU PRÊT P.4");
-    expect(lines).toContain("ARTICLE 22 ÉLECTION DE DOMICILE ET ATTRIBUTION DE COMPÉTENCE P.21");
+    const rows = rowsOf(pages[2]!);
+    // Failure value (4.3.0 to 4.6.0): [] (no column, so no table: one line per entry).
+    expect(rows).toHaveLength(22);
+    expect(rows[0]).toEqual(["ARTICLE 1 OBJET DU PRÊT", "P.4"]);
+    expect(rows[21]).toEqual(["ARTICLE 22 ÉLECTION DE DOMICILE ET ATTRIBUTION DE COMPÉTENCE", "P.21"]);
   });
 });

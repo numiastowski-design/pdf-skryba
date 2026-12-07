@@ -14,8 +14,8 @@
  *     or a table are not corridors. Below three such whites, 1 em alone decides. Tried then dropped: the median of the
  *     FULL-WIDTH whites (the first drawings), which a photo beside a column leaves with two or three values.
  *     The page's top and bottom are corridors.
- *  3. A column line runs from a corridor to a corridor, possibly across several; nothing visible crosses it, nor a text
- *     line between two of its words (the joints, given by the caller; 06/12/2026).
+ *  3. A column line runs from a corridor to a corridor, possibly across several, where the texts on either side stand at
+ *     least half an em apart; nothing visible crosses it, nor a written space (given by the caller; 07/12/2026).
  *  4. Cut by something between two corridors, it is no column there.
  *  5. Each slice between two corridors it crosses has content on both sides (any visible element: a rule or a table
  *     block counts here; rule 6 then asks for text or an image over the line's whole height); the line covers that
@@ -37,7 +37,7 @@ import { withSides, type Obstacle } from "./column-sides";
 import { extended, withoutTwins, type Channel, type Slice } from "./column-reach";
 import { OutOfWork, spend, type Budget } from "./column-work";
 import { endAtHorizontals } from "./column-ends";
-import { whiteColumns, withWhites, type WhiteLine } from "./column-whites";
+import { MIN_WIDTH_EM, whiteColumns, withWhites, type WhiteLine } from "./column-whites";
 
 export interface ColumnBox {
   xMin: number;
@@ -62,9 +62,8 @@ export interface ColumnsInput {
   marks: readonly ColumnMark[];
   /** Table regions, set aside as opaque blocks: the text and marks inside one do not count on their own. */
   tables: readonly ColumnBox[];
-  /** The joints of the text lines (between two runs of one line), which no column crosses; neither text nor drawn, they
-   *  only block (rule 3). Absent: none. */
-  joints?: readonly ColumnBox[];
+  /** The written spaces, which no column crosses; neither text nor drawn, they only block (rule 3). Absent: none. */
+  spaces?: readonly ColumnBox[];
 }
 
 export interface Corridor {
@@ -334,6 +333,26 @@ function bigWhites(
   }
 }
 
+/** The white between the texts on either side of a channel, over its height: from the nearest text on its left to the
+ *  nearest on its right (none on one side: no limit). Equal to the channel's width when text borders it on both edges;
+ *  wider when a picture or a drawing does: the seam of two photos side by side, 4 pt once each loses its 2 pt (Le
+ *  Centurion p6, the texts 74 pt apart; `31-Guide` p1, two logos touching, no text beside them). The half em of rule 3
+ *  is asked of THIS white: a gap between two words is no gutter, the seam of two pictures is. Tried then dropped: the
+ *  half em asked of the channel itself (07/12/2026), which closed both seams. */
+function textWhite(channel: Channel, texts: readonly Obstacle[], slices: readonly Slice[], budget: Budget): number {
+  spend(budget, texts.length);
+  const top = slices[channel.first]!.top;
+  const bottom = slices[channel.last]!.bottom;
+  let left = -Infinity;
+  let right = Infinity;
+  for (const text of texts) {
+    if (text.yMax <= bottom || text.yMin >= top) continue;
+    if (text.xMax <= channel.xFrom) left = Math.max(left, text.xMax);
+    else if (text.xMin >= channel.xTo) right = Math.min(right, text.xMin);
+  }
+  return right - left;
+}
+
 /** The corridors and column lines of one page. A page past the bounds, or with no text, has none. */
 export function findPageColumns(input: ColumnsInput): PageColumns {
   const { page } = input;
@@ -367,15 +386,17 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
     const cut = cutTo(table, page);
     return cut === undefined ? [] : [{ ...cut, kind: "other" as const }];
   });
-  const joints: Obstacle[] = (input.joints ?? []).flatMap((joint) => {
-    const cut = hasFiniteEdges(joint) && free(joint) ? cutTo(joint, page) : undefined;
+  const spaces: Obstacle[] = (input.spaces ?? []).flatMap((space) => {
+    const cut = hasFiniteEdges(space) && free(space) ? cutTo(space, page) : undefined;
     return cut === undefined ? [] : [{ ...cut, kind: "other" as const }];
   });
-  const obstacles = [...texts, ...drawn, ...blocks, ...joints];
+  // The corridors and slices come from what is visible: a lone space must not cut a corridor. The spaces only block.
+  const visible = [...texts, ...drawn, ...blocks];
+  const obstacles = [...visible, ...spaces];
   if (texts.length === 0 || obstacles.length > MAX_COLUMN_OBSTACLES) return NONE;
 
   const emPt = median(texts.map((text) => text.fontSize ?? 0)) ?? 0;
-  const corridors = findCorridors(obstacles, page, emPt, medianLineWhite(texts));
+  const corridors = findCorridors(visible, page, emPt, medianLineWhite(texts));
   if (corridors.length > MAX_CORRIDORS) return NONE;
   // Candidate x run over the text AND the images: a column of pictures left of all the text is a column (rule 6).
   let xFrom = Infinity;
@@ -387,8 +408,10 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
   }
   const budget: Budget = { left: MAX_COLUMN_WORK };
   try {
-    const slices = sliceTable(corridors, obstacles, budget);
-    const found = findChannels(obstacles, corridors, slices, page, xFrom, xTo, budget);
+    const slices = sliceTable(corridors, visible, budget);
+    const found = findChannels(obstacles, corridors, slices, page, xFrom, xTo, budget).filter(
+      (channel) => textWhite(channel, texts, slices, budget) >= MIN_WIDTH_EM * emPt,
+    );
     const lineOf = (channel: Channel): ColumnLine & { channel: Channel; width: number } => ({
       x: (channel.xFrom + channel.xTo) / 2,
       width: channel.xTo - channel.xFrom,
@@ -419,14 +442,10 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
       bottom,
     }));
     // The big whites (`./column-whites.ts`): where no line of the full-width search stands, or over the pieces it broke
-    // a gutter into (`withWhites`); not the joints: a white keeps only the lines right of it that start together, which
+    // a gutter into (`withWhites`); not the spaces: a white keeps only the lines right of it that start together, which
     // no river of justified spaces does.
     // Each line then ends at the first horizontal white of its columns (`./column-ends.ts`).
-    const all = endAtHorizontals(
-      withWhites(columns, bigWhites([...texts, ...drawn, ...blocks], corridors, page, emPt), emPt),
-      [...texts, ...drawn, ...blocks],
-      emPt,
-    );
+    const all = endAtHorizontals(withWhites(columns, bigWhites(visible, corridors, page, emPt), emPt), visible, emPt);
     return { corridors, columns: all, work: MAX_COLUMN_WORK - budget.left };
   } catch (error) {
     if (error instanceof OutOfWork) return NONE;

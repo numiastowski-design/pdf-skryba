@@ -129,13 +129,23 @@ describe("borderless tables and contents lists read as columns, as chosen", () =
     expect(page?.columns).toHaveLength(1);
   });
 
-  it("a contents list whose title and page number are ONE stretched space apart reads as lines (`47` p3)", async () => {
-    // Decision of 06/12/2026 (option 1): the line joints (`pdf-page-columns.ts#lineJoints`) read « ARTICLE 1 OBJET DU
-    // PRÊT … P.4 » as one line, so no column crosses it; each entry is published as one line, its number with it. A
-    // contents list with a real white between title and number keeps its column and becomes one table row per entry
-    // (`pdf-contents-rows.ts`, `02-jvmalin` p2). Failure value: one column line at x = 473 (the 04/12 choice, replaced).
+  it("a contents list with a white between titles and page numbers has its column (`47` p3)", async () => {
+    // 07/12/2026, the owner's word: the page writes no space at all; 33.5 pt (3.7 em) of white part the longest title
+    // (462.9) from the numbers (496.4). The « one line » of 06/12 came from joints built backwards (baselines 628.1 and
+    // 628.0999999999999 sorted « P.4 » before « ARTICLE 3 »). The column then makes the contents table
+    // (`pdf-contents-rows.ts`). Failure value: [] (no column, the backward joints of 4.3.0).
     const pages = await columnsOf("47-GrandSoissons-Deliberations-2022-PDFium.pdf");
-    expect(pages[2]?.columns).toHaveLength(0);
+    const [line] = pages[2]?.columns ?? [];
+    expect(pages[2]?.columns).toHaveLength(1);
+    expect(line!.x).toBeGreaterThan(462.9);
+    expect(line!.x).toBeLessThan(496.4);
+  });
+
+  it("a row of logos keeps the line between two that touch (`31-Guide` p1, Eau Seine | Loire-Bretagne at x = 272)", async () => {
+    // 07/12/2026: the two images meet at 272, a 4 pt white once each loses its 2 pt; no text stands beside them. Failure
+    // value: [144, 366, 444] (the half em asked of the seam: the two logos in one cell, Loire-Bretagne first).
+    const pages = await columnsOf("31-Guide-Demarche-AAP-LibreOffice.pdf");
+    expect(xs(pages[0])).toEqual([144, 272, 366, 444]);
   });
 });
 

@@ -54,6 +54,25 @@ describe("findPageColumns: the owner's rules (04/12/2026)", () => {
     expect(xs([...title, ...twoColumns, ...footer], [figure])).toEqual([]);
   });
 
+  it("a white narrower than half an em is no gutter: two runs drawn end to end, line after line (`11-pmogo` p6)", () => {
+    // `11-pmogo` p6: « d » ends at 462.29, « ’ » starts at 462.34 (0.05 pt); the widest false white seen is 3.35 pt
+    // (`01-use` p69), 0.28 em. Failure value: [300], a line through the words of every line.
+    expect(xs([...lines(50, 300, 700, 20), ...lines(300.05, 550, 700, 20)])).toEqual([]);
+  });
+
+  it("the seam of two photos side by side stays a gutter: the half em is measured between the texts (Le Centurion p6)", () => {
+    // Two full-height photos meeting at x = 300, a panel of text on each, 18 pt: the only white is the seam, 4 pt once
+    // each photo loses its 2 pt; the texts stand 80 pt apart. Failure value: [] (the half em, 9 pt, asked of the seam:
+    // the two panels read in rows, sentences interleaved).
+    const photos = [mark("image", 0, 0, 300, 800), mark("image", 300, 0, 600, 800)];
+    expect(xs([...lines(40, 260, 600, 6, 18, 22), ...lines(340, 560, 600, 6, 18, 22)], photos)).toEqual([300]);
+  });
+
+  it("a 5 pt gutter beside a 9 pt body stays a gutter (the newspaper `sd-2479793` p1, 0.55 em)", () => {
+    // Failure value: [] (the half-em floor set too high for the narrowest real gutter).
+    expect(xs([...lines(50, 250, 700, 20, 9, 9.5), ...lines(255, 450, 700, 20, 9, 9.5)])).toEqual([253]);
+  });
+
   it("content on one side only is no column", () => {
     expect(xs([...title, ...lines(50, 250, 700, 20), ...footer])).toEqual([]);
   });

@@ -13,6 +13,21 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.7.0] - 2026-12-07
+
+### Fixed
+
+- A page in columns whose lines sit a hair apart from one column to the next (under 0.5 pt) is read column by column
+  again, no longer in rows across its columns. Since 4.3.0 a « line joint » built from the end of a right column back
+  to the start of a left one barred every gutter. The joints are gone: a written space blocks a column where it
+  stands, and the texts on either side of a gutter must stand half an em apart. The seam of two pictures side by side
+  stays a gutter however narrow.
+
+### Changed
+
+- A contents list with a white between its titles and its page numbers, and no space written, is published as one
+  table row per entry, each title facing its number, like the other contents lists.
+
 ## [4.6.0] - 2026-12-07
 
 ### Changed
