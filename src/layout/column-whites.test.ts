@@ -17,8 +17,8 @@ function lines(xMin: number, xMax: number, top: number, count: number, size = 10
 }
 const columnsOf = (texts: ColumnText[]) =>
   findPageColumns({ page: PAGE, texts, marks: [], tables: [] }).columns.map((line) => Math.round(line.x));
-/** The big whites alone, between the page's top and bottom: the full-width search would see the joints these boxes
- *  leave out. */
+/** The big whites alone, between the page's top and bottom: the full-width search would see the written spaces these
+ *  boxes leave out. */
 const whitesOf = (texts: ColumnText[]) =>
   whiteColumns(
     texts.map((text) => ({ ...text, kind: "text" as const })),

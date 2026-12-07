@@ -24,10 +24,6 @@ import { readPdfSource, type PdfSourcePage } from "./pdf-source";
 const DESCENT_EM = 0.22;
 const ASCENT_EM = 0.78;
 
-/** Float noise between two runs drawn end to end on one baseline (`11-pmogo` p6: « d » ends at 462.29, « ’ » starts at
- *  462.34). Not a word gap: a word gap is a space character, or a white the page leaves empty. */
-const TOUCH_PT = 0.5;
-
 /** One run as a column box. */
 const boxOf = (run: PdfSourcePage["runs"][number]): ColumnText => ({
   xMin: run.x,
@@ -43,40 +39,16 @@ function textBoxes(page: PdfSourcePage): ColumnText[] {
   return page.runs.filter((run) => !run.isRotated && run.text.trim() !== "").map(boxOf);
 }
 
-/** The joints of the text lines: between two runs of one baseline that touch, or that a single space run joins, the
- *  box that closes the gap (06/12/2026, with the owner: a column never passes between two words of a line; `11-pmogo`
- *  p6 had a line through « livrables␣qui » once the space run was dropped, and through « d » | « ’obtenir », touching).
- *  A space run joins whatever its width (justification stretches it); a white with no character in it, or a run of
- *  several blanks (a tab drawn as spaces), keeps the pieces apart. The joints only block: the runs stay the text boxes,
- *  so the line whites and the font size the corridors are measured on do not move. Tried then dropped: merging the
- *  runs of a line into one text box, which cut the line whites' sample per line and raised their median (`06-sshrcs`
- *  p56: 4.4 → 9.5 pt), removing the corridors beside an icon. */
-function lineJoints(page: PdfSourcePage): ColumnBox[] {
-  const runs = page.runs.filter((run) => !run.isRotated && run.text !== "").sort((a, b) => b.y - a.y || a.x - b.x);
-  const joints: ColumnBox[] = [];
-  let last: ColumnText | undefined; // the last text run of the current line
-  let reach = -Infinity; // how far right the line runs on from `last`: its end, or the end of a single space after it
-  for (const run of runs) {
-    const box = boxOf(run);
-    const sameLine = last !== undefined && Math.abs(run.y - last.baseline) <= TOUCH_PT;
-    const continues = sameLine && run.x <= reach + TOUCH_PT;
-    if (run.text.trim() === "") {
-      // A single space carries the line on; anything else blank (a tab drawn as spaces) ends its reach.
-      reach = continues && run.text === " " ? Math.max(reach, box.xMax) : -Infinity;
-      continue;
-    }
-    if (continues) {
-      joints.push({
-        xMin: Math.min(last!.xMax, run.x) - TOUCH_PT,
-        xMax: Math.max(last!.xMax, run.x) + TOUCH_PT,
-        yMin: Math.max(last!.yMin, box.yMin),
-        yMax: Math.min(last!.yMax, box.yMax),
-      });
-    }
-    last = box;
-    reach = box.xMax;
-  }
-  return joints;
+/** The written spaces of a page: each single space run, as its own box, blocks a column where it stands (07/12/2026,
+ *  with the owner: a column never passes between two words of a line). A run of several blanks (a tab drawn as spaces)
+ *  does not block: it may stand in a gutter. Runs drawn end to end with no space between them (`11-pmogo` p6: « d » ends
+ *  at 462.29, « ’ » starts at 462.34) are kept together by the gutter's minimum width (`layout/page-columns.ts`).
+ *  Tried then dropped (4.3.0 to 4.6.0): joints between the neighbouring runs of one line, found by a walk over the runs
+ *  sorted by baseline then x. Two columns' lines sit a hair apart (`sd-2479793` p2: 351.71 and 351.70; `47` p3: 628.1
+ *  and 628.0999999999999), so the walk took a right column's last run for the left column's first one's neighbour and
+ *  built a joint across every gutter (207.2 to 660 pt): the page was read in rows across its columns. */
+function writtenSpaces(page: PdfSourcePage): ColumnBox[] {
+  return page.runs.filter((run) => !run.isRotated && run.text === " ").map(boxOf);
 }
 
 /** The table regions the detector found on a page, as boxes, exactly as given: a grid's boundaries are already in
@@ -114,7 +86,7 @@ export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: P
     texts: textBoxes(page),
     marks: signals.visibleByPage.get(pageIndex) ?? [],
     tables: tableBoxes(signals, pageIndex),
-    joints: lineJoints(page),
+    spaces: writtenSpaces(page),
   });
 }
 

@@ -18,7 +18,8 @@ import type { ColumnBox, Corridor } from "./page-columns";
 
 /** Starting values to calibrate, seen on the newspaper p1, the welcome booklet p5 and p13, `11-pmogo` p6 and the
  *  composition 18 (06/12/2026):
- *   `MIN_WIDTH_EM`   0.5  the newspaper's narrowest gutter is 5 pt beside a 9 pt body (0.55 em)
+ *   `MIN_WIDTH_EM`   0.5  the newspaper's narrowest gutter is 5 pt beside a 9 pt body (0.55 em); the widest false
+ *                         white, two runs drawn end to end, 3.35 pt (0.28 em, `01-use` p69); the page search's floor too
  *   `MIN_LINES`        3  a white over fewer lines, and a side with fewer, is no column
  *   `LEADING`        1.2  one line's height, in sizes
  *   `SIDE_REACH_EM`    2  the content of a side stands this close to the white
@@ -28,7 +29,7 @@ import type { ColumnBox, Corridor } from "./page-columns";
  *   `MAX_LINE_GAP_EM`  2  the median gap between a side's baselines: the newspaper's body 1.05 em, a form's rows
  *                         (`49` p4) and a contents list's entries (`47` p3) over 2.5
  *   `MAX_OPEN`      1000  whites followed at once across the sweep: past it, the page has no big white */
-const MIN_WIDTH_EM = 0.5;
+export const MIN_WIDTH_EM = 0.5;
 const MIN_LINES = 3;
 const LEADING = 1.2;
 const SIDE_REACH_EM = 2;
@@ -238,7 +239,7 @@ interface ColumnLine {
 
 /** The page search's lines with the big whites: a white where no line stands is added; a white that covers every line
  *  meeting it at its x (within `emPt`), and is taller than each, replaces them — the page search breaks a gutter where
- *  a line's joint crosses it (`sd-5832532` p3: 783-682 and 673-426 for one gutter, the line between them read alone;
+ *  something narrow crosses it (`sd-5832532` p3: 783-682 and 673-426 for one gutter, the line between them read alone;
  *  the owner, 06/12/2026); a white that meets a line it does not cover is dropped, the line stands. Sorted by x. */
 export function withWhites(columns: readonly ColumnLine[], whites: readonly WhiteLine[], emPt: number): ColumnLine[] {
   let lines = [...columns];
