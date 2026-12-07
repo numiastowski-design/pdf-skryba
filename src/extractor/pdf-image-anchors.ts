@@ -13,9 +13,9 @@
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
 import { computeMaximum, computeMinimum } from "../lib/extent";
-import { findBodySize } from "../layout/heading-sizes";
 import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
 import { findAsideFigures } from "./pdf-aside-figures";
+import { findCaptions, mergeCaption } from "./pdf-captions";
 import { buildContentsRows } from "./pdf-contents-rows";
 import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "./pdf-zone-images";
 import type { ReadSegment } from "./pdf-bands";
@@ -713,9 +713,8 @@ const liftZoneTitle = (cells: readonly { blocks: IRBlock[] }[]): IRBlock | undef
  *                                               (`placeLiftedFigures`);
  *   SPANNING every column (covers the centre
  *     of each band)                           → cuts the page at its height (the median rule).
- * An anchor without a known box keeps the median rule. The caption of a lifted image: the lines right under it, within
- * its width, smaller than the body size, up to the first line that is not. No image is lost: one that found no chunk
- * nor band is published at the end of the page.
+ * An anchor without a known box keeps the median rule. Every image but a spanning one carries its caption, when it has
+ * one (`pdf-captions.ts`). No image is lost: one that found no chunk nor band is published at the end of the page.
  */
 type ImagePlacement = "within" | "overflowing" | "spanning";
 
@@ -743,94 +742,6 @@ const placementOf = (
 const filterInked = (lines: readonly (readonly PdfTextRun[])[]): PdfTextRun[] =>
   lines.flat().filter((run) => run.text.trim() !== "");
 
-/** HOW FAR A CAPTION MAY STEP OUT OF ITS IMAGE'S WIDTH, on either side, as a share of that width. Starting value to
- *  calibrate. Measured on one newspaper photo: its caption steps out by 0 and 0.4 %; the column beside it starts 1.7 %
- *  past the photo's edge but runs on to 47 %, and the column before it starts far before the left edge. */
-export const MAX_CAPTION_OVERHANG_RATIO = 0.02;
-
-/** THE CAPTION OF A LIFTED IMAGE (the owner, 06/12/2026): the lines right under it, each WHOLE within its width
- *  (`MAX_CAPTION_OVERHANG_RATIO`), in a face apart from the body — another size, or every piece bold or italic — nearest
- *  first, up to the first line that is not. Left, centred or right: no alignment is asked (the owner withdrew it the same
- *  day, `sd-5832532` p1 centres its caption). Starting value to calibrate:
- *   `CAPTION_GAP_SIZES` 2  between the image and the caption, and between two of its lines, in sizes
- *  Before 06/12/2026 it took every fragment within the width smaller than the body, and only stopped at a line of the
- *  body's size: under the portrait of a sidebar set in 8.5 pt beside a 9 pt body, it went down the whole page and took
- *  each short word that fitted the portrait's width (`sd-2479793` p1). A fragment stands no lower than `floor`: the top
- *  of the next image under this one (two stacked images: the upper one would otherwise swallow the lower one's caption). */
-const CAPTION_GAP_SIZES = 2;
-/** Two sizes this close are one. */
-const SAME_SIZE_PT = 0.25;
-
-/** Whether a caption line's face stands apart from the body: every inked piece at another size or in another font, or
- *  every piece of its published paragraphs bold or italic (the paragraph builder knows the weight, a run does not). */
-const isFaceApart = (
-  ink: readonly PdfTextRun[],
-  line: PdfTextRun[],
-  body: { size: number; fontId: string | undefined },
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
-): boolean => {
-  if (ink.every((run) => Math.abs(run.fontSize - body.size) > SAME_SIZE_PT)) return true;
-  // Another font than the body's (`sd-5832532` p3: StagSans-Book under a StagSans-Light body, same size, roman).
-  if (ink.every((run) => run.fontId !== undefined && run.fontId !== body.fontId)) return true;
-  const inlines = toBlocks([line]).flatMap((block) => ("inlines" in block ? block.inlines : []));
-  const inked = inlines.filter((inline) => (inline.text ?? "").trim() !== "");
-  return (
-    inked.length > 0 &&
-    inked.every((inline) => inline.marks?.some((mark) => mark === "strong" || mark === "em") === true)
-  );
-};
-
-const findCaption = (
-  anchor: ImageAnchor,
-  items: readonly PdfTextRun[],
-  body: { size: number; fontId: string | undefined },
-  floor: number,
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
-): PdfTextRun[][] => {
-  if (anchor.bottom === undefined || anchor.xMax === undefined) return [];
-  const [bottom, xMin, xMax] = [anchor.bottom, anchor.xMin, anchor.xMax];
-  const overhang = (xMax - xMin) * MAX_CAPTION_OVERHANG_RATIO;
-  // Every fragment under the image that meets its width: a line that runs past an edge must be seen whole to be refused.
-  // Its width itself, not the overhang: a fragment that starts past the image's edge is the next column's, on the same
-  // height (`sd-2479793` p1: the right column 4 pt past the photo, its line made the caption's first line overrun).
-  const fragments = items.filter(
-    (run) =>
-      run.text.trim() !== "" &&
-      run.y >= floor &&
-      run.y + run.height <= bottom + run.fontSize &&
-      run.x < xMax &&
-      run.x + run.width > xMin,
-  );
-  const under = groupItemsIntoLines(fragments)
-    .map((line) => ({ line, ink: filterInked([line]) }))
-    .filter(({ ink }) => ink.length > 0)
-    .sort((first, second) => second.ink[0]!.y - first.ink[0]!.y);
-  const caption: PdfTextRun[][] = [];
-  let above = bottom;
-  for (const { line, ink } of under) {
-    const top = computeMaximum(ink, (run) => run.y + run.height);
-    const size = computeMaximum(ink, (run) => run.fontSize);
-    if (above - top > CAPTION_GAP_SIZES * size) break;
-    if (ink.some((run) => run.x < xMin - overhang || run.x + run.width > xMax + overhang)) break;
-    if (!isFaceApart(ink, line, body, toBlocks)) break;
-    caption.push(line);
-    above = computeMinimum(ink, (run) => run.y);
-  }
-  return caption;
-};
-
-/** The top edge of the nearest image UNDER `anchor` that shares part of its width — where its caption must stop;
- *  `-Infinity` when there is none. */
-const findNextImageTop = (anchor: ImageAnchor, anchors: readonly ImageAnchor[]): number => {
-  if (anchor.bottom === undefined || anchor.xMax === undefined) return Number.NEGATIVE_INFINITY;
-  let floor = Number.NEGATIVE_INFINITY;
-  for (const other of anchors) {
-    if (other === anchor || other.xMax === undefined || other.top > anchor.bottom) continue;
-    if (other.xMin < anchor.xMax && other.xMax > anchor.xMin && other.top > floor) floor = other.top;
-  }
-  return floor;
-};
-
 /** What a column page is read with: ITS PLAN — which holds the cuts and the bound of a painted cell, and which is
  *  asked for every reading — the rendering of its bands, and its paragraph builder. */
 interface ColumnReading {
@@ -839,60 +750,6 @@ interface ColumnReading {
   readonly toBlocks: (segment: PdfTextRun[][]) => IRBlock[];
   /** The side-by-side tables already built for this page (`pdf-aside-figures.ts`), to order with the images. */
   readonly figures: readonly PageRegion[];
-}
-
-/** THE CAPTION IS ONE PARAGRAPH: its lines were kept because they fit the image's width, and a size change inside
- *  them — a book title in italics a little larger than the caption's body — splits nothing. Paragraphs only: a caption
- *  the builder read otherwise (a heading, a list) is left as it came. */
-const mergeCaption = (blocks: readonly IRBlock[]): IRBlock[] => {
-  const paragraphs = blocks.filter(
-    (block): block is Extract<IRBlock, { kind: "paragraph" }> => block.kind === "paragraph",
-  );
-  if (paragraphs.length < 2 || paragraphs.length !== blocks.length) return [...blocks];
-  // The joining space goes on the piece before, as the paragraph builder does between two lines: a sentence read
-  // across the join stays one string.
-  const inlines = paragraphs[0]!.inlines.map((inline) => ({ ...inline }));
-  for (const paragraph of paragraphs.slice(1)) {
-    const last = inlines[inlines.length - 1];
-    if (last !== undefined && last.image === undefined && last.marks === undefined) last.text += " ";
-    else inlines.push({ text: " " });
-    inlines.push(...paragraph.inlines);
-  }
-  return [{ ...paragraphs[0]!, inlines }];
-};
-
-/** The caption of each overflowing image, and the runs no caption claimed (`rest`). */
-function findCaptions(
-  items: readonly PdfTextRun[],
-  anchors: readonly ImageAnchor[],
-  overflowing: readonly ImageAnchor[],
-  ink: readonly PdfTextRun[],
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
-): { captions: Map<ImageAnchor, PdfTextRun[][]>; rest: PdfTextRun[] } {
-  const charsBySize = new Map<number, number>();
-  for (const run of ink) charsBySize.set(run.fontSize, (charsBySize.get(run.fontSize) ?? 0) + run.text.trim().length);
-  const charsByFont = new Map<string | undefined, number>();
-  for (const run of ink) charsByFont.set(run.fontId, (charsByFont.get(run.fontId) ?? 0) + run.text.trim().length);
-  const body = {
-    size: findBodySize(charsBySize) ?? 0,
-    fontId: [...charsByFont].sort((a, b) => b[1] - a[1])[0]?.[0],
-  };
-  // Highest image first, so that a fragment claimed by one caption is not offered to the next: it belongs to ONE caption.
-  const claimed = new Set<PdfTextRun>();
-  const captions = new Map<ImageAnchor, PdfTextRun[][]>();
-  for (const anchor of [...overflowing].sort((first, second) => second.top - first.top)) {
-    const own = findCaption(
-      anchor,
-      items.filter((run) => !claimed.has(run)),
-      body,
-      findNextImageTop(anchor, anchors),
-      toBlocks,
-    );
-    for (const run of own.flat()) claimed.add(run);
-    captions.set(anchor, own);
-  }
-  const captioned = claimed;
-  return { captions, rest: items.filter((run) => !captioned.has(run)) };
 }
 
 /** The anchors by their placement against the columns, each list in the anchors' order. */
@@ -964,7 +821,8 @@ function readColumnsWithImages(
   const { spanning, within } = partition;
   const overflowing = [...partition.overflowing, ...lifted];
 
-  const { captions, rest } = findCaptions(items, placed, overflowing, ink, toBlocks);
+  // Every image placed here looks for its caption (the owner, 07/12/2026: one kept in its cell too, `sd-5832532` p1).
+  const { captions, rest } = findCaptions(items, placed, [...overflowing, ...within, ...inCells], toBlocks);
 
   const emitted = new Set<ImageAnchor>();
   /** The empty bands standing for a zone cell that holds only pictures, and those pictures. */
@@ -1055,7 +913,9 @@ function readColumnsWithImages(
           ];
     if (mine.length === 0) return toBlocks(lines);
     for (const anchor of mine) emitted.add(anchor);
-    return interleaveImages(lines.flat(), mine, (runs) => toBlocks(groupItemsIntoLines(runs)));
+    // An image in the flow of its column carries its caption, right under it.
+    const withCaptions = mine.map((anchor) => ({ ...anchor, blocks: figureBlocks(anchor) }));
+    return interleaveImages(lines.flat(), withCaptions, (runs) => toBlocks(groupItemsIntoLines(runs)));
   };
   const readChunk = (chunk: readonly PdfTextRun[]): IRBlock[] => {
     // The columns are read first: `within` images are emitted there, and `placeLiftedFigures` then takes what is left.

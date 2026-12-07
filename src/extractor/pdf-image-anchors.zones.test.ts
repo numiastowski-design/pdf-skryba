@@ -217,7 +217,8 @@ describe("readPageWithImages: a photo inside an article's columns goes under its
     const page = [
       ...[0, 1, 2, 3].flatMap((line) => [
         run(`S${String(line)}`, 20, 740 - line * 12, 150),
-        run(`A${String(line)}`, 200, 740 - line * 12, 100),
+        // The left column's prose makes 10 pt the page's body, clear of the small type.
+        run(`A${String(line)} the left column goes on`, 200, 740 - line * 12, 100),
         run(`B${String(line)}`, 330, 740 - line * 12, 100),
       ]),
       small("The caption, first line", 330, 590, 100),
@@ -246,11 +247,12 @@ describe("readPageWithImages: a photo inside an article's columns goes under its
       all: [185, 315],
       zones: [{ top: 748, bottom: 550, cuts: [185], inner: [undefined, [{ top: 748, bottom: 550, cuts: [315] }]] }],
     });
-    // Failure value: the photo inside the right column, its caption read as two lines of that column.
+    // Failure value: the photo inside the right column, its caption read as two lines of that column (since 07/12/2026
+    // the photo kept in its cell carries its caption too, one paragraph).
     // Within one column, the photo stays in its cell (the owner, 06/12/2026: it leaves only when it straddles columns,
     // where no cell across them is possible).
     expect(labels(readPageWithImages(page, [photo, portrait], plan, { layout: "rows" }, toBlocks))).toEqual([
-      "table(S0+S1+S2+S3+image+sidebar small text | A0+A1+A2+A3 | B0+B1+B2+B3+image+The caption, first line+de l'édition 2009+B9 and the column goes on under it)",
+      "table(S0+S1+S2+S3+image+sidebar small text | A0 the left column goes on+A1 the left column goes on+A2 the left column goes on+A3 the left column goes on | B0+B1+B2+B3+image+The caption, first line de l'édition 2009+B9 and the column goes on under it)",
     ]);
   });
 
@@ -370,11 +372,31 @@ describe("the caption of a photo out of the table: under it, within its width, i
     expect(read(lines).at(-1)).toBe("table(image+The caption, marraine)");
   });
 
-  it("a line running past the photo's right edge is no caption: the column's text, though smaller", () => {
-    // Failure value: the fragments within the width taken, the rest of the line left in the column (`sd-2479793` p1).
+  it("a caption wider than its photo, nothing of its kind under it, is its caption (the owner, 07/12/2026, `sd-5832532` p1)", () => {
+    // Failure value: "table(image)" (until 07/12/2026 every caption line had to lie within the photo's width, 2 % aside;
+    // « Video on iPhone with OpenScape Mobile Client » runs 16 pt left and 41 pt right of its phone).
+    expect(read([line("Video on iPhone with OpenScape", 250, 590, 200, { fontId: "book" })]).at(-1)).toBe(
+      "table(image+Video on iPhone with OpenScape)",
+    );
+  });
+
+  it("a note call raised past the photo's edge stays with its caption line (`06-sshrcs` p8, « Self-identification⁸ »)", () => {
+    // The call is 3.9 pt above the line, 7 pt beside an 11 pt line. Failure value: "table(image+Self-identification)",
+    // the call left alone in the column (07/12/2026, first draft of the rule).
     const lines = [
-      line("pondre par", 330, 590, 40, { fontSize: 8, height: 8 }),
-      line("une formule toute", 372, 590, 70, { fontSize: 8, height: 8 }),
+      line("Self-identification", 330, 590, 98, { fontSize: 11, height: 11, fontId: "bold" }),
+      line("8", 428.5, 593.9, 3.6, { fontSize: 7, height: 7, fontId: "bold" }),
+    ];
+    expect(read(lines).at(-1)).toBe("table(image+Self-identification8)");
+  });
+
+  it("a line that carries on the text just above it is no caption, though under the photo (booklet p13)", () => {
+    // The photo's box runs under the right column: « Moyens de Communication Interne: » beside its bottom edge, then
+    // « Le chat via Google drive » under it, 2 pt lower. Failure value: "table(image+Le chat via Google drive)", a
+    // piece of the column's paragraph moved under the photo (07/12/2026, first draft of the rule).
+    const lines = [
+      line("Moyens de Communication", 330, 601, 90, { fontId: "montserrat" }),
+      line("Le chat via Google drive", 330, 589, 90, { fontId: "montserrat" }),
     ];
     expect(read(lines).at(-1)).toBe("table(image)");
   });
@@ -388,6 +410,65 @@ describe("the caption of a photo out of the table: under it, within its width, i
 
   it("a roman line of the body's size is no caption", () => {
     expect(read([line("The caption, first line", 330, 590, 90)]).at(-1)).toBe("table(image)");
+  });
+});
+
+describe("a caption stands apart from the text after it (the owner, 07/12/2026: « tout ce qui ne se distingue en rien du texte en dessous n'est pas une légende »)", () => {
+  const picture = (id: string, xMin: number, xMax: number, top: number, bottom: number) => ({
+    top,
+    bottom,
+    xMin,
+    xMax,
+    blocks: [{ kind: "image" as const, ref: { sha256: id, mimeType: "image/png" } }],
+  });
+  const small = (text: string, x: number, y: number, width: number, extra: object = {}) =>
+    ({ text, x, y, width, height: 8, fontSize: 8, ...extra }) as never;
+
+  it("a photo kept in its cell gets its caption in that cell, though the caption runs over the gutter (`sd-5832532` p1)", () => {
+    const page = [
+      ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((line) => run(`L${String(line)}`, 50, 740 - line * 12, 140)),
+      ...[0, 1, 2, 3].flatMap((line) => [
+        run(`M${String(line)}`, 210, 740 - line * 12, 140),
+        run(`R${String(line)}`, 370, 740 - line * 12, 140),
+      ]),
+      small("Video on iPhone", 200, 590, 200, { fontId: "book" }),
+    ];
+    const plan = createPagePlanReader({
+      cut: 200,
+      all: [200, 360],
+      // The zone ends above the caption, as on the real page: the caption, crossing the gutter, belongs to no column.
+      zones: [{ top: 748, bottom: 599, cuts: [200, 360] }],
+    });
+    // Failure value: the caption alone after the table (an image kept in its cell never had a caption looked for).
+    expect(
+      labels(readPageWithImages(page, [picture("phone", 215, 345, 690, 600)], plan, { layout: "rows" }, toBlocks)),
+    ).toEqual(["table(L0+L1+L2+L3+L4+L5+L6+L7+L8+L9 | M0+M1+M2+M3+image+Video on iPhone | R0+R1+R2+R3)"]);
+  });
+
+  it("lines under a portrait that go on like the text after them — same face, same spacing — are no caption (`sd-2479793` p1, the sidebar)", () => {
+    // The sidebar: Helvetica 8.5 pt, 1 pt between lines, a paragraph break; the portrait 1.6 pt above its first line.
+    const sidebar = (text: string, y: number) =>
+      ({ text, x: 20, y, width: 150, height: 8.5, fontSize: 8.5, fontId: "helvetica" }) as never;
+    const page = [
+      ...[0, 1, 2, 3].flatMap((line) => [
+        run(`A${String(line)}`, 200, 740 - line * 12, 100),
+        run(`B${String(line)}`, 330, 740 - line * 12, 100),
+      ]),
+      sidebar("P0", 640),
+      sidebar("P1", 630.5),
+      sidebar("P2", 621),
+      sidebar("Q0", 602),
+      sidebar("Q1", 592.5),
+    ];
+    const plan = createPagePlanReader({
+      cut: 185,
+      all: [185, 315],
+      zones: [{ top: 748, bottom: 580, cuts: [185], inner: [undefined, [{ top: 748, bottom: 580, cuts: [315] }]] }],
+    });
+    // Failure value: "image+P0 P1 P2+Q0+Q1" (the sidebar's first paragraph merged into one caption).
+    expect(
+      labels(readPageWithImages(page, [picture("portrait", 20, 80, 720, 650.1)], plan, { layout: "rows" }, toBlocks)),
+    ).toEqual(["table(image+P0+P1+P2+Q0+Q1 | A0+A1+A2+A3 | B0+B1+B2+B3)"]);
   });
 });
 
