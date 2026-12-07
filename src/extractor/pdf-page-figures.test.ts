@@ -32,6 +32,7 @@ const keptWhenPlacedIn = (wrap: (image: IRBlock) => IRBlock): number => {
       width: 1,
       height: 1,
     }),
+    encodeBudget: { left: 1e9 },
   });
   const [image] = figures.candidates[0]!.read() ?? [];
   figures.place([wrap(image!)]);
@@ -88,5 +89,24 @@ describe("an image nested in any container is kept for upload", () => {
         blocks: [{ kind: "table", rows: [{ cells: [{ blocks: [image] }] }] }],
       })),
     ).toBe(1);
+  });
+});
+
+describe("a picture cut by its clip is encoded under the document's budget (review of 07/12/2026)", () => {
+  it("past the budget, the placement is lost as too large, never encoded (failure value: an image placed)", () => {
+    const pixels = { width: 4, height: 4, format: "rgb-24" as const, data: new Uint8Array(48) };
+    const figures = findPageFigures(createImageStore(), createExtractionCost(), {
+      source: { ...source, readImage: () => pixels },
+      blockImages: [
+        {
+          ...{ xMin: 0, xMax: 100, yMin: 0, yMax: 100, ref: "5R", name: "img_1", drawnWidth: 50, isArtifact: false },
+          crop: { left: 0, right: 0.5, top: 0, bottom: 1 },
+        },
+      ],
+      readEmbedded: undefined,
+      encodeBudget: { left: 10 },
+    });
+    expect(figures.candidates[0]!.read()).toBeUndefined();
+    expect(figures.lost().places).toEqual([{ id: "5R", why: "too-large" }]);
   });
 });

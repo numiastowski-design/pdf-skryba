@@ -42,6 +42,7 @@ import { openPdfSource, createGlyphReader, readPageSignals } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { scaleOfPage, decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
 import { createImageStore, type ImageStore } from "./pdf-image-store";
+import { createEncodeBudget, type EncodeBudget } from "./pdf-image-window";
 import { linesFromItems } from "./pdf-lines";
 import { gatherRotatedLines } from "./pdf-rotated-lines";
 import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../layout/cut-word";
@@ -51,7 +52,7 @@ import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
 import type { BlockImage, PageTableGrid, PdfPageSignals } from "./pdf-table-detector";
 import type { MarkBox, VisibleMark } from "./pdf-visible-marks";
-import { dropOutsideTrim, findTrimBox } from "./pdf-trim-marks";
+import { dropOutsideTrim, findTrimBox, withTrimRemovals } from "./pdf-trim-marks";
 import {
   createCentredContainerReader,
   createFirstWordWidthReader,
@@ -263,6 +264,8 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
 interface DocumentImages {
   readonly blockImagesAll: BlockImage[][];
   readonly readEmbedded: EmbeddedImageReader | undefined;
+  /** The budget of the pictures we encode ourselves, for the whole document (`pdf-image-window.ts#encodeWindow`). */
+  readonly encodeBudget: EncodeBudget;
   readonly store: ReturnType<typeof createImageStore>;
   /** The store of one page: what it keeps is also noted in `pagesOfImage`. */
   readonly storeForPage: (pageIndex: number) => ImageStore;
@@ -309,7 +312,7 @@ const prepareImages = async (
       else pages.add(pageIndex);
     },
   });
-  return { blockImagesAll, readEmbedded, store, storeForPage, pagesOfImage };
+  return { blockImagesAll, readEmbedded, store, storeForPage, pagesOfImage, encodeBudget: createEncodeBudget() };
 };
 
 /**
@@ -411,6 +414,7 @@ const pageLayoutReader = (
       source: source.pages[pageIndex],
       blockImages: images.blockImagesAll[pageIndex]!,
       readEmbedded: images.readEmbedded,
+      encodeBudget: images.encodeBudget,
     });
     lostImageCounts.set(pageIndex, lost);
     // The page columns decide (04/12/2026): their zones when they found some; else only a painted cut bound above a
@@ -776,14 +780,7 @@ export const extractPdf = async (
     bandLayout: opts?.bands ?? DEFAULT_BAND_LAYOUT,
   };
   const laidOut = layoutPages(doc, opts?.onPagePlan !== undefined);
-  const laid: LaidOutPages = {
-    ...laidOut,
-    deliberateRemovals: [...laidOut.deliberateRemovals, ...trimmedByPage.flat()],
-    deliberateRemovalsByPage: laidOut.deliberateRemovalsByPage.map((removed, index) => [
-      ...removed,
-      ...(trimmedByPage[index] ?? []),
-    ]),
-  };
+  const laid: LaidOutPages = withTrimRemovals(laidOut, trimmedByPage);
   reportPagePlans(laid.pagePlans, opts?.onPagePlan);
   return assembleResult(doc, laid, readItems, opts?.limits, pageLanguage);
 };

@@ -2,13 +2,14 @@
  *  the PDF »). A picture is published as the page shows it, never with what its author cropped away: a logo whose clip
  *  stops at its foot, a screenshot cropped in Word whose hidden part the PDF still holds.
  *  Decides: the shares of the picture's own width and height a clip lets through (`pictureCrop`), and the pixels of that
- *  window (`cropPixels`).
+ *  window (`cropPixels`); that a window is encoded ONCE per picture, under the document's budget (`encodeWindow`).
  *  NOT here: the clip itself (`pdf-visible-marks.ts#cutToClip`), where the picture's box is born
  *  (`pdf-table-detector.ts#recordImage`), the encoding (`pdf-page-figures.ts`). */
 
 import type { Matrix2D } from "../layout/geometry";
 import type { MarkBox } from "./pdf-visible-marks";
 import type { PdfImageData } from "./pdf-images";
+import { MAX_DOCUMENT_BYTES } from "./pdf-objects/bounds";
 
 /** Shares of the picture's own width (`left`, `right`) and height (`top`, `bottom`, row 0 at the top), each in [0, 1]. */
 export interface PictureCrop {
@@ -73,4 +74,45 @@ export function cropPixels(pixels: PdfImageData, crop: PictureCrop): PdfImageDat
     for (let index = (y * width + x0) * channels; index < (y * width + x1) * channels; index += 1)
       out[at++] = data[index]!;
   return { width: x1 - x0, height: y1 - y0, format: pixels.format, data: out };
+}
+
+/** What our reader may encode ITSELF in one reading: the bytes of the pictures it crops and encodes, each picture
+ *  charged once per window. The same ceiling as the bytes it inflates (`MAX_DOCUMENT_BYTES`): past it, a picture is lost
+ *  as too large, never encoded (review of 07/12/2026: a page placing one big picture 1 000 times under a clip, in 40 kB
+ *  of stream, re-encoded it each time, about 200 s, outside every budget). */
+export interface EncodeBudget {
+  left: number;
+}
+export const createEncodeBudget = (): EncodeBudget => ({ left: MAX_DOCUMENT_BYTES });
+
+/** The encodings of each pixel object, by encoder and window. Weak: they go with the document's cache entry, which hands
+ *  back the SAME pixel object for every placement of a picture. */
+const encodedByPixels = new WeakMap<object, Map<string, Uint8Array | undefined>>();
+
+/** `whole`'s window (`crop`, or the whole picture) encoded by `encode`, ONCE per picture, encoder (`kind`) and window;
+ *  each new encoding is charged the whole picture's bytes (what the crop walks), and past `budget` gives `"over-budget"`
+ *  without encoding. `undefined` when the encoder cannot write the format. */
+export function encodeWindow(
+  whole: PdfImageData,
+  crop: PictureCrop | undefined,
+  kind: string,
+  encode: (pixels: PdfImageData) => Uint8Array | undefined,
+  budget: EncodeBudget,
+): Uint8Array | "over-budget" | undefined {
+  const window =
+    crop === undefined
+      ? "whole"
+      : `${String(crop.left)}|${String(crop.right)}|${String(crop.top)}|${String(crop.bottom)}`;
+  const key = `${kind}|${window}`;
+  let encodings = encodedByPixels.get(whole);
+  if (encodings === undefined) {
+    encodings = new Map();
+    encodedByPixels.set(whole, encodings);
+  }
+  if (encodings.has(key)) return encodings.get(key);
+  if (whole.data.length > budget.left) return "over-budget";
+  budget.left -= whole.data.length;
+  const encoded = encode(crop === undefined ? whole : (cropPixels(whole, crop) ?? whole));
+  encodings.set(key, encoded);
+  return encoded;
 }

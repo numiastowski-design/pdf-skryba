@@ -2,7 +2,8 @@
  *  printer's marks shows, in each corner, two short strokes whose lines meet at the corner of the finished page. Text
  *  wholly outside that box sits in the bleed or the slug, cut off with the paper's edge: the ends of a neighbour page's
  *  column peeking past the bleed clip (« Marie-e Antoinette »), never the page's own text.
- *  Decides: where the finished page is, or that it cannot tell (`undefined`); which runs lie wholly outside it.
+ *  Decides: where the finished page is, or that it cannot tell (`undefined`); which runs lie wholly outside it; that
+ *  their text joins the deliberate removals (`withTrimRemovals`).
  *  NOT here: the marks themselves (`pdf-visible-marks.ts`, through `pdf-table-detector.ts#walkPage`); when the runs are
  *  dropped (`pdf.ts`, before the layout reads them). A dropped run is a deliberate removal: the conservation check does
  *  not count it lost.
@@ -116,3 +117,17 @@ export const dropOutsideTrim = (
   });
   return { items: kept, removedByPage };
 };
+
+/** The layout's result with the text dropped outside the trim (`dropOutsideTrim`) added to its deliberate removals, per
+ *  page and in all: dropped on purpose, it is never counted lost by the controls. */
+export const withTrimRemovals = <Laid extends { deliberateRemovals: string[]; deliberateRemovalsByPage: string[][] }>(
+  laid: Laid,
+  removedByPage: readonly (readonly string[])[],
+): Laid => ({
+  ...laid,
+  deliberateRemovals: [...laid.deliberateRemovals, ...removedByPage.flat()],
+  deliberateRemovalsByPage: laid.deliberateRemovalsByPage.map((removed, index) => [
+    ...removed,
+    ...(removedByPage[index] ?? []),
+  ]),
+});

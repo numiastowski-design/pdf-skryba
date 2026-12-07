@@ -1,7 +1,7 @@
 /** The finished page read from the crop marks (`sd-3776780` p7: marks 26.3 pt in on a 472 x 648 page). */
 import { describe, expect, it } from "vitest";
 
-import { findTrimBox, isOutsideTrim } from "./pdf-trim-marks";
+import { findTrimBox, isOutsideTrim, withTrimRemovals } from "./pdf-trim-marks";
 import type { PdfTextRun } from "./pdf-source";
 import type { VisibleMark } from "./pdf-visible-marks";
 
@@ -62,5 +62,17 @@ describe("isOutsideTrim", () => {
   it("a word of the page, or one that straddles the trim line, stays", () => {
     expect(isOutsideTrim(run("Antoinette).", 46.7, 138, 40), trim)).toBe(false);
     expect(isOutsideTrim(run("bleed", 20, 300, 10), trim)).toBe(false);
+  });
+});
+
+describe("withTrimRemovals", () => {
+  it("adds the text dropped outside the trim to the deliberate removals, per page and in all", () => {
+    // Failure value: the layout's removals alone (the trimmed text counted lost by the controls).
+    const laid = { deliberateRemovals: ["a"], deliberateRemovalsByPage: [["a"], []], pages: 2 };
+    expect(withTrimRemovals(laid, [[], ["slug"]])).toEqual({
+      deliberateRemovals: ["a", "slug"],
+      deliberateRemovalsByPage: [["a"], ["slug"]],
+      pages: 2,
+    });
   });
 });
