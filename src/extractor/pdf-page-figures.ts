@@ -11,6 +11,8 @@ import type { IRBlock } from "doc-ir";
 import { count, type ExtractionCost } from "./extraction-cost";
 import { imagePixelWidth } from "doc-ir/internal";
 import type { EmbeddedImageReader } from "./pdf-embedded-images";
+import { cropPixels, type PictureCrop } from "./pdf-image-window";
+import type { PdfImageData } from "./pdf-images";
 import type { RawImage } from "doc-ir/internal";
 import type { ImageStore } from "./pdf-image-store";
 import type { ImageCandidate, LostPlace } from "./pdf-model";
@@ -61,6 +63,17 @@ function nestedBlockListsOf(block: IRBlock): readonly (readonly IRBlock[])[] {
 /** The PNG of a picture's pixels, by the pixel object itself (`encodeOurPixels`). Weak: it goes with the document's
  *  cache entry. */
 const pngByPixels = new WeakMap<object, { png: { bytes: Uint8Array; mimeType: string } | undefined }>();
+
+/** Our pixels as a PNG; `undefined` when the format is unwritable. */
+function encodePixels(pixels: PdfImageData): { bytes: Uint8Array; mimeType: string } | undefined {
+  const samples = pixels.data instanceof Uint8Array ? pixels.data : Uint8Array.from(pixels.data);
+  const channels = pixels.format === "rgb-24" ? 3 : 4;
+  const encoded =
+    pixels.format === "gray-1"
+      ? encodePng(pixels.width, pixels.height, "gray-1", samples)
+      : encodePngDeflate(pixels.width, pixels.height, channels, samples);
+  return encoded === undefined ? undefined : { bytes: encoded, mimeType: "image/png" };
+}
 
 export const findPageFigures = (
   store: ImageStore,
@@ -113,21 +126,18 @@ export const findPageFigures = (
    *  `gray-1` is the exception: PNG's bit order is already ours (MSB first, 1 = white, as DeviceGray) and a 1-bit
    *  picture is small, so it is copied without compression. An unwritable format publishes NOTHING, rather than
    *  channels read awry. */
-  const encodeOurPixels = (name: string): { bytes: Uint8Array; mimeType: string } | undefined => {
-    const pixels = sourcePage?.readImage(name);
-    if (pixels === undefined) return undefined;
+  const encodeOurPixels = (name: string, crop?: PictureCrop): { bytes: Uint8Array; mimeType: string } | undefined => {
+    const whole = sourcePage?.readImage(name);
+    if (whole === undefined) return undefined;
+    // The window the page shows (`pdf-image-window.ts`), memoised apart: the crop is the placement's, not the pixels'.
+    const pixels = crop === undefined ? whole : (cropPixels(whole, crop) ?? whole);
+    if (pixels !== whole) return encodePixels(pixels);
     // ONCE per pixel object: the document's cache hands back the SAME object for every placement of a picture, and
     // compressing it again at each placement would cost as much as the first time. The memo lives and dies with that
     // object, so it never outlives the cache entry.
     const memo = pngByPixels.get(pixels);
     if (memo !== undefined) return memo.png;
-    const samples = pixels.data instanceof Uint8Array ? pixels.data : Uint8Array.from(pixels.data);
-    const channels = pixels.format === "rgb-24" ? 3 : 4;
-    const encoded =
-      pixels.format === "gray-1"
-        ? encodePng(pixels.width, pixels.height, "gray-1", samples)
-        : encodePngDeflate(pixels.width, pixels.height, channels, samples);
-    const png = encoded === undefined ? undefined : { bytes: encoded, mimeType: "image/png" };
+    const png = encodePixels(pixels);
     pngByPixels.set(pixels, { png });
     return png;
   };
@@ -139,7 +149,11 @@ export const findPageFigures = (
   };
   /** Called only for a placed image. */
   const readBlockImage = (blockImage: BlockImage, order: number): IRBlock[] | undefined => {
-    const image = readEmbedded?.(blockImage.ref) ?? encodeOurPixels(blockImage.name);
+    // A picture its clip cuts is re-encoded from its pixels, its own bytes holding what the page hides (07/12/2026).
+    const image =
+      blockImage.crop === undefined
+        ? (readEmbedded?.(blockImage.ref) ?? encodeOurPixels(blockImage.name))
+        : encodeOurPixels(blockImage.name, blockImage.crop);
     if (image === undefined) {
       lostPlacements[sourcePage?.findImageFailure(blockImage.name) ?? "unreadable"] += 1;
       // The PDF object names the picture best: unique in the file, and what a probe takes. The fallback, for a picture
