@@ -28,7 +28,9 @@ import type { ColumnBox, Corridor } from "./page-columns";
  *                         anywhere (the booklet p13's list), a column's left edge does not
  *   `MAX_LINE_GAP_EM`  2  the median gap between a side's baselines: the newspaper's body 1.05 em, a form's rows
  *                         (`49` p4) and a contents list's entries (`47` p3) over 2.5
- *   `MAX_OPEN`      1000  whites followed at once across the sweep: past it, the page has no big white */
+ *   `MAX_OPEN`      1000  whites followed at once across the sweep: past it, the page has no big white. With one white
+ *                         per height, real pages follow about 30 and a crafted one about 50: the work budget bounds
+ *                         the cost, this cap only stops a page whose whites all differ in height */
 export const MIN_WIDTH_EM = 0.5;
 const MIN_LINES = 3;
 const LEADING = 1.2;
@@ -91,7 +93,19 @@ function whiteRects(obstacles: readonly Obstacle[], page: ColumnBox, height: num
     ).filter((stretch) => stretch.top - stretch.bottom >= height);
     // Every open white is compared with every tall stretch: that is the work (review of 06/12/2026: it was not charged).
     spend(budget, open.length * tall.length);
+    // ONE white per height, the widest: two whites of the same top and bottom differ only by their left edge, and the
+    // wider holds the narrower (07/12/2026). Keyed by their left edge too, every white already held was reopened at
+    // every box edge of the page, whatever its height. Two effects, both gone:
+    // - the copies piled up: 1 005 at once on the newspaper `sd-2479793` p3, past `MAX_OPEN`, and the page lost every
+    //   big white (p3 two gutters, p4 all its columns);
+    // - a copy was judged from a foreign edge: beside a CV's years (28.4 pt wide), the copy reopened at the end of a
+    //   word 56 pt lower measured the side as 41.2 pt, past `MIN_SIDE_PT`, and made the years a column.
     const kept = new Map<string, Rect>();
+    const keep = (white: Rect): void => {
+      const key = `${String(white.top)}|${String(white.bottom)}`;
+      const held = kept.get(key);
+      if (held === undefined || white.xFrom < held.xFrom) kept.set(key, white);
+    };
     for (const rect of open) {
       // A white kept at its full height goes on; one that only goes on narrower (or not at all) ends here.
       let goesOn = false;
@@ -100,11 +114,11 @@ function whiteRects(obstacles: readonly Obstacle[], page: ColumnBox, height: num
         const bottom = Math.max(rect.bottom, stretch.bottom);
         if (top - bottom < height) continue;
         if (top === rect.top && bottom === rect.bottom) goesOn = true;
-        kept.set(`${rect.xFrom}|${top}|${bottom}`, { xFrom: rect.xFrom, xTo: b, top, bottom });
+        keep({ xFrom: rect.xFrom, xTo: b, top, bottom });
       }
       if (!goesOn) done.push(rect);
     }
-    for (const stretch of tall) kept.set(`${a}|${stretch.top}|${stretch.bottom}`, { xFrom: a, xTo: b, ...stretch });
+    for (const stretch of tall) keep({ xFrom: a, xTo: b, ...stretch });
     open = [...kept.values()];
     if (open.length > MAX_OPEN) return [];
   }

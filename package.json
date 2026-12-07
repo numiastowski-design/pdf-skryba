@@ -1,6 +1,6 @@
 {
   "name": "pdf-skryba",
-  "version": "4.8.0",
+  "version": "4.9.0",
   "description": "Reads a PDF into a structured representation, and checks that no word was lost on the way.",
   "keywords": [
     "pdf",
