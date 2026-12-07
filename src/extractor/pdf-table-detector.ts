@@ -24,6 +24,7 @@ import {
   type PdfPathOperand,
 } from "./pdf-ops";
 import { formWindow } from "./pdf-form-window";
+import { cropPixels, pictureCrop, type PictureCrop } from "./pdf-image-window";
 import { readPdfSource, type PdfSource, type PdfSourcePage } from "./pdf-source";
 import { encodePng } from "doc-ir/internal";
 
@@ -104,6 +105,8 @@ interface ImageBox {
   drawnWidth: number;
   /** Painted inside an `/Artifact` marked-content sequence — see `walkPage`. */
   isArtifact: boolean;
+  /** The window its clip cuts in it, when it cuts one (`pdf-image-window.ts`): the box above is already that window. */
+  crop?: PictureCrop;
 }
 
 /** Beyond this height, expressed in multiples of the page's body text, an image is no longer a marker within a sentence
@@ -143,8 +146,9 @@ const REPAINT_WIDTH_RATIO_LIMIT = 0.5;
  * unhandled pixel format, inconsistent dimensions: a half-read image would be published as an image, hence "plausible and
  * wrong". The reading of the image XObject lives in `./pdf-images`; only the encoding is here.
  */
-function encodeImageObject(page: PdfSourcePage, name: string): Uint8Array | undefined {
-  const image = page.readImage(name);
+function encodeImageObject(page: PdfSourcePage, box: ImageBox): Uint8Array | undefined {
+  const whole = page.readImage(box.name);
+  const image = whole === undefined || box.crop === undefined ? whole : (cropPixels(whole, box.crop) ?? whole);
   if (image === undefined) return undefined;
   return encodePng(image.width, image.height, image.format, image.data);
 }
@@ -172,6 +176,8 @@ export interface BlockImage {
   drawnWidth: number;
   /** See `ImageBox.isArtifact`. */
   isArtifact: boolean;
+  /** See `ImageBox.crop`. */
+  crop?: PictureCrop;
 }
 
 /** A FILLED rectangle with its colour. Data bars are nothing but a run of these, and nothing in the text signals them.
@@ -394,8 +400,10 @@ function countShownText(walker: PageWalker): void {
 }
 
 /** An image is painted in the unit square (ISO 32000-1 §8.9.4): the determinant of the CTM IS its area in points, and
- *  its box is the unit square's two opposite corners through the CTM. The resource name is what will later fetch its
- *  pixels — here we only note where it is, never what it is worth. */
+ *  its box is the unit square's two opposite corners through the CTM, cut to the clip: the page shows that much of it
+ *  (07/12/2026, `pdf-image-window.ts`; `31-Guide` p1, a transparent sheet 172.5 pt wide around a logo its clip keeps
+ *  71.3 pt of, whose foot reached into the title). A clip that keeps nothing leaves the box whole. The resource name is
+ *  what will later fetch its pixels — here we only note where it is, never what it is worth. */
 function recordImage(walker: PageWalker, args: unknown): void {
   const state = walker.stack.current;
   const { a, b, c, d } = state.matrix;
@@ -410,14 +418,20 @@ function recordImage(walker: PageWalker, args: unknown): void {
   if (typeof name === "string") {
     const origin = applyMatrix(state.matrix, 0, 0);
     const corner = applyMatrix(state.matrix, 1, 1);
-    walker.imageBoxes.push({
-      name,
+    const sheet = {
       xMin: Math.min(origin.x, corner.x),
       xMax: Math.max(origin.x, corner.x),
       yMin: Math.min(origin.y, corner.y),
       yMax: Math.max(origin.y, corner.y),
-      drawnWidth: Math.hypot(a, b),
+    };
+    const shown = cutToClip(sheet, state.clip) ?? sheet;
+    const crop = pictureCrop(state.matrix, shown);
+    walker.imageBoxes.push({
+      name,
+      ...shown,
+      drawnWidth: Math.hypot(a, b) * (crop === undefined ? 1 : crop.right - crop.left),
       isArtifact: walker.artifactDepth > 0,
+      ...(crop === undefined ? {} : { crop }),
     });
   }
 }
@@ -835,6 +849,7 @@ function blockImageOf(box: ImageBox, ref: string): BlockImage {
     name: box.name,
     drawnWidth: box.drawnWidth,
     isArtifact: box.isArtifact,
+    ...(box.crop === undefined ? {} : { crop: box.crop }),
   };
 }
 
@@ -857,7 +872,7 @@ function classifyImages(
       else blockImages.push(blockImageOf(box, ref));
       continue;
     }
-    const png = encodeImageObject(page, box.name);
+    const png = encodeImageObject(page, box);
     if (png !== undefined) inlineImages.push({ xMin: box.xMin, xMax: box.xMax, yMin: box.yMin, yMax: box.yMax, png });
   }
   if (inlineImages.length > 0) images.inlineImagesByPage.set(pageIndex, inlineImages);

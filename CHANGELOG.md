@@ -13,6 +13,15 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.8.0] - 2026-12-07
+
+### Changed
+
+- A picture is placed and published as the page shows it: cut to its clip. A logo drawn in the middle of a transparent
+  sheet takes its place in its row instead of falling under the text the sheet overlapped; a photo cropped by its page
+  is published cropped, never with the part its author hid. A clip taking 1 pt or less from every edge cuts nothing; a
+  turned picture keeps its pixels whole. A cropped picture is re-encoded as a PNG.
+
 ## [4.7.0] - 2026-12-07
 
 ### Fixed
