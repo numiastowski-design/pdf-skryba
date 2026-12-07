@@ -28,6 +28,70 @@ const whitesOf = (texts: ColumnText[]) =>
     { left: 1e9 },
   ).map((line) => Math.round(line.x));
 
+describe("the sweep keeps one white per height (L'Alouette `sd-2479793` p3 and p4, 07/12/2026)", () => {
+  it("lines ending a hair apart do not open one copy of the same white each: both gutters are found", () => {
+    // On the real page, justified lines ending at 193.7, 193.8, 193.9… reopened every white already held under a new
+    // left edge: 1 005 whites at once past the cap of 1 000, and NO big white for the whole page (p3 lost its gutters
+    // under the byline and under the photo's caption, p4 all its columns). Failure value: [] (1 014 whites open here).
+    const page = { xMin: 0, xMax: 600, yMin: 0, yMax: 1800 };
+    const line = (xMin: number, xMax: number, baseline: number) => ({
+      xMin,
+      xMax,
+      yMin: baseline - 2.2,
+      yMax: baseline + 7.8,
+      baseline,
+      fontSize: 10,
+      kind: "text" as const,
+    });
+    const column = (xMin: number, xMax: (index: number) => number, top: number, count: number) =>
+      Array.from({ length: count }, (_, index) => line(xMin, xMax(index), top - index * 12));
+    const texts = [
+      // The upper article: one line in four reaches 370, the three after it stop at 360.
+      ...column(180, (index) => (index % 4 === 0 ? 370 : 360), 1750, 80),
+      ...column(400, () => 580, 1750, 80),
+      // The lower article: each justified line ends 0.1 pt past the one above it.
+      ...column(180, (index) => 364 + index * 0.1, 760, 60),
+      ...column(400, () => 580, 760, 60),
+    ];
+    const found = whiteColumns(texts, [{ top: 802, bottom: 770 }], page, 10, { left: 1e9 });
+    expect(found.map((white) => [Math.round(white.x), Math.round(white.top), Math.round(white.bottom)])).toEqual([
+      [385, 1758, 802],
+      [385, 768, 50],
+    ]);
+  });
+
+  it("a white is judged from its own left edge, not from a word's edge lower on the page: years 28 pt wide are no column", () => {
+    // A CV's « FORMATION » block, real positions (page 595 x 842, 10 pt): five years from 70.9 to 99.3, their titles
+    // from 141.7; lower, « LANGUES », then « Anglais » ending at 112.11 and « courant ». The white beside the years
+    // starts at 99.3: its left side is 28.4 pt wide, under the 40 pt a side needs. A copy of that white reopened at
+    // 112.11 measured the side as 41.2 pt and passed. Failure value: [[127, 357, 286]] (a column line between the
+    // years and their titles: all the years piled in one cell, away from their titles).
+    const page = { xMin: 0, xMax: 595.32, yMin: 0, yMax: 842.04 };
+    const text = (xMin: number, xMax: number, baseline: number) => ({
+      xMin,
+      xMax,
+      yMin: baseline - 2.2,
+      yMax: baseline + 7.8,
+      baseline,
+      fontSize: 10,
+      kind: "text" as const,
+    });
+    const years = [348.89, 336.77, 324.65, 312.41, 288.17];
+    const titleEnds = [254.3, 265.0, 349.5, 453.6, 431.6];
+    const texts = [
+      text(70.94, 226.8, 367.61), // the block's heading
+      ...years.map((baseline) => text(70.9, 99.3, baseline)),
+      ...years.map((baseline, index) => text(141.7, titleEnds[index]!, baseline)),
+      text(141.7, 373.7, 300.29), // a second title under the fourth year
+      text(70.94, 120.0, 250.61), // « LANGUES »
+      text(70.94, 112.11, 231.9), // « Anglais »
+      text(115.7, 153.8, 231.9), // « courant »
+    ];
+    const found = whiteColumns(texts, [], page, 10, { left: 1e9 });
+    expect(found.map((white) => [Math.round(white.x), Math.round(white.top), Math.round(white.bottom)])).toEqual([]);
+  });
+});
+
 describe("a big white is a column where no full-width white opens one", () => {
   it("the whites alone find the two gutters of a page in columns (the witness the next cases differ from)", () => {
     expect(whitesOf([...lines(50, 250, 700, 20), ...lines(300, 500, 700, 20)])).toEqual([275]);

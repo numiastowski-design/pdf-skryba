@@ -13,6 +13,16 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.9.0] - 2026-12-07
+
+### Fixed
+
+- A page whose lines end a hair apart (justified text) keeps its gutters under a byline or a photo. The search for big
+  whites reopened one copy of every white at each edge of the page; past 1 000 copies it gave up and the page lost every
+  big white. It now keeps one white per height, the widest.
+- A narrow run of dates or numbers left of a text (under 40 pt) is no longer made a column by measuring it from a word
+  further down the page: each date stays on the line of its title.
+
 ## [4.8.0] - 2026-12-07
 
 ### Changed
