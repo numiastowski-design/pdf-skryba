@@ -50,7 +50,8 @@ import { buildPageLinkTie } from "./pdf-links";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
 import type { BlockImage, PageTableGrid, PdfPageSignals } from "./pdf-table-detector";
-import type { VisibleMark } from "./pdf-visible-marks";
+import type { MarkBox, VisibleMark } from "./pdf-visible-marks";
+import { dropOutsideTrim, findTrimBox } from "./pdf-trim-marks";
 import {
   createCentredContainerReader,
   createFirstWordWidthReader,
@@ -231,6 +232,8 @@ interface DocumentSignals {
   /** The small round fills of each page that may be painted bullets (`pdf-drawn-bullets.ts`), kept when the other
    *  marks are dropped. */
   readonly bulletsByPage: Map<number, VisibleMark[]>;
+  /** The finished page each page's crop marks draw, when all four corners say it alike (`pdf-trim-marks.ts`). */
+  readonly trimByPage: Map<number, MarkBox>;
 }
 
 /** The document's second reading, indexed by page. */
@@ -241,15 +244,18 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
   const tableDetections: PdfTableDetection[] = signals.grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
   const zonesByPage = new Map<number, DeclaredZone[]>();
   const bulletsByPage = new Map<number, VisibleMark[]>();
+  const trimByPage = new Map<number, MarkBox>();
   source.pages.forEach((page, pageIndex) => {
     const zones = declaredZones(pageColumnsOf(page, pageIndex, signals).columns, rowsMeet(page));
     if (zones.length > 0) zonesByPage.set(pageIndex, zones);
     const bullets = drawnBulletCandidates(signals.visibleByPage.get(pageIndex) ?? []);
     if (bullets.length > 0) bulletsByPage.set(pageIndex, bullets);
+    const trim = findTrimBox(signals.visibleByPage.get(pageIndex) ?? [], { ...page, bottom: page.bottom ?? 0 });
+    if (trim !== undefined) trimByPage.set(pageIndex, trim);
   });
   // The marks have served: dropped now, not kept for the whole extraction (the bullet candidates alone stay).
   signals.visibleByPage.clear();
-  return { signals, gridByPage, cutByPage, tableDetections, zonesByPage, bulletsByPage };
+  return { signals, gridByPage, cutByPage, tableDetections, zonesByPage, bulletsByPage, trimByPage };
 };
 
 /** The pictures of the document: the large ones of each page, the furniture among them, the store the kept ones go
@@ -732,9 +738,12 @@ export const extractPdf = async (
   );
   const glyphsOfPage = createGlyphReader(source);
   const glyphsByPage = readItems.map((_, pageIndex) => glyphsOfPage(pageIndex));
-  const { items, originalOf } = enrichRuns(source, readItems, glyphsByPage);
+  const enriched = enrichRuns(source, readItems, glyphsByPage);
+  const { originalOf } = enriched;
   const sourceRun: DocumentRead["sourceRun"] = (run) => originalOf.get(run) ?? run;
   const detected = await readSignals(bytes, source, cost);
+  // Text wholly outside the finished page its crop marks draw is dropped before the layout reads it (`pdf-trim-marks.ts`).
+  const { items, removedByPage: trimmedByPage } = dropOutsideTrim(enriched.items, detected.trimByPage);
 
   // THE VERTICAL REACH OF THE DETECTED GRIDS, measured once: the furniture detection uses it never to take a table header
   // for a page footer, the heading detection to exclude the sizes of a table, and the rendering of a page to know what is
@@ -766,7 +775,15 @@ export const extractPdf = async (
     framed: opts?.framed ?? DEFAULT_FRAMED_BLOCKS,
     bandLayout: opts?.bands ?? DEFAULT_BAND_LAYOUT,
   };
-  const laid = layoutPages(doc, opts?.onPagePlan !== undefined);
+  const laidOut = layoutPages(doc, opts?.onPagePlan !== undefined);
+  const laid: LaidOutPages = {
+    ...laidOut,
+    deliberateRemovals: [...laidOut.deliberateRemovals, ...trimmedByPage.flat()],
+    deliberateRemovalsByPage: laidOut.deliberateRemovalsByPage.map((removed, index) => [
+      ...removed,
+      ...(trimmedByPage[index] ?? []),
+    ]),
+  };
   reportPagePlans(laid.pagePlans, opts?.onPagePlan);
   return assembleResult(doc, laid, readItems, opts?.limits, pageLanguage);
 };

@@ -13,6 +13,14 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-07
+
+### Changed
+
+- Text wholly outside the finished page drawn by crop marks is not published: the ends of a neighbour page's column
+  peeking into the bleed. The marks must stand in all four corners, two corners agreeing on each edge; a page without
+  them is read as before. The dropped text is a deliberate removal, not counted lost.
+
 ## [4.5.0] - 2026-12-07
 
 ### Changed
