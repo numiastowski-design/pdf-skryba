@@ -1,7 +1,7 @@
 /** The window a page's clip cuts in a picture (`./pdf-image-window.ts`), on matrices and pixels built in memory. */
 import { describe, expect, it } from "vitest";
 
-import { cropPixels, pictureCrop } from "./pdf-image-window";
+import { cropPixels, encodeWindow, pictureCrop } from "./pdf-image-window";
 import type { PdfImageData } from "./pdf-images";
 
 /** A picture painted upright over x 50 to 150, y 100 to 300 (ISO 32000-1 §8.9.4: the unit square through the CTM). */
@@ -61,5 +61,45 @@ describe("cropPixels", () => {
   it("leaves a 1-bit picture whole: its bits are packed by row", () => {
     const pixels: PdfImageData = { width: 8, height: 1, format: "gray-1", data: [0b10101010] };
     expect(cropPixels(pixels, { left: 0.5, right: 1, top: 0, bottom: 1 })).toBeUndefined();
+  });
+});
+
+describe("encodeWindow: ONCE per picture and window, under the document's budget (review of 07/12/2026)", () => {
+  // Before: a picture cut by its clip was cropped and encoded again at EVERY placement, outside every budget. A page
+  // placing a 5 000 x 5 000 picture 1 000 times under a clip, in 40 kB of stream, cost about 200 s.
+  const picture = (): PdfImageData => ({ width: 4, height: 4, format: "rgb-24", data: new Uint8Array(48) });
+  const counting = () => {
+    const calls: number[] = [];
+    return {
+      calls,
+      encode: (pixels: PdfImageData) => {
+        calls.push(pixels.width);
+        return Uint8Array.of(pixels.width);
+      },
+    };
+  };
+  const HALF = { left: 0, right: 0.5, top: 0, bottom: 1 };
+
+  it("the same window of the same picture is encoded once, whatever the placements (failure value: 3 calls)", () => {
+    const whole = picture();
+    const encoder = counting();
+    const budget = { left: 1e9 };
+    const first = encodeWindow(whole, HALF, "png", encoder.encode, budget);
+    expect(encodeWindow(whole, HALF, "png", encoder.encode, budget)).toBe(first);
+    expect(encodeWindow(whole, HALF, "png", encoder.encode, budget)).toBe(first);
+    expect(encoder.calls).toEqual([2]);
+  });
+
+  it("each new window is charged the picture's bytes; past the budget nothing is encoded (failure value: 3 calls)", () => {
+    const whole = picture();
+    const encoder = counting();
+    const budget = { left: 100 };
+    expect(encodeWindow(whole, HALF, "png", encoder.encode, budget)).toEqual(Uint8Array.of(2));
+    expect(encodeWindow(whole, undefined, "png", encoder.encode, budget)).toEqual(Uint8Array.of(4));
+    expect(encodeWindow(whole, { left: 0.5, right: 1, top: 0, bottom: 1 }, "png", encoder.encode, budget)).toBe(
+      "over-budget",
+    );
+    expect(encoder.calls).toEqual([2, 4]);
+    expect(budget.left).toBe(4);
   });
 });

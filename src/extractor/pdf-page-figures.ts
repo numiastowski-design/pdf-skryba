@@ -11,7 +11,7 @@ import type { IRBlock } from "doc-ir";
 import { count, type ExtractionCost } from "./extraction-cost";
 import { imagePixelWidth } from "doc-ir/internal";
 import type { EmbeddedImageReader } from "./pdf-embedded-images";
-import { cropPixels, type PictureCrop } from "./pdf-image-window";
+import { encodeWindow, type EncodeBudget, type PictureCrop } from "./pdf-image-window";
 import type { PdfImageData } from "./pdf-images";
 import type { RawImage } from "doc-ir/internal";
 import type { ImageStore } from "./pdf-image-store";
@@ -60,19 +60,13 @@ function nestedBlockListsOf(block: IRBlock): readonly (readonly IRBlock[])[] {
   }
 }
 
-/** The PNG of a picture's pixels, by the pixel object itself (`encodeOurPixels`). Weak: it goes with the document's
- *  cache entry. */
-const pngByPixels = new WeakMap<object, { png: { bytes: Uint8Array; mimeType: string } | undefined }>();
-
 /** Our pixels as a PNG; `undefined` when the format is unwritable. */
-function encodePixels(pixels: PdfImageData): { bytes: Uint8Array; mimeType: string } | undefined {
+function encodePixels(pixels: PdfImageData): Uint8Array | undefined {
   const samples = pixels.data instanceof Uint8Array ? pixels.data : Uint8Array.from(pixels.data);
   const channels = pixels.format === "rgb-24" ? 3 : 4;
-  const encoded =
-    pixels.format === "gray-1"
-      ? encodePng(pixels.width, pixels.height, "gray-1", samples)
-      : encodePngDeflate(pixels.width, pixels.height, channels, samples);
-  return encoded === undefined ? undefined : { bytes: encoded, mimeType: "image/png" };
+  return pixels.format === "gray-1"
+    ? encodePng(pixels.width, pixels.height, "gray-1", samples)
+    : encodePngDeflate(pixels.width, pixels.height, channels, samples);
 }
 
 export const findPageFigures = (
@@ -82,9 +76,11 @@ export const findPageFigures = (
     source: PdfSourcePage | undefined;
     blockImages: readonly BlockImage[];
     readEmbedded: EmbeddedImageReader | undefined;
+    /** The document's budget for the pictures we encode ourselves (`pdf-image-window.ts#encodeWindow`). */
+    encodeBudget: EncodeBudget;
   },
 ): PageFigures => {
-  const { source: sourcePage, blockImages, readEmbedded } = page;
+  const { source: sourcePage, blockImages, readEmbedded, encodeBudget } = page;
   // No `selfDescribed`: a screenshot or a diagram of the document, not a fill we made.
   // Registered only once PLACED — in the flow or in a table cell. Only referenced images become attachments, but the
   // publisher's application counts EVERY registered image, so an image kept out of every block must not be one.
@@ -126,20 +122,16 @@ export const findPageFigures = (
    *  `gray-1` is the exception: PNG's bit order is already ours (MSB first, 1 = white, as DeviceGray) and a 1-bit
    *  picture is small, so it is copied without compression. An unwritable format publishes NOTHING, rather than
    *  channels read awry. */
-  const encodeOurPixels = (name: string, crop?: PictureCrop): { bytes: Uint8Array; mimeType: string } | undefined => {
+  const encodeOurPixels = (
+    name: string,
+    crop?: PictureCrop,
+  ): { bytes: Uint8Array; mimeType: string } | "over-budget" | undefined => {
     const whole = sourcePage?.readImage(name);
     if (whole === undefined) return undefined;
-    // The window the page shows (`pdf-image-window.ts`), memoised apart: the crop is the placement's, not the pixels'.
-    const pixels = crop === undefined ? whole : (cropPixels(whole, crop) ?? whole);
-    if (pixels !== whole) return encodePixels(pixels);
-    // ONCE per pixel object: the document's cache hands back the SAME object for every placement of a picture, and
-    // compressing it again at each placement would cost as much as the first time. The memo lives and dies with that
-    // object, so it never outlives the cache entry.
-    const memo = pngByPixels.get(pixels);
-    if (memo !== undefined) return memo.png;
-    const png = encodePixels(pixels);
-    pngByPixels.set(pixels, { png });
-    return png;
+    // The window the page shows, ONCE per picture and window, under the document's budget (`pdf-image-window.ts`).
+    const png = encodeWindow(whole, crop, "png-deflate", encodePixels, encodeBudget);
+    if (png === undefined || png === "over-budget") return png;
+    return { bytes: png, mimeType: "image/png" };
   };
 
   const lostPlacements: { slow: number; unreadable: number; places: LostPlace[] } = {
@@ -154,7 +146,7 @@ export const findPageFigures = (
       blockImage.crop === undefined
         ? (readEmbedded?.(blockImage.ref) ?? encodeOurPixels(blockImage.name))
         : encodeOurPixels(blockImage.name, blockImage.crop);
-    if (image === undefined) {
+    if (image === undefined || image === "over-budget") {
       lostPlacements[sourcePage?.findImageFailure(blockImage.name) ?? "unreadable"] += 1;
       // The PDF object names the picture best: unique in the file, and what a probe takes. The fallback, for a picture
       // the detector kept without one, is its ORDER on the page, composed here: the resource name is written by the file,
@@ -162,7 +154,7 @@ export const findPageFigures = (
       // was ours to read and the reading failed, which is exactly what that word means.
       lostPlacements.places.push({
         id: blockImage.ref.length > 0 ? blockImage.ref : `#${String(order + 1)}`,
-        why: sourcePage?.findImageRefusal(blockImage.name) ?? "bytes",
+        why: image === "over-budget" ? "too-large" : (sourcePage?.findImageRefusal(blockImage.name) ?? "bytes"),
       });
       return undefined;
     }

@@ -13,6 +13,15 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.9.1] - 2026-12-07
+
+### Security
+
+- A picture our reader encodes itself (cut by its clip, or read from its pixels) is encoded once per window, whatever
+  the number of placements, and charged to a budget per document (the same 200 MB ceiling as the bytes it inflates).
+  Past it, the picture is reported lost as `too-large`, never encoded. Since 4.8.0 a page placing one large picture
+  thousands of times under a clip encoded it each time. A small picture drawn inside a line is bounded the same way.
+
 ## [4.9.0] - 2026-12-07
 
 ### Fixed

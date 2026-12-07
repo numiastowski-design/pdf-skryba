@@ -55,6 +55,7 @@ const figuresOf = (blockImages: BlockImage[], source: PdfSourcePage, readEmbedde
     source,
     blockImages,
     readEmbedded,
+    encodeBudget: { left: 1e9 },
   });
   return { figures, store };
 };

@@ -24,7 +24,8 @@ import {
   type PdfPathOperand,
 } from "./pdf-ops";
 import { formWindow } from "./pdf-form-window";
-import { cropPixels, pictureCrop, type PictureCrop } from "./pdf-image-window";
+import type { PictureRefusal } from "doc-ir";
+import { createEncodeBudget, encodeWindow, pictureCrop, type EncodeBudget, type PictureCrop } from "./pdf-image-window";
 import { readPdfSource, type PdfSource, type PdfSourcePage } from "./pdf-source";
 import { encodePng } from "doc-ir/internal";
 
@@ -146,11 +147,22 @@ const REPAINT_WIDTH_RATIO_LIMIT = 0.5;
  * unhandled pixel format, inconsistent dimensions: a half-read image would be published as an image, hence "plausible and
  * wrong". The reading of the image XObject lives in `./pdf-images`; only the encoding is here.
  */
-function encodeImageObject(page: PdfSourcePage, box: ImageBox): Uint8Array | undefined {
+function encodeImageObject(
+  page: PdfSourcePage,
+  box: ImageBox,
+  budget: EncodeBudget,
+): Uint8Array | "over-budget" | undefined {
   const whole = page.readImage(box.name);
-  const image = whole === undefined || box.crop === undefined ? whole : (cropPixels(whole, box.crop) ?? whole);
-  if (image === undefined) return undefined;
-  return encodePng(image.width, image.height, image.format, image.data);
+  if (whole === undefined) return undefined;
+  // ONCE per picture and window, under the document's budget (`pdf-image-window.ts#encodeWindow`): a marker drawn 10 pt
+  // tall may hold 25 Mpx, re-encoded at every placement before 07/12/2026.
+  return encodeWindow(
+    whole,
+    box.crop,
+    "png",
+    (image) => encodePng(image.width, image.height, image.format, image.data),
+    budget,
+  );
 }
 
 /** An image placed INSIDE a text line, ready to be published. */
@@ -819,7 +831,11 @@ function fragmentsInRowExtent(grid: TableGrid, fragments: readonly Fragment[]): 
 }
 
 /** The image signals of the document, filled page by page. */
-type ImageSignals = Pick<PdfPageSignals, "inlineImagesByPage" | "blockImagesByPage" | "droppedImagesByPage">;
+type ImageSignals = Pick<PdfPageSignals, "inlineImagesByPage" | "blockImagesByPage" | "droppedImagesByPage"> & {
+  /** The budget of the markers we encode ourselves, for the whole document. Apart from the one of the large pictures
+   *  (`pdf.ts`), read later: each phase is bounded by `MAX_DOCUMENT_BYTES`. */
+  encodeBudget: EncodeBudget;
+};
 
 /** A large image of the page, without its object: counted as dropped, by cause, and named by its ORDER among the page's
  *  pictures — this is the very case where our reader gave no object (`findImageReference`), so there is no object number to give,
@@ -831,10 +847,11 @@ function recordDroppedImage(
   page: PdfSourcePage,
   box: ImageBox,
   order: number,
+  why: PictureRefusal | undefined = undefined,
 ): void {
   const dropped = images.droppedImagesByPage.get(pageIndex) ?? { slow: 0, unreadable: 0, places: [] };
   dropped[page.findImageFailure(box.name) ?? "unreadable"] += 1;
-  dropped.places.push({ id: `#${String(order + 1)}`, why: page.findImageRefusal(box.name) ?? "bytes" });
+  dropped.places.push({ id: `#${String(order + 1)}`, why: why ?? page.findImageRefusal(box.name) ?? "bytes" });
   images.droppedImagesByPage.set(pageIndex, dropped);
 }
 
@@ -872,8 +889,10 @@ function classifyImages(
       else blockImages.push(blockImageOf(box, ref));
       continue;
     }
-    const png = encodeImageObject(page, box);
-    if (png !== undefined) inlineImages.push({ xMin: box.xMin, xMax: box.xMax, yMin: box.yMin, yMax: box.yMax, png });
+    const png = encodeImageObject(page, box, images.encodeBudget);
+    if (png === "over-budget") recordDroppedImage(images, pageIndex, page, box, order, "too-large");
+    else if (png !== undefined)
+      inlineImages.push({ xMin: box.xMin, xMax: box.xMax, yMin: box.yMin, yMax: box.yMax, png });
   }
   if (inlineImages.length > 0) images.inlineImagesByPage.set(pageIndex, inlineImages);
   if (blockImages.length > 0) images.blockImagesByPage.set(pageIndex, blockImages);
@@ -942,7 +961,12 @@ export async function detectPdfPageSignals(
   const visibleOverflowPages = new Set<number>();
   let keptMarks = 0;
 
-  const images: ImageSignals = { inlineImagesByPage, blockImagesByPage, droppedImagesByPage };
+  const images: ImageSignals = {
+    inlineImagesByPage,
+    blockImagesByPage,
+    droppedImagesByPage,
+    encodeBudget: createEncodeBudget(),
+  };
   for (const [pageIndex, page] of source.pages.entries()) {
     const allFragments = page.runs.map(toFragment);
     if (!page.hasText) {
