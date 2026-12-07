@@ -13,6 +13,20 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-07
+
+### Changed
+
+- An image's caption, rule rewritten: the lines right under the image that keep one face and one spacing, standing
+  further from the text after them than from each other, and differing from it in font, size, bold, italic or spacing.
+  A caption may be wider than its image; an image kept in its cell, or within one column, carries its caption too.
+  Known gap: a bold heading right under a page-top logo is taken as its caption.
+- A note call raised beside a caption line stays with it; a line that carries on the text just above it is no caption.
+
+### Fixed
+
+- Widening a caption line to its neighbours no longer grows in cubic time on a page set one glyph per run.
+
 ## [4.4.0] - 2026-12-06
 
 ### Added
