@@ -140,6 +140,11 @@ function cutByCorridors(rect: Rect, corridors: readonly Corridor[]): Rect[] {
   return pieces;
 }
 
+/** The line a box stands on: its baseline to the point, so that two segments of one line a hair apart are one line, for
+ *  the count of a side's lines and for the gaps between them alike. Tried then dropped: the raw baselines for the gaps,
+ *  where two segments 0.01 pt apart added a gap of 0.01 to the median and let a form's rows pass for a column. */
+const lineOf = (box: Obstacle): number => Math.round(box.baseline ?? box.yMin);
+
 /** How many lines a side holds: its distinct baselines, a tall block (a table) counting as a whole column, and so does a
  *  picture with a column of text beyond it (`hasTextBeyond`: the newspaper `sd-2479793` p1, its photo between two columns).
  *  A picture with nothing beyond does not: a logo at a text's edge is « picture | text », no column (booklet p9: the Jira
@@ -147,7 +152,7 @@ function cutByCorridors(rect: Rect, corridors: readonly Corridor[]): Rect[] {
 const linesOf = (side: readonly Obstacle[], height: number, hasTextBeyond: boolean): number =>
   side.some((box) => (box.kind === "other" && box.yMax - box.yMin >= height) || (hasTextBeyond && box.kind === "image"))
     ? MIN_LINES
-    : new Set(side.filter((box) => box.kind === "text").map((box) => Math.round(box.baseline ?? box.yMin))).size;
+    : new Set(side.filter((box) => box.kind === "text").map(lineOf)).size;
 
 /** The white as a column line, trimmed to the content beside it, or `undefined` when a side is too thin, too short, or
  *  (on the right) does not start together. */
@@ -172,7 +177,7 @@ function asLine(rect: Rect, obstacles: readonly Obstacle[], emPt: number, height
   const block = (side: readonly Obstacle[]): boolean => side.some((box) => box.kind !== "text");
   // A column's lines follow one another; a form's rows or a contents list's entries stand far apart (`49` p4, `47` p3).
   const dense = (side: readonly Obstacle[]): boolean => {
-    const baselines = [...new Set(side.map((box) => box.baseline ?? box.yMin))].sort((a, b) => b - a);
+    const baselines = [...new Set(side.map(lineOf))].sort((a, b) => b - a);
     const gaps = baselines
       .slice(1)
       .map((baseline, index) => baselines[index]! - baseline)

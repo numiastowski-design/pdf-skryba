@@ -253,3 +253,32 @@ describe("the sweep pays for what it compares (review of 06/12/2026)", () => {
     expect(1e12 - budget.left).toBeGreaterThanOrEqual(5e5);
   });
 });
+
+describe("a side's line gaps are counted on the lines the line count sees (review, 08/12/2026)", () => {
+  /** Four rows 25 pt apart (2.5 em), each side of the white in two segments, the second `drift` above the first. */
+  const rows = (drift: number): ColumnText[] =>
+    [0, 1, 2, 3].flatMap((row) => {
+      const at = (xMin: number, xMax: number, baseline: number): ColumnText => ({
+        xMin,
+        xMax,
+        yMin: baseline - 2.2,
+        yMax: baseline + 7.8,
+        baseline,
+        fontSize: 10,
+      });
+      const baseline = 700 - row * 25;
+      return [
+        at(150, 275, baseline),
+        at(277, 290, baseline + drift),
+        at(310, 322, baseline),
+        at(324, 450, baseline + drift),
+      ];
+    });
+
+  it("two segments of one line, baselines 0.01 pt apart, add no zero gap: a form's rows stay no column", () => {
+    // The control: one baseline per row, the rows 2.5 em apart are no column.
+    expect(whitesOf(rows(0))).toEqual([]);
+    // Failure value: [300] (the raw baselines gave gaps 0.01, 24.99, 0.01…: a median of 0.01, under the 2 em guard).
+    expect(whitesOf(rows(0.01))).toEqual([]);
+  });
+});
