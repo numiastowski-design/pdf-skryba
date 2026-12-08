@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Obstacle } from "./column-sides";
 import { searchedWithStops, type SeeStretch } from "./column-text-stop";
+import { OutOfWork } from "./column-work";
 import { findPageColumns, type ColumnMark, type ColumnText, type Corridor } from "./page-columns";
 
 const PAGE = { xMin: 0, xMax: 595, yMin: 0, yMax: 842 };
@@ -129,6 +130,7 @@ describe("which white cuts the slices, on the stretches the search shows", () =>
       spaces: new Set(spaces),
       emPt: 10,
       minWhite: 2.6,
+      maxCorridors: 200,
     };
     searchedWithStops(search, scene, { left: 1e9 });
     return seen;
@@ -148,6 +150,53 @@ describe("which white cuts the slices, on the stretches the search shows", () =>
     // Failure value: one search (the space, not visible, read as a drawn element).
     expect(searches({ top: 719.6, bottom: 0 }, [space], [space])).toHaveLength(2);
     expect(searches({ top: 719.6, bottom: 0 }, [space])).toHaveLength(1);
+  });
+});
+
+describe("the corridors and the stopping whites together stay under the corridors' bound (security review, 08/12/2026)", () => {
+  // A pile of headers 7.6 pt apart over two columns, each straddling the gutter (280, 314): every white under a
+  // header stops the candidate. Two corridors around them.
+  const text = (xMin: number, xMax: number, baseline: number): Obstacle => ({
+    ...line(xMin, xMax, baseline),
+    kind: "text",
+  });
+  const body = [...lines(30, 280, 712, 56), ...lines(314, 568, 712, 56)].map((box) => ({
+    ...box,
+    kind: "text" as const,
+  }));
+  /** The corridors of the last search, with `count` stopping whites and a bound of 200 corridors. */
+  const lastSearch = (count: number): Corridor[] => {
+    const heads = Array.from({ length: count }, (_, index) => text(157, 435, 721.8 + index * 17.6));
+    const whites = heads.map((head) => ({ top: head.yMin, bottom: head.yMin - THIN_WHITE }));
+    const corridors: Corridor[] = [
+      { top: 9000, bottom: 8000 },
+      { top: 75, bottom: 0 },
+    ];
+    let last: Corridor[] = [];
+    const search = (cut: readonly Corridor[], see?: SeeStretch): void => {
+      last = [...cut];
+      heads.forEach((head) => see?.({ top: head.yMin, bottom: 0 }, [head], 280, 314));
+    };
+    const scene = {
+      whites,
+      corridors,
+      visible: [...heads, ...body],
+      spaces: new Set<Obstacle>(),
+      emPt: 10,
+      minWhite: 2.6,
+      maxCorridors: 200,
+    };
+    searchedWithStops(search, scene, { left: 1e9 });
+    return last;
+  };
+
+  it("198 stopping whites and two corridors: searched again on the 200", () => {
+    expect(lastSearch(198)).toHaveLength(200);
+  });
+
+  it("199 stopping whites and two corridors, 201 in all: the page is past its bounds, no second search", () => {
+    // Failure value: no throw, a second search on 201 corridors (the bound held for the page's corridors only).
+    expect(() => lastSearch(199)).toThrow(OutOfWork);
   });
 });
 

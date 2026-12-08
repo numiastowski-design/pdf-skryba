@@ -16,10 +16,12 @@
  *  NOT here: the corridors the page gives out and the big whites read (rule 2, unchanged), the sweep and the rules of
  *  the search (`./page-columns.ts`).
  *  Called by: `./page-columns.ts`, around its search.
+ *  Bound: the corridors and the stopping whites together number at most the scene's `maxCorridors`; past it the
+ *  search throws `OutOfWork`.
  *  PURE: no I/O, no clock, no randomness. */
 
 import { SAME_BASELINE_PT, type Obstacle } from "./column-sides";
-import { spend, type Budget } from "./column-work";
+import { OutOfWork, spend, type Budget } from "./column-work";
 import type { Corridor } from "./page-columns";
 
 /** How close two edges are to be the same edge. */
@@ -38,6 +40,8 @@ export interface StopScene {
   emPt: number;
   /** The least height of a white that stops a line; 0 when the page has no median line white. */
   minWhite: number;
+  /** The most corridors a search is cut by, the stopping whites counted with them. */
+  maxCorridors: number;
 }
 
 interface Band {
@@ -216,5 +220,7 @@ export function searchedWithStops<T>(
   };
   const found = search(corridors, see);
   if (stopping.size === 0) return found;
+  // Past the bound the page has no column, as past its work bound: the second search costs by the corridors it is cut by.
+  if (corridors.length + stopping.size > scene.maxCorridors) throw new OutOfWork();
   return search([...corridors, ...stopping].sort((p, q) => q.top - p.top));
 }

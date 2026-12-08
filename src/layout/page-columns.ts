@@ -408,7 +408,7 @@ function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
     return { slices: table, channels: findChannels(obstacles, cut, table, page, { xFrom, xTo, see }, budget) };
   };
   const minWhite = MEDIAN_WHITE_RATIO * medianWhite;
-  const scene = { whites, corridors, visible, spaces: new Set(spaces), emPt, minWhite };
+  const scene = { whites, corridors, visible, spaces: new Set(spaces), emPt, minWhite, maxCorridors: MAX_CORRIDORS };
   const { slices, channels } = searchedWithStops(search, scene, budget);
   const found = channels.filter((channel) => textWhite(channel, texts, slices, budget) >= MIN_WIDTH_EM * emPt);
   const lineOf = (channel: Channel): ColumnLine & { channel: Channel; width: number } => ({
