@@ -1,6 +1,7 @@
 /** THE SIDES OF A COLUMN LINE (rules 6 and 7 of `./page-columns.ts`): each side at least `MIN_SIDE_PT` wide, and holding
  *  two lines of text (distinct baselines) or an image, in the band up to the neighbouring line or the content's edge.
- *  Decides: which candidate lines keep their sides. NOT here: how the candidates are found (`./page-columns.ts`).
+ *  Decides: which candidate lines keep their sides, and what makes the content of a side (asked by
+ *  `./column-text-stop.ts` too). NOT here: how the candidates are found (`./page-columns.ts`).
  *  A failing line goes one at a time, its neighbours then judged again; among the failing lines, the one with the
  *  NARROWEST white goes first: a false candidate is a narrow white (between bullets and their text), and the real
  *  gutter beside it must not go first (own review, 04/12/2026: by increasing x, a prose column next to a bulleted one
@@ -67,7 +68,7 @@ function hasSides(line: Line, lines: readonly Line[], obstacles: readonly Obstac
 }
 
 /** Two lines of text (distinct baselines) or an image, whose centre lies in the band. */
-function hasContent(boxes: readonly Obstacle[], from: number, to: number): boolean {
+export function hasContent(boxes: readonly Obstacle[], from: number, to: number): boolean {
   const baselines: number[] = [];
   for (const box of boxes) {
     const centre = (box.xMin + box.xMax) / 2;

@@ -16,7 +16,8 @@
  *     The page's top and bottom are corridors.
  *  3. A column line runs from a corridor to a corridor, possibly across several, where the texts on either side stand at
  *     least half an em apart; nothing visible crosses it, nor a written space (given by the caller; 07/12/2026).
- *  4. Cut by something between two corridors, it is no column there.
+ *  4. Cut by something between two corridors, it is no column there; a line of text may stop it instead, at a white
+ *     thinner than a corridor (`./column-text-stop.ts`).
  *  5. Each slice between two corridors it crosses has content on both sides (any visible element: a rule or a table
  *     block counts here; rule 6 then asks for text or an image over the line's whole height); the line covers that
  *     content only. Then the line goes on, up and down, into a slice whose content holds in one column: nothing in it
@@ -38,6 +39,7 @@ import { extended, textWhite, withoutTwins, type Channel, type Slice } from "./c
 import { OutOfWork, spend, type Budget } from "./column-work";
 import { endAtHorizontals } from "./column-ends";
 import { boundedWhiteColumns, MIN_WIDTH_EM, withWhites } from "./column-whites";
+import { searchedWithStops, type SeeStretch } from "./column-text-stop";
 
 export interface ColumnBox {
   xMin: number;
@@ -87,7 +89,8 @@ export interface PageColumns {
 /** Starting values to calibrate, each seen on the twelve drawn pages:
  *   `DRAWN_TOLERANCE_PT`  2   a photo frame touching a text line no longer closes the white between them
  *   `THIN_HALF_PT`        0.5 a rule or a border thinner than twice the tolerance keeps its axis, this thick
- *   `MEDIAN_WHITE_RATIO`  2   a form's rows (d49 p4) stop being corridors, the festival's photo row stays one
+ *   `MEDIAN_WHITE_RATIO`  2   a form's rows (d49 p4) stop being corridors, the festival's photo row stays one; under
+ *                             a line of text that stops a line: a form's rows at 1, a catalogue's header at 5.8
  *   `MIN_WHITES`          3   fewer line whites make no median
  *   `LINE_LOOKAHEAD`    200   runs looked at below a run to find the next line of its column
  *   `INSIDE_TABLE_PT`     2   a run or mark this close to a table region's edge belongs to it */
@@ -193,8 +196,14 @@ function medianLineWhite(texts: readonly Obstacle[]): number {
   return whites.length >= MIN_WHITES ? (median(whites) ?? 0) : 0;
 }
 
-/** The corridors, top first: the page's top, every full-width white that passes rule 2, the page's bottom. */
-function findCorridors(obstacles: readonly Obstacle[], page: ColumnBox, emPt: number, medianWhite: number): Corridor[] {
+/** The corridors, top first: the page's top, every full-width white that passes rule 2, the page's bottom; and every
+ *  full-width white, top first. */
+function findCorridors(
+  obstacles: readonly Obstacle[],
+  page: ColumnBox,
+  emPt: number,
+  medianWhite: number,
+): { corridors: Corridor[]; whites: Corridor[] } {
   const sorted = [...obstacles].sort((a, b) => b.yMax - a.yMax);
   const whites: Corridor[] = [];
   let lowest = sorted[0]!.yMin;
@@ -207,7 +216,10 @@ function findCorridors(obstacles: readonly Obstacle[], page: ColumnBox, emPt: nu
     const height = white.top - white.bottom;
     return height >= emPt && height >= MEDIAN_WHITE_RATIO * medianWhite;
   });
-  return [{ bottom: sorted[0]!.yMax, top: page.yMax }, ...inner, { bottom: page.yMin, top: lowest }];
+  return {
+    whites,
+    corridors: [{ bottom: sorted[0]!.yMax, top: page.yMax }, ...inner, { bottom: page.yMin, top: lowest }],
+  };
 }
 
 function sliceTable(corridors: readonly Corridor[], obstacles: readonly Obstacle[], budget: Budget): Slice[] {
@@ -286,8 +298,7 @@ function findChannels(
   corridors: readonly Corridor[],
   slices: readonly Slice[],
   page: ColumnBox,
-  xFrom: number,
-  xTo: number,
+  { xFrom, xTo, see }: { xFrom: number; xTo: number; see: SeeStretch | undefined },
   budget: Budget,
 ): Channel[] {
   const edges = [...new Set(obstacles.flatMap((box) => [box.xMin, box.xMax]))]
@@ -308,6 +319,7 @@ function findChannels(
     spend(budget, crossing.length);
     const seen = new Set<string>();
     for (const stretch of freeStretches(crossing, page)) {
+      see?.(stretch, crossing, a, b);
       for (const [first, last] of runsOf(stretch, corridors, slices, a, b, budget)) {
         const key = `${first}|${last}`;
         seen.add(key);
@@ -379,7 +391,8 @@ function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
   if (texts.length === 0 || obstacles.length > MAX_COLUMN_OBSTACLES) return NONE;
 
   const emPt = median(texts.map((text) => text.fontSize ?? 0)) ?? 0;
-  const corridors = findCorridors(visible, page, emPt, medianLineWhite(texts));
+  const medianWhite = medianLineWhite(texts);
+  const { corridors, whites } = findCorridors(visible, page, emPt, medianWhite);
   if (corridors.length > MAX_CORRIDORS) return NONE;
   // Candidate x run over the text AND the images: a column of pictures left of all the text is a column (rule 6).
   let xFrom = Infinity;
@@ -389,10 +402,15 @@ function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
     xFrom = Math.min(xFrom, box.xMin);
     xTo = Math.max(xTo, box.xMax);
   }
-  const slices = sliceTable(corridors, visible, budget);
-  const found = findChannels(obstacles, corridors, slices, page, xFrom, xTo, budget).filter(
-    (channel) => textWhite(channel, texts, slices, budget) >= MIN_WIDTH_EM * emPt,
-  );
+  // Searched on the corridors, and again on the whites where a line of text stops a line (`./column-text-stop.ts`).
+  const search = (cut: readonly Corridor[], see?: SeeStretch): { slices: Slice[]; channels: Channel[] } => {
+    const table = sliceTable(cut, visible, budget);
+    return { slices: table, channels: findChannels(obstacles, cut, table, page, { xFrom, xTo, see }, budget) };
+  };
+  const minWhite = MEDIAN_WHITE_RATIO * medianWhite;
+  const scene = { whites, corridors, visible, spaces: new Set(spaces), emPt, minWhite };
+  const { slices, channels } = searchedWithStops(search, scene, budget);
+  const found = channels.filter((channel) => textWhite(channel, texts, slices, budget) >= MIN_WIDTH_EM * emPt);
   const lineOf = (channel: Channel): ColumnLine & { channel: Channel; width: number } => ({
     x: (channel.xFrom + channel.xTo) / 2,
     width: channel.xTo - channel.xFrom,
