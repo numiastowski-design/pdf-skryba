@@ -127,6 +127,42 @@ describe("tableZones: a zone that is a table becomes one zone per row", () => {
     expect(rowsOf(page, zone)).toEqual([zone]);
   });
 
+  it("a rule across the whole zone with one line under it closes the table: that line is no row (08/12/2026)", () => {
+    // A CV's geometry: labels at x 71, texts at x 192, the job's bottom border at y 330 in three segments (Word cuts a
+    // border at each cell edge), the next job's title line under it, still inside the zone.
+    const rows = [470, 440, 400, 344].flatMap((y) => [run(71, y, 50), run(192, y, 300)]);
+    const next = [run(70.9, 304.3, 90), run(513.8, 304.3, 23.5)];
+    const rule = [67.1, 187.6, 188.1].map((x, index) => ({
+      kind: "fill" as const,
+      xMin: x,
+      xMax: [188.3, 188.1, 542.8][index]!,
+      yMin: 329.9,
+      yMax: 330.4,
+    }));
+    const zones = tableZones([{ top: 480, bottom: 302, cuts: [160] }], pageOf([...rows, ...next]), rule);
+    // Failure value: a zone holding y 304.3 (« SOCIETE GENERALE | 2015 », a row of the table above it).
+    expect(zones.some((zone) => zone.bottom < 304.3)).toBe(false);
+    expect(zones.at(-1)!.bottom).toBeCloseTo(330.15, 1);
+  });
+
+  it("a rule right over a total line closes nothing: the total is the table's last row", () => {
+    // A financial table's geometry: the total's rule 2.3 pt over the total's letters, the total alone under it.
+    const rows = [490, 477, 464.2].flatMap((y) => [run(56, y, 40), run(250, y, 20), run(450, y, 20)]);
+    const total = [run(56, 451.5, 20), run(250, 451.5, 20), run(450, 451.5, 20)];
+    const rule = [{ kind: "fill" as const, xMin: 54, xMax: 560, yMin: 461.6, yMax: 462.1 }];
+    const zones = tableZones([{ top: 500, bottom: 445, cuts: [200] }], pageOf([...rows, ...total]), rule);
+    // Failure value: a last zone ending at y 461.85 (« Total » out of its table, report 05 p7).
+    expect(zones.at(-1)!.bottom).toBe(445);
+  });
+
+  it("a rule under a header with the table's body under it closes nothing", () => {
+    const rows = [470, 440, 400, 344].flatMap((y) => [run(71, y, 50), run(192, y, 300)]);
+    const rule = [{ kind: "stroke" as const, xMin: 67, xMax: 543, yMin: 460, yMax: 460.5 }];
+    const zones = tableZones([{ top: 480, bottom: 330, cuts: [160] }], pageOf(rows), rule);
+    // Failure value: a last zone ending at y 460 (the body read as plain lines).
+    expect(zones.at(-1)!.bottom).toBe(330);
+  });
+
   it("a bullet list (a bullet alone 1.2 em left of each item) is no table: the bullets are no column", () => {
     // Report 23 p3's geometry: 11 pt items at x 148.8, their bullets at 130.8, a heading over them.
     const said = (text: string, x: number, y: number, width: number) => ({ ...run(x, y, width), text, fontSize: 11 });

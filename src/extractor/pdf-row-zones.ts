@@ -9,6 +9,11 @@
  *  3. No table found there, or a contents list (`./pdf-contents-rows.ts` gives each entry its row): the zone stays as
  *     it is. Without table, a cut that only passes between words (`layout/coordinate-table.ts#isWordSpaceCut`) goes;
  *     with none left, the zone goes and its lines read whole (a booklet's « Digital services | et B&B »).
+ *  3 bis. A table ends at its closing rule (`closingRule`): the lowest rule across the zone's whole text, when ONE line
+ *     is left under it in the zone, a white of a line or more away (`RULE_CLEARANCE_EM`). That line is the next block's
+ *     (a CV, 08/12/2026: the next job's « SOCIETE GENERALE | 2015 » under the job's bottom border was a row of its
+ *     table); the zone stops at the rule. More lines under it are the body of a table ruled under its header; a line
+ *     right under it is a total under its rule: the zone stays.
  *  4. Nor a table whose columns are all full lines with about one line per row: texts side by side (`isSideBySide`).
  *  4 bis. A row the table says is LONE (a title or a caption alone in the first column between two tables) gets no zone:
  *     its lines read whole, and the rows under it are another table.
@@ -50,6 +55,7 @@ import type { ColumnText } from "../layout/page-columns";
 import type { DeclaredZone, RowPlace } from "./pdf-bands";
 import { cellOfLines } from "./pdf-zone-images";
 import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
+import type { VisibleMark } from "./pdf-visible-marks";
 import type { PdfPageSignals } from "./pdf-table-detector";
 
 type Run = PdfSourcePage["runs"][number];
@@ -156,12 +162,64 @@ function isBulletColumn(cuts: readonly number[], index: number, within: readonly
   return column.length > 0 && column.every((run) => run.text.replace(BULLET, "") === "");
 }
 
+/** A rule is at most this thick (rule 3 bis): Word draws a table border 0.5 pt thick. */
+const MAX_RULE_PT = 1.5;
+/** Pieces of one rule, at most this far apart along it and across it: Word cuts a border at each cell edge. */
+const RULE_JOINT_PT = 1;
+
+/** The x a page's rules cover at one height, one entry per rule, pieces joined (rule 3 bis), inside a zone. */
+function rulesWithin(marks: readonly VisibleMark[], zone: DeclaredZone): { y: number; from: number; to: number }[] {
+  const flats = marks
+    .filter((mark) => mark.kind !== "image" && mark.yMax - mark.yMin <= MAX_RULE_PT)
+    .map((mark) => ({ y: (mark.yMin + mark.yMax) / 2, from: mark.xMin, to: mark.xMax }))
+    .filter((rule) => rule.y < zone.top && rule.y > zone.bottom)
+    .sort((a, b) => a.y - b.y || a.from - b.from);
+  const rules: { y: number; from: number; to: number }[] = [];
+  for (const flat of flats) {
+    const last = rules.at(-1);
+    if (last !== undefined && Math.abs(flat.y - last.y) <= RULE_JOINT_PT && flat.from <= last.to + RULE_JOINT_PT)
+      last.to = Math.max(last.to, flat.to);
+    else rules.push({ ...flat });
+  }
+  return rules;
+}
+
+/** A value to calibrate (rule 3 bis), measured 08/12/2026: from a rule to the letters of the line under it, a total
+ *  stands 0.23 font size away (report 05 p7), the next block 1.8 (a CV's next job). */
+const RULE_CLEARANCE_EM = 1;
+
+/** Where a zone's table ends at its closing rule (rule 3 bis); undefined when it does not. */
+function closingRule(
+  zone: DeclaredZone,
+  within: readonly PdfTextRun[],
+  marks: readonly VisibleMark[],
+): number | undefined {
+  if (within.length === 0 || zone.steps !== undefined || zone.inner !== undefined) return undefined;
+  const left = Math.min(...within.map((run) => run.x));
+  const right = Math.max(...within.map((run) => run.x + run.width));
+  const across = rulesWithin(marks, zone).filter((rule) => rule.from <= left && rule.to >= right);
+  const lowest = across[0]?.y;
+  if (lowest === undefined || !within.some((run) => run.y > lowest)) return undefined;
+  const under = within.filter((run) => run.y < lowest);
+  const baselines = under.map((run) => run.y);
+  if (under.length === 0 || Math.max(...baselines) - Math.min(...baselines) > ROW_AGREEMENT_PT) return undefined;
+  const isAway = under.every((run) => lowest - (run.y + ASCENT_EM * run.fontSize) >= RULE_CLEARANCE_EM * run.fontSize);
+  return isAway ? lowest : undefined;
+}
+
 /** The zones of a page with each zone that is a table cut into one zone per row, on the table's own separators,
  *  marked as one group (`DeclaredZone.rows`). */
-export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage): DeclaredZone[] {
+export function tableZones(
+  zones: readonly DeclaredZone[],
+  page: PdfSourcePage,
+  marks: readonly VisibleMark[] = [],
+): DeclaredZone[] {
   const runs = page.runs.filter((run) => !run.isRotated && run.text.trim() !== "");
-  return zones.flatMap((zone, group) => {
-    const within = runs.filter((run) => run.y <= zone.top && run.y >= zone.bottom);
+  return zones.flatMap((declared, group) => {
+    const inDeclared = runs.filter((run) => run.y <= declared.top && run.y >= declared.bottom);
+    const rule = closingRule(declared, inDeclared, marks);
+    const zone = rule === undefined ? declared : { ...declared, bottom: rule };
+    const within = rule === undefined ? inDeclared : inDeclared.filter((run) => run.y >= rule);
     if (isProseZone(zone.cuts, within) || isContentsZone(zone.cuts, within)) return [zone];
     const texts = within.map((run) => ({
       xMin: run.x,
@@ -280,7 +338,7 @@ export function documentZones(pages: readonly PdfSourcePage[], signals: PdfPageS
   const zonesByPage = new Map<number, DeclaredZone[]>();
   pages.forEach((page, pageIndex) => {
     const zones = declaredZones(columns[pageIndex]!, rowsMeet(page));
-    const read = isArticle ? zones : tableZones(zones, page);
+    const read = isArticle ? zones : tableZones(zones, page, signals.visibleByPage.get(pageIndex));
     if (read.length > 0) zonesByPage.set(pageIndex, read);
   });
   return zonesByPage;
