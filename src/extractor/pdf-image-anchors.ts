@@ -25,7 +25,7 @@ import { groupItemsIntoLines } from "./pdf-lines";
 import type { ImageAnchor, ImageCandidate, PageRegion } from "./pdf-model";
 import type { PagePlanReader } from "./pdf-page-plan";
 import { interleaveRegions, computeReadingOrder } from "./pdf-region-order";
-import { groupIntoRows, mergeRowTables } from "./pdf-row-zones";
+import { groupIntoRows, mergeRowTables, rowPlaceOf } from "./pdf-row-zones";
 import type { PdfTextRun } from "./pdf-source";
 
 /**
@@ -299,7 +299,7 @@ interface RowExtras {
   /** The declared zone a band was read in (`pdf-zone-images.ts#cellOfLines`); undefined on a page without zones. */
   readonly zoneOf?: (band: PdfTextRun[][]) => number | undefined;
   /** The group of rows a band's zone belongs to (`pdf-row-zones.ts#splitIntoRows`); undefined outside one. */
-  readonly rowsOf?: (band: PdfTextRun[][]) => number | undefined;
+  readonly rowsOf?: (bands: PdfTextRun[][][]) => ReturnType<typeof rowPlaceOf>;
   /** The images that take a cell across some of these bands, `from` to `to` (`pdf-zone-images.ts#imageSpan`), highest
    *  first; `figure` gives the image and its caption, and marks it placed. */
   readonly spanned?: (bands: readonly PdfTextRun[][][]) => SpannedFigure[];
@@ -588,7 +588,7 @@ const rowBlocks = (
   // The rows of a zone of rows are one table (`./pdf-row-zones.ts`).
   return mergeRowTables(
     rendered,
-    rows.map((bands) => extras.rowsOf?.(bands[0]!)),
+    rows.map((bands) => extras.rowsOf?.(bands)),
   );
 };
 
@@ -835,7 +835,7 @@ function readColumnsWithImages(
           },
         }
       : {}),
-    ...(zones.length > 0 ? { rowsOf: (band: PdfTextRun[][]) => cellOfLines(zones, band)?.rows } : {}),
+    ...(zones.length > 0 ? { rowsOf: (bands: PdfTextRun[][][]) => rowPlaceOf(zones, bands) } : {}),
     frames: rendering.frames ?? [],
     spanned: (bands) => {
       const cells = bands.map((band) => cellOfLines(zones, band));

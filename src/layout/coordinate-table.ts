@@ -1,0 +1,284 @@
+/** A TABLE READ BY THE COORDINATES OF ITS TEXT (owner's rule, 08/12/2026: ignore the drawn rules, draw our own lines).
+ *  No rule is read and no figure is recognised: only where the text stands.
+ *  1. A COLUMN SEPARATOR is a stretch of x that no text covers on almost every line (`CROSSING_SHARE`), at least as wide
+ *     as a gutter (`./column-whites.ts#MIN_WIDTH_EM`). A text goes to the column it overlaps most.
+ *  2. A ROW opens on a line with text in two columns or more. A line with text in one column stays in the row above; the
+ *     lines above the first row are no part of the table (a title).
+ *  3. Where a cell is SEEN to go on alone over several lines, the whites are of two kinds, between lines and between
+ *     rows (`TWO_KINDS_RATIO`), and only the tall ones open a row.
+ *  4. A row opens with one line in each column. Two lines of one column there: no table (a text on its own line spacing
+ *     beside another has rows by chance).
+ *  5. A column with no text is none; two neighbouring columns never filled in one row, one standing over the other,
+ *     are one (a header a little to the side of its figures).
+ *  6. The two sides of every separator SHARE THEIR LINES: of the lines of the side that has fewer, `SHARED_LINES` stand
+ *     on a line of the other side. Otherwise the texts are side by side, each on its own lines, and no table: a
+ *     catalogue's two columns of lots, the axis labels of a chart beside its bars.
+ *  Tried then dropped (08/12/2026): a row for every line with text in two columns, whatever the whites (a borderless
+ *  register whose cells run over three lines: nine rows for seven); the two kinds of whites everywhere (an invoice whose
+ *  blocks stand further apart than its lines: three rows for twelve).
+ *  Written limits: a header cell across two columns closes the white between them (a caption beside the years of a
+ *  figures table); a header on three lines is three rows.
+ *  Decides: the cuts, the rows, where the table starts. NOT here: the zones (`extractor/pdf-zone-tree.ts`), the reading.
+ *  PURE: no I/O, no clock, no randomness. */
+
+import { MIN_WIDTH_EM } from "./column-whites";
+import type { ColumnText } from "./page-columns";
+
+/** A table found in some text. */
+export interface CoordinateTable {
+  /** Where the table starts, under the lines that stand above its first row; absent: with its first text. */
+  top?: number;
+  /** The x of each column separator, left to right. */
+  cuts: number[];
+  /** The heights where a row opens under the first one, top first. */
+  splits: number[];
+}
+
+/** Starting values to calibrate, those of the drawings of 08/12/2026 (an invoice, a register, two pages of figures):
+ *   `SAME_LINE_PT`        2    two baselines this close are one line
+ *   `CROSSING_SHARE`      0.2  the share of the lines that may run over a separator (a caption, a total's label)
+ *   `MIN_CROSSED_LINES`   5    under this many lines, none may
+ *   `SHARED_LINES`        0.5  measured on 173 zones of 117 documents: the figures tables, an invoice, a register,
+ *                              a CV's years 57 to 100 %; a catalogue's two columns 33 and 40 %, a chart 0 %
+ *   `TWO_KINDS_RATIO`     2    the tallest row white is this many times the thinnest: two kinds (the register: 2 pt
+ *                              between lines, 14 to 18 pt between rows) */
+const SAME_LINE_PT = 2;
+const CROSSING_SHARE = 0.2;
+const MIN_CROSSED_LINES = 5;
+const SHARED_LINES = 0.5;
+const TWO_KINDS_RATIO = 2;
+
+interface Line {
+  baseline: number;
+  top: number;
+  bottom: number;
+  texts: ColumnText[];
+}
+
+/** The texts as lines, top first. */
+function linesOf(texts: readonly ColumnText[]): Line[] {
+  const lines: Line[] = [];
+  for (const text of [...texts].sort((a, b) => b.baseline - a.baseline)) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && last.baseline - text.baseline <= SAME_LINE_PT) {
+      last.texts.push(text);
+      last.top = Math.max(last.top, text.yMax);
+      last.bottom = Math.min(last.bottom, text.yMin);
+    } else lines.push({ baseline: text.baseline, top: text.yMax, bottom: text.yMin, texts: [text] });
+  }
+  return lines;
+}
+
+/** Where each line's text starts (+1) and stops (-1), texts that touch taken as one, sorted by x. */
+function coverEvents(lines: readonly Line[]): [x: number, delta: number][] {
+  const events: [number, number][] = [];
+  for (const line of lines) {
+    let end = Number.NEGATIVE_INFINITY;
+    for (const text of [...line.texts].sort((a, b) => a.xMin - b.xMin)) {
+      if (text.xMin > end) {
+        if (end !== Number.NEGATIVE_INFINITY) events.push([end, -1]);
+        events.push([text.xMin, 1]);
+      }
+      end = Math.max(end, text.xMax);
+    }
+    if (end !== Number.NEGATIVE_INFINITY) events.push([end, -1]);
+  }
+  return events.sort((a, b) => a[0] - b[0]);
+}
+
+/** The column separators (rule 1): one walk over the starts and stops, a separator in the middle of each stretch that
+ *  at most `allowed` lines cover. */
+function separatorsOf(lines: readonly Line[], emPt: number): number[] {
+  const allowed = lines.length >= MIN_CROSSED_LINES ? Math.max(1, Math.floor(CROSSING_SHARE * lines.length)) : 0;
+  const events = coverEvents(lines);
+  const separators: number[] = [];
+  let covering = 0;
+  let open: number | undefined;
+  const close = (x: number): void => {
+    if (open !== undefined && x - open >= MIN_WIDTH_EM * emPt) separators.push((open + x) / 2);
+    open = undefined;
+  };
+  for (let index = 0; index < events.length; index += 1) {
+    covering += events[index]![1];
+    const x = events[index]![0];
+    if (index + 1 < events.length && events[index + 1]![0] === x) continue;
+    if (covering > allowed) close(x);
+    else open ??= x;
+  }
+  if (events.length > 0) close(events[events.length - 1]![0]);
+  return separators;
+}
+
+/** The column a text stands in: the one it overlaps most. */
+function columnOf(separators: readonly number[], text: ColumnText): number {
+  let best = 0;
+  let most = Number.NEGATIVE_INFINITY;
+  for (let column = 0; column <= separators.length; column += 1) {
+    const left = separators[column - 1] ?? Number.NEGATIVE_INFINITY;
+    const right = separators[column] ?? Number.POSITIVE_INFINITY;
+    const overlap = Math.min(text.xMax, right) - Math.max(text.xMin, left);
+    if (overlap > most) {
+      most = overlap;
+      best = column;
+    }
+  }
+  return best;
+}
+
+/** Whether the two sides of every separator share their lines (rule 6). */
+function sidesShareLines(lines: readonly Line[], separators: readonly number[]): boolean {
+  const columns = lines.map((line) => line.texts.map((text) => columnOf(separators, text)));
+  return separators.every((_, separator) => {
+    let left = 0;
+    let right = 0;
+    let both = 0;
+    for (const line of columns) {
+      const isLeft = line.some((column) => column <= separator);
+      const isRight = line.some((column) => column > separator);
+      if (isLeft) left += 1;
+      if (isRight) right += 1;
+      if (isLeft && isRight) both += 1;
+    }
+    return both >= SHARED_LINES * Math.min(left, right);
+  });
+}
+
+/** The lines between two whites that cross the whole text, top first: lines whose heights overlap are one band. */
+function bandsOf(lines: readonly Line[]): Line[][] {
+  const bands: Line[][] = [];
+  let floor = Number.POSITIVE_INFINITY;
+  for (const line of [...lines].sort((a, b) => b.top - a.top)) {
+    if (bands.length === 0 || line.top < floor) {
+      bands.push([line]);
+      floor = line.bottom;
+    } else {
+      bands[bands.length - 1]!.push(line);
+      floor = Math.min(floor, line.bottom);
+    }
+  }
+  return bands;
+}
+
+/** A band as the rows read it. */
+interface Band {
+  top: number;
+  bottom: number;
+  /** The columns that hold text, and whether one holds two lines. */
+  columns: Set<number>;
+  hasTwoLines: boolean;
+}
+
+function bandOf(lines: readonly Line[], separators: readonly number[]): Band {
+  const columns = new Set<number>();
+  let hasTwoLines = false;
+  for (const line of lines) {
+    const mine = new Set(line.texts.map((text) => columnOf(separators, text)));
+    for (const column of mine) {
+      if (columns.has(column)) hasTwoLines = true;
+      columns.add(column);
+    }
+  }
+  return {
+    top: Math.max(...lines.map((line) => line.top)),
+    bottom: Math.min(...lines.map((line) => line.bottom)),
+    columns,
+    hasTwoLines,
+  };
+}
+
+/** The least white that opens a row (rule 3): none unless a cell goes on alone under the first row and the whites are
+ *  of two kinds. */
+function leastRowWhite(bands: readonly Band[], whites: readonly number[], first: number): number {
+  if (!bands.some((band, index) => index > first && band.columns.size === 1)) return 0;
+  const faced = whites.filter((_, index) => index > first && bands[index]!.columns.size >= 2).sort((a, b) => a - b);
+  if (faced.length === 0) return 0;
+  const thinnest = faced[0]!;
+  const tallest = faced[faced.length - 1]!;
+  return tallest >= TWO_KINDS_RATIO * thinnest ? (thinnest + tallest) / 2 : 0;
+}
+
+/** The rows (rules 2 to 4): the index of the band each one opens on; undefined for no table. */
+function rowStarts(bands: readonly Band[], whites: readonly number[]): number[] | undefined {
+  const first = bands.findIndex((band) => band.columns.size >= 2);
+  if (first === -1) return undefined;
+  const least = leastRowWhite(bands, whites, first);
+  const starts: number[] = [];
+  for (let index = first; index < bands.length; index += 1) {
+    const band = bands[index]!;
+    if (band.columns.size < 2 || (index > first && whites[index]! < least)) continue;
+    if (band.hasTwoLines) return undefined;
+    starts.push(index);
+  }
+  return starts;
+}
+
+/** The separators that stand between two real columns (rule 5). `filled[row]` holds the columns with text in a row;
+ *  `extents[column]` the x a column's text spans, undefined for an empty one. */
+function keptSeparators(
+  separators: readonly number[],
+  filled: readonly Set<number>[],
+  extents: readonly ([number, number] | undefined)[],
+): number[] {
+  /** The real columns, left to right: the original columns each holds, and the x its text spans. */
+  const columns: { members: number[]; from: number; to: number }[] = [];
+  extents.forEach((extent, column) => {
+    if (extent !== undefined) columns.push({ members: [column], from: extent[0], to: extent[1] });
+  });
+  const together = (a: readonly number[], b: readonly number[]): boolean =>
+    filled.some((row) => a.some((column) => row.has(column)) && b.some((column) => row.has(column)));
+  for (let index = 0; index + 1 < columns.length;) {
+    const left = columns[index]!;
+    const right = columns[index + 1]!;
+    if (together(left.members, right.members) || left.to <= right.from || right.to <= left.from) {
+      index += 1;
+      continue;
+    }
+    columns.splice(index, 2, {
+      members: [...left.members, ...right.members],
+      from: Math.min(left.from, right.from),
+      to: Math.max(left.to, right.to),
+    });
+    index = Math.max(0, index - 1);
+  }
+  return columns.slice(1).map((column) => separators[column.members[0]! - 1]!);
+}
+
+/** The table some texts stand in, read by their coordinates; undefined when they are no table. */
+export function coordinateTable(texts: readonly ColumnText[]): CoordinateTable | undefined {
+  if (texts.length === 0) return undefined;
+  const lines = linesOf(texts);
+  const sizes = texts.map((text) => text.fontSize).sort((a, b) => a - b);
+  const separators = separatorsOf(lines, sizes[sizes.length >> 1]!);
+  if (separators.length === 0) return undefined;
+  const grouped = bandsOf(lines);
+  const bands = grouped.map((band) => bandOf(band, separators));
+  const whites = bands.map((band, index) => (index === 0 ? 0 : bands[index - 1]!.bottom - band.top));
+  const starts = rowStarts(bands, whites);
+  const first = starts?.[0];
+  if (starts === undefined || first === undefined) return undefined;
+  const filled = starts.map((start, row) => {
+    const columns = new Set<number>();
+    for (let index = start; index < (starts[row + 1] ?? bands.length); index += 1)
+      for (const column of bands[index]!.columns) columns.add(column);
+    return columns;
+  });
+  const extents: ([number, number] | undefined)[] = Array.from({ length: separators.length + 1 }, () => undefined);
+  const tableLines = grouped.slice(first).flat();
+  for (const line of tableLines)
+    for (const text of line.texts) {
+      const column = columnOf(separators, text);
+      const extent = extents[column];
+      extents[column] =
+        extent === undefined
+          ? [text.xMin, text.xMax]
+          : [Math.min(extent[0], text.xMin), Math.max(extent[1], text.xMax)];
+    }
+  const cuts = keptSeparators(separators, filled, extents);
+  if (cuts.length === 0 || !sidesShareLines(tableLines, cuts)) return undefined;
+  const middle = (index: number): number => bands[index]!.top + (whites[index] ?? 0) / 2;
+  return {
+    ...(first > 0 ? { top: middle(first) } : {}),
+    cuts,
+    splits: starts.slice(1).map(middle),
+  };
+}

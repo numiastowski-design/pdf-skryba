@@ -12,6 +12,7 @@ import {
   findPageColumns,
   type ColumnBox,
   type ColumnLine,
+  type ColumnMark,
   type ColumnText,
   type PageColumns,
 } from "../layout/page-columns";
@@ -77,9 +78,20 @@ export function tableBoxes(signals: PdfPageSignals, pageIndex: number): ColumnBo
     });
 }
 
-/** Starting value to calibrate: a drawn mark this thin is a rule (the tolerance a drawn element loses on each edge,
- *  `layout/page-columns.ts`). */
+/** Starting values to calibrate: a drawn mark is a rule when it is this thin (the tolerance a drawn element loses on
+ *  each edge, `layout/page-columns.ts`), or flat and long: thinner than a line of small text and this many times
+ *  longer than thick. An annual report draws the rules of its figures as filled bars 3 to 4 pt thick (08/12/2026). */
 const RULE_MAX_PT = 2;
+const BAR_MAX_PT = 6;
+const BAR_MIN_RATIO = 20;
+
+/** Whether a drawn mark is a rule: it separates, and says nothing of the columns of an article or of a table. */
+function isRule(mark: ColumnMark): boolean {
+  if (mark.kind === "image") return false;
+  const thick = Math.min(mark.xMax - mark.xMin, mark.yMax - mark.yMin);
+  const long = Math.max(mark.xMax - mark.xMin, mark.yMax - mark.yMin);
+  return thick <= RULE_MAX_PT || (thick <= BAR_MAX_PT && long >= BAR_MIN_RATIO * thick);
+}
 
 /** The columns of one page of an already-read document. `withoutRules`: the thin rules are left out, for a document
  *  that is an article (`./pdf-article-verdict.ts`): there a rule separates, under a running title or over the
@@ -99,11 +111,7 @@ export function pageColumnsOf(
   return findPageColumns({
     page: { xMin: 0, xMax: page.width, yMin: bottom, yMax: bottom + page.height },
     texts: textBoxes(page),
-    marks: withoutRules
-      ? marks.filter(
-          (mark) => mark.kind === "image" || Math.min(mark.xMax - mark.xMin, mark.yMax - mark.yMin) > RULE_MAX_PT,
-        )
-      : marks,
+    marks: withoutRules ? marks.filter((mark) => !isRule(mark)) : marks,
     tables: tableBoxes(signals, pageIndex),
     spaces: writtenSpaces(page),
   });

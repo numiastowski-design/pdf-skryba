@@ -1,146 +1,90 @@
 /** THE ROWS OF A COLUMN ZONE (owner's rule, 08/12/2026: one column, one row; several columns, one row or more). A CV's
  *  years beside their titles: read as two columns, the years came out as one paragraph, « 2018 2017 2015 2001 », away
  *  from their titles.
- *  1. An ARTICLE has prose on every side of its line (`./pdf-page-columns.ts#isProse`): one row, read column by column.
- *  2. Elsewhere a ROW opens under each white that crosses the line with text on both sides below it; text with nothing
- *     facing it stays in the row above (a title on two lines beside one year). Only the crossing white is read: a cell
- *     may hold several lines beside one, on either side.
- *  3. A row starts with one line on each side, on one baseline. Any other start abstains, and the zone stays one row: a
- *     sidebar on its own line spacing has crossing whites by chance, and rows there would cut it into pieces.
- *  4. Each row is a zone of its own for the reading (`./pdf-bands.ts`); their one-row tables are then one table.
- *  Tried then dropped (08/12/2026): reading the rows across as plain lines. Two addresses side by side came out mixed,
- *  line by line (invoice 15: « ATELIER MIKSUMIA Facture adressee a »).
- *  5. A white much thinner than the zone's usual row white opens no row (`TWO_KINDS_RATIO`): the white between the lines
- *     of two cells that both run over several lines.
- *  Written limits: a zone of several cuts, of a cut that steps, or that holds zones is left as it is; where the rows
- *  stand as close as the lines, two cells that both run over two lines are two rows.
- *  Decides: the rows of a zone, the bands of a run grouped into rows, and the merge of their tables. NOT here: the lines (`layout/page-columns.ts`), the zones
- *  (`./pdf-zone-tree.ts`), the reading (`./pdf-bands.ts`), the cells (`./pdf-image-anchors.ts`).
+ *  1. A zone with PROSE on both sides of each of its cuts (`./pdf-article-verdict.ts#isProseColumn`: full lines, ten
+ *     font sizes long) is read column by column. The fill alone took a column of right-aligned figures for prose.
+ *  2. Elsewhere the zone is a TABLE read by the coordinates of its text (`layout/coordinate-table.ts`): its own column
+ *     separators replace the zone's cuts, and each of its rows is a zone of its own for the reading
+ *     (`./pdf-bands.ts`); their one-row tables are then one table. The lines above its first row leave the zone.
+ *  3. No table found there, or a contents list (`./pdf-contents-rows.ts` gives each entry its row): the zone stays as
+ *     it is.
+ *  Tried then dropped (08/12/2026): reading the rows across as plain lines (two addresses side by side came out mixed,
+ *  line by line); rows read on the two sides of ONE cut only (a zone of several cuts was left in columns: the figures
+ *  of an invoice stacked by column, away from their labels).
+ *  A zone whose cut steps, or that holds zones, is read the same way, on its whole text: a short gutter inside a
+ *  figures table made the zone hold another, and it stayed in columns (an annual report's note, 08/12/2026).
+ *  Decides: the zones of a document's pages, the bands of a run grouped into rows, and the merge of their tables. NOT
+ *  here: the lines (`layout/page-columns.ts`), the zones (`./pdf-zone-tree.ts`), the table's geometry
+ *  (`layout/coordinate-table.ts`), the reading (`./pdf-bands.ts`), the cells (`./pdf-image-anchors.ts`).
  *  PURE: no I/O, no clock, no randomness. */
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
-import {
-  ASCENT_EM,
-  declaredZones,
-  DESCENT_EM,
-  isProse,
-  pageColumnsOf,
-  rowsMeet,
-  SAME_ROW_PT,
-} from "./pdf-page-columns";
-import { isArticleDocument } from "./pdf-article-verdict";
-import type { ColumnLine } from "../layout/page-columns";
-import type { DeclaredZone } from "./pdf-bands";
+import { ASCENT_EM, declaredZones, DESCENT_EM, pageColumnsOf, rowsMeet, SAME_ROW_PT } from "./pdf-page-columns";
+import { isContentsColumn } from "./pdf-contents-rows";
+import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
+import { coordinateTable } from "../layout/coordinate-table";
+import type { DeclaredZone, RowPlace } from "./pdf-bands";
+import { cellOfLines } from "./pdf-zone-images";
 import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
 import type { PdfPageSignals } from "./pdf-table-detector";
 
 type Run = PdfSourcePage["runs"][number];
 
-/** One line of text on one side of the column line. */
-interface SideLine {
-  isLeft: boolean;
-  baseline: number;
-  top: number;
-  bottom: number;
+/** Whether the text on both sides of every cut of a zone is prose (rule 1): each side is the column next to the cut. */
+function isProseZone(cuts: readonly number[], runs: readonly Run[]): boolean {
+  return cuts.every((cut, index) => {
+    const before = cuts[index - 1] ?? Number.NEGATIVE_INFINITY;
+    const after = cuts[index + 1] ?? Number.POSITIVE_INFINITY;
+    const left = runs.filter((run) => run.x + run.width <= cut && run.x >= before);
+    const right = runs.filter((run) => run.x >= cut && run.x + run.width <= after);
+    return isProseColumn(left, cut) && isProseColumn(right);
+  });
 }
 
-/** The lines of one side, one per baseline. */
-function sideLines(runs: readonly Run[], isLeft: boolean): SideLine[] {
-  const lines = new Map<number, SideLine>();
+/** Whether the last column of a zone may be the page numbers of a contents list (`./pdf-contents-rows.ts`, which
+ *  gives each entry its row): such a zone is left to it. */
+function isContentsZone(cuts: readonly number[], runs: readonly Run[]): boolean {
+  const last = Math.max(...cuts);
+  const lines = new Map<number, Run[]>();
+  const facing = new Set<number>();
   for (const run of runs) {
     const key = Math.round(run.y / SAME_ROW_PT);
-    const top = run.y + ASCENT_EM * run.fontSize;
-    const bottom = run.y - DESCENT_EM * run.fontSize;
-    const line = lines.get(key);
-    if (line === undefined) lines.set(key, { isLeft, baseline: run.y, top, bottom });
-    else {
-      line.top = Math.max(line.top, top);
-      line.bottom = Math.min(line.bottom, bottom);
-    }
+    if (run.x + run.width / 2 < last) facing.add(key);
+    else lines.set(key, [...(lines.get(key) ?? []), run]);
   }
-  return [...lines.values()];
+  const sorted = [...lines.entries()].sort((a, b) => b[0] - a[0]);
+  return isContentsColumn(
+    sorted.map(([key, line]) => ({
+      text: [...line]
+        .sort((a, b) => a.x - b.x)
+        .map((run) => run.text.trim())
+        .join(" "),
+      isFacing: facing.has(key) || facing.has(key - 1) || facing.has(key + 1),
+    })),
+  );
 }
 
-/** The lines between two crossing whites, top first: lines whose heights overlap are one band. */
-function bandsOf(lines: readonly SideLine[]): SideLine[][] {
-  const bands: SideLine[][] = [];
-  /** The lowest point of the open band. */
-  let floor = Number.POSITIVE_INFINITY;
-  for (const line of [...lines].sort((a, b) => b.top - a.top)) {
-    if (bands.length === 0 || line.top < floor) {
-      bands.push([line]);
-      floor = line.bottom;
-    } else {
-      bands[bands.length - 1]!.push(line);
-      floor = Math.min(floor, line.bottom);
-    }
-  }
-  return bands;
-}
-
-/** Starting value to calibrate: the crossing whites with text on both sides below them are of two kinds, between lines
- *  and between rows, when the tallest is this many times the thinnest; only those above the middle of the two then open
- *  a row. Measured 08/12/2026 on the borderless table 17, whose cells run over two and three lines: 2 pt between its
- *  lines, 14 to 18 pt between its rows (ratio 7 to 9). On the CV every one is 3.4 to 3.5 pt (ratio 1.03): one kind.
- *  The bias, chosen: a zone whose rows stand at two distances (a wider white between two groups of rows) keeps its
- *  widest whites only, and comes out in fewer, taller rows. */
-const TWO_KINDS_RATIO = 2;
-
-/** The heights where a row opens under the first one, each in the middle of its crossing white; none when the bands
- *  are not rows (rule 3 above), or are one row. */
-function splitsOf(bands: readonly SideLine[][]): number[] {
-  const isFaced = (band: readonly SideLine[]): boolean =>
-    band.some((line) => line.isLeft) && band.some((line) => !line.isLeft);
-  // Text above the first row has no row to stay in.
-  if (bands.length === 0 || !isFaced(bands[0]!)) return [];
-  const topOf = (band: readonly SideLine[]): number => Math.max(...band.map((line) => line.top));
-  const bottomOf = (band: readonly SideLine[]): number => Math.min(...band.map((line) => line.bottom));
-  const whites = bands.map((band, index) => (index === 0 ? 0 : bottomOf(bands[index - 1]!) - topOf(band)));
-  const faced = whites.filter((_, index) => index > 0 && isFaced(bands[index]!)).sort((x, y) => x - y);
-  if (faced.length === 0) return [];
-  const thinnest = faced[0]!;
-  const tallest = faced[faced.length - 1]!;
-  const least = tallest >= TWO_KINDS_RATIO * thinnest ? (thinnest + tallest) / 2 : 0;
-  const splits: number[] = [];
-  for (const [index, band] of bands.entries()) {
-    if (!isFaced(band) || (index > 0 && whites[index]! < least)) continue;
-    const left = band.filter((line) => line.isLeft);
-    const right = band.filter((line) => !line.isLeft);
-    if (left.length > 1 || right.length > 1) return [];
-    if (Math.abs(left[0]!.baseline - right[0]!.baseline) > SAME_ROW_PT) return [];
-    if (index > 0) splits.push(topOf(band) + whites[index]! / 2);
-  }
-  return splits;
-}
-
-/** The heights where the runs of two sides open a new row together, top first (rules 2, 3 and 5 above). */
-export function alignedRows(left: readonly Run[], right: readonly Run[]): number[] {
-  return splitsOf(bandsOf([...sideLines(left, true), ...sideLines(right, false)]));
-}
-
-/** The heights where the text on the two sides of a column line opens a new row, top first; none for an article, or
- *  when the sides are not rows. */
-export function rowSplits(page: PdfSourcePage): (line: Pick<ColumnLine, "x" | "top" | "bottom">) => number[] {
+/** The zones of a page with each zone that is a table cut into one zone per row, on the table's own separators,
+ *  marked as one group (`DeclaredZone.rows`). */
+export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage): DeclaredZone[] {
   const runs = page.runs.filter((run) => !run.isRotated && run.text.trim() !== "");
-  return ({ x, top, bottom }) => {
-    const within = runs.filter((run) => run.y <= top && run.y >= bottom);
-    const left = within.filter((run) => run.x + run.width <= x);
-    const right = within.filter((run) => run.x >= x);
-    if (left.length === 0 || right.length === 0) return [];
-    if (isProse(left, x) && isProse(right)) return [];
-    return alignedRows(left, right);
-  };
-}
-
-/** The zones with each zone of rows cut into one zone per row, marked as one group (`DeclaredZone.rows`). */
-export function splitIntoRows(zones: readonly DeclaredZone[], splitsAt: ReturnType<typeof rowSplits>): DeclaredZone[] {
   return zones.flatMap((zone, group) => {
-    if (zone.cuts.length !== 1 || zone.steps !== undefined || zone.inner !== undefined) return [zone];
-    const splits = splitsAt({ x: zone.cuts[0]!, top: zone.top, bottom: zone.bottom });
-    if (splits.length === 0) return [zone];
-    const edges = [zone.top, ...splits, zone.bottom];
-    return edges.slice(1).map((bottom, row) => ({ ...zone, top: edges[row]!, bottom, rows: group }));
+    const within = runs.filter((run) => run.y <= zone.top && run.y >= zone.bottom);
+    if (isProseZone(zone.cuts, within) || isContentsZone(zone.cuts, within)) return [zone];
+    const table = coordinateTable(
+      within.map((run) => ({
+        xMin: run.x,
+        xMax: run.x + run.width,
+        yMin: run.y - DESCENT_EM * run.fontSize,
+        yMax: run.y + ASCENT_EM * run.fontSize,
+        baseline: run.y,
+        fontSize: run.fontSize,
+      })),
+    );
+    if (table === undefined) return [zone];
+    const edges = [table.top ?? zone.top, ...table.splits, zone.bottom];
+    return edges.slice(1).map((bottom, row) => ({ top: edges[row]!, bottom, cuts: table.cuts, rows: group }));
   });
 }
 
@@ -157,15 +101,45 @@ function plainTable(blocks: readonly IRBlock[]): IRTable | undefined {
   return isPlain ? table : undefined;
 }
 
+/** Where a row of bands stands in its zone of rows; undefined outside one. */
+export function rowPlaceOf(zones: readonly DeclaredZone[], bands: readonly PdfTextRun[][][]): RowPlace | undefined {
+  const cells = bands.map((band) => cellOfLines(zones, band));
+  const first = cells[0];
+  if (first?.rows === undefined || first.width === undefined) return undefined;
+  return { group: first.rows, width: first.width, columns: cells.map((cell) => cell?.band ?? -1) };
+}
+
+/** A one-row table with an empty cell for each column of its zone that holds no text in that row: a figures table
+ *  whose label cell or dash is missing keeps each figure under its column. As it is when its cells are not the row's
+ *  bands. */
+function padded(table: IRTable, place: RowPlace): IRTable {
+  const cells = table.rows[0]!.cells;
+  const isPlaced =
+    table.rows.length === 1 &&
+    cells.length === place.columns.length &&
+    cells.length < place.width &&
+    place.columns.every(
+      (column, index) => column >= 0 && column < place.width && column > (place.columns[index - 1] ?? -1),
+    );
+  if (!isPlaced) return table;
+  const row = Array.from({ length: place.width }, (_, column) => {
+    const index = place.columns.indexOf(column);
+    return index === -1 ? { blocks: [] } : cells[index]!;
+  });
+  return { ...table, rows: [{ ...table.rows[0]!, cells: row }] };
+}
+
 /** The blocks of some rendered rows, the rows of one group (`DeclaredZone.rows`) in one table: a row joins the table
  *  before it when both are one plain table, of as many cells, in the same group. */
-export function mergeRowTables(rendered: readonly IRBlock[][], groups: readonly (number | undefined)[]): IRBlock[] {
+export function mergeRowTables(rendered: readonly IRBlock[][], places: readonly (RowPlace | undefined)[]): IRBlock[] {
   const blocks: IRBlock[] = [];
   /** The table the next row may join, and its group. */
   let open: { table: IRTable; group: number } | undefined;
   rendered.forEach((row, index) => {
-    const group = groups[index];
-    const plain = group === undefined ? undefined : plainTable(row);
+    const place = places[index];
+    const group = place?.group;
+    const whole = place === undefined ? undefined : plainTable(row);
+    const plain = whole === undefined || place === undefined ? undefined : padded(whole, place);
     if (plain === undefined || group === undefined) {
       blocks.push(...row);
       open = undefined;
@@ -190,22 +164,21 @@ export function mergeRowTables(rendered: readonly IRBlock[][], groups: readonly 
   return blocks;
 }
 
-/** The zones of every page of a document that has some, by page. An ARTICLE (`./pdf-article-verdict.ts`) has its columns searched again
- *  without the thin rules, and no rows. Elsewhere each zone of rows is cut into one zone per row, marked as one group
- *  (`DeclaredZone.rows`).
- *  The bias, chosen: in an article, a borderless table held by rules reads as columns, and a small table (a
- *  programme, a ranking) gets no rows; an article's columns are searched twice. */
+/** The zones of every page of a document that has some, by page. The columns are searched WITHOUT the thin rules
+ *  (owner's rule, 08/12/2026: ignore the rules, draw our own lines). An ARTICLE (`./pdf-article-verdict.ts`) has
+ *  no rows; elsewhere each zone that is a table is cut into its rows (`tableZones`).
+ *  The bias, chosen: in an article, a borderless table reads as columns, and a small table (a programme, a ranking)
+ *  gets no rows. */
 export function documentZones(pages: readonly PdfSourcePage[], signals: PdfPageSignals): Map<number, DeclaredZone[]> {
-  const columns = pages.map((page, pageIndex) => pageColumnsOf(page, pageIndex, signals).columns);
+  const columns = pages.map((page, pageIndex) => pageColumnsOf(page, pageIndex, signals, true).columns);
   const isArticle = isArticleDocument(
     pages.map((page, pageIndex) => ({ runs: page.runs, columns: columns[pageIndex]! })),
   );
   const zonesByPage = new Map<number, DeclaredZone[]>();
   pages.forEach((page, pageIndex) => {
-    const zones = isArticle
-      ? declaredZones(pageColumnsOf(page, pageIndex, signals, true).columns, rowsMeet(page))
-      : splitIntoRows(declaredZones(columns[pageIndex]!, rowsMeet(page)), rowSplits(page));
-    if (zones.length > 0) zonesByPage.set(pageIndex, zones);
+    const zones = declaredZones(columns[pageIndex]!, rowsMeet(page));
+    const read = isArticle ? zones : tableZones(zones, page);
+    if (read.length > 0) zonesByPage.set(pageIndex, read);
   });
   return zonesByPage;
 }

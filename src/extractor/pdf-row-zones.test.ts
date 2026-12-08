@@ -1,10 +1,10 @@
-/** The rows of a column zone (`./pdf-row-zones.ts`) on hand-made pages: a zone whose sides are not all prose is cut into
- *  one zone per row; an article's gutter and a sidebar are not; the tables of a zone's rows are one table. */
+/** The rows of a column zone (`./pdf-row-zones.ts`) on hand-made pages: a zone that is a table is cut into one zone
+ *  per row; an article's gutter and a sidebar are not; the tables of a zone's rows are one table. */
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
 import type { PdfSourcePage } from "./pdf-source";
-import { mergeRowTables, rowSplits, splitIntoRows } from "./pdf-row-zones";
+import { mergeRowTables, tableZones } from "./pdf-row-zones";
 
 const run = (x: number, y: number, width: number) => ({ text: "text", x, y, width, fontSize: 9, isRotated: false });
 const pageOf = (runs: ReturnType<typeof run>[]): PdfSourcePage => ({ runs }) as unknown as PdfSourcePage;
@@ -21,68 +21,98 @@ const titles = [
 const CV = pageOf([...years, ...titles]);
 const CV_LINE = { x: 125.5, top: 420.8, bottom: 343.7 };
 
-describe("rowSplits: a row opens under a crossing white with text on both sides", () => {
+const rowsOf = (page: PdfSourcePage, zone: { top: number; bottom: number; cuts: number[] }) => tableZones([zone], page);
+
+describe("tableZones: a zone that is a table becomes one zone per row", () => {
   it("years beside their titles, one title on two lines: five rows, the second line stays in its row", () => {
-    const splits = rowSplits(CV)(CV_LINE);
-    // Failure value: no split (one row, the years read as one column: « 2018 2017 2015 2001 »), or five splits (the
-    // title's second line in a row of its own, facing an empty cell).
-    expect(splits).toHaveLength(4);
-    expect(splits.every((split, index) => split < years[index]!.y && split > years[index + 1]!.y)).toBe(true);
+    const zones = rowsOf(CV, { ...CV_LINE, cuts: [CV_LINE.x] });
+    // Failure value: one zone (the years read as one column: « 2018 2017 2015 2001 »), or six (the title's second
+    // line in a row of its own, facing an empty cell).
+    expect(zones).toHaveLength(5);
+    expect(zones[0]!.top).toBe(420.8);
+    expect(zones[4]!.bottom).toBe(343.7);
+    expect(zones.every((zone, index) => index === 0 || zone.top === zones[index - 1]!.bottom)).toBe(true);
+    expect(zones.slice(1).every((zone, index) => zone.top < years[index]!.y && zone.top > years[index + 1]!.y)).toBe(
+      true,
+    );
     // The fourth row holds both lines of the fourth title.
-    expect(splits[3]).toBeLessThan(359);
+    expect(zones[4]!.top).toBeLessThan(359);
+    expect(new Set(zones.map((zone) => zone.rows)).size).toBe(1);
+    expect(zones[0]!.rows).toBeDefined();
   });
 
-  it("two columns of prose on one baseline grid: an article, no rows", () => {
+  it("two columns of prose on one baseline grid: an article, the zone as it is", () => {
     const prose = [0, 1, 2, 3, 4, 5].flatMap((row) => [run(52, 700 - row * 9.5, 136), run(208, 700 - row * 9.5, 104)]);
-    // Failure value: five splits (each line faces one), and the article is read across its gutter.
-    expect(rowSplits(pageOf(prose))({ x: 200, top: 720, bottom: 640 })).toEqual([]);
+    const zone = { top: 720, bottom: 640, cuts: [200] };
+    // Failure value: six zones (each line faces one), and the article is read across its gutter.
+    expect(rowsOf(pageOf(prose), zone)).toEqual([zone]);
   });
 
   it("a date beside a paragraph, twice: two rows, the paragraph whole in its row", () => {
     const dates = [700, 660].map((y) => run(72, y, 40));
     const paragraphs = [700, 690.5, 681, 660, 650.5].map((y) => run(150, y, 300));
-    const splits = rowSplits(pageOf([...dates, ...paragraphs]))({ x: 130, top: 710, bottom: 645 });
-    expect(splits).toHaveLength(1);
-    expect(splits[0]).toBeLessThan(681);
-    expect(splits[0]).toBeGreaterThan(660);
+    const zones = rowsOf(pageOf([...dates, ...paragraphs]), { top: 710, bottom: 645, cuts: [130] });
+    expect(zones).toHaveLength(2);
+    expect(zones[1]!.top).toBeLessThan(681);
+    expect(zones[1]!.top).toBeGreaterThan(660);
   });
 
-  it("cells that both run over two lines, the rows further apart than the lines: the line white opens no row", () => {
+  it("cells that both run over two lines, a third line alone: the line white opens no row", () => {
     const labels = [700, 690.5, 660, 650.5, 620, 610.5].map((y) => run(72, y, 50));
-    const values = [700, 690.5, 660, 650.5, 620, 610.5].map((y, index) => run(150, y, index % 2 === 0 ? 300 : 120));
-    const splits = rowSplits(pageOf([...labels, ...values]))({ x: 140, top: 710, bottom: 605 });
-    // Failure value: five splits, each cell cut in two (the borderless table 17: « ...de depot et la » / « table de tri »).
-    expect(splits).toHaveLength(2);
-    expect(splits[0]).toBeLessThan(690.5);
-    expect(splits[0]).toBeGreaterThan(660);
+    const values = [700, 690.5, 681, 660, 650.5, 620, 610.5].map((y, index) =>
+      run(150, y, index % 2 === 0 ? 300 : 120),
+    );
+    const zones = rowsOf(pageOf([...labels, ...values]), { top: 710, bottom: 605, cuts: [140] });
+    // Failure value: six zones, each cell cut in two (the borderless table 17: « ...de depot et la » / « table de tri »).
+    expect(zones).toHaveLength(3);
+    expect(zones[1]!.top).toBeLessThan(681);
+    expect(zones[1]!.top).toBeGreaterThan(660);
   });
 
-  it("a sidebar of short lines beside prose on another line spacing: no row starts on one baseline, no rows", () => {
+  it("a sidebar of short lines beside prose on another line spacing: no row starts on one line a column, no rows", () => {
     const sidebar = [700, 688, 676, 664].map((y) => run(52, y, 60));
     const prose = [700, 690.5, 681, 671.5, 662].map((y) => run(208, y, 300));
-    // Failure value: splits, and the sidebar is cut into pieces beside pieces of the prose.
-    expect(rowSplits(pageOf([...sidebar, ...prose]))({ x: 200, top: 710, bottom: 655 })).toEqual([]);
-  });
-});
-
-describe("splitIntoRows: one zone per row", () => {
-  it("a zone of one cut becomes its rows, top first, marked as one group", () => {
-    const zones = splitIntoRows([{ top: 420.8, bottom: 343.7, cuts: [125.5] }], rowSplits(CV));
-    expect(zones).toHaveLength(5);
-    expect(zones[0]!.top).toBe(420.8);
-    expect(zones[4]!.bottom).toBe(343.7);
-    expect(zones.every((zone, index) => index === 0 || zone.top === zones[index - 1]!.bottom)).toBe(true);
-    expect(new Set(zones.map((zone) => zone.rows)).size).toBe(1);
-    expect(zones[0]!.rows).toBeDefined();
+    const zone = { top: 710, bottom: 655, cuts: [200] };
+    // Failure value: several zones, and the sidebar is cut into pieces beside pieces of the prose.
+    expect(rowsOf(pageOf([...sidebar, ...prose]), zone)).toEqual([zone]);
   });
 
-  it("a zone of several cuts, or one that holds zones, is left as it is", () => {
-    const several = [{ top: 420.8, bottom: 343.7, cuts: [125.5, 300] }];
-    expect(splitIntoRows(several, rowSplits(CV))).toEqual(several);
+  it("a label and three figures a line, the zone's cuts missing one: the table's own separators, a zone per row", () => {
+    const rows = [560, 544, 528].flatMap((y) => [run(60, y, 150), run(380, y, 16), run(430, y, 24), run(495, y, 32)]);
+    const zones = rowsOf(pageOf(rows), { top: 570, bottom: 520, cuts: [300, 420] });
+    // Failure value: the zone as it was (two cuts, no rows): the figures stacked by column, away from their labels.
+    expect(zones).toHaveLength(3);
+    expect(zones[0]!.cuts).toHaveLength(3);
+  });
+
+  it("a contents list (titles, then page numbers that never go down) is left to its own reader", () => {
+    const numbered = (text: string, x: number, y: number, width: number) => ({ ...run(x, y, width), text });
+    const entries = [3, 5, 8, 12].flatMap((page, index) => [
+      numbered("Chapter", 60, 700 - index * 14, 120 + index * 20),
+      numbered("title", 200 + index * 20, 700 - index * 14, 40),
+      numbered(String(page), 520, 700 - index * 14, 10),
+    ]);
+    const zone = { top: 710, bottom: 650, cuts: [500] };
+    // Failure value: four zones on the table's own separators (a contents list whose titles stand in two aligned
+    // parts came out in three columns: « ARTICLE 1 », « OBJET DU PRÊT », « P.4 »).
+    expect(tableZones([zone], pageOf(entries))).toEqual([zone]);
+  });
+
+  it("a zone that holds zones, its text a table: the table's rows (a short gutter inside a figures table)", () => {
     const holding = [
       { top: 420.8, bottom: 343.7, cuts: [125.5], inner: [undefined, [{ top: 400, bottom: 350, cuts: [300] }]] },
     ];
-    expect(splitIntoRows(holding, rowSplits(CV))).toEqual(holding);
+    // Failure value: the zone as it was, the years in one cell and the titles in another (an annual report's note:
+    // the labels in one cell, the figures of six columns run together in the next).
+    expect(tableZones(holding, CV)).toHaveLength(5);
+  });
+
+  it("a zone that holds zones, its text no table, is left as it is", () => {
+    const prose = [0, 1, 2, 3, 4, 5].flatMap((row) => [run(52, 700 - row * 9.5, 136), run(208, 700 - row * 9.5, 104)]);
+    const holding = [
+      { top: 720, bottom: 640, cuts: [200], inner: [undefined, [{ top: 700, bottom: 660, cuts: [260] }]] },
+    ];
+    expect(tableZones(holding, pageOf(prose))).toEqual(holding);
   });
 });
 
@@ -90,8 +120,25 @@ describe("mergeRowTables: the rows of one zone are one table", () => {
   const cell = (text: string) => ({ blocks: [{ kind: "paragraph", inlines: [{ text }] }] as IRBlock[] });
   const table = (...texts: string[]): IRBlock => ({ kind: "table", rows: [{ cells: texts.map(cell) }] });
 
+  const place = (group: number, columns = [0, 1], width = 2) => ({ group, width, columns });
+
+  it("a row with no text in a column of its zone keeps an empty cell there, and joins the others", () => {
+    const merged = mergeRowTables(
+      [[table("Label", "1", "2")], [table("3", "4")]],
+      [place(0, [0, 1, 2], 3), place(0, [1, 2], 3)],
+    );
+    // Failure value: two tables, the second of two cells (the figures of a total's row under the wrong columns).
+    expect(merged).toHaveLength(1);
+    const rows = (merged[0] as { rows: { cells: { blocks: unknown[] }[] }[] }).rows;
+    expect(rows[1]!.cells).toHaveLength(3);
+    expect(rows[1]!.cells[0]!.blocks).toEqual([]);
+  });
+
   it("three one-row tables of one group: one table of three rows", () => {
-    const merged = mergeRowTables([[table("2018", "a")], [table("2017", "b")], [table("2015", "c")]], [0, 0, 0]);
+    const merged = mergeRowTables(
+      [[table("2018", "a")], [table("2017", "b")], [table("2015", "c")]],
+      [place(0), place(0), place(0)],
+    );
     // Failure value: three tables.
     expect(merged).toHaveLength(1);
     expect((merged[0] as { rows: unknown[] }).rows).toHaveLength(3);
@@ -102,7 +149,7 @@ describe("mergeRowTables: the rows of one zone are one table", () => {
       kind: "table",
       rows: rows.map((r) => ({ cells: r.map(cell) })),
     });
-    const merged = mergeRowTables([[items(["94", "a"], ["95", "b"])], [items(["96", "c"])]], [0, 0]);
+    const merged = mergeRowTables([[items(["94", "a"], ["95", "b"])], [items(["96", "c"])]], [place(0), place(0)]);
     // Failure value: two tables, the items' table cut where the zone's rows were cut.
     expect(merged).toHaveLength(1);
     expect((merged[0] as { rows: unknown[] }).rows).toHaveLength(3);
@@ -114,7 +161,7 @@ describe("mergeRowTables: the rows of one zone are one table", () => {
       columnWidths: widths,
       rows: [{ cells: texts.map(cell) }],
     });
-    const merged = mergeRowTables([[sized([20, 206], "94", "a")], [sized([22, 214], "96", "c")]], [0, 0]);
+    const merged = mergeRowTables([[sized([20, 206], "94", "a")], [sized([22, 214], "96", "c")]], [place(0), place(0)]);
     // Failure value: [20, 206], the widths of the first part alone (the catalogue p7: 206.3 for 214.3).
     expect((merged[0] as { columnWidths: number[] }).columnWidths).toEqual([22, 214]);
   });
@@ -123,7 +170,7 @@ describe("mergeRowTables: the rows of one zone are one table", () => {
     const heading = { kind: "heading", level: 1, inlines: [{ text: "t" }] } as IRBlock;
     const merged = mergeRowTables(
       [[table("a", "b")], [table("c", "d")], [table("e", "f")], [heading, table("g", "h")], [table("i", "j", "k")]],
-      [0, 1, undefined, 1, 1],
+      [place(0), place(1), undefined, place(1), place(1)],
     );
     expect(merged.map((block) => block.kind)).toEqual(["table", "table", "table", "heading", "table", "table"]);
   });

@@ -463,6 +463,13 @@ export interface DeclaredZone {
   rows?: number;
 }
 
+/** A row of a zone of rows: its group, the columns of the zone, and the column each of its bands stands in. */
+export interface RowPlace {
+  group: number;
+  width: number;
+  columns: readonly number[];
+}
+
 /** One piece of a cut that steps. */
 export interface CutStep {
   x: number;

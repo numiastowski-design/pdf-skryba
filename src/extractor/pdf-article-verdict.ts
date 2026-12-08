@@ -50,6 +50,9 @@ function isLong(runs: readonly Run[]): boolean {
   return lengths.length > 0 && lengths[lengths.length >> 1]! >= MIN_PROSE_EM;
 }
 
+/** Whether some runs are a column of prose: full lines (`isProse`, to the line at `x` they stand left of), long. */
+export const isProseColumn = (runs: readonly Run[], x?: number): boolean => isProse(runs, x) && isLong(runs);
+
 /** The runs of a page that stand in a column of prose beside a line whose other side is one too. */
 function proseRuns(page: VerdictPage): Set<Run> {
   const runs = page.runs.filter((run) => !run.isRotated && run.text.trim() !== "");
@@ -65,7 +68,7 @@ function proseRuns(page: VerdictPage): Set<Run> {
     const within = runs.filter((run) => run.y <= line.top && run.y >= line.bottom);
     const left = within.filter((run) => run.x + run.width <= line.x && run.x >= before);
     const right = within.filter((run) => run.x >= line.x && run.x + run.width <= after);
-    if (!isProse(left, line.x) || !isProse(right) || !isLong(left) || !isLong(right)) continue;
+    if (!isProseColumn(left, line.x) || !isProseColumn(right)) continue;
     for (const run of left) found.add(run);
     for (const run of right) found.add(run);
   }

@@ -72,4 +72,22 @@ describe("pageColumnsOf without the thin rules (an article document, 08/12/2026)
     expect(found[0]!.top).toBeGreaterThan(700);
     expect(found[0]!.bottom).toBeLessThan(700 - 28 * 9.5);
   });
+
+  it("a rule drawn as a flat filled bar, 3.5 pt high, is a rule too", () => {
+    const bar = (y: number) => ({ kind: "fill" as const, xMin: 45, xMax: 355, yMin: y - 1.75, yMax: y + 1.75 });
+    const barred = { ...ruled, visibleByPage: new Map([[0, [bar(716), bar(711)]]]) } as unknown as PdfPageSignals;
+    const found = pageColumnsOf(page, 0, barred, true).columns;
+    // Failure value: [] (an annual report's figures: the bars under its header kept, no gutter, no table).
+    expect(found).toHaveLength(1);
+    expect(found[0]!.top).toBeGreaterThan(700);
+  });
+
+  it("a filled box as high as a line of text is no rule", () => {
+    const box = { kind: "fill" as const, xMin: 45, xMax: 355, yMin: 600, yMax: 612 };
+    const boxed = { ...ruled, visibleByPage: new Map([[0, [box]]]) } as unknown as PdfPageSignals;
+    const whole = pageColumnsOf(page, 0, ruled, true).columns[0]!;
+    const found = pageColumnsOf(page, 0, boxed, true).columns;
+    // Failure value: the same line as without the box (a coloured band across the columns ignored).
+    expect(found.some((column) => column.top === whole.top && column.bottom === whole.bottom)).toBe(false);
+  });
 });

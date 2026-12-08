@@ -30,6 +30,19 @@ const MIN_ENTRIES = 3;
  *  against a crafted page (code review of 06/12/2026): every number line is matched to a title, every entry is one row. */
 export const MAX_ENTRIES = 200;
 
+/** Whether the lines of a column, top first, may be the page numbers of a contents list: `MIN_ENTRIES` page numbers
+ *  that each face a line on their left and never go down, nothing else between the first and the last. The two
+ *  readings of the header above, on texts alone: for a caller that only needs to leave such a column to this reader
+ *  (`./pdf-row-zones.ts`). */
+export function isContentsColumn(lines: readonly { text: string; isFacing: boolean }[]): boolean {
+  if (lines.length > MAX_ENTRIES) return false;
+  const values = lines.map((line) => (line.isFacing ? PAGE_NUMBER.exec(line.text.trim())?.[1] : undefined));
+  const entries = values.flatMap((value, index) => (value === undefined ? [] : [{ index, value: Number(value) }]));
+  if (entries.length < MIN_ENTRIES) return false;
+  const isUnbroken = entries[entries.length - 1]!.index - entries[0]!.index + 1 === entries.length;
+  return isUnbroken && entries.every((entry, index) => index === 0 || entry.value >= entries[index - 1]!.value);
+}
+
 type Line = PdfTextRun[];
 
 const isInked = (run: PdfTextRun): boolean => run.text.trim().length > 0;
