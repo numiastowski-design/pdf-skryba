@@ -30,7 +30,7 @@ import type { IRBlock } from "doc-ir";
 import { type ReaderLimits } from "doc-ir";
 import { MAX_NOTICE_IMAGE_PLACES, MAX_NOTICE_PAGE_RANGES, unpublishedPartNotices } from "doc-ir/internal";
 import type { PdfTextUnreadReason, PictureRefusal } from "doc-ir";
-import type { LostPlace, PdfLinkSpan } from "./pdf-model";
+import type { PdfLinkSpan } from "./pdf-model";
 import { withholdOversizedTables } from "doc-ir/internal";
 import { computeGridBand } from "../layout/grid-band";
 import { createExtractionCost, count, type ExtractionCost } from "./extraction-cost";
@@ -79,7 +79,8 @@ import { DEFAULT_FRAMED_BLOCKS, type FramedBlocks } from "./pdf-framed-blocks";
 export { interleaveRegions } from "./pdf-region-order";
 export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 
-type ImageLoss = { slow: number; unreadable: number; places: readonly LostPlace[] };
+import { imageLossOf, type ImageLoss } from "./pdf-image-loss";
+import { pageVectorFigures, withoutFigureRuns, type PageVectorFigure } from "./pdf-vector-figures";
 
 /** ONE `pdf-image-unread` notice for the images lost on the pages kept as digital, or none. `replaced`: the pages whose
  *  digital blocks another reading replaced: their images were never to be published, so their losses are not losses. */
@@ -235,6 +236,8 @@ interface DocumentSignals {
   readonly bulletsByPage: Map<number, VisibleMark[]>;
   /** The finished page each page's crop marks draw, when all four corners say it alike (`pdf-trim-marks.ts`). */
   readonly trimByPage: Map<number, MarkBox>;
+  /** The vector figures of each page (`pdf-vector-figures.ts`), drawn from the marks before they are dropped. */
+  readonly figuresByPage: Map<number, PageVectorFigure[]>;
 }
 
 /** The document's second reading, indexed by page. */
@@ -246,7 +249,10 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
   const zonesByPage = documentZones(source.pages, signals);
   const bulletsByPage = new Map<number, VisibleMark[]>();
   const trimByPage = new Map<number, MarkBox>();
+  const figuresByPage = new Map<number, PageVectorFigure[]>();
   source.pages.forEach((page, pageIndex) => {
+    const figures = pageVectorFigures(page.runs, signals.visibleByPage.get(pageIndex) ?? [], page);
+    if (figures.length > 0) figuresByPage.set(pageIndex, figures);
     const bullets = drawnBulletCandidates(signals.visibleByPage.get(pageIndex) ?? []);
     if (bullets.length > 0) bulletsByPage.set(pageIndex, bullets);
     const trim = findTrimBox(signals.visibleByPage.get(pageIndex) ?? [], { ...page, bottom: page.bottom ?? 0 });
@@ -254,7 +260,7 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
   });
   // The marks have served: dropped now, not kept for the whole extraction (the bullet candidates alone stay).
   signals.visibleByPage.clear();
-  return { signals, gridByPage, cutByPage, tableDetections, zonesByPage, bulletsByPage, trimByPage };
+  return { signals, gridByPage, cutByPage, tableDetections, zonesByPage, bulletsByPage, trimByPage, figuresByPage };
 };
 
 /** The pictures of the document: the large ones of each page, the furniture among them, the store the kept ones go
@@ -413,6 +419,7 @@ const pageLayoutReader = (
       blockImages: images.blockImagesAll[pageIndex]!,
       readEmbedded: images.readEmbedded,
       encodeBudget: images.encodeBudget,
+      vectorFigures: detected.figuresByPage.get(pageIndex),
     });
     lostImageCounts.set(pageIndex, lost);
     // The page columns decide (04/12/2026): their zones when they found some; else only a painted cut bound above a
@@ -492,7 +499,7 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
   const flattenedGridPages: number[] = [];
   const pagePlans = keepPlans ? new Map<number, PagePlan>() : undefined;
   for (const [pageIndex, rawItems] of items.entries()) {
-    const pageItems = rawItems;
+    const pageItems = withoutFigureRuns(rawItems, detected.figuresByPage.get(pageIndex));
     const keptGlyphs = glyphsByPage[pageIndex]!;
     // The page's own body is never a heading on that page (`scaleOfPage`).
     const { headingLevelOf, isSmallSize } = scaleOfPage(rawItems, scale);
@@ -534,24 +541,6 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
     flattenedGridPages,
     pagePlans,
   };
-};
-
-/** Per page, the images lost by either path (dropped by the detector, or unreadable once placed). */
-const imageLossOf = (
-  signals: PdfPageSignals,
-  lostImageCounts: ReadonlyMap<number, () => ImageLoss>,
-): Map<number, ImageLoss> => {
-  const imageLossByPage = new Map<number, ImageLoss>();
-  for (const pageIndex of new Set([...signals.droppedImagesByPage.keys(), ...lostImageCounts.keys()])) {
-    const dropped = signals.droppedImagesByPage.get(pageIndex) ?? { slow: 0, unreadable: 0, places: [] };
-    const lost = lostImageCounts.get(pageIndex)?.() ?? { slow: 0, unreadable: 0, places: [] };
-    imageLossByPage.set(pageIndex, {
-      slow: dropped.slow + lost.slow,
-      unreadable: dropped.unreadable + lost.unreadable,
-      places: [...dropped.places, ...lost.places],
-    });
-  }
-  return imageLossByPage;
 };
 
 /** The tab layout cuts at the page: a header cut into lines folds into ONE row (`lib/table-leading-bands.ts`). */

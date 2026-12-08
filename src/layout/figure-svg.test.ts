@@ -1,0 +1,81 @@
+/** A vector figure drawn as one SVG, and its words in reading order. Synthetic boxes only. */
+import { describe, expect, it } from "vitest";
+
+import { figureSvg, figureWords } from "./figure-svg";
+import type { VectorFigure } from "./vector-figures";
+
+const figure = (): VectorFigure => ({
+  box: { xMin: 100, xMax: 300, yMin: 200, yMax: 400 },
+  runs: [
+    { text: "2020", x: 210, y: 210, width: 20, fontSize: 10, isArtifact: true, isRotated: false },
+    {
+      text: "Title & <more>",
+      x: 120,
+      y: 380,
+      width: 80,
+      fontSize: 12,
+      isArtifact: true,
+      isRotated: false,
+      isBold: true,
+    },
+    { text: "2019", x: 150, y: 210.4, width: 20, fontSize: 10, isArtifact: true, isRotated: false },
+  ],
+  marks: [
+    {
+      kind: "fill",
+      xMin: 150,
+      xMax: 170,
+      yMin: 220,
+      yMax: 300,
+      color: "#336699",
+      shapes: [
+        [
+          { x: 150, y: 220 },
+          { x: 170, y: 220 },
+          { x: 170, y: 300 },
+          { x: 150, y: 300 },
+        ],
+      ],
+    },
+    { kind: "stroke", xMin: 120, xMax: 280, yMin: 220, yMax: 220, line: { x1: 120, y1: 220, x2: 280, y2: 220 } },
+  ],
+});
+
+describe("figureSvg", () => {
+  it("draws the fills in their colour, the strokes, then the words, y turned down, in points", () => {
+    const svg = figureSvg(figure());
+    expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"')).toBe(true);
+    // Failure value: the bar as its box only, or upside down (y kept as in the PDF).
+    expect(svg).toContain('<path d="M50 180L70 180L70 100L50 100Z" fill="#336699"/>');
+    expect(svg).toContain('<line x1="20" y1="180" x2="180" y2="180"');
+    expect(svg).toContain('font-weight="bold"');
+    expect(svg.indexOf("<path")).toBeLessThan(svg.indexOf("<text"));
+  });
+
+  it("escapes the words: a label is text, never markup", () => {
+    // Failure value: a raw « <more> » that breaks the picture.
+    expect(figureSvg(figure())).toContain(">Title &amp; &lt;more&gt;</text>");
+  });
+
+  it("is the same bytes twice: nothing random, numbers rounded", () => {
+    expect(figureSvg(figure())).toBe(figureSvg(figure()));
+    // Failure value: 10.400000000000006 written as is.
+    expect(figureSvg({ ...figure(), box: { xMin: 0.1 + 0.2, xMax: 300, yMin: 200, yMax: 400 } })).toContain(
+      'viewBox="0 0 299.7 200"',
+    );
+  });
+
+  it("drops the characters an SVG cannot hold (controls)", () => {
+    const withControl = figure();
+    withControl.runs[0] = { ...withControl.runs[0]!, text: "20\u000120" };
+    // Failure value: an unreadable picture (a control character is not allowed in XML 1.0).
+    expect(figureSvg(withControl)).toContain(">2020</text>");
+  });
+});
+
+describe("figureWords", () => {
+  it("reads the words top to bottom, then left to right on a line", () => {
+    // Failure value: « 2020 2019 » (the page's drawing order).
+    expect(figureWords(figure())).toBe("Title & <more> 2019 2020");
+  });
+});

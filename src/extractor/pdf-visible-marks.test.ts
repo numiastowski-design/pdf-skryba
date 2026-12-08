@@ -146,3 +146,66 @@ describe("walkPage: visible marks after the code review (04/12/2026)", () => {
     expect(walk.visibleOverflow).toBe(true);
   });
 });
+
+describe("walkPage: what a figure needs to be drawn again (08/12/2026)", () => {
+  const marksOf = (ops: Op[]) => walkPage(ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];
+
+  it("a fill of two rectangles keeps its colour and each rectangle apart", () => {
+    const bars: Op = {
+      operator: "constructPath",
+      operands: {
+        paintOperator: 0,
+        paint: "fill",
+        subpaths: [...square(10, 20, 10, 50), ...square(40, 20, 10, 80)],
+        minMax: [10, 20, 50, 100],
+      },
+    };
+    const [mark] = marksOf([fillColour("#336699"), bars]);
+    // Failure value: one box 10..50 with no shape (two bars of a chart drawn as one block, 08/12/2026).
+    expect(mark?.color).toBe("#336699");
+    expect(mark?.shapes?.map((shape) => shape.map((point) => [point.x, point.y]))).toEqual([
+      [
+        [10, 20],
+        [20, 20],
+        [20, 70],
+        [10, 70],
+        [10, 20],
+      ],
+      [
+        [40, 20],
+        [50, 20],
+        [50, 100],
+        [40, 100],
+        [40, 20],
+      ],
+    ]);
+  });
+
+  it("a stroked diagonal keeps its two ends, not only its box", () => {
+    const diagonal: Op = {
+      operator: "constructPath",
+      operands: {
+        paintOperator: 0,
+        paint: "stroke",
+        subpaths: [
+          [
+            { x: 10, y: 100 },
+            { x: 60, y: 20 },
+          ],
+        ],
+      },
+    };
+    // Failure value: no line (a falling curve of a chart drawn rising, as its box gives no direction).
+    expect(marksOf([diagonal])[0]?.line).toEqual({ x1: 10, y1: 100, x2: 60, y2: 20 });
+  });
+
+  it("a path whose box reaches past its points lost a curve: it says so", () => {
+    const disc: Op = {
+      operator: "constructPath",
+      operands: { paintOperator: 0, paint: "fill", subpaths: [[{ x: 115, y: 700 }]], minMax: [85, 685, 115, 715] },
+    };
+    // Failure value: a figure redrawn without its disc.
+    expect(marksOf([disc])[0]?.isCurved).toBe(true);
+    expect(marksOf([path("fill", 10, 20, 100, 50)])[0]?.isCurved).toBeUndefined();
+  });
+});

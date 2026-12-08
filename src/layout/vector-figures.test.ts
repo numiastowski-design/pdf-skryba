@@ -1,0 +1,125 @@
+/** The vector figures of a page: two readings, the text the document declares an artifact and the ink painted around it,
+ *  must agree. Synthetic boxes only. Each case has a failure value distinct from the expected one. */
+import { describe, expect, it } from "vitest";
+
+import { findVectorFigures, type FigureMark, type FigureRun } from "./vector-figures";
+
+const PAGE = { width: 612, height: 792 };
+const run = (text: string, x: number, y: number, extra: Partial<FigureRun> = {}): FigureRun => ({
+  text,
+  x,
+  y,
+  width: text.length * 5,
+  fontSize: 10,
+  isArtifact: true,
+  isRotated: false,
+  ...extra,
+});
+const bar = (x: number, y: number, w: number, h: number, color = "#336699"): FigureMark => ({
+  kind: "fill",
+  xMin: x,
+  xMax: x + w,
+  yMin: y,
+  yMax: y + h,
+  color,
+  shapes: [
+    [
+      { x, y },
+      { x: x + w, y },
+      { x: x + w, y: y + h },
+      { x, y: y + h },
+    ],
+  ],
+});
+const rule = (x1: number, y1: number, x2: number, y2: number): FigureMark => ({
+  kind: "stroke",
+  xMin: Math.min(x1, x2),
+  xMax: Math.max(x1, x2),
+  yMin: Math.min(y1, y2),
+  yMax: Math.max(y1, y2),
+  line: { x1, y1, x2, y2 },
+});
+/** A bar chart: a title, three value labels, two years, three bars on an axis. */
+const chart = (): { runs: FigureRun[]; marks: FigureMark[] } => ({
+  runs: [
+    run("Loans by year", 150, 460),
+    run("72,547", 160, 430),
+    run("48,072", 220, 400),
+    run("2019", 160, 290),
+    run("2020", 220, 290),
+  ],
+  marks: [bar(160, 305, 20, 120), bar(220, 305, 20, 90), rule(140, 305, 300, 305)],
+});
+
+describe("findVectorFigures", () => {
+  it("a chart whose labels the document declares artifacts, with bars around them, is one figure", () => {
+    const { runs, marks } = chart();
+    const figures = findVectorFigures(runs, marks, PAGE);
+    // Failure value: [] (the chart's labels read as a table, family C of 08/12/2026).
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.runs.map((r) => r.text)).toEqual(["Loans by year", "72,547", "48,072", "2019", "2020"]);
+    expect(figures[0]!.marks).toHaveLength(3);
+    expect(figures[0]!.box.xMin).toBeLessThanOrEqual(140);
+    expect(figures[0]!.box.yMax).toBeGreaterThanOrEqual(460);
+  });
+
+  it("a run the document does NOT declare an artifact inside the box: no figure, the text stays text", () => {
+    const { runs, marks } = chart();
+    // Failure value: one figure, and real content drawn into a picture.
+    expect(findVectorFigures([...runs, run("Note", 200, 350, { isArtifact: false })], marks, PAGE)).toEqual([]);
+  });
+
+  it("artifact text with no bars near it (a page title, a section a producer tags artifact): no figure", () => {
+    const runs = [run("Avantages sociaux", 50, 600), run("Salle de sport", 50, 560), run("Pilates le lundi", 50, 540)];
+    // One decorative band beside the title: a single solid shape, which is no chart.
+    // Failure value: one figure (the Canva welcome book, whose sections are tagged artifact, drawn as a picture).
+    expect(findVectorFigures(runs, [bar(40, 590, 200, 25)], PAGE)).toEqual([]);
+  });
+
+  it("bars far from the artifact text do not confirm it: the two readings must cover the same place", () => {
+    const runs = [run("Organigramme", 50, 600), run("We are passionate", 50, 570)];
+    // Failure value: one figure made of a banner and an unrelated logo.
+    expect(findVectorFigures(runs, [bar(500, 300, 20, 60), bar(530, 300, 20, 40)], PAGE)).toEqual([]);
+  });
+
+  it("ink near the artifact text that is no chart's (two rules framing a banner): the second reading refuses it", () => {
+    const runs = [run("Organigramme", 50, 600), run("We are passionate", 50, 570)];
+    // Failure value: one figure (reading 1 alone: artifact text with ink around it).
+    expect(findVectorFigures(runs, [rule(40, 595, 300, 595), rule(40, 620, 300, 620)], PAGE)).toEqual([]);
+  });
+
+  it("a mark whose curve was lost inside the figure: no figure, rather than a chart without its curve", () => {
+    const { runs, marks } = chart();
+    const disc: FigureMark = {
+      kind: "fill",
+      xMin: 250,
+      xMax: 270,
+      yMin: 330,
+      yMax: 350,
+      color: "#000000",
+      isCurved: true,
+    };
+    // Failure value: one figure drawn without its disc.
+    expect(findVectorFigures(runs, [...marks, disc], PAGE)).toEqual([]);
+  });
+
+  it("a rotated run inside the figure: no figure, its angle is not known", () => {
+    const { runs, marks } = chart();
+    // Failure value: one figure with an axis title drawn level.
+    expect(findVectorFigures([...runs, run("Millions", 145, 360, { isRotated: true })], marks, PAGE)).toEqual([]);
+  });
+
+  it("a picture inside the figure: no figure, a mixed drawing keeps today's path", () => {
+    const { runs, marks } = chart();
+    const photo: FigureMark = { kind: "image", xMin: 250, xMax: 280, yMin: 330, yMax: 360 };
+    // Failure value: one figure that would drop the photo.
+    expect(findVectorFigures(runs, [...marks, photo], PAGE)).toEqual([]);
+  });
+
+  it("a line chart: two oblique strokes confirm the artifact labels as well as bars do", () => {
+    const runs = [run("Trend", 150, 460), run("2019", 160, 290), run("2020", 260, 290)];
+    const marks = [rule(160, 320, 210, 400), rule(210, 400, 260, 350), rule(140, 305, 300, 305)];
+    // Failure value: [] (a chart drawn only with lines, report 55 p15, missed).
+    expect(findVectorFigures(runs, marks, PAGE)).toHaveLength(1);
+  });
+});

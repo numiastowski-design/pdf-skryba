@@ -17,6 +17,7 @@ import type { RawImage } from "doc-ir/internal";
 import type { ImageStore } from "./pdf-image-store";
 import type { ImageCandidate, LostPlace } from "./pdf-model";
 import type { PdfSourcePage } from "./pdf-source";
+import type { PageVectorFigure } from "./pdf-vector-figures";
 import type { BlockImage } from "./pdf-table-detector";
 import { encodePng, encodePngDeflate } from "doc-ir/internal";
 
@@ -78,6 +79,8 @@ export const findPageFigures = (
     readEmbedded: EmbeddedImageReader | undefined;
     /** The document's budget for the pictures we encode ourselves (`pdf-image-window.ts#encodeWindow`). */
     encodeBudget: EncodeBudget;
+    /** The page's vector figures (`pdf-vector-figures.ts`): each a picture, its words as alternative text. */
+    vectorFigures?: readonly PageVectorFigure[] | undefined;
   },
 ): PageFigures => {
   const { source: sourcePage, blockImages, readEmbedded, encodeBudget } = page;
@@ -93,9 +96,10 @@ export const findPageFigures = (
     const pixelWidth = imagePixelWidth(imageBytes);
     return pixelWidth !== undefined ? { pixelWidth } : {};
   };
-  const collectDocumentImage = (imageBytes: Uint8Array, mimeType: string, widthPt: number): IRBlock => {
+  const collectDocumentImage = (imageBytes: Uint8Array, mimeType: string, widthPt: number, alt = ""): IRBlock => {
     const sha256 = sha256Hex(imageBytes);
-    const block: IRBlock = { kind: "image", ref: { sha256, mimeType, widthPt, ...readPixelWidth(imageBytes) } };
+    const ref = { sha256, mimeType, widthPt, ...readPixelWidth(imageBytes) };
+    const block: IRBlock = { kind: "image", ref, ...(alt === "" ? {} : { alt }) };
     documentImages.set(block, { sha256, bytes: imageBytes, mimeType });
     return block;
   };
@@ -171,8 +175,24 @@ export const findPageFigures = (
       read: () => readBlockImage(blockImage, order),
     }));
 
+  // A vector figure is drawn by us: its SVG cannot fail to read, and its words travel as its alternative text.
+  const figureCandidates: ImageCandidate[] = (page.vectorFigures ?? []).map((figure) => ({
+    top: figure.box.yMax,
+    bottom: figure.box.yMin,
+    xMin: figure.box.xMin,
+    xMax: figure.box.xMax,
+    read: () => [
+      collectDocumentImage(
+        new TextEncoder().encode(figure.svg),
+        "image/svg+xml",
+        figure.box.xMax - figure.box.xMin,
+        figure.words,
+      ),
+    ],
+  }));
+
   return {
-    candidates: imageCandidates,
+    candidates: [...imageCandidates, ...figureCandidates],
     place: placeDocumentImages,
     lost: () => ({ ...lostPlacements, places: [...lostPlacements.places] }),
   };

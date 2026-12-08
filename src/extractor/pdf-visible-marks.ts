@@ -24,7 +24,26 @@ export interface MarkBox {
 
 export interface VisibleMark extends MarkBox {
   kind: "fill" | "stroke" | "image";
+  /** What a vector figure needs to draw the mark again (`layout/vector-figures.ts`), nothing else reads it. A fill: its
+   *  colour and each of its subpaths apart (Word paints every bar of one colour in ONE fill: its box alone drew five bars
+   *  as one block, 08/12/2026), absent past `MAX_SHAPE_POINTS`. */
+  color?: string;
+  shapes?: { x: number; y: number }[][];
+  /** A stroke: its two ends, which its box does not give (a falling line and a rising one share a box). */
+  line?: { x1: number; y1: number; x2: number; y2: number };
+  /** The path's box reaches past its decoded points: a curve was lost on the way (the subpath decoder stops at the first
+   *  one). A figure holding such a mark is not drawn: it would come out without its curve. */
+  isCurved?: true;
 }
+
+/** Past this many points, a fill keeps no shapes (and no figure is drawn from it): a bound on what one document holds,
+ *  the size of the figure caps of the design (2 000 paths, 20 000 points per figure). Starting value to calibrate: the
+ *  chart fills seen hold 5 to 40 points. */
+const MAX_SHAPE_POINTS = 400;
+
+/** Tolerance, in points, between a path's box and the box of its decoded points before a curve is said lost: rounding
+ *  in a producer's `minMax`. Starting value to calibrate. */
+const CURVE_LOST_PT = 0.5;
 
 /** Above this share of the page, a fill is the paper (a page background), not a mark. Starting value to calibrate: the
  *  page backgrounds seen cover the whole page (1.0); the largest real panel seen, a half page. */
@@ -154,7 +173,8 @@ function strokeMarks(path: PdfPathOperand, state: MarkState, limit: number): Vis
         },
         state.clip,
       );
-      if (side !== undefined) marks.push({ ...side, kind: "stroke" });
+      if (side !== undefined)
+        marks.push({ ...side, kind: "stroke", line: { x1: from.x, y1: from.y, x2: to.x, y2: to.y } });
     }
   }
   return marks;
@@ -178,9 +198,39 @@ export function paintedPathMarks(
     if (visible === undefined) return [];
     const area = (visible.xMax - visible.xMin) * (visible.yMax - visible.yMin);
     if (pageArea > 0 && area > BACKGROUND_SHARE * pageArea) return [];
-    return [{ ...visible, kind: "fill" }];
+    return [{ ...visible, kind: "fill", color: state.fillColor, ...fillDrawing(path, state.matrix, box!) }];
   }
-  return seenStroke ? strokeMarks(path, state, limit) : [];
+  const strokes = seenStroke ? strokeMarks(path, state, limit) : [];
+  return isCurveLost(path, state.matrix) ? strokes.map((mark) => ({ ...mark, isCurved: true as const })) : strokes;
+}
+
+/** Does the path's box reach past the box of its decoded points? Then a curve was lost (see `VisibleMark.isCurved`). */
+function isCurveLost(path: PdfPathOperand, matrix: Matrix2D): boolean {
+  if (path.minMax?.length !== 4) return false;
+  const declared = pathBox(path, matrix);
+  const { minMax: _declared, ...points } = path;
+  const decoded = pathBox(points, matrix);
+  if (declared === undefined) return false;
+  if (decoded === undefined) return true;
+  return (
+    decoded.xMin - declared.xMin > CURVE_LOST_PT ||
+    declared.xMax - decoded.xMax > CURVE_LOST_PT ||
+    decoded.yMin - declared.yMin > CURVE_LOST_PT ||
+    declared.yMax - decoded.yMax > CURVE_LOST_PT
+  );
+}
+
+/** A fill's subpaths in page space, or the flag that a curve of it was lost; nothing past `MAX_SHAPE_POINTS`. */
+function fillDrawing(
+  path: PdfPathOperand,
+  matrix: Matrix2D,
+  box: MarkBox,
+): { shapes?: { x: number; y: number }[][]; isCurved?: true } {
+  if (isCurveLost(path, matrix) || (path.subpaths.length === 0 && box.xMax > box.xMin)) return { isCurved: true };
+  let points = 0;
+  for (const subpath of path.subpaths) points += subpath.length;
+  if (points > MAX_SHAPE_POINTS) return {};
+  return { shapes: path.subpaths.map((subpath) => subpath.map((point) => applyMatrix(matrix, point.x, point.y))) };
 }
 
 /** A shading (`sh`, §8.7.4.2) paints its whole clip: with a clip, that box; with none, the page, which is the paper. */

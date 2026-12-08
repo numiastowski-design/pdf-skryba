@@ -1,0 +1,92 @@
+/**
+ * A vector figure (`./vector-figures.ts`) drawn as ONE SVG, and its words in reading order (decided 08/12/2026: one
+ * rendering per element, the figure is a picture; its words go in the picture's alternative text).
+ *
+ * The SVG: `viewBox` = the figure's box in points, y turned down, numbers rounded to 0.01 pt (the same bytes twice).
+ * Fills first, in their colour, one `<path>` per subpath shape; then the strokes, one `<line>` each; then the words, one
+ * `<text>` per run at its baseline, its measured width held by `textLength`. No font, script, image or external
+ * reference: the only SVG shape seen rendered in a Confluence cell (PLATFORM-STATUS §50).
+ *
+ * Written limits: the stroke colour and width are not read (a stroke is drawn mid grey, 0.75 pt); the even-odd rule is
+ * not read (a fill with a hole comes out filled); the font is a generic sans serif (widths held, shapes not); a clip is
+ * not applied inside the figure. Pure.
+ */
+import type { Box, FigureMark, FigureRun, VectorFigure } from "./vector-figures";
+
+const STROKE_GREY = "#808080";
+const STROKE_WIDTH_PT = 0.75;
+/** Two runs on one line: baselines closer than this share of the font size. */
+const SAME_LINE_SHARE = 0.5;
+
+const number = (value: number): string => {
+  const rounded = Math.round(value * 100) / 100;
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+};
+const escapeText = (text: string): string =>
+  text
+    // XML 1.0 holds no control character but tab, line feed and carriage return.
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/gu, "")
+    .replace(/&/gu, "&amp;")
+    .replace(/</gu, "&lt;")
+    .replace(/>/gu, "&gt;");
+const escapeAttribute = (text: string): string => escapeText(text).replace(/"/gu, "&quot;");
+const isHexColour = (color: string): boolean => /^#[0-9a-f]{6}$/iu.test(color);
+
+function shapePath(shape: readonly { x: number; y: number }[], box: Box): string {
+  return (
+    shape
+      .map((point, index) => `${index === 0 ? "M" : "L"}${number(point.x - box.xMin)} ${number(box.yMax - point.y)}`)
+      .join("") + "Z"
+  );
+}
+
+function markElements(mark: FigureMark, box: Box): string[] {
+  if (mark.kind === "fill" && mark.shapes !== undefined) {
+    const fill = mark.color !== undefined && isHexColour(mark.color) ? mark.color : "#000000";
+    return mark.shapes
+      .filter((shape) => shape.length >= 2)
+      .map((shape) => `<path d="${shapePath(shape, box)}" fill="${fill}"/>`);
+  }
+  if (mark.kind === "stroke" && mark.line !== undefined) {
+    const { x1, y1, x2, y2 } = mark.line;
+    return [
+      `<line x1="${number(x1 - box.xMin)}" y1="${number(box.yMax - y1)}" x2="${number(x2 - box.xMin)}" y2="${number(box.yMax - y2)}" stroke="${STROKE_GREY}" stroke-width="${number(STROKE_WIDTH_PT)}"/>`,
+    ];
+  }
+  return [];
+}
+
+function textElement(run: FigureRun, box: Box): string {
+  const text = escapeText(run.text.trim());
+  const bold = run.isBold === true ? ' font-weight="bold"' : "";
+  return `<text x="${number(run.x - box.xMin)}" y="${number(box.yMax - run.y)}" font-size="${number(run.fontSize)}" textLength="${number(run.width)}" lengthAdjust="spacingAndGlyphs"${bold}>${text}</text>`;
+}
+
+/** The figure as one SVG document. */
+export function figureSvg(figure: VectorFigure): string {
+  const { box } = figure;
+  const width = number(box.xMax - box.xMin);
+  const height = number(box.yMax - box.yMin);
+  const marks = [
+    ...figure.marks.filter((mark) => mark.kind === "fill"),
+    ...figure.marks.filter((mark) => mark.kind === "stroke"),
+  ];
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="${escapeAttribute("Arial, Helvetica, sans-serif")}">`,
+    ...marks.flatMap((mark) => markElements(mark, box)),
+    ...figure.runs.filter((run) => run.text.trim() !== "").map((run) => textElement(run, box)),
+    "</svg>",
+  ].join("");
+}
+
+/** The figure's words in reading order: lines top to bottom, runs left to right on a line, one space between. */
+export function figureWords(figure: VectorFigure): string {
+  const runs = figure.runs.filter((run) => run.text.trim() !== "").sort((a, b) => b.y - a.y || a.x - b.x);
+  const lines: FigureRun[][] = [];
+  for (const run of runs) {
+    const line = lines[lines.length - 1];
+    if (line !== undefined && Math.abs(line[0]!.y - run.y) < SAME_LINE_SHARE * run.fontSize) line.push(run);
+    else lines.push([run]);
+  }
+  return lines.flatMap((line) => [...line].sort((a, b) => a.x - b.x).map((run) => run.text.trim())).join(" ");
+}
