@@ -10,6 +10,10 @@
  *     label set by the last lines of its cell (a CV's « Résultats » beside the last line of its paragraph took that line
  *     alone, « …le déploiement de | l'agilité… »). A paragraph white is `TWO_KINDS_RATIO` times the median white, and at
  *     least `PARAGRAPH_WHITE_EM`.
+ *  3 ter. A line ALONE IN THE FIRST COLUMN after a paragraph white opens a row; a row whose lines are all alone in the
+ *     first column is LONE, no part of the table (`CoordinateTable.lone`): a section title or a caption between two
+ *     tables (report 55 p26: « Section 2: Informal requests » sat in the cell of the « Total » above it). A line alone
+ *     in another column opens nothing: the second paragraph of a cell.
  *  4. A row opens with one line in each column. Two lines of one column there: no table (a text on its own line spacing
  *     beside another has rows by chance).
  *  5. A column with no text is none; two neighbouring columns never filled in one row, one standing over the other,
@@ -39,6 +43,8 @@ export interface CoordinateTable {
   cuts: number[];
   /** The heights where a row opens under the first one, top first. */
   splits: number[];
+  /** The rows (0 = the first) that are no part of the table (rule 3 ter), in order; absent when none. */
+  lone?: number[];
 }
 
 /** Starting values to calibrate, those of the drawings of 08/12/2026 (an invoice, a register, two pages of figures):
@@ -237,17 +243,21 @@ function leastRowWhite(bands: readonly Band[], whites: readonly number[], first:
   return tallest >= TWO_KINDS_RATIO * thinnest ? (thinnest + tallest) / 2 : 0;
 }
 
-/** The rows raised to the paragraph white above them (rule 3 bis): from each row's band up to the row before, the
- *  nearest band under a paragraph white, when the row's own white is a line white. */
-function raisedToParagraphs(starts: readonly number[], whites: readonly number[], emPt: number): number[] {
+/** The least paragraph white under the first row (rules 3 bis and 3 ter); undefined when no white is positive. */
+function paragraphWhite(whites: readonly number[], first: number, emPt: number): number | undefined {
   const positive = whites
-    .slice(starts[0]! + 1)
+    .slice(first + 1)
     .filter((white) => white > 0)
     .sort((a, b) => a - b);
-  if (positive.length === 0) return [...starts];
+  if (positive.length === 0) return undefined;
   // At least half a line empty: two addresses side by side, their baselines half a point apart, have line whites of
   // 0.5 and 1.1 pt, and twice the median alone made the second a paragraph white.
-  const paragraph = Math.max(TWO_KINDS_RATIO * positive[positive.length >> 1]!, PARAGRAPH_WHITE_EM * emPt);
+  return Math.max(TWO_KINDS_RATIO * positive[positive.length >> 1]!, PARAGRAPH_WHITE_EM * emPt);
+}
+
+/** The rows raised to the paragraph white above them (rule 3 bis): from each row's band up to the row before, the
+ *  nearest band under a paragraph white, when the row's own white is a line white. */
+function raisedToParagraphs(starts: readonly number[], whites: readonly number[], paragraph: number): number[] {
   return starts.map((start, row) => {
     if (row === 0 || whites[start]! >= paragraph) return start;
     for (let index = start - 1; index > starts[row - 1]!; index -= 1) if (whites[index]! >= paragraph) return index;
@@ -255,8 +265,33 @@ function raisedToParagraphs(starts: readonly number[], whites: readonly number[]
   });
 }
 
-/** The rows (rules 2 to 4): the index of the band each one opens on; undefined for no table. */
-function rowStarts(bands: readonly Band[], whites: readonly number[], emPt: number): number[] | undefined {
+/** The rows opened by a line alone in the first column after a paragraph white, and which rows are lone (rule 3 ter). */
+function withLoneRows(
+  starts: readonly number[],
+  bands: readonly Band[],
+  whites: readonly number[],
+  paragraph: number,
+): { starts: number[]; lone: number[] } {
+  // The first column holding text: a stretch left of every line (a title set a little to the left) may make an empty
+  // column 0 (report 55 p26).
+  const firstColumn = Math.min(...bands.flatMap((band) => [...band.columns]));
+  const isFirstColumnOnly = (band: Band): boolean => band.columns.size === 1 && band.columns.has(firstColumn);
+  const opened = new Set(starts);
+  for (let index = starts[0]! + 1; index < bands.length; index += 1)
+    if (isFirstColumnOnly(bands[index]!) && whites[index]! >= paragraph) opened.add(index);
+  const all = [...opened].sort((a, b) => a - b);
+  const lone = all.flatMap((start, row) =>
+    bands.slice(start, all[row + 1] ?? bands.length).every(isFirstColumnOnly) ? [row] : [],
+  );
+  return { starts: all, lone };
+}
+
+/** The rows (rules 2 to 4): the index of the band each one opens on, and the lone rows; undefined for no table. */
+function rowStarts(
+  bands: readonly Band[],
+  whites: readonly number[],
+  emPt: number,
+): { starts: number[]; lone: number[] } | undefined {
   const first = bands.findIndex((band) => band.columns.size >= 2);
   if (first === -1) return undefined;
   const least = leastRowWhite(bands, whites, first);
@@ -267,7 +302,10 @@ function rowStarts(bands: readonly Band[], whites: readonly number[], emPt: numb
     if (band.hasTwoLines) return undefined;
     starts.push(index);
   }
-  return starts.length === 0 ? starts : raisedToParagraphs(starts, whites, emPt);
+  if (starts.length === 0) return { starts, lone: [] };
+  const paragraph = paragraphWhite(whites, starts[0]!, emPt);
+  if (paragraph === undefined) return { starts, lone: [] };
+  return withLoneRows(raisedToParagraphs(starts, whites, paragraph), bands, whites, paragraph);
 }
 
 /** The separators that stand between two real columns (rule 5). `filled[row]` holds the columns with text in a row;
@@ -312,9 +350,10 @@ export function coordinateTable(texts: readonly ColumnText[]): CoordinateTable |
   const grouped = bandsOf(lines);
   const bands = grouped.map((band) => bandOf(band, separators));
   const whites = bands.map((band, index) => (index === 0 ? 0 : bands[index - 1]!.bottom - band.top));
-  const starts = rowStarts(bands, whites, emPt);
+  const rows = rowStarts(bands, whites, emPt);
+  const starts = rows?.starts;
   const first = starts?.[0];
-  if (starts === undefined || first === undefined) return undefined;
+  if (rows === undefined || starts === undefined || first === undefined) return undefined;
   const filled = starts.map((start, row) => {
     const columns = new Set<number>();
     for (let index = start; index < (starts[row + 1] ?? bands.length); index += 1)
@@ -339,5 +378,6 @@ export function coordinateTable(texts: readonly ColumnText[]): CoordinateTable |
     ...(first > 0 ? { top: middle(first) } : {}),
     cuts,
     splits: starts.slice(1).map(middle),
+    ...(rows.lone.length > 0 ? { lone: rows.lone } : {}),
   };
 }

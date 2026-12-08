@@ -146,3 +146,36 @@ describe("coordinateTable: the columns stand where no text passes, a row opens w
     expect(coordinateTable([700, 689, 678].map((baseline) => text(60, baseline, 300)))).toBeUndefined();
   });
 });
+
+describe("coordinateTable: a line alone in the first column after a paragraph white opens a row (08/12/2026)", () => {
+  // Report 55 p26's geometry: labels and figures, a section title alone, a caption alone, a column header alone in the
+  // second column, then labels and figures again; line whites 3 pt, the whites around the title 12 pt and more.
+  const row = (baseline: number) => [text(40, baseline, 150), text(320, baseline, 20)];
+  const boxes = [
+    ...row(700),
+    ...row(688),
+    ...row(676),
+    text(40, 650, 120),
+    text(40, 626, 140),
+    text(300, 602, 60),
+    ...row(590),
+    ...row(578),
+    ...row(566),
+  ];
+
+  it("the title and the caption are rows of their own, marked lone; the header joins the row under it (rule 3 bis)", () => {
+    const table = coordinateTable(boxes)!;
+    // Failure value: five splits and no lone row (« Section 2 » in the cell of the « Total » above, report 55 p26).
+    expect(table.splits).toHaveLength(7);
+    expect(table.lone).toEqual([3, 4]);
+  });
+
+  it("a second paragraph of a value cell (second column alone after a paragraph white) stays in its row", () => {
+    const cell = [...row(700), ...row(688), text(320, 662, 150), text(320, 650, 150), ...row(624), ...row(612)];
+    // Failure value: a lone row, or a row more (a cell cut at its paragraph white). The two kinds of whites (rule 3)
+    // keep the four first lines in one row.
+    const table = coordinateTable(cell)!;
+    expect(table.lone).toBeUndefined();
+    expect(table.splits).toHaveLength(1);
+  });
+});

@@ -127,6 +127,15 @@ describe("tableZones: a zone that is a table becomes one zone per row", () => {
     expect(rowsOf(page, zone)).toEqual([zone]);
   });
 
+  it("a title alone between two tables leaves the table: no zone for it, and the rows under it are another table", () => {
+    const row = (y: number) => [run(40, y, 150), run(320, y, 20)];
+    const page = pageOf([...row(700), ...row(688), ...row(676), run(40, 650, 120), ...row(624), ...row(612)]);
+    const zones = rowsOf(page, { top: 710, bottom: 600, cuts: [250] });
+    // Failure value: the title inside a zone of the first group (« Section 2 » in the cell of the « Total » above it).
+    expect(zones.some((zone) => zone.top > 650 && zone.bottom < 650)).toBe(false);
+    expect(new Set(zones.map((zone) => zone.rows)).size).toBe(2);
+  });
+
   it("a contents list (titles, then page numbers that never go down) is left to its own reader", () => {
     const numbered = (text: string, x: number, y: number, width: number) => ({ ...run(x, y, width), text });
     const entries = [3, 5, 8, 12].flatMap((page, index) => [

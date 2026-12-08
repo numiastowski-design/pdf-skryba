@@ -10,6 +10,8 @@
  *     it is. Without table, a cut that only passes between words (`layout/coordinate-table.ts#isWordSpaceCut`) goes;
  *     with none left, the zone goes and its lines read whole (a booklet's « Digital services | et B&B »).
  *  4. Nor a table whose columns are all full lines with about one line per row: texts side by side (`isSideBySide`).
+ *  4 bis. A row the table says is LONE (a title or a caption alone in the first column between two tables) gets no zone:
+ *     its lines read whole, and the rows under it are another table.
  *  5. Nor a table across a cut of the zone whose two sides are each a table of their own, with rows that do not open
  *     at the same heights (`ROW_AGREEMENT_PT`): two columns of independent blocks on one line grid (a catalogue's two
  *     columns of lots, 08/12/2026: the across table opened a row only where both sides happened to, lots 94 to 96 in
@@ -112,6 +114,9 @@ function isSideBySide(table: CoordinateTable, runs: readonly Run[]): boolean {
   );
 }
 
+/** The tables one zone may break into at its lone rows, to number their groups apart. */
+const MAX_TABLE_PARTS = 1_000;
+
 /** Two row starts this close are one (rule 5): the `SAME_LINE_PT` of `layout/coordinate-table.ts`. */
 const ROW_AGREEMENT_PT = 2;
 
@@ -157,7 +162,17 @@ export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage):
     if (table === undefined || isSideBySide(table, within) || hasIndependentSides(zone.cuts, texts))
       return withoutWordSpaceCuts(zone, texts);
     const edges = [table.top ?? zone.top, ...table.splits, zone.bottom];
-    return edges.slice(1).map((bottom, row) => ({ top: edges[row]!, bottom, cuts: table.cuts, rows: group }));
+    // A lone row (a title between two tables, `CoordinateTable.lone`) gets no zone, so its lines read whole; the rows
+    // under it are another table (another group). Groups stay apart from one zone to the next.
+    const lone = new Set(table.lone);
+    let part = 0;
+    return edges.slice(1).flatMap((bottom, row) => {
+      if (lone.has(row)) {
+        part += 1;
+        return [];
+      }
+      return [{ top: edges[row]!, bottom, cuts: table.cuts, rows: group * MAX_TABLE_PARTS + part }];
+    });
   });
 }
 
