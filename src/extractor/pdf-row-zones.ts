@@ -12,13 +12,18 @@
  *  4. Nor a table whose columns are all full lines with about one line per row: texts side by side (`isSideBySide`).
  *  4 bis. A row the table says is LONE (a title or a caption alone in the first column between two tables) gets no zone:
  *     its lines read whole, and the rows under it are another table.
+ *  4 ter. A column of the table that holds only bullets alone is no column (`isBulletColumn`): a list whose bullet stands
+ *     1.2 em left of its items passes the word-space rule (report 23 p3, 08/12/2026: « • | 75-79 ans » in a table).
+ *     The cut goes; with none left, the zone stays as it is.
  *  5. Nor a table across a cut of the zone whose two sides are each a table of their own, with rows that do not open
  *     at the same heights (`ROW_AGREEMENT_PT`): two columns of independent blocks on one line grid (a catalogue's two
  *     columns of lots, 08/12/2026: the across table opened a row only where both sides happened to, lots 94 to 96 in
  *     one row). Two readings must agree; the zone stays as it is.
  *  Tried then dropped (08/12/2026): reading the rows across as plain lines (two addresses side by side came out mixed,
  *  line by line); rows read on the two sides of ONE cut only (a zone of several cuts was left in columns: the figures
- *  of an invoice stacked by column, away from their labels).
+ *  of an invoice stacked by column, away from their labels); no table of two columns with a row whose one-line cells
+ *  stand more than half a line apart (a letter's two addresses, paired line by line, at 0.67 line: a CV's label set
+ *  0.92 line under its value lost its row; the discriminant is not defined, the letter keeps its pairing).
  *  A zone whose cut steps, or that holds zones, is read the same way, on its whole text: a short gutter inside a
  *  figures table made the zone hold another, and it stayed in columns (an annual report's note, 08/12/2026).
  *  Decides: the zones of a document's pages, the bands of a run grouped into rows, and the merge of their tables. NOT
@@ -40,6 +45,7 @@ import {
 import { isContentsColumn } from "./pdf-contents-rows";
 import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
 import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../layout/coordinate-table";
+import { BULLET } from "../layout/list";
 import type { ColumnText } from "../layout/page-columns";
 import type { DeclaredZone, RowPlace } from "./pdf-bands";
 import { cellOfLines } from "./pdf-zone-images";
@@ -143,6 +149,13 @@ function withoutWordSpaceCuts(zone: DeclaredZone, texts: readonly ColumnText[]):
   return cuts.length === 0 ? [] : [{ ...zone, cuts }];
 }
 
+/** Whether the texts between a cut and the one before it are all a bullet alone (rule 4 ter). */
+function isBulletColumn(cuts: readonly number[], index: number, within: readonly PdfTextRun[]): boolean {
+  const before = cuts[index - 1] ?? Number.NEGATIVE_INFINITY;
+  const column = within.filter((run) => run.x + run.width / 2 < cuts[index]! && run.x + run.width / 2 > before);
+  return column.length > 0 && column.every((run) => run.text.replace(BULLET, "") === "");
+}
+
 /** The zones of a page with each zone that is a table cut into one zone per row, on the table's own separators,
  *  marked as one group (`DeclaredZone.rows`). */
 export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage): DeclaredZone[] {
@@ -158,7 +171,9 @@ export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage):
       baseline: run.y,
       fontSize: run.fontSize,
     }));
-    const table = coordinateTable(texts);
+    const read = coordinateTable(texts);
+    const cuts = read?.cuts.filter((_, index) => !isBulletColumn(read.cuts, index, within)) ?? [];
+    const table = read === undefined || cuts.length === 0 ? undefined : { ...read, cuts };
     if (table === undefined || isSideBySide(table, within) || hasIndependentSides(zone.cuts, texts))
       return withoutWordSpaceCuts(zone, texts);
     const edges = [table.top ?? zone.top, ...table.splits, zone.bottom];

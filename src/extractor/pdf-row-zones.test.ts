@@ -127,6 +127,22 @@ describe("tableZones: a zone that is a table becomes one zone per row", () => {
     expect(rowsOf(page, zone)).toEqual([zone]);
   });
 
+  it("a bullet list (a bullet alone 1.2 em left of each item) is no table: the bullets are no column", () => {
+    // Report 23 p3's geometry: 11 pt items at x 148.8, their bullets at 130.8, a heading over them.
+    const said = (text: string, x: number, y: number, width: number) => ({ ...run(x, y, width), text, fontSize: 11 });
+    const items = [299.4, 285.5, 271.5, 257.4].flatMap((y) => [
+      said("•", 130.8, y, 5.1),
+      said("75-79 ans", 148.8, y, 44),
+    ]);
+    const zones = rowsOf(pageOf([said("Population", 112.8, 313.5, 175), ...items]), {
+      top: 311,
+      bottom: 255,
+      cuts: [294],
+    });
+    // Failure value: four zones cut at x 142 (« • | 75-79 ans », a table of bullets).
+    expect(zones).toEqual([{ top: 311, bottom: 255, cuts: [294] }]);
+  });
+
   it("a title alone between two tables leaves the table: no zone for it, and the rows under it are another table", () => {
     const row = (y: number) => [run(40, y, 150), run(320, y, 20)];
     const page = pageOf([...row(700), ...row(688), ...row(676), run(40, 650, 120), ...row(624), ...row(612)]);
