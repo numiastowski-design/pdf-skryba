@@ -459,6 +459,8 @@ export interface DeclaredZone {
   steps?: readonly (readonly CutStep[] | undefined)[];
   /** Per band, the zones inside it (`./pdf-zone-tree.ts`); absent: no band holds zones. */
   inner?: readonly (readonly DeclaredZone[] | undefined)[];
+  /** The zone is one row of a zone of rows (`./pdf-row-zones.ts`): the group its rows share. */
+  rows?: number;
 }
 
 /** One piece of a cut that steps. */

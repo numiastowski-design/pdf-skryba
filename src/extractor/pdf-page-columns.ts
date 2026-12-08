@@ -21,8 +21,8 @@ import { readPdfSource, type PdfSourcePage } from "./pdf-source";
 
 /** A run's box, from its baseline: the share of the font size below and above it. Starting values, those of the
  *  drawings (04/12/2026): a Latin font's descender and cap height. */
-const DESCENT_EM = 0.22;
-const ASCENT_EM = 0.78;
+export const DESCENT_EM = 0.22;
+export const ASCENT_EM = 0.78;
 
 /** One run as a column box. */
 const boxOf = (run: PdfSourcePage["runs"][number]): ColumnText => ({
@@ -96,7 +96,7 @@ export function declaredZones(columns: readonly ColumnLine[], rowsMeet?: RowsMee
 }
 
 /** Starting value to calibrate: two baselines this close are one row. */
-const SAME_ROW_PT = 1;
+export const SAME_ROW_PT = 1;
 /** Starting value to calibrate: the share of the right side's baselines that meet one on the left for the two sides to
  *  share their rows. */
 const SHARED_ROWS = 0.5;
@@ -135,17 +135,19 @@ function hasNear(sorted: readonly number[], y: number, within: number): boolean 
   return low < sorted.length && sorted[low]! <= y + within;
 }
 
-/** Whether runs left of `x` are prose: grouped by baseline, the median line reaches `PROSE_FILL` of the width from the
- *  leftmost start to `x`. */
-function isProse(runs: readonly PdfSourcePage["runs"][number][], x: number): boolean {
+/** Whether runs are prose: grouped by baseline, the median line reaches `PROSE_FILL` of the width from the leftmost
+ *  start to `x`: the line the runs stand left of, or, without one, their own furthest end. */
+export function isProse(runs: readonly PdfSourcePage["runs"][number][], x?: number): boolean {
   const ends = new Map<number, number>();
   let start = Number.POSITIVE_INFINITY;
+  let furthest = Number.NEGATIVE_INFINITY;
   for (const run of runs) {
     const key = Math.round(run.y / SAME_ROW_PT);
     ends.set(key, Math.max(ends.get(key) ?? Number.NEGATIVE_INFINITY, run.x + run.width));
     start = Math.min(start, run.x);
+    furthest = Math.max(furthest, run.x + run.width);
   }
-  const width = x - start;
+  const width = (x ?? furthest) - start;
   if (!(width > 0)) return false;
   const fills = [...ends.values()].map((end) => (end - start) / width).sort((a, b) => a - b);
   return fills[fills.length >> 1]! >= PROSE_FILL;

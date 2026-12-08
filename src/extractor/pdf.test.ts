@@ -538,13 +538,9 @@ describe("headings and SIDE-BY-SIDE blocks (14/09/2026)", () => {
     const headings = flattenPdfPages(pages).blocks.filter(
       (b): b is Extract<IRBlock, { kind: "heading" }> => b.kind === "heading",
     );
-    // Since the page columns (04/12/2026): the sender's name opens the header row « sender | recipient » and is lifted
-    // above it as a zone title; it was never a heading before only because it was interleaved with the recipient.
-    // TO SHOW THE OWNER (his 14/09 decision said the sender block is not a heading).
-    expect(headings.map((h) => `h${h.level} ${h.inlines.map((i) => i.text).join("")}`)).toEqual([
-      "h2 ATELIER MIKSUMIA",
-      "h1 FACTURE",
-    ]);
+    // The sender and the recipient stand in rows (`./pdf-row-zones.ts`, 08/12/2026): the sender's name is the first
+    // cell of the first row, no heading above the table (the owner's 14/09 decision: the sender block is no heading).
+    expect(headings.map((h) => `h${h.level} ${h.inlines.map((i) => i.text).join("")}`)).toEqual(["h1 FACTURE"]);
   });
 
   it("17: the document's title is kept — it overlaps no gutter", async () => {

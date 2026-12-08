@@ -153,20 +153,23 @@ describe("16 — les deux colonnes se lisent dans l'ordre (lot 3)", () => {
   });
 });
 
-describe("17 — le tableau sans bordure en colonnes (choix accepté le 04/12/2026)", () => {
-  // Its two columns of sentences read as columns, ACCEPTED on 04/12/2026: the left column whole, then the right one.
-  it("les deux en-têtes sont séparés, chacun en tête de sa colonne", async () => {
+describe("17 — le tableau sans bordure, en rangées (décision du 08/12/2026)", () => {
+  // Its sides are not prose: one row per risk, the risk beside its measure (`./pdf-row-zones.ts`). Before, accepted on
+  // 04/12/2026: two columns, the left one whole, then the right one.
+  it("les deux en-têtes sont séparés, chacun dans sa cellule", async () => {
     const t = await textes("17-Tableau-Sans-Bordure-Cellules-Longues.pdf");
     expect(t).not.toContain("Risque identifie Mesure de mitigation");
     expect(t).toContain("Risque identifie");
     expect(t).toContain("Mesure de mitigation");
   });
 
-  it("toute la colonne des risques précède celle des mesures", async () => {
+  it("chaque risque est suivi de sa mesure, cellule entière", async () => {
     const t = await textes("17-Tableau-Sans-Bordure-Cellules-Longues.pdf");
-    const lastRisk = t.findIndex((x) => x.startsWith("Perte du fichier maitre"));
-    const firstMeasure = t.findIndex((x) => x.startsWith("Mesure de mitigation"));
-    expect(lastRisk).toBeGreaterThanOrEqual(0);
-    expect(firstMeasure).toBeGreaterThan(lastRisk);
+    const after = (start: string): string | undefined => t[t.findIndex((x) => x.startsWith(start)) + 1];
+    expect(after("Risque identifie")).toBe("Mesure de mitigation");
+    // A risk on two lines stays one cell, beside its measure on three.
+    expect(t).toContain("Perte d'une unite entre le local de depot et la table de tri");
+    expect(after("Perte d'une unite")).toMatch(/^Cote provisoire/);
+    expect(after("Perte du fichier maitre")).toMatch(/^Conservation sans compression/);
   });
 });

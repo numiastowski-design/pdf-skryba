@@ -14,6 +14,8 @@ import type { PdfTextRun } from "./pdf-source";
 export interface ZoneCell {
   zone: number;
   band: number;
+  /** The group of rows the zone belongs to (`DeclaredZone.rows`). */
+  rows?: number;
 }
 
 /** A zone with no zone inside it, and the width it covers (the whole page when it was not inside a band). */
@@ -159,7 +161,8 @@ export function cellOfLines(
   const centreX = first.x + first.width / 2;
   const zone = zoneAt(leaves, centreX, first.y);
   if (zone < 0) return undefined;
-  return { zone, band: bandAt(leaves[zone]!, centreX, first.y) };
+  const rows = leaves[zone]!.rows;
+  return { zone, band: bandAt(leaves[zone]!, centreX, first.y), ...(rows === undefined ? {} : { rows }) };
 }
 
 export const isSameCell = (a: ZoneCell | undefined, b: ZoneCell | undefined): boolean =>
