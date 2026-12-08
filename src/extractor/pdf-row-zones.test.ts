@@ -61,6 +61,14 @@ describe("tableZones: a zone that is a table becomes one zone per row", () => {
     expect(rowsOf(pageOf(prose), zone)).toEqual([zone]);
   });
 
+  it("a zone whose one cut only a space between two words shows, and no table: no zone, its lines read whole", () => {
+    // A booklet's address: « …Move on Digital services | et B&B », 0.83 font size apart, the only line across the cut.
+    const lines = [run(47, 603, 271), run(325.5, 603, 42), run(47, 588, 135), run(47, 573, 202), run(47, 558, 172)];
+    const zone = { top: 612, bottom: 545, cuts: [323.9] };
+    // Failure value: the zone as it is, « et B&B » in a column of its own.
+    expect(rowsOf(pageOf(lines), zone)).toEqual([]);
+  });
+
   it("a date beside a paragraph, twice: two rows, the paragraph whole in its row", () => {
     const dates = [700, 660].map((y) => run(72, y, 40));
     const paragraphs = [700, 690.5, 681, 660, 650.5].map((y) => run(150, y, 300));

@@ -7,7 +7,8 @@
  *     separators replace the zone's cuts, and each of its rows is a zone of its own for the reading
  *     (`./pdf-bands.ts`); their one-row tables are then one table. The lines above its first row leave the zone.
  *  3. No table found there, or a contents list (`./pdf-contents-rows.ts` gives each entry its row): the zone stays as
- *     it is.
+ *     it is. Without table, a cut that only passes between words (`layout/coordinate-table.ts#isWordSpaceCut`) goes;
+ *     with none left, the zone goes and its lines read whole (a booklet's « Digital services | et B&B »).
  *  4. Nor a table whose columns are all full lines with about one line per row: texts side by side (`isSideBySide`).
  *  Tried then dropped (08/12/2026): reading the rows across as plain lines (two addresses side by side came out mixed,
  *  line by line); rows read on the two sides of ONE cut only (a zone of several cuts was left in columns: the figures
@@ -24,7 +25,8 @@ import type { IRTable } from "doc-ir/internal";
 import { ASCENT_EM, declaredZones, DESCENT_EM, isProse, pageColumnsOf, rowsMeet, SAME_ROW_PT } from "./pdf-page-columns";
 import { isContentsColumn } from "./pdf-contents-rows";
 import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
-import { coordinateTable, type CoordinateTable } from "../layout/coordinate-table";
+import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../layout/coordinate-table";
+import type { ColumnText } from "../layout/page-columns";
 import type { DeclaredZone, RowPlace } from "./pdf-bands";
 import { cellOfLines } from "./pdf-zone-images";
 import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
@@ -98,6 +100,15 @@ function isSideBySide(table: CoordinateTable, runs: readonly Run[]): boolean {
   );
 }
 
+/** A zone found no table, without its cuts that only pass between words (rule 3); none left: no zone. A cut that steps
+ *  or a zone that holds zones stays as it is. */
+function withoutWordSpaceCuts(zone: DeclaredZone, texts: readonly ColumnText[]): DeclaredZone[] {
+  if (zone.steps !== undefined || zone.inner !== undefined) return [zone];
+  const cuts = zone.cuts.filter((cut) => !isWordSpaceCut(texts, cut));
+  if (cuts.length === zone.cuts.length) return [zone];
+  return cuts.length === 0 ? [] : [{ ...zone, cuts }];
+}
+
 /** The zones of a page with each zone that is a table cut into one zone per row, on the table's own separators,
  *  marked as one group (`DeclaredZone.rows`). */
 export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage): DeclaredZone[] {
@@ -105,17 +116,16 @@ export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage):
   return zones.flatMap((zone, group) => {
     const within = runs.filter((run) => run.y <= zone.top && run.y >= zone.bottom);
     if (isProseZone(zone.cuts, within) || isContentsZone(zone.cuts, within)) return [zone];
-    const table = coordinateTable(
-      within.map((run) => ({
-        xMin: run.x,
-        xMax: run.x + run.width,
-        yMin: run.y - DESCENT_EM * run.fontSize,
-        yMax: run.y + ASCENT_EM * run.fontSize,
-        baseline: run.y,
-        fontSize: run.fontSize,
-      })),
-    );
-    if (table === undefined || isSideBySide(table, within)) return [zone];
+    const texts = within.map((run) => ({
+      xMin: run.x,
+      xMax: run.x + run.width,
+      yMin: run.y - DESCENT_EM * run.fontSize,
+      yMax: run.y + ASCENT_EM * run.fontSize,
+      baseline: run.y,
+      fontSize: run.fontSize,
+    }));
+    const table = coordinateTable(texts);
+    if (table === undefined || isSideBySide(table, within)) return withoutWordSpaceCuts(zone, texts);
     const edges = [table.top ?? zone.top, ...table.splits, zone.bottom];
     return edges.slice(1).map((bottom, row) => ({ top: edges[row]!, bottom, cuts: table.cuts, rows: group }));
   });

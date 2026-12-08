@@ -10,6 +10,9 @@
  *     beside another has rows by chance).
  *  5. A column with no text is none; two neighbouring columns never filled in one row, one standing over the other,
  *     are one (a header a little to the side of its figures).
+ *  1 bis. A separator is NO SPACE BETWEEN WORDS: on at least one line with text right next to it on both sides, its
+ *     white reaches `WORD_SPACE_EM`. Otherwise the lines crossing it (rule 1) left a stretch that the others show as
+ *     word spaces lined up by chance (a CV's « Modernisation des | technologies web », a booklet's justified lines).
  *  6. The two sides of every separator SHARE THEIR LINES: of the lines of the side that has fewer, `SHARED_LINES` stand
  *     on a line of the other side. Otherwise the texts are side by side, each on its own lines, and no table: a
  *     catalogue's two columns of lots, the axis labels of a chart beside its bars.
@@ -41,12 +44,16 @@ export interface CoordinateTable {
  *   `SHARED_LINES`        0.5  measured on 173 zones of 117 documents: the figures tables, an invoice, a register,
  *                              a CV's years 57 to 100 %; a catalogue's two columns 33 and 40 %, a chart 0 %
  *   `TWO_KINDS_RATIO`     2    the tallest row white is this many times the thinnest: two kinds (the register: 2 pt
- *                              between lines, 14 to 18 pt between rows) */
+ *                              between lines, 14 to 18 pt between rows)
+ *   `WORD_SPACE_EM`       0.9  measured on the 99 separators of the tables of 117 documents (08/12/2026), the widest
+ *                              white of each: word spaces 0.30 to 0.84 (two CVs, a booklet), list markers before their
+ *                              text 1.00 to 1.17, tables 1.60 and more. A thin gap, the middle of it */
 const SAME_LINE_PT = 2;
 const CROSSING_SHARE = 0.2;
 const MIN_CROSSED_LINES = 5;
 const SHARED_LINES = 0.5;
 const TWO_KINDS_RATIO = 2;
+const WORD_SPACE_EM = 0.9;
 
 interface Line {
   baseline: number;
@@ -107,6 +114,32 @@ function separatorsOf(lines: readonly Line[], emPt: number): number[] {
   }
   if (events.length > 0) close(events[events.length - 1]![0]);
   return separators;
+}
+
+/** Whether a separator is more than spaces between words (rule 1 bis): the widest white it shows on a line with text
+ *  right next to it on both sides, in the font size of the text on its left. No such line: it is kept. */
+function isBeyondWordSpaces(lines: readonly Line[], separator: number): boolean {
+  let widest: number | undefined;
+  for (const line of lines) {
+    const centre = (text: ColumnText): number => (text.xMin + text.xMax) / 2;
+    let left: ColumnText | undefined;
+    let right: ColumnText | undefined;
+    for (const text of line.texts) {
+      if (centre(text) < separator) {
+        if (left === undefined || text.xMax > left.xMax) left = text;
+      } else if (right === undefined || text.xMin < right.xMin) right = text;
+    }
+    if (left === undefined || right === undefined) continue;
+    const white = (right.xMin - left.xMax) / left.fontSize;
+    widest = Math.max(widest ?? white, white);
+  }
+  return widest === undefined || widest >= WORD_SPACE_EM;
+}
+
+/** Whether a cut drawn elsewhere (a zone's, `extractor/pdf-row-zones.ts`) only passes between words of some texts
+ *  (rule 1 bis). */
+export function isWordSpaceCut(texts: readonly ColumnText[], cut: number): boolean {
+  return !isBeyondWordSpaces(linesOf(texts), cut);
 }
 
 /** The column a text stands in: the one it overlaps most. */
@@ -248,7 +281,9 @@ export function coordinateTable(texts: readonly ColumnText[]): CoordinateTable |
   if (texts.length === 0) return undefined;
   const lines = linesOf(texts);
   const sizes = texts.map((text) => text.fontSize).sort((a, b) => a - b);
-  const separators = separatorsOf(lines, sizes[sizes.length >> 1]!);
+  const separators = separatorsOf(lines, sizes[sizes.length >> 1]!).filter((separator) =>
+    isBeyondWordSpaces(lines, separator),
+  );
   if (separators.length === 0) return undefined;
   const grouped = bandsOf(lines);
   const bands = grouped.map((band) => bandOf(band, separators));
