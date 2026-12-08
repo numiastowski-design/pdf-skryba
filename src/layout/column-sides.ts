@@ -23,7 +23,7 @@
  *  white goes first, as above, so the markers join the nearer text.
  *  Considered then dropped, never coded: each marker nearer the text across than any text behind it; markers of unequal
  *  widths aligned on one edge stand at unequal distances, and the widest gap lost to a long line of the other column.
- *  Called by: `./page-columns.ts` (`withSides`), `./column-text-stop.ts` (`hasContent`). */
+ *  Called by: `./page-columns.ts` (`withSides`); `./column-text-stop.ts` counts lines with `SAME_BASELINE_PT`. */
 
 import { spend, type Budget } from "./column-work";
 
@@ -37,7 +37,7 @@ import { spend, type Budget } from "./column-work";
  *                           (an invoice's five quantities on five rows), the CV's years 0.83 (five years, six lines
  *                           of titles). Gap: 0.22 to 0.83 */
 const MIN_SIDE_PT = 40;
-const SAME_BASELINE_PT = 2;
+export const SAME_BASELINE_PT = 2;
 const MARKER_MAX_EM = 3;
 const MARKER_MAX_SHARE = 0.5;
 
@@ -156,7 +156,7 @@ function countLines(sorted: readonly number[]): number {
 }
 
 /** Two lines of text (distinct baselines) or an image, whose centre lies in the band. */
-export function hasContent(boxes: readonly Obstacle[], from: number, to: number): boolean {
+function hasContent(boxes: readonly Obstacle[], from: number, to: number): boolean {
   const baselines: number[] = [];
   for (const box of boxes) {
     const centre = (box.xMin + box.xMax) / 2;

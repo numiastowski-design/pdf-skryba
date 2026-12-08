@@ -150,3 +150,31 @@ describe("which white cuts the slices, on the stretches the search shows", () =>
     expect(searches({ top: 719.6, bottom: 0 }, [space])).toHaveLength(1);
   });
 });
+
+describe("the whites of a dense page are judged within the work bound (performance review, 08/12/2026)", () => {
+  // Two columns of 300 lines, five words a line, their edges ragged by eighths of 3 pt; a paragraph white of 5 pt
+  // every ten lines, across both columns: thin whites, judged at every gap between two words.
+  const LINES = 300;
+  const PAGE_TOP = 3600;
+  const word = (column: number, index: number, k: number): ColumnText => {
+    const top = PAGE_TOP - 20 - index * LEADING - Math.floor(index / 10) * 5;
+    const xMin = column + k * 50 + (((index * 5 + k * 3) % 8) / 8) * 3;
+    return line(xMin, xMin + 44 + (((index * 3 + k) % 7) / 7) * 3, top - 7.8);
+  };
+  const dense = [30, 314].flatMap((column) =>
+    Array.from({ length: LINES }, (_, index) => [0, 1, 2, 3, 4].map((k) => word(column, index, k))).flat(),
+  );
+
+  it("two columns of 300 lines with 29 paragraph whites keep their gutter, under a quarter of the work bound", () => {
+    const found = findPageColumns({
+      page: { xMin: 0, xMax: 595, yMin: 0, yMax: PAGE_TOP },
+      texts: dense,
+      marks: [],
+      tables: [],
+    });
+    // Failure value: [] and no work count (every paragraph white judged again at every interval, each time over
+    // every box of the page: past the bound, the page lost its columns). Measured 08/12/2026: 3 140 826 units.
+    expect(found.columns.map((column) => Math.round(column.x))).toEqual([297]);
+    expect(found.work).toBeLessThan(5_000_000);
+  });
+});

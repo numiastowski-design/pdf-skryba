@@ -18,7 +18,7 @@
  *  Called by: `./page-columns.ts`, around its search.
  *  PURE: no I/O, no clock, no randomness. */
 
-import { hasContent, type Obstacle } from "./column-sides";
+import { SAME_BASELINE_PT, type Obstacle } from "./column-sides";
 import { spend, type Budget } from "./column-work";
 import type { Corridor } from "./page-columns";
 
@@ -47,6 +47,74 @@ interface Band {
 
 const within = (box: Obstacle, band: Band): boolean => box.yMax > band.bottom && box.yMin < band.top;
 
+/** One side of a thin white: where the candidate's run ends, what the run holds, and what stands beyond the text. */
+interface Side {
+  /** The end of the white's slice on the run's side: the next corridor. */
+  runEnd: number;
+  /** Among the boxes of the run: the least right edge and the greatest left edge. */
+  leftmostEnd: number;
+  rightmostStart: number;
+  /** Beyond the text, up to the next corridor: the pictures, and the texts sorted by baseline. */
+  pictures: Obstacle[];
+  texts: (Obstacle & { baseline: number })[];
+}
+
+function sideRead(white: Corridor, isAbove: boolean, { corridors, visible }: StopScene, budget: Budget): Side {
+  spend(budget, corridors.length + visible.length);
+  // The slice the white lies in, between the corridors around it.
+  let sliceTop = Infinity;
+  let sliceBottom = -Infinity;
+  for (const corridor of corridors) {
+    if (corridor.bottom >= white.top) sliceTop = Math.min(sliceTop, corridor.bottom);
+    if (corridor.top <= white.bottom) sliceBottom = Math.max(sliceBottom, corridor.top);
+  }
+  const run: Band = isAbove ? { top: white.bottom, bottom: sliceBottom } : { top: sliceTop, bottom: white.top };
+  const beyond: Band = isAbove ? { top: sliceTop, bottom: white.top } : { top: white.bottom, bottom: sliceBottom };
+  const side: Side = {
+    runEnd: isAbove ? sliceBottom : sliceTop,
+    leftmostEnd: Infinity,
+    rightmostStart: -Infinity,
+    pictures: [],
+    texts: [],
+  };
+  for (const box of visible) {
+    if (within(box, run)) {
+      side.leftmostEnd = Math.min(side.leftmostEnd, box.xMax);
+      side.rightmostStart = Math.max(side.rightmostStart, box.xMin);
+    } else if (!within(box, beyond)) continue;
+    else if (box.kind === "image") side.pictures.push(box);
+    else if (box.kind === "text" && box.baseline !== undefined) side.texts.push({ ...box, baseline: box.baseline });
+  }
+  side.texts.sort((p, q) => p.baseline - q.baseline);
+  return side;
+}
+
+/** Rule 6 beyond the text, between `from` and `to`, the elements crossing the candidate (a, b) left out: a picture, or
+ *  two lines of text. It stops at the second line, and charges what it looked at. */
+function holdsColumn(side: Side, a: number, b: number, from: number, to: number, budget: Budget): boolean {
+  const counts = (box: Obstacle): boolean => {
+    const centre = (box.xMin + box.xMax) / 2;
+    return centre > from && centre < to && !(box.xMin <= a && box.xMax >= b);
+  };
+  let looked = 0;
+  let lines = 0;
+  let last = -Infinity;
+  let holds = side.pictures.some((box) => {
+    looked += 1;
+    return counts(box);
+  });
+  for (let index = 0; !holds && index < side.texts.length; index += 1) {
+    const box = side.texts[index]!;
+    looked += 1;
+    if (!counts(box)) continue;
+    if (box.baseline - last > SAME_BASELINE_PT) lines += 1;
+    last = box.baseline;
+    holds = lines >= 2;
+  }
+  spend(budget, looked);
+  return holds;
+}
+
 /** The search run on the corridors; then, when a line of text stops a candidate, run again on the corridors and the
  *  whites at those texts. A page with no white between `minWhite` and 1 em is searched once, as before. */
 export function searchedWithStops<T>(
@@ -54,7 +122,7 @@ export function searchedWithStops<T>(
   scene: StopScene,
   budget: Budget,
 ): T {
-  const { corridors, visible, spaces } = scene;
+  const { corridors, spaces } = scene;
   const thin = scene.whites
     .filter((white) => {
       const height = white.top - white.bottom;
@@ -77,6 +145,40 @@ export function searchedWithStops<T>(
     return undefined;
   };
 
+  /** What stands on each side of a thin white, read once for the white: no candidate changes it. Tried then dropped:
+   *  reading it at every candidate, each time over every box of the page; two columns of 300 lines with a paragraph
+   *  white every ten lines went past the work bound and lost their gutter (performance review, 08/12/2026). */
+  const sides = new Map<Corridor, Partial<Record<"above" | "below", Side>>>();
+  const sideOf = (white: Corridor, textSide: "above" | "below"): Side => {
+    const known = sides.get(white) ?? {};
+    sides.set(white, known);
+    return (known[textSide] ??= sideRead(white, textSide === "above", scene, budget));
+  };
+
+  /** The boxes of `crossing` whose `edge` stands at `at`. The boxes crossing one interval are sorted once for all its
+   *  stretches: filtered at every stretch, they were the second half of the same cost. */
+  const sorted = { of: undefined as readonly Obstacle[] | undefined, yMin: [] as Obstacle[], yMax: [] as Obstacle[] };
+  const endingAt = (crossing: readonly Obstacle[], edge: "yMin" | "yMax", at: number): Obstacle[] => {
+    if (sorted.of !== crossing) {
+      spend(budget, 2 * crossing.length);
+      sorted.of = crossing;
+      sorted.yMin = [...crossing].sort((p, q) => p.yMin - q.yMin);
+      sorted.yMax = [...crossing].sort((p, q) => p.yMax - q.yMax);
+    }
+    const boxes = sorted[edge];
+    let low = 0;
+    let high = boxes.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (boxes[middle]![edge] < at - 2 * EDGE_PT) low = middle + 1;
+      else high = middle;
+    }
+    let end = low;
+    while (end < boxes.length && boxes[end]![edge] <= at + 2 * EDGE_PT) end += 1;
+    spend(budget, end - low);
+    return boxes.slice(low, end).filter((box) => Math.abs(box[edge] - at) <= EDGE_PT);
+  };
+
   /** Whether the text on the `textSide` of `white` stops the candidate (a, b), free over `stretch`. */
   const stops = (
     white: Corridor,
@@ -86,41 +188,21 @@ export function searchedWithStops<T>(
     a: number,
     b: number,
   ): boolean => {
-    spend(budget, corridors.length + crossing.length);
-    // The slice the white lies in, between the corridors around it.
-    let sliceTop = Infinity;
-    let sliceBottom = -Infinity;
-    for (const corridor of corridors) {
-      if (corridor.bottom >= white.top) sliceTop = Math.min(sliceTop, corridor.bottom);
-      if (corridor.top <= white.bottom) sliceBottom = Math.max(sliceBottom, corridor.top);
-    }
+    spend(budget, 1);
+    const side = sideOf(white, textSide);
     const isAbove = textSide === "above";
     // (d) The candidate runs free to the slice's other end, or to another thin white.
     const isFree = isAbove
-      ? stretch.bottom <= sliceBottom + EDGE_PT || whiteAt(stretch.bottom, "bottom") !== undefined
-      : stretch.top >= sliceTop - EDGE_PT || whiteAt(stretch.top, "top") !== undefined;
+      ? stretch.bottom <= side.runEnd + EDGE_PT || whiteAt(stretch.bottom, "bottom") !== undefined
+      : stretch.top >= side.runEnd - EDGE_PT || whiteAt(stretch.top, "top") !== undefined;
     if (!isFree) return false;
     // (a) What ends the stretch at the white is text, with its spaces.
-    const touching = crossing.filter((box) =>
-      isAbove ? Math.abs(box.yMin - white.top) <= EDGE_PT : Math.abs(box.yMax - white.bottom) <= EDGE_PT,
-    );
+    const touching = isAbove ? endingAt(crossing, "yMin", white.top) : endingAt(crossing, "yMax", white.bottom);
     if (touching.length === 0 || !touching.every((box) => box.kind === "text" || spaces.has(box))) return false;
-    const run: Band = isAbove ? { top: white.bottom, bottom: sliceBottom } : { top: sliceTop, bottom: white.top };
-    const beyond: Band = isAbove ? { top: sliceTop, bottom: white.top } : { top: white.bottom, bottom: sliceBottom };
-    spend(budget, visible.length);
-    let hasLeft = false;
-    let hasRight = false;
-    const far: Obstacle[] = [];
-    for (const box of visible) {
-      if (within(box, run)) {
-        hasLeft ||= box.xMax <= a;
-        hasRight ||= box.xMin >= b;
-      } else if (within(box, beyond) && !(box.xMin <= a && box.xMax >= b)) far.push(box);
-    }
-    if (!hasLeft || !hasRight) return false;
+    if (side.leftmostEnd > a || side.rightmostStart < b) return false;
     // (c) Two columns beyond the text: it stands in their middle.
     const x = (a + b) / 2;
-    return !(hasContent(far, -Infinity, x) && hasContent(far, x, Infinity));
+    return !(holdsColumn(side, a, b, -Infinity, x, budget) && holdsColumn(side, a, b, x, Infinity, budget));
   };
 
   const stopping = new Set<Corridor>();
