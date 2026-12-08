@@ -6,6 +6,10 @@
  *     lines above the first row are no part of the table (a title).
  *  3. Where a cell is SEEN to go on alone over several lines, the whites are of two kinds, between lines and between
  *     rows (`TWO_KINDS_RATIO`), and only the tall ones open a row.
+ *  3 bis. A row that opens after a line white RISES TO THE PARAGRAPH WHITE above it, never above the row before: a
+ *     label set by the last lines of its cell (a CV's « Résultats » beside the last line of its paragraph took that line
+ *     alone, « …le déploiement de | l'agilité… »). A paragraph white is `TWO_KINDS_RATIO` times the median white, and at
+ *     least `PARAGRAPH_WHITE_EM`.
  *  4. A row opens with one line in each column. Two lines of one column there: no table (a text on its own line spacing
  *     beside another has rows by chance).
  *  5. A column with no text is none; two neighbouring columns never filled in one row, one standing over the other,
@@ -47,13 +51,16 @@ export interface CoordinateTable {
  *                              between lines, 14 to 18 pt between rows)
  *   `WORD_SPACE_EM`       0.9  measured on the 99 separators of the tables of 117 documents (08/12/2026), the widest
  *                              white of each: word spaces 0.30 to 0.84 (two CVs, a booklet), list markers before their
- *                              text 1.00 to 1.17, tables 1.60 and more. A thin gap, the middle of it */
+ *                              text 1.00 to 1.17, tables 1.60 and more. A thin gap, the middle of it
+ *   `PARAGRAPH_WHITE_EM`  0.5  half a line empty: line whites 0.11 (two addresses) and 0.19 (a CV) font size, the CV's
+ *                              paragraph whites 1.7 */
 const SAME_LINE_PT = 2;
 const CROSSING_SHARE = 0.2;
 const MIN_CROSSED_LINES = 5;
 const SHARED_LINES = 0.5;
 const TWO_KINDS_RATIO = 2;
 const WORD_SPACE_EM = 0.9;
+const PARAGRAPH_WHITE_EM = 0.5;
 
 interface Line {
   baseline: number;
@@ -230,8 +237,26 @@ function leastRowWhite(bands: readonly Band[], whites: readonly number[], first:
   return tallest >= TWO_KINDS_RATIO * thinnest ? (thinnest + tallest) / 2 : 0;
 }
 
+/** The rows raised to the paragraph white above them (rule 3 bis): from each row's band up to the row before, the
+ *  nearest band under a paragraph white, when the row's own white is a line white. */
+function raisedToParagraphs(starts: readonly number[], whites: readonly number[], emPt: number): number[] {
+  const positive = whites
+    .slice(starts[0]! + 1)
+    .filter((white) => white > 0)
+    .sort((a, b) => a - b);
+  if (positive.length === 0) return [...starts];
+  // At least half a line empty: two addresses side by side, their baselines half a point apart, have line whites of
+  // 0.5 and 1.1 pt, and twice the median alone made the second a paragraph white.
+  const paragraph = Math.max(TWO_KINDS_RATIO * positive[positive.length >> 1]!, PARAGRAPH_WHITE_EM * emPt);
+  return starts.map((start, row) => {
+    if (row === 0 || whites[start]! >= paragraph) return start;
+    for (let index = start - 1; index > starts[row - 1]!; index -= 1) if (whites[index]! >= paragraph) return index;
+    return start;
+  });
+}
+
 /** The rows (rules 2 to 4): the index of the band each one opens on; undefined for no table. */
-function rowStarts(bands: readonly Band[], whites: readonly number[]): number[] | undefined {
+function rowStarts(bands: readonly Band[], whites: readonly number[], emPt: number): number[] | undefined {
   const first = bands.findIndex((band) => band.columns.size >= 2);
   if (first === -1) return undefined;
   const least = leastRowWhite(bands, whites, first);
@@ -242,7 +267,7 @@ function rowStarts(bands: readonly Band[], whites: readonly number[]): number[] 
     if (band.hasTwoLines) return undefined;
     starts.push(index);
   }
-  return starts;
+  return starts.length === 0 ? starts : raisedToParagraphs(starts, whites, emPt);
 }
 
 /** The separators that stand between two real columns (rule 5). `filled[row]` holds the columns with text in a row;
@@ -281,14 +306,15 @@ export function coordinateTable(texts: readonly ColumnText[]): CoordinateTable |
   if (texts.length === 0) return undefined;
   const lines = linesOf(texts);
   const sizes = texts.map((text) => text.fontSize).sort((a, b) => a - b);
-  const separators = separatorsOf(lines, sizes[sizes.length >> 1]!).filter((separator) =>
+  const emPt = sizes[sizes.length >> 1]!;
+  const separators = separatorsOf(lines, emPt).filter((separator) =>
     isBeyondWordSpaces(lines, separator),
   );
   if (separators.length === 0) return undefined;
   const grouped = bandsOf(lines);
   const bands = grouped.map((band) => bandOf(band, separators));
   const whites = bands.map((band, index) => (index === 0 ? 0 : bands[index - 1]!.bottom - band.top));
-  const starts = rowStarts(bands, whites);
+  const starts = rowStarts(bands, whites, emPt);
   const first = starts?.[0];
   if (starts === undefined || first === undefined) return undefined;
   const filled = starts.map((start, row) => {

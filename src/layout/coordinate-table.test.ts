@@ -58,6 +58,36 @@ describe("coordinateTable: the columns stand where no text passes, a row opens w
     expect(table.splits[0]).toBeGreaterThan(660);
   });
 
+  it("a label beside the last line of its paragraph: the row opens at the paragraph white above it", () => {
+    // A CV: « Responsabilités » beside the first of three lines; « Résultats » a little below the last of four,
+    // 18 pt of white between the paragraphs, 2.5 pt between their lines.
+    const values = [700, 688.5, 677, 650, 638.5, 627, 615.5].map((baseline) => text(195, baseline, 300));
+    const labels = [text(72, 700, 70), text(72, 612, 40)];
+    const table = coordinateTable([...labels, ...values])!;
+    // Failure value: a split under 627, the paragraph's last line in the row of « Résultats », its first three in
+    // the row above (« …le déploiement de | l'agilité… »).
+    expect(table.splits).toHaveLength(1);
+    expect(table.splits[0]).toBeGreaterThan(657);
+    expect(table.splits[0]).toBeLessThan(675);
+  });
+
+  it("two addresses side by side, their baselines half a point apart: line whites of 0.5 and 1.1 pt raise no row", () => {
+    const line = (x: number, baseline: number, width: number): ColumnText => ({
+      xMin: x,
+      xMax: x + width,
+      yMin: baseline - 2.2,
+      yMax: baseline + 7.8,
+      baseline,
+      fontSize: 10,
+    });
+    const sender = [618.1, 596, 585, 574].map((baseline) => line(57, baseline, 90));
+    const recipient = [617.6, 606.5, 595.5, 584.5, 573.4].map((baseline) => line(312, baseline, 200));
+    const table = coordinateTable([...sender, ...recipient])!;
+    // Failure value: the second row raised above « DIRECTION REGIONALE HAUTS-DE-FRANCE » (606.5), the recipient's
+    // second line taken from the first row.
+    expect(table.splits[0]).toBeLessThan(605);
+  });
+
   it("one line in six that runs over a white (a caption) does not close it", () => {
     const rows = [560, 544, 528, 512, 496].flatMap((baseline) => item(baseline, 120, 34));
     const caption = text(60, 576, 420);
