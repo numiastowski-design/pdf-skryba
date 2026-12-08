@@ -29,6 +29,7 @@ import {
   rowsMeet,
   SAME_ROW_PT,
 } from "./pdf-page-columns";
+import { isArticleDocument } from "./pdf-article-verdict";
 import type { ColumnLine } from "../layout/page-columns";
 import type { DeclaredZone } from "./pdf-bands";
 import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
@@ -189,9 +190,24 @@ export function mergeRowTables(rendered: readonly IRBlock[][], groups: readonly 
   return blocks;
 }
 
-/** The column zones of a page, its zones of rows cut into their rows. */
-export function pageZones(page: PdfSourcePage, pageIndex: number, signals: PdfPageSignals): DeclaredZone[] {
-  return splitIntoRows(declaredZones(pageColumnsOf(page, pageIndex, signals).columns, rowsMeet(page)), rowSplits(page));
+/** The zones of every page of a document that has some, by page. An ARTICLE (`./pdf-article-verdict.ts`) has its columns searched again
+ *  without the thin rules, and no rows. Elsewhere each zone of rows is cut into one zone per row, marked as one group
+ *  (`DeclaredZone.rows`).
+ *  The bias, chosen: in an article, a borderless table held by rules reads as columns, and a small table (a
+ *  programme, a ranking) gets no rows; an article's columns are searched twice. */
+export function documentZones(pages: readonly PdfSourcePage[], signals: PdfPageSignals): Map<number, DeclaredZone[]> {
+  const columns = pages.map((page, pageIndex) => pageColumnsOf(page, pageIndex, signals).columns);
+  const isArticle = isArticleDocument(
+    pages.map((page, pageIndex) => ({ runs: page.runs, columns: columns[pageIndex]! })),
+  );
+  const zonesByPage = new Map<number, DeclaredZone[]>();
+  pages.forEach((page, pageIndex) => {
+    const zones = isArticle
+      ? declaredZones(pageColumnsOf(page, pageIndex, signals, true).columns, rowsMeet(page))
+      : splitIntoRows(declaredZones(columns[pageIndex]!, rowsMeet(page)), rowSplits(page));
+    if (zones.length > 0) zonesByPage.set(pageIndex, zones);
+  });
+  return zonesByPage;
 }
 
 /** The bands of a run grouped into table rows: on declared zones, one row per zone; otherwise a band whose column does

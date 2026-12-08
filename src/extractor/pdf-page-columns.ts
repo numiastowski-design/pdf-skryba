@@ -77,14 +77,33 @@ export function tableBoxes(signals: PdfPageSignals, pageIndex: number): ColumnBo
     });
 }
 
-/** The columns of one page of an already-read document. */
-export function pageColumnsOf(page: PdfSourcePage, pageIndex: number, signals: PdfPageSignals): PageColumns {
+/** Starting value to calibrate: a drawn mark this thin is a rule (the tolerance a drawn element loses on each edge,
+ *  `layout/page-columns.ts`). */
+const RULE_MAX_PT = 2;
+
+/** The columns of one page of an already-read document. `withoutRules`: the thin rules are left out, for a document
+ *  that is an article (`./pdf-article-verdict.ts`): there a rule separates, under a running title or over the
+ *  footnotes of a column, and says nothing of the columns. A journal's page (`sd-4133285` p3): two rules under the
+ *  running title cut a 15.5 pt white into 7.9, 4 and 3.6 pt, none a corridor, and each gutter came out in pieces.
+ *  Tried then dropped (08/12/2026), on every document: no rule at all (15 documents of 117 change, the figures of
+ *  three annual reports stacked by column); only the rules that cross a column found without them (11 change). */
+export function pageColumnsOf(
+  page: PdfSourcePage,
+  pageIndex: number,
+  signals: PdfPageSignals,
+  withoutRules = false,
+): PageColumns {
   if (signals.visibleOverflowPages.has(pageIndex)) return { corridors: [], columns: [] };
   const bottom = page.bottom ?? 0;
+  const marks = signals.visibleByPage.get(pageIndex) ?? [];
   return findPageColumns({
     page: { xMin: 0, xMax: page.width, yMin: bottom, yMax: bottom + page.height },
     texts: textBoxes(page),
-    marks: signals.visibleByPage.get(pageIndex) ?? [],
+    marks: withoutRules
+      ? marks.filter(
+          (mark) => mark.kind === "image" || Math.min(mark.xMax - mark.xMin, mark.yMax - mark.yMin) > RULE_MAX_PT,
+        )
+      : marks,
     tables: tableBoxes(signals, pageIndex),
     spaces: writtenSpaces(page),
   });

@@ -65,7 +65,7 @@ import { createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import type { DeclaredZone } from "./pdf-bands";
 import { pageColumnCut, type ColumnCut } from "./pdf-column-cut";
 import { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";
-import { pageZones } from "./pdf-row-zones";
+import { documentZones } from "./pdf-row-zones";
 import { declaredRanks } from "./pdf-reading-order";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
 
@@ -243,12 +243,10 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
   const gridByPage = new Map(signals.grids.map((grid) => [grid.pageIndex, grid]));
   const cutByPage = new Map(signals.columnCuts.map((cut) => [cut.pageIndex, cut]));
   const tableDetections: PdfTableDetection[] = signals.grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
-  const zonesByPage = new Map<number, DeclaredZone[]>();
+  const zonesByPage = documentZones(source.pages, signals);
   const bulletsByPage = new Map<number, VisibleMark[]>();
   const trimByPage = new Map<number, MarkBox>();
   source.pages.forEach((page, pageIndex) => {
-    const zones = pageZones(page, pageIndex, signals);
-    if (zones.length > 0) zonesByPage.set(pageIndex, zones);
     const bullets = drawnBulletCandidates(signals.visibleByPage.get(pageIndex) ?? []);
     if (bullets.length > 0) bulletsByPage.set(pageIndex, bullets);
     const trim = findTrimBox(signals.visibleByPage.get(pageIndex) ?? [], { ...page, bottom: page.bottom ?? 0 });

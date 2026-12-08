@@ -42,3 +42,34 @@ describe("pageColumnsOf on L'Alouette's three columns (`sd-2479793` p2, 14.1 pt 
     expect(pageColumnsOf(page, 0, signals).columns.map((column) => Math.round(column.x))).toEqual([200, 356]);
   });
 });
+
+describe("pageColumnsOf without the thin rules (an article document, 08/12/2026)", () => {
+  // A running title over two rules, then two columns: the Federal Register's page (`sd-4133285` p3), where the rules
+  // cut the 15.5 pt white under the title into 7.9, 4 and 3.6 pt; here a 13 pt white into 4.5, 3 and 3.5 pt.
+  const columns = Array.from({ length: 30 }, (_, index) => index).flatMap((index) => [
+    ...line(51.6, 700 - index * 9.5, index % 2 === 1),
+    ...line(207.2, 700 - index * 9.5, index % 2 === 1),
+  ]);
+  const running = run("Journal / Vol. 80 / Notices", 51.6, 722, 297.2);
+  const rule = (y: number) => ({ kind: "stroke" as const, xMin: 45, xMax: 355, yMin: y, yMax: y });
+  const page = { width: 400, height: 800, bottom: 0, runs: [running, ...columns] } as unknown as PdfSourcePage;
+  const ruled = {
+    grids: [],
+    visibleByPage: new Map([[0, [rule(716), rule(712)]]]),
+    visibleOverflowPages: new Set(),
+  } as unknown as PdfPageSignals;
+
+  it("with the rules, the gutter does not run over the columns' whole height", () => {
+    const found = pageColumnsOf(page, 0, ruled).columns;
+    // The defect this option answers; if the geometry learns to read such rules, this case changes with it.
+    expect(found.some((column) => column.top > 700 && column.bottom < 700 - 28 * 9.5)).toBe(false);
+  });
+
+  it("without them, one line from the first baseline to the last", () => {
+    const found = pageColumnsOf(page, 0, ruled, true).columns;
+    // Failure value: [] or pieces of a line.
+    expect(found).toHaveLength(1);
+    expect(found[0]!.top).toBeGreaterThan(700);
+    expect(found[0]!.bottom).toBeLessThan(700 - 28 * 9.5);
+  });
+});
