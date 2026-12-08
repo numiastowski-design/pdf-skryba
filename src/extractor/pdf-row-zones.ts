@@ -10,6 +10,10 @@
  *     it is. Without table, a cut that only passes between words (`layout/coordinate-table.ts#isWordSpaceCut`) goes;
  *     with none left, the zone goes and its lines read whole (a booklet's « Digital services | et B&B »).
  *  4. Nor a table whose columns are all full lines with about one line per row: texts side by side (`isSideBySide`).
+ *  5. Nor a table across a cut of the zone whose two sides are each a table of their own, with rows that do not open
+ *     at the same heights (`ROW_AGREEMENT_PT`): two columns of independent blocks on one line grid (a catalogue's two
+ *     columns of lots, 08/12/2026: the across table opened a row only where both sides happened to, lots 94 to 96 in
+ *     one row). Two readings must agree; the zone stays as it is.
  *  Tried then dropped (08/12/2026): reading the rows across as plain lines (two addresses side by side came out mixed,
  *  line by line); rows read on the two sides of ONE cut only (a zone of several cuts was left in columns: the figures
  *  of an invoice stacked by column, away from their labels).
@@ -108,6 +112,23 @@ function isSideBySide(table: CoordinateTable, runs: readonly Run[]): boolean {
   );
 }
 
+/** Two row starts this close are one (rule 5): the `SAME_LINE_PT` of `layout/coordinate-table.ts`. */
+const ROW_AGREEMENT_PT = 2;
+
+/** Rule 5: does a cut of the zone have, on each side, a table of its own whose rows open at other heights? */
+function hasIndependentSides(cuts: readonly number[], texts: readonly ColumnText[]): boolean {
+  return cuts.some((cut, index) => {
+    const before = cuts[index - 1] ?? Number.NEGATIVE_INFINITY;
+    const after = cuts[index + 1] ?? Number.POSITIVE_INFINITY;
+    const left = coordinateTable(texts.filter((text) => text.xMax <= cut && text.xMin >= before));
+    const right = coordinateTable(texts.filter((text) => text.xMin >= cut && text.xMax <= after));
+    if (left === undefined || right === undefined) return false;
+    const [fewer, more] = left.splits.length <= right.splits.length ? [left, right] : [right, left];
+    if (fewer.splits.length === 0) return false;
+    return !fewer.splits.every((split) => more.splits.some((other) => Math.abs(other - split) <= ROW_AGREEMENT_PT));
+  });
+}
+
 /** A zone found no table, without its cuts that only pass between words (rule 3); none left: no zone. A cut that steps
  *  or a zone that holds zones stays as it is. */
 function withoutWordSpaceCuts(zone: DeclaredZone, texts: readonly ColumnText[]): DeclaredZone[] {
@@ -133,7 +154,8 @@ export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage):
       fontSize: run.fontSize,
     }));
     const table = coordinateTable(texts);
-    if (table === undefined || isSideBySide(table, within)) return withoutWordSpaceCuts(zone, texts);
+    if (table === undefined || isSideBySide(table, within) || hasIndependentSides(zone.cuts, texts))
+      return withoutWordSpaceCuts(zone, texts);
     const edges = [table.top ?? zone.top, ...table.splits, zone.bottom];
     return edges.slice(1).map((bottom, row) => ({ top: edges[row]!, bottom, cuts: table.cuts, rows: group }));
   });

@@ -106,6 +106,27 @@ describe("tableZones: a zone that is a table becomes one zone per row", () => {
     expect(zones[0]!.cuts).toHaveLength(3);
   });
 
+  it("two columns of numbered lots on one line grid, their lots starting at other heights: no table across them", () => {
+    // The catalogue p7's geometry: a number, then lines of varied widths 11.3 pt apart, a blank line between lots;
+    // left lots of 5, 4 and 6 lines, right lots of 3, 6 and 5, all on one grid.
+    const widths = [191, 22, 68, 122, 206, 150];
+    const column = (numberX: number, textX: number, lots: number[]) => {
+      const runs: ReturnType<typeof run>[] = [];
+      let line = 0;
+      for (const length of lots) {
+        runs.push({ ...run(numberX, 704.6 - 11.3 * line, 11), fontSize: 10 });
+        for (let index = 0; index < length; index += 1)
+          runs.push({ ...run(textX, 704.6 - 11.3 * (line + index), widths[index]!), fontSize: 10 });
+        line += length + 1;
+      }
+      return runs;
+    };
+    const page = pageOf([...column(30, 65, [5, 4, 6]), ...column(296, 331, [3, 6, 5])]);
+    const zone = { top: 715, bottom: 500, cuts: [290] };
+    // Failure value: one zone per row of a table across the two columns (the catalogue p7: lots 94 to 96 in one row).
+    expect(rowsOf(page, zone)).toEqual([zone]);
+  });
+
   it("a contents list (titles, then page numbers that never go down) is left to its own reader", () => {
     const numbered = (text: string, x: number, y: number, width: number) => ({ ...run(x, y, width), text });
     const entries = [3, 5, 8, 12].flatMap((page, index) => [
