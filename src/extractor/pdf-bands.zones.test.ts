@@ -95,5 +95,4 @@ describe("readingZones: the zones come from the page columns, not from the band 
       ["08/2014-07/2015", "Plateforme"],
     ]);
   });
-
 });

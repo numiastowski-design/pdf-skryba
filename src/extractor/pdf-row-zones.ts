@@ -22,7 +22,15 @@
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
-import { ASCENT_EM, declaredZones, DESCENT_EM, isProse, pageColumnsOf, rowsMeet, SAME_ROW_PT } from "./pdf-page-columns";
+import {
+  ASCENT_EM,
+  declaredZones,
+  DESCENT_EM,
+  isProse,
+  pageColumnsOf,
+  rowsMeet,
+  SAME_ROW_PT,
+} from "./pdf-page-columns";
 import { isContentsColumn } from "./pdf-contents-rows";
 import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
 import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../layout/coordinate-table";

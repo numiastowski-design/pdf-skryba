@@ -99,7 +99,10 @@ describe("coordinateTable: the columns stand where no text passes, a row opens w
   it("a white that only a space between two words shows (under 0.9 font size) is no separator", () => {
     // A CV's labels beside their values; one value is two pieces of text 6 pt apart (0.67 em), the only line that
     // reaches right of x = 245: the stretch beyond is crossed by that line alone, and read as a gutter.
-    const lines = [700, 688, 676, 664, 652, 640].flatMap((baseline) => [text(60, baseline, 60), text(195, baseline, 50)]);
+    const lines = [700, 688, 676, 664, 652, 640].flatMap((baseline) => [
+      text(60, baseline, 60),
+      text(195, baseline, 50),
+    ]);
     const words = [text(195, 628, 71), text(272, 628, 228), text(60, 628, 40)];
     const table = coordinateTable([...lines, ...words])!;
     // Failure value: two cuts, « Modernisation des | technologies web… » cut in two cells.

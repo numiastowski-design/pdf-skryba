@@ -307,9 +307,7 @@ export function coordinateTable(texts: readonly ColumnText[]): CoordinateTable |
   const lines = linesOf(texts);
   const sizes = texts.map((text) => text.fontSize).sort((a, b) => a - b);
   const emPt = sizes[sizes.length >> 1]!;
-  const separators = separatorsOf(lines, emPt).filter((separator) =>
-    isBeyondWordSpaces(lines, separator),
-  );
+  const separators = separatorsOf(lines, emPt).filter((separator) => isBeyondWordSpaces(lines, separator));
   if (separators.length === 0) return undefined;
   const grouped = bandsOf(lines);
   const bands = grouped.map((band) => bandOf(band, separators));
