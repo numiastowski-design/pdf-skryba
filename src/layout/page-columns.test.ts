@@ -1,6 +1,6 @@
 /** The page columns (`./page-columns.ts`) on boxes, one rule per case. Units: points, y upwards, page 600 x 800.
  *  Each case states its failure value. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { findPageColumns, MAX_COLUMN_OBSTACLES, type ColumnMark, type ColumnText } from "./page-columns";
 
@@ -262,5 +262,39 @@ describe("findPageColumns: a table region over most of the page is not set aside
     const pageWide = mark("fill", -20, 17, 1204, 759);
     // Failure value: [] (everything inside the « table » set aside, the two columns with it).
     expect(xs([...title, ...twoColumns, ...footer], [], [pageWide])).toHaveLength(1);
+  });
+});
+
+describe("findPageColumns: the bounds come before the work they bound (security review, 08/12/2026)", () => {
+  it("tables times boxes past the work bound: the page has no column, and no mark was read", () => {
+    let reads = 0;
+    const counted = (index: number): ColumnMark => ({
+      kind: "fill",
+      get xMin() {
+        reads += 1;
+        return index * 0.005;
+      },
+      xMax: index * 0.005 + 0.002,
+      yMin: 10,
+      yMax: 10.002,
+    });
+    const marks = Array.from({ length: 100_000 }, (_, index) => counted(index));
+    const tables = Array.from({ length: 300 }, (_, index) => mark("fill", 10, 100 + index * 2, 60, 101 + index * 2));
+    const result = findPageColumns({ page: PAGE, texts: twoColumns, marks, tables });
+    expect(result.columns).toEqual([]);
+    // Failure value: 30 400 000 (every mark tested against every table before any bound was looked at).
+    expect(reads).toBe(0);
+  });
+
+  it("welding the rules never searches the whole list for each mark", () => {
+    const rules = Array.from({ length: 50 }, (_, index) => mark("stroke", 40, 100 + index * 5, 45, 100 + index * 5));
+    const searches = vi.spyOn(Array.prototype, "includes");
+    try {
+      findPageColumns({ page: PAGE, texts: twoColumns, marks: rules, tables: [] });
+      // Failure value: 50 (a search of the thin marks for each mark: quadratic on a page of 100 000 rules).
+      expect(searches).toHaveBeenCalledTimes(0);
+    } finally {
+      searches.mockRestore();
+    }
   });
 });

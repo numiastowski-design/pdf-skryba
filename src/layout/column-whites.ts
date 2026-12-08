@@ -13,7 +13,7 @@
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { Obstacle } from "./column-sides";
-import { spend, type Budget } from "./column-work";
+import { OutOfWork, spend, type Budget } from "./column-work";
 import type { ColumnBox, Corridor } from "./page-columns";
 
 /** Starting values to calibrate, seen on the newspaper p1, the welcome booklet p5 and p13, `11-pmogo` p6 and the
@@ -242,6 +242,23 @@ export function whiteColumns(
     if (!kept.some(touches)) kept.push(line);
   }
   return kept;
+}
+
+/** The big whites on a work bound of their own, `maxWork` units: past it there are none, and the page search's lines
+ *  stand. */
+export function boundedWhiteColumns(
+  obstacles: readonly Obstacle[],
+  corridors: readonly Corridor[],
+  page: ColumnBox,
+  emPt: number,
+  maxWork: number,
+): WhiteLine[] {
+  try {
+    return whiteColumns(obstacles, corridors, page, emPt, { left: maxWork });
+  } catch (error) {
+    if (error instanceof OutOfWork) return [];
+    throw error;
+  }
 }
 
 /** A column line: its x, top and bottom. */

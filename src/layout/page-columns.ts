@@ -34,10 +34,10 @@
  *  has no column (it reads as before). */
 
 import { withSides, type Obstacle } from "./column-sides";
-import { extended, withoutTwins, type Channel, type Slice } from "./column-reach";
+import { extended, textWhite, withoutTwins, type Channel, type Slice } from "./column-reach";
 import { OutOfWork, spend, type Budget } from "./column-work";
 import { endAtHorizontals } from "./column-ends";
-import { MIN_WIDTH_EM, whiteColumns, withWhites, type WhiteLine } from "./column-whites";
+import { boundedWhiteColumns, MIN_WIDTH_EM, withWhites } from "./column-whites";
 
 export interface ColumnBox {
   xMin: number;
@@ -133,9 +133,16 @@ const inside = (box: ColumnBox, region: ColumnBox): boolean =>
  *  17). Thin marks of one row (or one column) that touch become one; everything else is left as it is. */
 function weldedRules(marks: readonly ColumnMark[]): ColumnMark[] {
   const isThin = (low: number, high: number): boolean => high - low <= 2 * DRAWN_TOLERANCE_PT;
-  const horizontal = marks.filter((m) => m.kind !== "image" && isThin(m.yMin, m.yMax) && !isThin(m.xMin, m.xMax));
-  const vertical = marks.filter((m) => m.kind !== "image" && isThin(m.xMin, m.xMax) && !isThin(m.yMin, m.yMax));
-  const rest = marks.filter((m) => !horizontal.includes(m) && !vertical.includes(m));
+  // One pass. Tried then dropped: three filters, the last searching both thin lists for every mark (quadratic).
+  const horizontal: ColumnMark[] = [];
+  const vertical: ColumnMark[] = [];
+  const rest: ColumnMark[] = [];
+  for (const m of marks) {
+    const flat = isThin(m.yMin, m.yMax);
+    let group = rest;
+    if (m.kind !== "image" && flat !== isThin(m.xMin, m.xMax)) group = flat ? horizontal : vertical;
+    group.push(m);
+  }
   const weld = (pieces: readonly ColumnMark[], along: "x" | "y"): ColumnMark[] => {
     const [lo, hi, acrossLo, acrossHi] =
       along === "x" ? (["xMin", "xMax", "yMin", "yMax"] as const) : (["yMin", "yMax", "xMin", "xMax"] as const);
@@ -318,43 +325,17 @@ function findChannels(
   return [...done, ...open.values()];
 }
 
-/** The big whites on their own work bound: past it there are none, and the full-width search's lines stand. */
-function bigWhites(
-  obstacles: readonly Obstacle[],
-  corridors: readonly Corridor[],
-  page: ColumnBox,
-  emPt: number,
-): WhiteLine[] {
+/** The corridors and column lines of one page. A page past the bounds, or with no text, has none. */
+export function findPageColumns(input: ColumnsInput): PageColumns {
   try {
-    return whiteColumns(obstacles, corridors, page, emPt, { left: MAX_COLUMN_WORK });
+    return columnsWithin(input, { left: MAX_COLUMN_WORK });
   } catch (error) {
-    if (error instanceof OutOfWork) return [];
+    if (error instanceof OutOfWork) return NONE;
     throw error;
   }
 }
 
-/** The white between the texts on either side of a channel, over its height: from the nearest text on its left to the
- *  nearest on its right (none on one side: no limit). Equal to the channel's width when text borders it on both edges;
- *  wider when a picture or a drawing does: the seam of two photos side by side, 4 pt once each loses its 2 pt (Le
- *  Centurion p6, the texts 74 pt apart; `31-Guide` p1, two logos touching, no text beside them). The half em of rule 3
- *  is asked of THIS white: a gap between two words is no gutter, the seam of two pictures is. Tried then dropped: the
- *  half em asked of the channel itself (07/12/2026), which closed both seams. */
-function textWhite(channel: Channel, texts: readonly Obstacle[], slices: readonly Slice[], budget: Budget): number {
-  spend(budget, texts.length);
-  const top = slices[channel.first]!.top;
-  const bottom = slices[channel.last]!.bottom;
-  let left = -Infinity;
-  let right = Infinity;
-  for (const text of texts) {
-    if (text.yMax <= bottom || text.yMin >= top) continue;
-    if (text.xMax <= channel.xFrom) left = Math.max(left, text.xMax);
-    else if (text.xMin >= channel.xTo) right = Math.min(right, text.xMin);
-  }
-  return right - left;
-}
-
-/** The corridors and column lines of one page. A page past the bounds, or with no text, has none. */
-export function findPageColumns(input: ColumnsInput): PageColumns {
+function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
   const { page } = input;
   // A « table » over most of the page is no table to set aside (crop marks read as a page-wide grid, sd-4979761; a
   // page-wide frame, dgf p2): as a page-wide fill is the paper. A real page-wide table keeps its borders, which block.
@@ -364,6 +345,8 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
     const cut = cutTo(table, page);
     return cut !== undefined && (cut.xMax - cut.xMin) * (cut.yMax - cut.yMin) <= PAGE_WIDE_SHARE * pageArea;
   });
+  // Charged before any box is read: every box is tested against every table.
+  spend(budget, tables.length * (input.texts.length + input.marks.length + (input.spaces?.length ?? 0)));
   const free = (box: ColumnBox): boolean => !tables.some((table) => inside(box, table));
   const texts: Obstacle[] = input.texts
     .filter((text) => hasFiniteEdges(text) && Number.isFinite(text.baseline) && free(text))
@@ -406,49 +389,47 @@ export function findPageColumns(input: ColumnsInput): PageColumns {
     xFrom = Math.min(xFrom, box.xMin);
     xTo = Math.max(xTo, box.xMax);
   }
-  const budget: Budget = { left: MAX_COLUMN_WORK };
-  try {
-    const slices = sliceTable(corridors, visible, budget);
-    const found = findChannels(obstacles, corridors, slices, page, xFrom, xTo, budget).filter(
-      (channel) => textWhite(channel, texts, slices, budget) >= MIN_WIDTH_EM * emPt,
-    );
-    const lineOf = (channel: Channel): ColumnLine & { channel: Channel; width: number } => ({
-      x: (channel.xFrom + channel.xTo) / 2,
-      width: channel.xTo - channel.xFrom,
-      top: slices[channel.first]!.top,
-      bottom: slices[channel.last]!.bottom,
-      channel,
-    });
-    const byX = (a: ColumnLine, b: ColumnLine): number => a.x - b.x || b.top - a.top;
-    // Rules 6 and 7 run BEFORE the reach too: a false candidate (the white between bullets and their text, a sliver
-    // over a photo) must neither cut a real line nor narrow its sides (review, 04/12/2026: it cut festival p7 under its
-    // photos, and a list under a column removed the column). Then again after the reach, on the final heights.
-    const sound = withSides(withoutTwins(found, obstacles, slices, budget).map(lineOf).sort(byX), obstacles, budget);
-    // Twins again after the reach: two candidates of one gutter may reach the same slices (review, 04/12/2026).
-    const reached = withoutTwins(
-      extended(
-        sound.map((line) => line.channel),
-        obstacles,
-        slices,
-        budget,
-      ),
+  const slices = sliceTable(corridors, visible, budget);
+  const found = findChannels(obstacles, corridors, slices, page, xFrom, xTo, budget).filter(
+    (channel) => textWhite(channel, texts, slices, budget) >= MIN_WIDTH_EM * emPt,
+  );
+  const lineOf = (channel: Channel): ColumnLine & { channel: Channel; width: number } => ({
+    x: (channel.xFrom + channel.xTo) / 2,
+    width: channel.xTo - channel.xFrom,
+    top: slices[channel.first]!.top,
+    bottom: slices[channel.last]!.bottom,
+    channel,
+  });
+  const byX = (a: ColumnLine, b: ColumnLine): number => a.x - b.x || b.top - a.top;
+  // Rules 6 and 7 run BEFORE the reach too: a false candidate (the white between bullets and their text, a sliver
+  // over a photo) must neither cut a real line nor narrow its sides (review, 04/12/2026: it cut festival p7 under its
+  // photos, and a list under a column removed the column). Then again after the reach, on the final heights.
+  const sound = withSides(withoutTwins(found, obstacles, slices, budget).map(lineOf).sort(byX), obstacles, budget);
+  // Twins again after the reach: two candidates of one gutter may reach the same slices (review, 04/12/2026).
+  const reached = withoutTwins(
+    extended(
+      sound.map((line) => line.channel),
       obstacles,
       slices,
       budget,
-    );
-    const columns = withSides(reached.map(lineOf).sort(byX), obstacles, budget).map(({ x, top, bottom }) => ({
-      x,
-      top,
-      bottom,
-    }));
-    // The big whites (`./column-whites.ts`): where no line of the full-width search stands, or over the pieces it broke
-    // a gutter into (`withWhites`); not the spaces: a white keeps only the lines right of it that start together, which
-    // no river of justified spaces does.
-    // Each line then ends at the first horizontal white of its columns (`./column-ends.ts`).
-    const all = endAtHorizontals(withWhites(columns, bigWhites(visible, corridors, page, emPt), emPt), visible, emPt);
-    return { corridors, columns: all, work: MAX_COLUMN_WORK - budget.left };
-  } catch (error) {
-    if (error instanceof OutOfWork) return NONE;
-    throw error;
-  }
+    ),
+    obstacles,
+    slices,
+    budget,
+  );
+  const columns = withSides(reached.map(lineOf).sort(byX), obstacles, budget).map(({ x, top, bottom }) => ({
+    x,
+    top,
+    bottom,
+  }));
+  // The big whites (`./column-whites.ts`): where no line of the full-width search stands, or over the pieces it broke
+  // a gutter into (`withWhites`); not the spaces: a white keeps only the lines right of it that start together, which
+  // no river of justified spaces does.
+  // Each line then ends at the first horizontal white of its columns (`./column-ends.ts`).
+  const all = endAtHorizontals(
+    withWhites(columns, boundedWhiteColumns(visible, corridors, page, emPt, MAX_COLUMN_WORK), emPt),
+    visible,
+    emPt,
+  );
+  return { corridors, columns: all, work: MAX_COLUMN_WORK - budget.left };
 }

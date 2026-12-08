@@ -1,8 +1,9 @@
 /** HOW FAR A COLUMN LINE REACHES, once its candidates are found (`./page-columns.ts`): twins in one white keep one line;
  *  a line is cut where content beside it crosses another line's place (the cut-off end stays a candidate); it goes on
  *  into a neighbouring slice whose content holds in one column.
- *  Decides: which candidate channels stay, and their first and last slices. NOT here: finding the channels, the corridors
- *  and slices (`./page-columns.ts`), the sides of a line (`./column-sides.ts`). */
+ *  Decides: which candidate channels stay, their first and last slices, and how wide the white between the texts beside
+ *  a channel is. NOT here: finding the channels, the corridors and slices, the width asked of that white
+ *  (`./page-columns.ts`), the sides of a line (`./column-sides.ts`). */
 
 import type { Obstacle } from "./column-sides";
 import { spend, type Budget } from "./column-work";
@@ -26,6 +27,31 @@ export interface Channel {
 }
 
 const xOf = (channel: Channel): number => (channel.xFrom + channel.xTo) / 2;
+
+/** The white between the texts on either side of a channel, over its height: from the nearest text on its left to the
+ *  nearest on its right (none on one side: no limit). Equal to the channel's width when text borders it on both edges;
+ *  wider when a picture or a drawing does: the seam of two photos side by side, 4 pt once each loses its 2 pt (Le
+ *  Centurion p6, the texts 74 pt apart; `31-Guide` p1, two logos touching, no text beside them). The half em of rule 3
+ *  is asked of THIS white: a gap between two words is no gutter, the seam of two pictures is. Tried then dropped: the
+ *  half em asked of the channel itself (07/12/2026), which closed both seams. */
+export function textWhite(
+  channel: Channel,
+  texts: readonly Obstacle[],
+  slices: readonly Slice[],
+  budget: Budget,
+): number {
+  spend(budget, texts.length);
+  const top = slices[channel.first]!.top;
+  const bottom = slices[channel.last]!.bottom;
+  let left = -Infinity;
+  let right = Infinity;
+  for (const text of texts) {
+    if (text.yMax <= bottom || text.yMin >= top) continue;
+    if (text.xMax <= channel.xFrom) left = Math.max(left, text.xMax);
+    else if (text.xMin >= channel.xTo) right = Math.min(right, text.xMin);
+  }
+  return right - left;
+}
 
 /** Twins: two channels with nothing visible between them, over the height they share, are one white; the tallest stays. */
 export function withoutTwins(
