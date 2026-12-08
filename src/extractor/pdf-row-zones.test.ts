@@ -48,6 +48,19 @@ describe("tableZones: a zone that is a table becomes one zone per row", () => {
     expect(rowsOf(pageOf(prose), zone)).toEqual([zone]);
   });
 
+  it("four narrow columns of prose side by side, the zone cut at its last gutter only: the zone as it is", () => {
+    // A report's criteria (four columns of about 9 font sizes, each a sentence on four to six lines): the left of the
+    // zone's one cut holds three columns, the right one column too short to pass for prose on its own.
+    const widths = [86, 88, 81, 85, 83, 87];
+    const lengths = [5, 6, 4, 6];
+    const prose = [70, 178, 286, 395].flatMap((x, column) =>
+      widths.slice(0, lengths[column]).map((width, line) => run(x, 560 - line * 15.5, width)),
+    );
+    const zone = { top: 578, bottom: 470, cuts: [383] };
+    // Failure value: six zones, one per line, every sentence cut at each line.
+    expect(rowsOf(pageOf(prose), zone)).toEqual([zone]);
+  });
+
   it("a date beside a paragraph, twice: two rows, the paragraph whole in its row", () => {
     const dates = [700, 660].map((y) => run(72, y, 40));
     const paragraphs = [700, 690.5, 681, 660, 650.5].map((y) => run(150, y, 300));

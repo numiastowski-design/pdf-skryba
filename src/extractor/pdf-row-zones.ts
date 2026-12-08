@@ -8,6 +8,7 @@
  *     (`./pdf-bands.ts`); their one-row tables are then one table. The lines above its first row leave the zone.
  *  3. No table found there, or a contents list (`./pdf-contents-rows.ts` gives each entry its row): the zone stays as
  *     it is.
+ *  4. Nor a table whose columns are all full lines with about one line per row: texts side by side (`isSideBySide`).
  *  Tried then dropped (08/12/2026): reading the rows across as plain lines (two addresses side by side came out mixed,
  *  line by line); rows read on the two sides of ONE cut only (a zone of several cuts was left in columns: the figures
  *  of an invoice stacked by column, away from their labels).
@@ -20,10 +21,10 @@
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
-import { ASCENT_EM, declaredZones, DESCENT_EM, pageColumnsOf, rowsMeet, SAME_ROW_PT } from "./pdf-page-columns";
+import { ASCENT_EM, declaredZones, DESCENT_EM, isProse, pageColumnsOf, rowsMeet, SAME_ROW_PT } from "./pdf-page-columns";
 import { isContentsColumn } from "./pdf-contents-rows";
 import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
-import { coordinateTable } from "../layout/coordinate-table";
+import { coordinateTable, type CoordinateTable } from "../layout/coordinate-table";
 import type { DeclaredZone, RowPlace } from "./pdf-bands";
 import { cellOfLines } from "./pdf-zone-images";
 import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
@@ -65,6 +66,38 @@ function isContentsZone(cuts: readonly number[], runs: readonly Run[]): boolean 
   );
 }
 
+/** Starting value to calibrate: a table found in prose columns has about one line per row. Measured on 117 documents
+ *  (08/12/2026), among the tables whose every column has full lines: texts side by side 1.15 to 1.20 (four criteria
+ *  of a report, four authors of a programme, two columns of a composition test), tables 1.86 to 7.5 (CVs, a welcome
+ *  booklet, a plan's requirements). */
+const SIDE_BY_SIDE_LINES_PER_ROW = 1.5;
+
+/** Whether a table found in a zone is texts side by side (rule 4): every one of its columns has full lines
+ *  (`./pdf-page-columns.ts#isProse`, to the separator it stands left of) and nearly every line opens a row. The zone's
+ *  own cut may see only the last gutter: three columns on its left read as one long, the narrow one on its right too
+ *  short to pass for prose (`06` p119: 7.7 font sizes, the threshold 10). */
+function isSideBySide(table: CoordinateTable, runs: readonly Run[]): boolean {
+  const top = table.top ?? Number.POSITIVE_INFINITY;
+  const within = runs.filter((run) => run.y <= top);
+  const cuts = [...table.cuts].sort((a, b) => a - b);
+  const bounds = [Number.NEGATIVE_INFINITY, ...cuts, Number.POSITIVE_INFINITY];
+  const columns: Run[][] = cuts.map(() => []).concat([[]]);
+  for (const run of within) {
+    let best = 0;
+    let most = Number.NEGATIVE_INFINITY;
+    for (let column = 0; column < columns.length; column += 1) {
+      const overlap = Math.min(run.x + run.width, bounds[column + 1]!) - Math.max(run.x, bounds[column]!);
+      if (overlap > most) [best, most] = [column, overlap];
+    }
+    columns[best]!.push(run);
+  }
+  const lines = new Set(within.map((run) => Math.round(run.y / SAME_ROW_PT))).size;
+  return (
+    lines <= SIDE_BY_SIDE_LINES_PER_ROW * (table.splits.length + 1) &&
+    columns.every((column, index) => column.length > 0 && isProse(column, cuts[index]))
+  );
+}
+
 /** The zones of a page with each zone that is a table cut into one zone per row, on the table's own separators,
  *  marked as one group (`DeclaredZone.rows`). */
 export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage): DeclaredZone[] {
@@ -82,7 +115,7 @@ export function tableZones(zones: readonly DeclaredZone[], page: PdfSourcePage):
         fontSize: run.fontSize,
       })),
     );
-    if (table === undefined) return [zone];
+    if (table === undefined || isSideBySide(table, within)) return [zone];
     const edges = [table.top ?? zone.top, ...table.splits, zone.bottom];
     return edges.slice(1).map((bottom, row) => ({ top: edges[row]!, bottom, cuts: table.cuts, rows: group }));
   });
