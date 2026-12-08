@@ -78,4 +78,22 @@ describe("readingZones: the zones come from the page columns, not from the band 
       ["2024", "48"],
     ]);
   });
+
+  it("a blank piece between two words that touch it glues nothing: each word stays in its column", () => {
+    // A CV's « SOCIETE GENERALE », a space drawn as a piece 292 pt wide, then the dates, all three touching.
+    const page = [
+      item("SOCIETE GENERALE", 70.9, 281, 89.9),
+      item(" ", 160.8, 281, 291.9),
+      item("08/2014-07/2015", 452.7, 281, 82.1),
+      item("Projet", 72, 260, 30),
+      item("Plateforme", 452.7, 260, 50),
+    ];
+    const segments = readingZones(page, [{ top: 290, bottom: 250, cuts: [300] }]);
+    // Failure value: the dates in the first column, after « SOCIETE GENERALE ».
+    expect(texts(segments).map((band) => band.filter((text) => text.trim() !== ""))).toEqual([
+      ["SOCIETE GENERALE", "Projet"],
+      ["08/2014-07/2015", "Plateforme"],
+    ]);
+  });
+
 });

@@ -14,7 +14,7 @@ import { groupItemsIntoLines } from "./pdf-lines";
  *  the white on their left: pieces of one word 0.01 font size (three captions), two cells 0.43 and more (headers). */
 const GLUED_EM = 0.1;
 
-/** For each piece that touches the one on its left in its line, the first piece of its word. */
+/** For each inked piece that touches the inked one on its left in its line, the first piece of its word. */
 export function wordHeads<T extends PositionedItem>(items: readonly T[]): Map<T, T> {
   const heads = new Map<T, T>();
   for (const line of groupItemsIntoLines(items)) {
@@ -22,7 +22,10 @@ export function wordHeads<T extends PositionedItem>(items: readonly T[]): Map<T,
     for (let index = 1; index < sorted.length; index += 1) {
       const left = sorted[index - 1]!;
       const piece = sorted[index]!;
-      if (piece.x - (left.x + left.width) < GLUED_EM * piece.fontSize) heads.set(piece, heads.get(left) ?? left);
+      // A blank piece is a space, however wide: it glues nothing (a CV's name, a space 292 pt wide, then its dates).
+      const isInked = left.text.trim() !== "" && piece.text.trim() !== "";
+      if (isInked && piece.x - (left.x + left.width) < GLUED_EM * piece.fontSize)
+        heads.set(piece, heads.get(left) ?? left);
     }
   }
   return heads;
