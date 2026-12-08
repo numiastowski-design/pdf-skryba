@@ -131,6 +131,8 @@ function holdsOnlyMarkers(boxes: readonly Obstacle[], band: Band, across: Band):
       xMax = Math.max(xMax, box.xMax);
       size = Math.max(size, box.fontSize ?? 0);
     }
+    // A size out of all proportion (1e300), finite, is left as it is. Chosen bias: its line then passes for a
+    // marker, which can only take a column line away, never add one.
     if (xMax - xMin > MARKER_MAX_EM * size) return false;
     while (cursor < facing.length && facing[cursor]! < own[start]!.baseline - SAME_BASELINE_PT) cursor += 1;
     if (cursor >= facing.length || facing[cursor]! > own[end - 1]!.baseline + SAME_BASELINE_PT) return false;

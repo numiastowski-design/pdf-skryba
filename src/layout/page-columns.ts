@@ -363,7 +363,7 @@ function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
   const texts: Obstacle[] = input.texts
     .filter((text) => hasFiniteEdges(text) && Number.isFinite(text.baseline) && free(text))
     .flatMap((text) => {
-      const cut = cutTo(text, page);
+      const cut = Number.isFinite(text.fontSize) && text.fontSize > 0 ? cutTo(text, page) : undefined;
       return cut === undefined
         ? []
         : [{ ...cut, kind: "text" as const, baseline: text.baseline, fontSize: text.fontSize }];

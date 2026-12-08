@@ -102,3 +102,28 @@ describe("what stays a column beside short texts", () => {
     expect(kept([GUTTER, AFTER_NUMBERS], [...leftColumn, ...numbers, picture, ...entries])).toEqual([297, 337]);
   });
 });
+
+describe("a text without a sound font size is not read (security review, 08/12/2026)", () => {
+  // A narrow column of lines 4 em wide, one line in three of the entries beside it: too wide for markers.
+  const narrow = lines(302, 342, 16, { step: 3 });
+  const found = (extra: ColumnText[]): number[] =>
+    findPageColumns({
+      page: { xMin: 0, xMax: 600, yMin: 0, yMax: 800 },
+      texts: [...([...leftColumn, ...narrow, ...entries] as ColumnText[]), ...extra],
+      marks: [],
+      tables: [],
+    }).columns.map((column) => Math.round(column.x));
+  /** A sliver inside each line of the narrow column, of the given font size. */
+  const slivers = (fontSize: number): ColumnText[] =>
+    narrow.map((box) => ({ ...(box as ColumnText), xMin: 310, xMax: 311, fontSize }));
+
+  it("the narrow column alone: a line on each side of it", () => {
+    expect(found([])).toEqual([291, 346]);
+  });
+
+  it.each([Number.NaN, Infinity, 0, -10])("a sliver of size %d in each of its lines changes nothing", (fontSize) => {
+    // Failure value: [291] (the size of a line is its largest: against a size that is no number no line is too wide
+    // for a marker, and the narrow column lost its line).
+    expect(found(slivers(fontSize))).toEqual([291, 346]);
+  });
+});
