@@ -8,6 +8,7 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findMode } from "../layout/mode";
 import type { PositionedItem } from "./pdf-model";
 import { groupItemsIntoLines } from "./pdf-lines";
+import { wordHeads } from "./pdf-word-pieces";
 import { SAME_LINE_PT } from "../layout/tolerances";
 
 /**
@@ -490,6 +491,7 @@ export const readingZones = <T extends PositionedItem>(
 ): ReadSegment<T>[] => {
   if (zones.some((zone) => zone.inner !== undefined)) return readingTree(pageItems, zones);
   const groups = groupItemsIntoLines(pageItems).sort((a, b) => b[0]!.y - a[0]!.y);
+  const heads = wordHeads(pageItems);
   const zoneOf = (group: readonly T[]): DeclaredZone | undefined =>
     zones.find((zone) => group[0]!.y <= zone.top && group[0]!.y >= zone.bottom);
   const segments: ReadSegment<T>[] = [];
@@ -514,7 +516,11 @@ export const readingZones = <T extends PositionedItem>(
       const steps = zone.steps?.[index];
       return steps === undefined ? zone.cuts[index]! : cutAt(steps, y);
     };
-    const bandOf = (item: T): number => order.filter((index) => item.x + item.width / 2 >= cutOf(index, item.y)).length;
+    // A piece of a word goes where its first piece goes (`./pdf-word-pieces.ts`).
+    const bandOf = (piece: T): number => {
+      const item = heads.get(piece) ?? piece;
+      return order.filter((index) => item.x + item.width / 2 >= cutOf(index, item.y)).length;
+    };
     for (let band = 0; band <= order.length; band += 1) {
       const lines = inside
         .map((line) => sideWithoutBlankEnds(line, (item) => bandOf(item) === band))
@@ -568,6 +574,7 @@ function readingTree<T extends PositionedItem>(
     if (at >= 0) inZone[at]!.push(item);
     else between[sorted.filter((zone) => zone.bottom > item.y).length]!.push(item);
   }
+  const heads = wordHeads(items);
   const segments: ReadSegment<T>[] = [];
   const pushFullWidth = (part: readonly T[], capsColumns: boolean): void => {
     const lines = linesOf(part);
@@ -578,7 +585,8 @@ function readingTree<T extends PositionedItem>(
     // Inside a band, what stands above its columns is their title (the owner, 06/12/2026: « titre et titraille en
     // haut », across the columns' table).
     pushFullWidth(between[at]!, isNested && zone.cuts.length > 0);
-    const bandOf = bandIn(zone);
+    const bandOfItem = bandIn(zone);
+    const bandOf = (piece: T): number => bandOfItem(heads.get(piece) ?? piece);
     const main = zone.inner?.findIndex((cell) => cell !== undefined) ?? -1;
     for (let band = 0; band <= zone.cuts.length; band += 1) {
       const mine = inZone[at]!.filter((item) => bandOf(item) === band);

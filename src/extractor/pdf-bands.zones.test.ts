@@ -60,4 +60,22 @@ describe("readingZones: the zones come from the page columns, not from the band 
     const guessed = texts(readingBands(booklet(), [278]));
     expect(guessed).not.toEqual(texts(readingZones(booklet(), [{ top: 800, bottom: 290, cuts: [278] }])));
   });
+
+  it("two pieces of one word (0.01 font size apart) across a cut: both in the column of the first", () => {
+    // An annual report's caption « (en million|s de dollars canadiens) », its second piece's centre right of the cut.
+    const page = [
+      item("(en", 58, 469, 11),
+      item("million", 70, 469, 25),
+      item("s de dollars canadiens)", 95.1, 469, 84),
+      item("2024", 300, 469, 20),
+      item("Total", 58, 440, 25),
+      item("48", 300, 440, 10),
+    ];
+    const segments = readingZones(page, [{ top: 480, bottom: 430, cuts: [127] }]);
+    // Failure value: « s de dollars canadiens) » in the second column, beside « 2024 ».
+    expect(texts(segments)).toEqual([
+      ["(en", "million", "s de dollars canadiens)", "Total"],
+      ["2024", "48"],
+    ]);
+  });
 });
