@@ -145,6 +145,13 @@ describe("which white cuts the slices, on the stretches the search shows", () =>
     expect(searches({ top: 719.6, bottom: 700.7 }, [head])).toEqual([corridors]);
   });
 
+  it("a candidate free over the white alone, a word right under it, reaches no OTHER white: no second search", () => {
+    const under = text(260, 300, 704.2);
+    // Failure value: two searches (the white found again as the thin white the candidate runs to: a paragraph white
+    // promoted at a gap of 0.4 pt between two words, 11 of the 29 of a dense page).
+    expect(searches({ top: 719.6, bottom: 712 }, [head, under])).toEqual([corridors]);
+  });
+
   it("a written space of the header over the candidate stops it as its text does; a drawn element does not", () => {
     const space: Obstacle = { xMin: 280, xMax: 314, yMin: 719.6, yMax: 729.6, kind: "other" };
     // Failure value: one search (the space, not visible, read as a drawn element).

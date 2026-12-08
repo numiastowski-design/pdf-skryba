@@ -195,10 +195,13 @@ export function searchedWithStops<T>(
     spend(budget, 1);
     const side = sideOf(white, textSide);
     const isAbove = textSide === "above";
-    // (d) The candidate runs free to the slice's other end, or to another thin white.
+    // (d) The candidate runs free to the slice's other end, or to another thin white: another by identity. The whites
+    // do not overlap, so a stretch that ends on the white it started from never left it (a gap between two words, one
+    // over and one under a paragraph white). Tried then dropped: any thin white at the stretch's end, this one too.
+    const reaches = (edge: number, end: "top" | "bottom"): boolean => (whiteAt(edge, end) ?? white) !== white;
     const isFree = isAbove
-      ? stretch.bottom <= side.runEnd + EDGE_PT || whiteAt(stretch.bottom, "bottom") !== undefined
-      : stretch.top >= side.runEnd - EDGE_PT || whiteAt(stretch.top, "top") !== undefined;
+      ? stretch.bottom <= side.runEnd + EDGE_PT || reaches(stretch.bottom, "bottom")
+      : stretch.top >= side.runEnd - EDGE_PT || reaches(stretch.top, "top");
     if (!isFree) return false;
     // (a) What ends the stretch at the white is text, with its spaces.
     const touching = isAbove ? endingAt(crossing, "yMin", white.top) : endingAt(crossing, "yMax", white.bottom);

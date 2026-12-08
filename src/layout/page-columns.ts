@@ -104,7 +104,7 @@ const INSIDE_TABLE_PT = 2;
 export const MAX_COLUMN_OBSTACLES = 20_000;
 const MAX_CORRIDORS = 200;
 /** Obstacles and corridors looked at, all steps together. Starting value; what real pages spend is a test
- *  (`page-columns.fixtures` in the extractor: the densest page seen, d55 p26, spent 336 541 on 04/12/2026). */
+ *  (`page-columns.fixtures` in the extractor: the densest page seen, d55 p26, spent 253 627 on 08/12/2026). */
 export const MAX_COLUMN_WORK = 20_000_000;
 const EDGE_SLACK_PT = 0.5;
 /** Above this share of the page, a table region is the page itself, not a table (as `pdf-visible-marks.ts#BACKGROUND_SHARE`). */
