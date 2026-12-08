@@ -30,7 +30,7 @@
  *  8. A table region is one opaque block, exactly as given: the text and the marks inside it do not count on their own.
  *     Tried then dropped: growing a region over the thin marks touching it, which only hid a region handed in at the
  *     wrong height.
- *  Twin lines in one white keep the tallest, at its own x. Rules 6 and 7 live in `./column-sides.ts`.
+ *  Twin lines in one white keep the tallest, at its own x. Rules 6, 7 and the markers: `./column-sides.ts`.
  *  Bounds: past `MAX_COLUMN_OBSTACLES` obstacles, `MAX_CORRIDORS` corridors or `MAX_COLUMN_WORK` units of work, the page
  *  has no column (it reads as before). */
 
