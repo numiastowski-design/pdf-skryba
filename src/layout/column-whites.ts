@@ -249,20 +249,22 @@ export function whiteColumns(
   return kept;
 }
 
-/** The big whites on a work bound of their own, `maxWork` units: past it there are none, and the page search's lines
- *  stand. */
+/** The big whites on what is left of the page's work bound: past it there are none, nothing is left, and the page
+ *  search's lines stand. Tried then dropped: a bound of their own, as large; a page could spend twice its bound, and
+ *  the work it reported counted the search alone (performance review, 08/12/2026). */
 export function boundedWhiteColumns(
   obstacles: readonly Obstacle[],
   corridors: readonly Corridor[],
   page: ColumnBox,
   emPt: number,
-  maxWork: number,
+  budget: Budget,
 ): WhiteLine[] {
   try {
-    return whiteColumns(obstacles, corridors, page, emPt, { left: maxWork });
+    return whiteColumns(obstacles, corridors, page, emPt, budget);
   } catch (error) {
-    if (error instanceof OutOfWork) return [];
-    throw error;
+    if (!(error instanceof OutOfWork)) throw error;
+    budget.left = 0;
+    return [];
   }
 }
 

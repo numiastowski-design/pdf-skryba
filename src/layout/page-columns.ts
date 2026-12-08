@@ -445,7 +445,7 @@ function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
   // no river of justified spaces does.
   // Each line then ends at the first horizontal white of its columns (`./column-ends.ts`).
   const all = endAtHorizontals(
-    withWhites(columns, boundedWhiteColumns(visible, corridors, page, emPt, MAX_COLUMN_WORK), emPt),
+    withWhites(columns, boundedWhiteColumns(visible, corridors, page, emPt, budget), emPt),
     visible,
     emPt,
   );

@@ -3,7 +3,7 @@
  *  whose title runs over its two columns. Each case states its failure value. */
 import { describe, expect, it } from "vitest";
 
-import { whiteColumns, withWhites } from "./column-whites";
+import { boundedWhiteColumns, whiteColumns, withWhites } from "./column-whites";
 import { findPageColumns, type ColumnText } from "./page-columns";
 
 const PAGE = { xMin: 0, xMax: 600, yMin: 0, yMax: 800 };
@@ -251,6 +251,45 @@ describe("the sweep pays for what it compares (review of 06/12/2026)", () => {
     whiteColumns([...stack, ...row], [], PAGE, 1, budget);
     // Failure value: about 1e5 charged (2 * active + open per interval) for about 1e6 comparisons.
     expect(1e12 - budget.left).toBeGreaterThanOrEqual(5e5);
+  });
+});
+
+describe("the big whites draw on the page's work bound, not on one of their own (performance review, 08/12/2026)", () => {
+  // The page of the case above: 60 boxes stacked, 300 tiny ones in a row; the big whites cost far more than the search.
+  const box = (xMin: number, xMax: number, baseline: number): ColumnText => ({
+    xMin,
+    xMax,
+    yMin: baseline,
+    yMax: baseline + 1,
+    baseline,
+    fontSize: 1,
+  });
+  const texts = [
+    ...Array.from({ length: 60 }, (_, index) => box(100, 500, 700 - index * 11)),
+    ...Array.from({ length: 300 }, (_, index) => box(100 + index, 100.5 + index, 790)),
+  ];
+  const obstacles = texts.map((text) => ({ ...text, kind: "text" as const }));
+  const whitesWork = (corridors: { top: number; bottom: number }[]): number => {
+    const budget = { left: 1e12 };
+    whiteColumns(obstacles, corridors, PAGE, 1, budget);
+    return 1e12 - budget.left;
+  };
+
+  it("the work a page reports counts its big whites", () => {
+    const { work, corridors } = findPageColumns({ page: PAGE, texts, marks: [], tables: [] });
+    // Failure value: a work under the big whites' own (they were charged to a second bound, counted nowhere).
+    expect(work).toBeGreaterThan(whitesWork(corridors));
+  });
+
+  it("they charge the budget they are given; past it there is no big white, and nothing is left", () => {
+    const cost = whitesWork([]);
+    const enough = { left: cost };
+    boundedWhiteColumns(obstacles, [], PAGE, 1, enough);
+    // Failure value: `cost` left (a budget of their own was charged).
+    expect(enough.left).toBe(0);
+    const short = { left: cost - 1 };
+    expect(boundedWhiteColumns(obstacles, [], PAGE, 1, short)).toEqual([]);
+    expect(short.left).toBe(0);
   });
 });
 
