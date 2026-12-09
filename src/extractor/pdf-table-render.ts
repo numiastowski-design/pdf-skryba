@@ -474,9 +474,15 @@ export function renderTableRegion(
   // apart between cells and the paragraph, and interleaved a watermark into cell words; the artifact share of the page
   // does not separate the populations. A watermark whose rotation is lost before `glyph-positions` leaves an angle rule
   // nothing to measure. Until then an ambiguous artifact glyph refuses the table.
-  // A SPACE PAST THE GRID IS NOT CONTENT: a word processor may end a wrapped line with a space whose centre lies a few
-  // points beyond the right border; it explains nothing the table must hold. Text outside still refuses.
-  if (ambiguous.length > 0 || outside.some((glyph) => glyph.text.trim().length > 0)) return undefined;
+  // A SPACE IS NOT CONTENT, past the grid or across a boundary: a word processor may end a wrapped line with a space
+  // whose centre lies a few points beyond the right border, or set a space in a larger font than its line, reaching over
+  // the row boundary above (11 p22, 09/12/2026). It explains nothing the table must hold and stays in its centre's cell.
+  // Text outside or across still refuses.
+  const isText = (glyph: GlyphFragment): boolean => glyph.text.trim().length > 0;
+  if (ambiguous.some(isText) || outside.some(isText)) return undefined;
+  // Not for a region of ONE content column (a frame around prose, 10 p38): read as prose it keeps its lists and its
+  // spaces, read from its cells it loses both, so a crossing space still refuses it.
+  if (ambiguous.length > 0 && contentColumnsOf(cells, images, grid).size < 2) return undefined;
 
   // THE CROSS-CHECK — two independent readings of the same merge, which must agree. The `colspan` is read from the
   // missing SEPARATORS; a producer may paint the label of a merged cell once per sub-column covered — hence a

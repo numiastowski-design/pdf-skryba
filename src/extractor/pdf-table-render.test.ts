@@ -130,7 +130,7 @@ describe("dropEmptyColumns: a column empty in every row is not published", () =>
  * `fixtures/docx-reel/07-moj-data-sharing-guidance-Word.pdf` (pages 10, 11, 13, 14) had exactly one such glyph,
  * `outside` = 1, and were all published as prose. Only a glyph that carries text is content the table must explain.
  */
-describe("the outside guard looks at text, not at spaces", () => {
+describe("the outside and straddle guards look at text, not at spaces", () => {
   const space = (x: number, y: number): GlyphFragment => glyph(" ", x, y);
 
   it("publishes the table when the only glyph outside the grid is a space", () => {
@@ -143,6 +143,28 @@ describe("the outside guard looks at text, not at spaces", () => {
 
   it("still refuses the table when a glyph with text is outside the grid", () => {
     expect(renderTableRegion(grid, [...sides, glyph("X", 345, 680)], undefined)).toBeUndefined();
+  });
+  // 11 p22 p24 p26 (Word, 09/12/2026): a space set in a larger font than its line (11 pt high in an 8-pt line) reaches
+  // over the row boundary above; the whole table was refused for it.
+  it("publishes the table when the only glyph crossing a row boundary is a space", () => {
+    const tall = { ...space(115, 642), height: 11 }; // 642 to 653 over the boundary at 650, centre in the lower row
+    expect(shape(renderTableRegion(grid, [...sides, tall], undefined)?.[0] as TableBlock | undefined)).toEqual([
+      ["A", "B"],
+      ["C", "D"],
+    ]);
+  });
+
+  // 10 p38 (09/12/2026): a frame around a page of prose is a grid of one content column; read as prose it keeps its
+  // lists and its spaces, read from its cells it lost both. Such a region keeps the refusal.
+  it("still refuses a region of one content column when a space crosses its row boundary", () => {
+    const frame = { rowBoundaries: [700, 650, 600], colBoundaries: [100, 350] };
+    const prose = [glyph("A", 110, 680), glyph("C", 110, 620)];
+    expect(renderTableRegion(frame, prose, undefined)).toBeDefined();
+    expect(renderTableRegion(frame, [...prose, { ...space(115, 642), height: 11 }], undefined)).toBeUndefined();
+  });
+
+  it("still refuses the table when a glyph with text crosses a row boundary", () => {
+    expect(renderTableRegion(grid, [...sides, { ...glyph("X", 115, 642), height: 11 }], undefined)).toBeUndefined();
   });
 });
 
