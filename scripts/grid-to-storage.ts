@@ -12,7 +12,9 @@
 //    follow each other are one list.
 // 3. A row of two to five pieces is a layout section of as many columns. Two columns: of the widths Confluence offers
 //    (33/66, 50/50, 66/33), the one whose split falls nearest the square the right piece starts in.
-// 4. Each row stays a paragraph of its own: nothing is joined, at the price of a paragraph cut into its lines.
+// 4. A row of ONE piece that starts on the square where a column right of the first starts, in the layout section just
+//    above, goes on in that column (« Formation Graphisme Web » under « 2001 | Formation développement web »).
+// 5. Each row stays a paragraph of its own: nothing is joined, at the price of a paragraph cut into its lines.
 // Two baselines in one row of squares (lines closer than a square) stay two rows, top first: their text is never mixed.
 import { writeFileSync } from "node:fs";
 
@@ -119,28 +121,43 @@ function sectionType(pieces: readonly Piece[]): string {
 }
 
 const rows = rowsOf(page.glyphs).filter((pieces) => pieces.length > 0);
-const sections: string[] = [];
-let single: Piece[] = [];
-const closeSingle = (): void => {
-  if (single.length > 0)
-    sections.push(
-      `<ac:layout-section ac:type="single"><ac:layout-cell>${blocksOf(single)}</ac:layout-cell></ac:layout-section>`,
-    );
-  single = [];
-};
+/** A section being built: its type and, per cell, its pieces; a layout section keeps where its cells start. */
+interface Section {
+  type: string;
+  cells: Piece[][];
+}
+const sections: Section[] = [];
 let laidOut = 0;
+let joined = 0;
 for (const pieces of rows) {
+  const last = sections[sections.length - 1];
   if (pieces.length === 1 || pieces.length > MAX_LAYOUT_COLUMNS) {
-    single.push(...pieces);
+    // A piece alone that starts on the square of a column right of the first, in the layout section just above, goes on
+    // in that column: an entry's second line, the year written once for both.
+    const cell =
+      pieces.length === 1 && last !== undefined && last.type !== "single"
+        ? last.cells.findIndex((cellPieces, index) => index > 0 && cellPieces[0]!.column === pieces[0]!.column)
+        : -1;
+    if (cell > 0) {
+      last!.cells[cell]!.push(pieces[0]!);
+      joined += 1;
+    } else if (last?.type === "single") last.cells[0]!.push(...pieces);
+    else sections.push({ type: "single", cells: [[...pieces]] });
     continue;
   }
-  closeSingle();
   laidOut += 1;
-  const cells = pieces.map((piece) => `<ac:layout-cell>${blocksOf([piece])}</ac:layout-cell>`).join("");
-  sections.push(`<ac:layout-section ac:type="${sectionType(pieces)}">${cells}</ac:layout-section>`);
+  sections.push({ type: sectionType(pieces), cells: pieces.map((piece) => [piece]) });
 }
-closeSingle();
-writeFileSync(out, `<ac:layout>${sections.join("")}</ac:layout>`);
+const html = sections
+  .map(
+    (section) =>
+      `<ac:layout-section ac:type="${section.type}">` +
+      section.cells.map((cell) => `<ac:layout-cell>${blocksOf(cell)}</ac:layout-cell>`).join("") +
+      "</ac:layout-section>",
+  )
+  .join("");
+writeFileSync(out, `<ac:layout>${html}</ac:layout>`);
 console.log(
-  `${out}: ${rows.length} rows, ${laidOut} layout sections, grid of ${columns} columns of ${square.toFixed(2)} pt`,
+  `${out}: ${rows.length} rows, ${laidOut} layout sections, ${joined} pieces joined to the column above, ` +
+    `grid of ${columns} columns of ${square.toFixed(2)} pt`,
 );
