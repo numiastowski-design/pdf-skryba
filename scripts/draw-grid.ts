@@ -4,27 +4,19 @@
 // Usage: npx tsx scripts/draw-grid.ts <file.pdf> <page, from 1> <out.html> [mm|glyph]
 //   mm     squares of 5 mm, a Rhodia pad's (the default);
 //   glyph  squares as wide as the median glyph of the page's most used font size: one character a square.
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 
-import { readPdfSource } from "../src/extractor/pdf-source";
+import { RHODIA_SQUARE_PT, readGridPage } from "./grid-page";
 
 const [file, pageArg, out, mode = "mm"] = process.argv.slice(2);
 if (file === undefined || pageArg === undefined || out === undefined) throw new Error("file, page and out are needed");
-const pageIndex = Number(pageArg) - 1;
-
-const MM_PT = 72 / 25.4;
 const MARGIN_PT = 36;
 const RULER_STEP_PT = 50;
 const ASCENT_EM = 0.78;
 const DESCENT_EM = 0.22;
 
-const source = await readPdfSource(new Uint8Array(readFileSync(file)), {
-  firstPages: pageIndex + 1,
-  shouldKeepGlyphs: (index) => index === pageIndex,
-});
-const page = source.pages[pageIndex];
-if (page === undefined) throw new Error(`no page ${pageArg}`);
-const bottom = page.bottom ?? 0;
+const page = await readGridPage(file, Number(pageArg));
+const bottom = page.bottom;
 const glyphs = page.glyphs.filter((glyph) => !glyph.isSpace && glyph.text.trim() !== "");
 
 /** The most used font size, and the median width of its glyphs. */
@@ -43,7 +35,7 @@ function bodyGlyph(): { size: number; width: number } {
 }
 
 const body = bodyGlyph();
-const square = mode === "glyph" ? body.width : 5 * MM_PT;
+const square = mode === "glyph" ? body.width : RHODIA_SQUARE_PT;
 const fixed = (value: number): string => value.toFixed(2);
 const escaped = (text: string): string =>
   text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/"/gu, "&quot;");
