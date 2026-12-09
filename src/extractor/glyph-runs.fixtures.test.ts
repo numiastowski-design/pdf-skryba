@@ -27,12 +27,16 @@ describe("a word pdf.js used to cut in two is published whole (fixture 48)", () 
 // Bench of 14/10/2026: the three recoils of the first glyph-built version, all from a blank dropped where a run closes.
 describe("a blank where a run closes is kept (fixtures 38 and 49)", () => {
   // 16/10/2026: the tab layout keeps running footers, so the test asserts the footer's blanks instead of its removal.
-  it("doc 38: the footer « Version 4 Page N of 9 » keeps its blanks on every page", async () => {
-    const all = (await extractPdf(bytesOf("38-SOP-Video-Appraisals-Word365.pdf"), "en", { pageLimit: Infinity })).pages
-      .flat()
-      .map((b) => JSON.stringify(b))
-      .join("|");
-    for (const n of [2, 3, 4, 5, 6, 7]) expect(all).toContain(`Version 4 Page ${n} of 9`);
+  // 09/12/2026 (owner, grid trial: « as in pdf »): on a page read on its grid the footer's two ends stand side by side,
+  // one cell each; elsewhere they stay one line. Either way each end keeps its blanks.
+  it("doc 38: the footer « Version 4 … Page N of 9 » keeps its blanks on every page", async () => {
+    const pages = (await extractPdf(bytesOf("38-SOP-Video-Appraisals-Word365.pdf"), "en", { pageLimit: Infinity }))
+      .pages;
+    for (const n of [2, 3, 4, 5, 6, 7]) {
+      const page = JSON.stringify(pages[n - 1]);
+      expect(page).toContain("Version 4");
+      expect(page).toContain(`Page ${n} of 9`);
+    }
   }, 120_000);
 
   it("doc 49: « 3. Indicateurs de performance », never « 3.Indicateurs »", async () => {
