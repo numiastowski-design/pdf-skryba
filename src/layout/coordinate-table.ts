@@ -34,6 +34,16 @@
  *     alone in the first column, in a stretch between rules that holds no line of figures, is LONE (report 55 p26: a
  *     title and its caption between two tables). It applies from two lines of figures and one rule across the table
  *     (report 17 p8: the lines of figures of a group were one cell, « 8 508 11 425 8 944 »).
+ *  7 bis. A line alone in the first column also goes with the line under it when it was WRAPPED there: set after it,
+ *     the first word of the line under would have run into the next column's text (report 17 p15: a label's second line
+ *     starts 4.9 pt right of its first, and was a row of its own). No threshold, a word fits or does not. Measured on
+ *     the 117 documents (09/12/2026), among the lines that do not line up: that word would end 5.0 pt past the next
+ *     column's text for the one wrapped label, 44.5 to 323.8 pt short of it for the eight group labels over their
+ *     lines. The bias, chosen: a group label that fills its column takes the first line of its group; a label wrapped
+ *     well short of the next column's text stays apart, as before.
+ *  Measured then not taken (09/12/2026), rule 7 bis: the indent of the line under, 4.9 pt for the wrapped label, 14.3
+ *  and 19.3 for the lines of a group. It asks for a threshold, and the table next to that label indents its lines by
+ *  6.8 pt.
  *  Tried then dropped (08/12/2026): a row for every line with text in two columns, whatever the whites (a borderless
  *  register whose cells run over three lines: nine rows for seven); the two kinds of whites everywhere (an invoice whose
  *  blocks stand further apart than its lines: three rows for twelve).
@@ -348,6 +358,23 @@ function linesUp(
   );
 }
 
+/** The width of the first word of a text: its share of the characters, the texts carrying no width by glyph. */
+function firstWordWidth(text: TableText): number {
+  const words = text.text ?? "";
+  const first = words.trim().split(/\s/u)[0]!;
+  return words.length === 0 ? 0 : ((text.xMax - text.xMin) * first.length) / words.length;
+}
+
+/** Whether a line alone in the first column was WRAPPED before the line under it (rule 7 bis): set after it, the first
+ *  word of that line would have run past `nextColumn`, where the text of the next column starts. */
+function isWrappedBefore(above: readonly Line[], under: readonly Line[], nextColumn: number): boolean {
+  const firstColumn = (text: TableText): boolean => text.xMax <= nextColumn;
+  const label = above.flatMap((line) => line.texts);
+  const next = under.flatMap((line) => line.texts).reduce((a, b) => (b.xMin < a.xMin ? b : a));
+  if (!label.every(firstColumn) || !firstColumn(next)) return false;
+  return Math.max(...label.map((text) => text.xMax)) + firstWordWidth(next) > nextColumn;
+}
+
 /** The rows of a table with rules (rule 7), from its first row; undefined when the rule does not apply. */
 function ruledRowStarts(
   bands: readonly Band[],
@@ -362,13 +389,22 @@ function ruledRowStarts(
   const isRuled = ruled.rules.some((rule) => rule < baseline(first) && rule > baseline(last));
   if (!isRuled || figures.filter(Boolean).length < MIN_FIGURE_LINES) return undefined;
   const starts: number[] = [];
+  // Where the text right of the first column starts.
+  const nextColumn = Math.min(
+    ...ruled.grouped
+      .slice(first)
+      .flatMap((lines) => lines.flatMap((line) => line.texts))
+      .filter((text) => columnOf(ruled.separators, text) !== firstColumn)
+      .map((text) => text.xMin),
+  );
   for (let index = first; index <= last; index += 1) {
     if (bands[index]!.hasTwoLines) return undefined;
+    const [above, under] = [ruled.grouped[index - 1]!, ruled.grouped[index]!];
     const joins =
       index > first &&
       stretch(index) === stretch(index - 1) &&
       !figures[index - 1]! &&
-      linesUp(ruled.grouped[index - 1]!, ruled.grouped[index]!, ruled.separators, firstColumn);
+      (linesUp(above, under, ruled.separators, firstColumn) || isWrappedBefore(above, under, nextColumn));
     if (!joins) starts.push(index);
   }
   const withFigures = new Set(figures.flatMap((isFigure, index) => (isFigure ? [stretch(index)] : [])));

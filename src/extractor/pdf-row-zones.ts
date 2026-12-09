@@ -27,8 +27,13 @@
  *     columns of lots, 08/12/2026: the across table opened a row only where both sides happened to, lots 94 to 96 in
  *     one row). Two readings must agree; the zone stays as it is.
  *  6. The rows of a group make one table (`mergeRowTables`); a row with text in its first column only, rendered as
- *     paragraphs, joins the group's open table as a row (`labelRow`): a group label of a figures statement (report 17
- *     p8, 09/12/2026: « Prêts » cut the statement in three tables).
+ *     paragraphs, joins the group's open table as a row (`oneCellRow`): a group label of a figures statement (report 17
+ *     p8, 09/12/2026: « Prêts » cut the statement in three tables). A row with text in ANOTHER column only joins it
+ *     too, and opens the table when the group's next row is a table of as many columns: the header of a value column
+ *     over an empty first cell (report 55 p26: « Number of Requests » was a paragraph above its table).
+ *  Tried then dropped (09/12/2026), rule 6: any row in one column other than the first joining a table (report 17 p8:
+ *  the title of a second table, its middle in the second column, became a cell and made one table of two). A row
+ *  whose text runs over a cut stands in no column (`rowPlaceOf`).
  *  Tried then dropped (08/12/2026): reading the rows across as plain lines (two addresses side by side came out mixed,
  *  line by line); rows read on the two sides of ONE cut only (a zone of several cuts was left in columns: the figures
  *  of an invoice stacked by column, away from their labels); no table of two columns with a row whose one-line cells
@@ -282,12 +287,21 @@ function plainTable(blocks: readonly IRBlock[]): IRTable | undefined {
   return isPlain ? table : undefined;
 }
 
-/** Where a row of bands stands in its zone of rows; undefined outside one. */
+/** Where a row of bands stands in its zone of rows; undefined outside one. A row of ONE band placed right of the first
+ *  column whose text runs over a cut of the zone stands in no column (-1): a title over a table, no cell of it (report
+ *  17 p8: the title of a second table, x 54 to 436, has its middle in the second column). */
 export function rowPlaceOf(zones: readonly DeclaredZone[], bands: readonly PdfTextRun[][][]): RowPlace | undefined {
   const cells = bands.map((band) => cellOfLines(zones, band));
   const first = cells[0];
   if (first?.rows === undefined || first.width === undefined) return undefined;
-  return { group: first.rows, width: first.width, columns: cells.map((cell) => cell?.band ?? -1) };
+  const columns = cells.map((cell) => cell?.band ?? -1);
+  if (bands.length === 1 && columns[0]! > 0) {
+    const runs = bands[0]!.flat(2).filter((run) => run.text.trim() !== "");
+    const cuts = zones.find((zone) => zone.rows === first.rows)?.cuts ?? [];
+    const isAcross = cuts.some((cut) => runs.some((run) => run.x < cut) && runs.some((run) => run.x + run.width > cut));
+    if (isAcross) columns[0] = -1;
+  }
+  return { group: first.rows, width: first.width, columns };
 }
 
 /** A one-row table with an empty cell for each column of its zone that holds no text in that row: a figures table
@@ -310,22 +324,27 @@ function padded(table: IRTable, place: RowPlace): IRTable {
   return { ...table, rows: [{ ...table.rows[0]!, cells: row }] };
 }
 
-/** A row whose text stands in its zone's first column only, rendered as paragraphs, as a one-row table: its paragraphs
- *  in the first cell, the others empty (a group label inside a figures statement, report 17 p8's « Prêts »). */
-function labelRow(row: readonly IRBlock[], place: RowPlace): IRTable | undefined {
-  const isLabel =
+/** A row whose text stands in one column of its zone only, rendered as paragraphs, as a one-row table: its paragraphs
+ *  in that column's cell, the others empty (a group label inside a figures statement, report 17 p8's « Prêts »; the
+ *  header of a value column over an empty first cell, report 55 p26). */
+function oneCellRow(row: readonly IRBlock[], place: RowPlace): IRTable | undefined {
+  const column = place.columns[0];
+  const isOneCell =
     row.length > 0 &&
     place.width > 1 &&
+    column !== undefined &&
+    column >= 0 &&
+    column < place.width &&
     row.every((block) => block.kind === "paragraph") &&
-    place.columns.every((column) => column === 0);
-  if (!isLabel) return undefined;
-  const cells = Array.from({ length: place.width }, (_, column) => ({ blocks: column === 0 ? [...row] : [] }));
+    place.columns.every((other) => other === column);
+  if (!isOneCell) return undefined;
+  const cells = Array.from({ length: place.width }, (_, index) => ({ blocks: index === column ? [...row] : [] }));
   return { kind: "table", rows: [{ cells }] };
 }
 
 /** The blocks of some rendered rows, the rows of one group (`DeclaredZone.rows`) in one table: a row joins the table
- *  before it when both are one plain table, of as many cells, in the same group; or when it is a label in the first
- *  column only (`labelRow`), inside the group's open table. */
+ *  before it when both are one plain table, of as many cells, in the same group; or when its text stands in one column
+ *  only (`oneCellRow`): the first inside the group's open table, another there or right over the group's next table. */
 export function mergeRowTables(rendered: readonly IRBlock[][], places: readonly (RowPlace | undefined)[]): IRBlock[] {
   const blocks: IRBlock[] = [];
   /** The table the next row may join, and its group. */
@@ -334,8 +353,20 @@ export function mergeRowTables(rendered: readonly IRBlock[][], places: readonly 
     const place = places[index];
     const group = place?.group;
     const whole = place === undefined ? undefined : plainTable(row);
+    // A row in one column only: a label in the first inside the open table, a header in another inside it or right
+    // over the group's first table.
+    const next = places[index + 1];
+    const isOverTable =
+      place !== undefined &&
+      next !== undefined &&
+      place.columns[0] !== 0 &&
+      next.group === place.group &&
+      next.width === place.width &&
+      plainTable(rendered[index + 1]!) !== undefined;
     const label =
-      whole === undefined && place !== undefined && open?.group === group ? labelRow(row, place) : undefined;
+      whole === undefined && place !== undefined && (open?.group === group || isOverTable)
+        ? oneCellRow(row, place)
+        : undefined;
     const plain = label ?? (whole === undefined || place === undefined ? undefined : padded(whole, place));
     if (plain === undefined || group === undefined) {
       blocks.push(...row);

@@ -260,4 +260,36 @@ describe("coordinateTable: in a table with rules, a line of figures opens a row,
     expect(table.splits).toHaveLength(7);
     expect(table.splits.some((split) => split < 253.73 && split > 242.81)).toBe(true);
   });
+
+  it("a label wrapped where its next word would have run into the next column joins the line under it, set a little to the right (09/12/2026)", () => {
+    /** A line of a label and three figures ending at x = 237, 297 and 357. */
+    const line = (baseline: number, x: number, width: number, label: string, values: [string, string, string]) => [
+      said(x, baseline, width, label),
+      figure(237, baseline, values[0]),
+      figure(297, baseline, values[1]),
+      figure(357, baseline, values[2]),
+    ];
+    const boxes = [
+      said(193.9, 165.86, 43.4, "2023-2024"),
+      said(253.9, 165.86, 43.4, "2022-2023"),
+      said(313.9, 165.86, 43.4, "2021-2022"),
+      ...line(153.86, 56, 26.6, "Alpha", ["90", "77", "56"]),
+      // The first line of a label, to x = 170.2: the first word of the line under it, 35.8 pt, would end at 206, past
+      // the next column's text (193.9). That line starts 5 pt to the right.
+      said(56, 142.34, 114.2, "Other items carried to the"),
+      ...line(130.82, 61, 76.7, "general account", ["1", "1", "1"]),
+      // A group label, to x = 78.2: the first word under it, 22 pt, would end at 100.2. Its lines start 14.3 pt right.
+      said(56, 119.3, 22.2, "Loans"),
+      ...line(107.78, 70.3, 22, "Small", ["8", "7", "5"]),
+      ...line(96.26, 70.3, 22, "Large", ["4", "3", "2"]),
+      ...line(84.26, 56, 21.1, "Total", ["91", "78", "57"]),
+    ];
+    const table = coordinateTable(boxes, [163.5, 94, 82])!;
+    // Failure value: 7 splits, one between the two lines of the wrapped label (report 17 p15: its first line a row
+    // alone, facing empty cells).
+    expect(table.splits).toHaveLength(6);
+    expect(table.splits.some((split) => split < 142.34 && split > 130.82)).toBe(false);
+    // The group label is still a row of its own.
+    expect(table.splits.some((split) => split < 119.3 && split > 107.78)).toBe(true);
+  });
 });

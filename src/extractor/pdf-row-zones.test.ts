@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
 import type { PdfSourcePage } from "./pdf-source";
-import { mergeRowTables, tableZones } from "./pdf-row-zones";
+import type { PdfTextRun } from "./pdf-source";
+import { mergeRowTables, rowPlaceOf, tableZones } from "./pdf-row-zones";
 
 const run = (x: number, y: number, width: number) => ({ text: "text", x, y, width, fontSize: 9, isRotated: false });
 const pageOf = (runs: ReturnType<typeof run>[]): PdfSourcePage => ({ runs }) as unknown as PdfSourcePage;
@@ -283,6 +284,30 @@ describe("mergeRowTables: the rows of one zone are one table", () => {
     expect(rows[1]!.cells.map((cell) => cell.blocks)).toEqual([[label], [], []]);
   });
 
+  it("a row with text in another column only, right over its group's table, is the first row of it (09/12/2026)", () => {
+    const header = { kind: "paragraph", inlines: [{ text: "Number" }] } as IRBlock;
+    const merged = mergeRowTables(
+      [[header], [table("Received", "408")], [table("Closed", "381")]],
+      [place(0, [1]), place(0), place(0)],
+    );
+    // Failure value: paragraph, table (report 55 p26: the header of a value column, over an empty first cell, came out
+    // as a paragraph above its table).
+    expect(merged).toHaveLength(1);
+    const rows = (merged[0] as { rows: { cells: { blocks: unknown[] }[] }[] }).rows;
+    expect(rows).toHaveLength(3);
+    expect(rows[0]!.cells.map((cell) => cell.blocks)).toEqual([[], [header]]);
+  });
+
+  it("a row with text in one column only and no table of its group next to it stays as it is", () => {
+    const alone = { kind: "paragraph", inlines: [{ text: "Number" }] } as IRBlock;
+    const merged = mergeRowTables(
+      [[alone], [table("a", "b")], [alone], [alone]],
+      [place(0, [1]), place(1), place(2, [1]), place(2, [0])],
+    );
+    // Failure value: a table of one row and an empty cell for a line that faces nothing.
+    expect(merged.map((block) => block.kind)).toEqual(["paragraph", "table", "paragraph", "paragraph"]);
+  });
+
   it("another group, no group, or a row that is not one plain table starts again", () => {
     const heading = { kind: "heading", level: 1, inlines: [{ text: "t" }] } as IRBlock;
     const merged = mergeRowTables(
@@ -290,5 +315,24 @@ describe("mergeRowTables: the rows of one zone are one table", () => {
       [place(0), place(1), undefined, place(1), place(1)],
     );
     expect(merged.map((block) => block.kind)).toEqual(["table", "table", "table", "heading", "table", "table"]);
+  });
+});
+
+describe("rowPlaceOf: where a row of bands stands in its zone of rows", () => {
+  const zones = [{ top: 470, bottom: 440, cuts: [200], rows: 0 }];
+  const band = (x: number, width: number) => [[[run(x, 450, width) as unknown as PdfTextRun]]];
+
+  it("a row of one band inside the second column stands there: a header over its column", () => {
+    expect(rowPlaceOf(zones, band(365.8, 88.1))).toEqual({ group: 0, width: 2, columns: [1] });
+  });
+
+  it("a row of one band that runs over a cut, most of it in the second column, stands in no column (09/12/2026)", () => {
+    // Failure value: columns [1] (report 17 p8: the title of a second table, x 54 to 436 over a cut, became a cell
+    // of the table above it once a row in one column could join a table).
+    expect(rowPlaceOf(zones, band(54, 382))).toEqual({ group: 0, width: 2, columns: [-1] });
+  });
+
+  it("a row of one band that starts in the first column stands there, over a cut or not", () => {
+    expect(rowPlaceOf(zones, band(56, 250))?.columns).toEqual([0]);
   });
 });
