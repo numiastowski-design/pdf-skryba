@@ -3,6 +3,7 @@
  *  what each band becomes (`extractor/pdf-image-anchors.ts` for the container, `extractor/pdf-paragraphs.ts` for the
  *  paragraphs). */
 
+import type { RowForm } from "./pdf-row-forms";
 import { cutAt } from "./pdf-zone-tree";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findMode } from "../layout/mode";
@@ -462,6 +463,8 @@ export interface DeclaredZone {
   inner?: readonly (readonly DeclaredZone[] | undefined)[];
   /** The zone is one row of a zone of rows (`./pdf-row-zones.ts`): the group its rows share. */
   rows?: number;
+  /** How the rows of a table without rules are published (`./pdf-row-forms.ts`); absent: as a table. */
+  form?: RowForm;
 }
 
 /** A row of a zone of rows: its group, the columns of the zone, and the column each of its bands stands in. */
@@ -469,6 +472,8 @@ export interface RowPlace {
   group: number;
   width: number;
   columns: readonly number[];
+  /** The form of the zone's rows (`DeclaredZone.form`); absent: a table. */
+  form?: RowForm;
 }
 
 /** One piece of a cut that steps. */

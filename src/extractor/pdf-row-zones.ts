@@ -64,6 +64,7 @@ import { BULLET } from "../layout/list";
 import type { ColumnText } from "../layout/page-columns";
 import type { DeclaredZone, RowPlace } from "./pdf-bands";
 import { cellOfLines } from "./pdf-zone-images";
+import { formedRow, zoneReading, type LayoutVariant, type RowForm } from "./pdf-row-forms";
 import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
 import type { VisibleMark } from "./pdf-visible-marks";
 import type { PdfPageSignals } from "./pdf-table-detector";
@@ -231,6 +232,41 @@ function closingRule(
   return isAway ? lowest : undefined;
 }
 
+/** The layout variant of the trial of 09/12/2026, by `SKRYBA_LAYOUT_VARIANT` (one, joined, pictureAlone): TRIAL ONLY. */
+const TRIAL_VARIANT = ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+  ?.SKRYBA_LAYOUT_VARIANT ?? "joined") as LayoutVariant;
+
+/** The form of a table read without rules (`./pdf-row-forms.ts`): its lines below its top, each in its column and its
+ *  row, and the pictures whose centre stands in it. */
+function readingOf(
+  table: CoordinateTable,
+  rowEdges: readonly number[],
+  within: readonly Run[],
+  marks: readonly VisibleMark[],
+): ReturnType<typeof zoneReading> {
+  const cuts = [...table.cuts].sort((a, b) => a - b);
+  const columnAt = (x: number): number => cuts.filter((cut) => cut <= x).length;
+  const top = rowEdges[0]!;
+  const bottom = rowEdges[rowEdges.length - 1]!;
+  const lines = within
+    .filter((run) => run.y <= top)
+    .map((run) => ({
+      column: columnAt(run.x + run.width / 2),
+      row: rowEdges.slice(1).findIndex((edge) => run.y >= edge),
+      y: run.y,
+      x0: run.x,
+      x1: run.x + run.width,
+      size: run.fontSize,
+    }))
+    .map((line) => ({ ...line, row: line.row === -1 ? rowEdges.length - 2 : line.row }));
+  const pictures = marks
+    .filter(
+      (mark) => mark.kind === "image" && (mark.yMin + mark.yMax) / 2 <= top && (mark.yMin + mark.yMax) / 2 >= bottom,
+    )
+    .map((mark) => ({ column: columnAt((mark.xMin + mark.xMax) / 2), top: mark.yMax, bottom: mark.yMin }));
+  return zoneReading({ lines, rows: rowEdges.length - 1, pictures, top, bottom }, TRIAL_VARIANT);
+}
+
 /** The zones of a page with each zone that is a table cut into one zone per row, on the table's own separators,
  *  marked as one group (`DeclaredZone.rows`). */
 export function tableZones(
@@ -259,17 +295,20 @@ export function tableZones(
     const table = read === undefined || cuts.length === 0 ? undefined : { ...read, cuts };
     if (table === undefined || isSideBySide(table, within) || hasIndependentSides(zone.cuts, texts))
       return withoutWordSpaceCuts(zone, texts);
-    const edges = [table.top ?? zone.top, ...table.splits, zone.bottom];
+    const rowEdges = [table.top ?? zone.top, ...table.splits, zone.bottom];
+    const reading = table.ruled === true ? undefined : readingOf(table, rowEdges, within, marks);
+    const edges = reading?.edges ?? rowEdges;
+    const form: { form?: RowForm } = reading === undefined ? {} : { form: reading.form };
     // A lone row (a title between two tables, `CoordinateTable.lone`) gets no zone, so its lines read whole; the rows
     // under it are another table (another group). Groups stay apart from one zone to the next.
-    const lone = new Set(table.lone);
+    const lone = new Set(reading?.edges === undefined ? table.lone : []);
     let part = 0;
     return edges.slice(1).flatMap((bottom, row) => {
       if (lone.has(row)) {
         part += 1;
         return [];
       }
-      return [{ top: edges[row]!, bottom, cuts: table.cuts, rows: group * MAX_TABLE_PARTS + part }];
+      return [{ top: edges[row]!, bottom, cuts: table.cuts, rows: group * MAX_TABLE_PARTS + part, ...form }];
     });
   });
 }
@@ -292,7 +331,8 @@ function plainTable(blocks: readonly IRBlock[]): IRTable | undefined {
  *  17 p8: the title of a second table, x 54 to 436, has its middle in the second column). */
 export function rowPlaceOf(zones: readonly DeclaredZone[], bands: readonly PdfTextRun[][][]): RowPlace | undefined {
   const cells = bands.map((band) => cellOfLines(zones, band));
-  const first = cells[0];
+  // A row of layouts may open on a picture's band, which has no text: its place is its first band of text's.
+  const first = cells[0] ?? cells.find((cell) => cell?.form !== undefined);
   if (first?.rows === undefined || first.width === undefined) return undefined;
   const columns = cells.map((cell) => cell?.band ?? -1);
   if (bands.length === 1 && columns[0]! > 0) {
@@ -301,7 +341,7 @@ export function rowPlaceOf(zones: readonly DeclaredZone[], bands: readonly PdfTe
     const isAcross = cuts.some((cut) => runs.some((run) => run.x < cut) && runs.some((run) => run.x + run.width > cut));
     if (isAcross) columns[0] = -1;
   }
-  return { group: first.rows, width: first.width, columns };
+  return { group: first.rows, width: first.width, columns, ...(first.form === undefined ? {} : { form: first.form }) };
 }
 
 /** A one-row table with an empty cell for each column of its zone that holds no text in that row: a figures table
@@ -353,6 +393,15 @@ export function mergeRowTables(rendered: readonly IRBlock[][], places: readonly 
     const place = places[index];
     const group = place?.group;
     const whole = place === undefined ? undefined : plainTable(row);
+    // A table without rules: paragraphs or layouts, no table (`./pdf-row-forms.ts`); a title over it stays as it is.
+    if (place?.form !== undefined) {
+      const isTitle = place.columns.length === 1 && place.columns[0] === -1;
+      blocks.push(
+        ...(isTitle ? row : formedRow(row, place.form, whole ? padded(whole, place) : oneCellRow(row, place))),
+      );
+      open = undefined;
+      return;
+    }
     // A row in one column only: a label in the first inside the open table, a header in another inside it or right
     // over the group's first table.
     const next = places[index + 1];

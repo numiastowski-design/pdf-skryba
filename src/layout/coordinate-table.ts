@@ -70,6 +70,9 @@ export interface CoordinateTable {
   splits: number[];
   /** The rows (0 = the first) that are no part of the table (rule 3 ter), in order; absent when none. */
   lone?: number[];
+  /** The rows were read by the rules the PDF draws (rule 7): a table the PDF draws, published as a table
+   *  (`../extractor/pdf-row-forms.ts`); absent: rows read by the coordinates of the text alone. */
+  ruled?: true;
 }
 
 /** Starting values to calibrate, those of the drawings of 08/12/2026 (an invoice, a register, two pages of figures):
@@ -422,11 +425,11 @@ function rowStarts(
   whites: readonly number[],
   emPt: number,
   ruled: Ruled,
-): { starts: number[]; lone: number[] } | undefined {
+): { starts: number[]; lone: number[]; ruled?: true } | undefined {
   const first = bands.findIndex((band) => band.columns.size >= 2);
   if (first === -1) return undefined;
   const byRules = ruledRowStarts(bands, ruled, first);
-  if (byRules !== undefined) return byRules;
+  if (byRules !== undefined) return { ...byRules, ruled: true };
   const least = leastRowWhite(bands, whites, first);
   const starts: number[] = [];
   for (let index = first; index < bands.length; index += 1) {
@@ -516,5 +519,6 @@ export function coordinateTable(
     cuts,
     splits: starts.slice(1).map(middle),
     ...(rows.lone.length > 0 ? { lone: rows.lone } : {}),
+    ...(rows.ruled === true ? { ruled: true as const } : {}),
   };
 }

@@ -5,6 +5,7 @@
  *  Decides: the zone and band of an image, and of a band of lines, and the cell a picture alone makes. NOT here: reading the bands (`pdf-bands.ts`), placing
  *  the image among the lines of its cell (`pdf-image-anchors.ts`). */
 
+import type { RowForm } from "./pdf-row-forms";
 import type { DeclaredZone, ReadSegment } from "./pdf-bands";
 import { cutAt } from "./pdf-zone-tree";
 import type { ImageAnchor } from "./pdf-model";
@@ -17,6 +18,8 @@ export interface ZoneCell {
   /** The group of rows the zone belongs to (`DeclaredZone.rows`), and how many columns the zone has. */
   rows?: number;
   width?: number;
+  /** The form of the zone's rows (`DeclaredZone.form`); absent: a table. */
+  form?: RowForm;
 }
 
 /** A zone with no zone inside it, and the width it covers (the whole page when it was not inside a band). */
@@ -167,6 +170,7 @@ export function cellOfLines(
     zone,
     band: bandAt(leaves[zone]!, centreX, first.y),
     ...(rows === undefined ? {} : { rows, width: leaves[zone]!.cuts.length + 1 }),
+    ...(leaves[zone]!.form === undefined ? {} : { form: leaves[zone]!.form }),
   };
 }
 

@@ -40,6 +40,39 @@ describe("tableZones: a zone that is a table becomes one zone per row", () => {
     expect(zones[4]!.top).toBeLessThan(359);
     expect(new Set(zones.map((zone) => zone.rows)).size).toBe(1);
     expect(zones[0]!.rows).toBeDefined();
+    // No rule: pairs, published as paragraphs (09/12/2026). Failure value: undefined (a table).
+    expect(zones.every((zone) => zone.form === "paragraphs")).toBe(true);
+  });
+
+  it("two paragraphs side by side and a picture, no rule: three layouts, the picture beside the end of the right one", () => {
+    const said = (x: number, y: number, width: number) => ({
+      text: "words",
+      x,
+      y,
+      width,
+      fontSize: 11,
+      isRotated: false,
+    });
+    const page = pageOf([
+      said(60, 740, 154),
+      said(60, 724, 208),
+      said(60, 560, 204),
+      said(60, 544, 125),
+      said(330, 740, 120),
+      said(330, 724, 281),
+      said(330, 708, 140),
+      said(330, 590, 85),
+      said(330, 574, 112),
+    ]);
+    const picture = { kind: "image" as const, xMin: 60, xMax: 250, yMin: 610, yMax: 690 };
+    const zones = tableZones([{ top: 748.58, bottom: 541.58, cuts: [296.8] }], page, [picture]);
+    // Failure value: two zones split at 735.08, inside both paragraphs (a table whose first row is one line of each).
+    expect(zones.map((zone) => [zone.top, zone.bottom])).toEqual([
+      [748.58, 697.79],
+      [697.79, 570.08],
+      [570.08, 541.58],
+    ]);
+    expect(zones.every((zone) => zone.form === "layouts")).toBe(true);
   });
 
   it("two columns of prose on one baseline grid: an article, the zone as it is", () => {
@@ -238,6 +271,25 @@ describe("mergeRowTables: the rows of one zone are one table", () => {
     expect(rows[1]!.cells[0]!.blocks).toEqual([]);
   });
 
+  it("a group of pairs: each row's cells read as paragraphs, left then right (09/12/2026)", () => {
+    const pairs = { ...place(0), form: "paragraphs" as const };
+    const merged = mergeRowTables([[table("2018", "a")], [table("2017", "b")]], [pairs, pairs]);
+    // Failure value: one table of two rows.
+    expect(merged.map((block) => block.kind)).toEqual(["paragraph", "paragraph", "paragraph", "paragraph"]);
+  });
+
+  it("a group of layouts: one layout per row, the text of one column only beside an empty column (09/12/2026)", () => {
+    const layouts = { ...place(0), form: "layouts" as const };
+    const alone = { ...layouts, columns: [0] };
+    const merged = mergeRowTables(
+      [[table("left", "right")], [{ kind: "paragraph", inlines: [{ text: "below" }] } as IRBlock]],
+      [layouts, alone],
+    );
+    // Failure value: one table of two rows.
+    expect(merged.map((block) => block.kind)).toEqual(["columns", "columns"]);
+    expect((merged[1] as { cells: unknown[][] }).cells[1]).toEqual([]);
+  });
+
   it("three one-row tables of one group: one table of three rows", () => {
     const merged = mergeRowTables(
       [[table("2018", "a")], [table("2017", "b")], [table("2015", "c")]],
@@ -334,5 +386,17 @@ describe("rowPlaceOf: where a row of bands stands in its zone of rows", () => {
 
   it("a row of one band that starts in the first column stands there, over a cut or not", () => {
     expect(rowPlaceOf(zones, band(56, 250))?.columns).toEqual([0]);
+  });
+
+  it("a row of layouts that opens on a picture's band (no text) takes its place from its first band of text (09/12/2026)", () => {
+    const layouts = [{ ...zones[0]!, form: "layouts" as const }];
+    const picture = [[]] as unknown as PdfTextRun[][];
+    // Failure value: undefined (the picture beside the end of a paragraph published as a table).
+    expect(rowPlaceOf(layouts, [picture, ...band(365.8, 88.1)])).toEqual({
+      group: 0,
+      width: 2,
+      columns: [-1, 1],
+      form: "layouts",
+    });
   });
 });

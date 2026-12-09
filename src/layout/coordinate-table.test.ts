@@ -230,6 +230,8 @@ describe("coordinateTable: in a table with rules, a line of figures opens a row,
     // row of its group's first line of figures.
     expect(table.splits).toHaveLength(10);
     expect(table.lone).toBeUndefined();
+    // Read by its rules: a table the PDF draws, published as a table (09/12/2026). Failure value: undefined.
+    expect(table.ruled).toBe(true);
     // No row between the two lines of the header, nor between the two lines of the wrapped label.
     expect(table.splits.some((split) => split < 682.18 && split > 671.86)).toBe(false);
     expect(table.splits.some((split) => split < 590.02 && split > 578.5)).toBe(false);
