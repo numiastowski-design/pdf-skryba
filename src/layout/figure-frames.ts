@@ -4,7 +4,8 @@
  * rule chains beyond them (a table of short texts above a chart, its heading, 05 p6 and 17 p6) stay page text.
  *
  * Found on 05 p6, 06 p31, p89 (two frames, one per chart) and 55 p18, sides 0.0 to 0.5 pt from meeting. A frame drawn as
- * one filled or stroked path is not read here (none seen around a chart). Pure: marks in, boxes out.
+ * one filled or stroked path is not read here (none seen around a chart). A frame holds a chart only with a chart's ink
+ * in it (`holdsChartInk`): a framed table with shaded cells holds none (05a p1). Pure: marks in, boxes out.
  */
 
 /** A painted mark as the frames read it (structurally a `./vector-figures.ts#FigureMark`, declared here so the two files
@@ -16,6 +17,7 @@ interface FrameMark {
   yMin: number;
   yMax: number;
   line?: { x1: number; y1: number; x2: number; y2: number };
+  shapes?: readonly (readonly { x: number; y: number }[])[];
 }
 interface Box {
   xMin: number;
@@ -81,4 +83,43 @@ export function closedFrames(marks: readonly FrameMark[]): Box[] {
         frames.push(frame);
     }
   return frames;
+}
+
+/** A stroke slanting more than this on both axes is oblique. */
+const OBLIQUE_PT = 0.5;
+/** A filled shape at most this many times the text's size high is a cell, taller is a bar. Starting value to calibrate:
+ *  table cells of 1.2 to 2 em, chart bars of 1.2 em (horizontal) to 20 em (vertical). */
+export const CELL_HEIGHT_EM = 3;
+
+const inside = (inner: Box, outer: Box): boolean =>
+  inner.xMin >= outer.xMin && inner.xMax <= outer.xMax && inner.yMin >= outer.yMin && inner.yMax <= outer.yMax;
+
+/** The boxes of a fill's subpaths (Word paints a row of cells in one fill), or its own box when it has none. */
+function subpathBoxes(mark: FrameMark): Box[] {
+  const shapes = mark.shapes?.filter((shape) => shape.length > 0) ?? [];
+  if (shapes.length === 0) return [{ xMin: mark.xMin, xMax: mark.xMax, yMin: mark.yMin, yMax: mark.yMax }];
+  return shapes.map((shape) => ({
+    xMin: Math.min(...shape.map((point) => point.x)),
+    xMax: Math.max(...shape.map((point) => point.x)),
+    yMin: Math.min(...shape.map((point) => point.y)),
+    yMax: Math.max(...shape.map((point) => point.y)),
+  }));
+}
+
+/** Does the box hold a chart's ink: an oblique stroke (a line chart), or a filled shape taller than a cell of text of
+ *  this size (a bar)? Gridlines and shaded cells alone make a table, not a chart. */
+export function holdsChartInk(box: Box, marks: readonly FrameMark[], textSize: number): boolean {
+  return marks.some((mark) => {
+    if (mark.kind === "stroke")
+      return (
+        mark.line !== undefined &&
+        Math.abs(mark.line.x2 - mark.line.x1) > OBLIQUE_PT &&
+        Math.abs(mark.line.y2 - mark.line.y1) > OBLIQUE_PT &&
+        inside(mark, box)
+      );
+    return (
+      mark.kind === "fill" &&
+      subpathBoxes(mark).some((fill) => fill.yMax - fill.yMin > CELL_HEIGHT_EM * textSize && inside(fill, box))
+    );
+  });
 }

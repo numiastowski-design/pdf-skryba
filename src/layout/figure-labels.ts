@@ -16,10 +16,11 @@
  *  - the three rules above: 7 charts of 9 with the teacher's runs, 43 runs more (the titles and legends of 2 charts the
  *    teacher's box stopped short of, and 2 figures the marks did not give: a line chart Word left untagged, 06 p102,
  *    and a flow diagram of an untagged PDF, 49 p8), no table taken.
- * Missed, a written limit: a chart titled with twelve words or more inside its frame (06 p88: the title reads as prose
- * and the figure is refused), and the first chart of 06 p101 (its second is found since the frames of `./figure-frames.ts`).
+ * Missed, a written limit: a chart titled with twelve words or more reads as prose; its frame lets it back in when the
+ * frame holds a chart's ink (`./vector-figures.ts`), not on 06 p88 (horizontal bars).
  * Pure: no PDF, no IR.
  */
+import { CELL_HEIGHT_EM, holdsChartInk } from "./figure-frames";
 import type { Box, FigureMark } from "./vector-figures";
 
 /** A text run as the label rule reads it. */
@@ -36,13 +37,8 @@ export interface LabelRun {
 const PROSE_WORDS = 12;
 /** How far, in the run's size, a prose line stands from the short line it carries. Starting value to calibrate. */
 const PROSE_PITCH_EM = 1.6;
-/** A shaded cell is at most this many times the height of its text. Starting value to calibrate: table cells of 1.2 to
- *  2 em, chart bars of 1.2 em (horizontal) to 20 em (vertical) — a horizontal bar holding its value is missed. */
-const CELL_HEIGHT_EM = 3;
 /** A shape this share of the page or larger is a background, never a cell. */
 const BACKGROUND_SHARE = 0.25;
-/** A stroke slanting more than this on both axes is oblique, the rule's own `OBLIQUE_PT`. */
-const OBLIQUE_PT = 0.5;
 
 const wordsOf = (run: LabelRun): number => run.text.trim().split(/\s+/u).length;
 const centreIn = (run: LabelRun, box: Box): boolean => {
@@ -50,8 +46,6 @@ const centreIn = (run: LabelRun, box: Box): boolean => {
   const y = run.y + 0.28 * run.fontSize;
   return x >= box.xMin && x <= box.xMax && y >= box.yMin && y <= box.yMax;
 };
-const inside = (inner: Box, outer: Box): boolean =>
-  inner.xMin >= outer.xMin && inner.xMax <= outer.xMax && inner.yMin >= outer.yMin && inner.yMax <= outer.yMax;
 
 /** The boxes of the filled shapes, each subpath apart (Word paints a row of cells in one fill), backgrounds left out. */
 function fillBoxesOf(marks: readonly FigureMark[], page: { width: number; height: number }): Box[] {
@@ -73,12 +67,6 @@ function fillBoxesOf(marks: readonly FigureMark[], page: { width: number; height
   );
 }
 
-const isOblique = (mark: FigureMark): boolean =>
-  mark.kind === "stroke" &&
-  mark.line !== undefined &&
-  Math.abs(mark.line.x2 - mark.line.x1) > OBLIQUE_PT &&
-  Math.abs(mark.line.y2 - mark.line.y1) > OBLIQUE_PT;
-
 /** The runs of a page that read as a figure's labels. `tables`: the outer boxes of the tables the page's detector built. */
 export function figureLabels<R extends LabelRun>(
   runs: readonly R[],
@@ -97,14 +85,11 @@ export function figureLabels<R extends LabelRun>(
         other.x < run.x + run.width &&
         run.x < other.x + other.width,
     );
-  const holdsChartInk = (table: Box, run: R): boolean =>
-    marks.some((mark) => isOblique(mark) && inside(mark, table)) ||
-    fills.some((fill) => fill.yMax - fill.yMin > CELL_HEIGHT_EM * run.fontSize && inside(fill, table));
   const labels = new Set<R>();
   for (const run of runs) {
     if (run.isRotated || run.text.trim() === "" || wordsOf(run) >= PROSE_WORDS || isInProse(run)) continue;
     if (fills.some((fill) => fill.yMax - fill.yMin <= CELL_HEIGHT_EM * run.fontSize && centreIn(run, fill))) continue;
-    if (tables.some((table) => centreIn(run, table) && !holdsChartInk(table, run))) continue;
+    if (tables.some((table) => centreIn(run, table) && !holdsChartInk(table, marks, run.fontSize))) continue;
     labels.add(run);
   }
   return labels;

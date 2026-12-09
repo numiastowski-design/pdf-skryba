@@ -69,6 +69,51 @@ describe("findVectorFigures", () => {
     expect(figures[0]!.runs.map((r) => r.text)).toEqual(["Loans by year", "72,547", "48,072", "2019", "2020"]);
   });
 
+  it("inside the chart's own frame, a text that is not a label still belongs to the chart (06 p88, p38, 09/12/2026)", () => {
+    const { runs, marks } = chart();
+    const frame = [
+      rule(130, 280, 310, 280),
+      rule(310, 280, 310, 475),
+      rule(130, 475, 310, 475),
+      rule(130, 280, 130, 475),
+    ];
+    // A chart title of twelve words reads as prose, not as a label.
+    const title = run("To what extent do you agree that the process was fair", 135, 466, { isLabel: false });
+    const figures = findVectorFigures([...runs, title], [...marks, ...frame], PAGE);
+    // Failure value: [] (the title refused the figure, and the chart's labels came out as page text).
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.runs.map((r) => r.text)).toContain(title.text);
+  });
+
+  it("a framed table with shaded rows is no chart: its texts inside the frame still refuse the figure (05a p1)", () => {
+    // Four shaded rows 14 pt high (a cell, not a bar) and a heading label above them.
+    const rows = [bar(80, 505, 430, 14, "#dde4ee"), bar(80, 541, 430, 14, "#dde4ee")];
+    const frame = [rule(78, 501, 517, 501), rule(517, 501, 517, 573), rule(78, 573, 517, 573), rule(78, 501, 78, 573)];
+    const texts = [
+      run("Indicateurs financiers", 80, 583),
+      run("Indicateur", 85, 560, { isLabel: false }),
+      run("2024", 300, 560, { isLabel: false }),
+      run("Chiffre d'affaires", 85, 542, { isLabel: false }),
+      run("7 120", 300, 542, { isLabel: false }),
+    ];
+    // Failure value: one figure, the table and its heading drawn into a picture.
+    expect(findVectorFigures(texts, [...rows, ...frame], PAGE)).toEqual([]);
+  });
+
+  it("a text that is not a label, inside the box but outside any frame, still refuses the figure", () => {
+    const { runs, marks } = chart();
+    const frame = [
+      rule(150, 300, 260, 300),
+      rule(260, 300, 260, 440),
+      rule(150, 440, 260, 440),
+      rule(150, 300, 150, 440),
+    ];
+    // Failure value: one figure, the note drawn into the picture.
+    expect(findVectorFigures([...runs, run("Note", 270, 350, { isLabel: false })], [...marks, ...frame], PAGE)).toEqual(
+      [],
+    );
+  });
+
   it("a chart whose labels the document declares artifacts, with bars around them, is one figure", () => {
     const { runs, marks } = chart();
     const figures = findVectorFigures(runs, marks, PAGE);

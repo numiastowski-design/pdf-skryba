@@ -15,15 +15,21 @@
  *
  * The figures below were measured with the marks; the geometric labels' own measure is in `./figure-labels.ts`.
  *
- * Abstentions (today's output stays): a run that is NOT a label inside the box (real content); a rotated run (its
+ * A CLOSED FRAME bounds the figure its ink touches (`./figure-frames.ts`), and inside a frame that holds a chart's ink
+ * every text is the chart's, label or not (a title of twelve words, labels our table detector took for a table).
+ *
+ * Abstentions (today's output stays): a run that is NOT a label inside the box and outside a chart's frame (real
+ * content); a rotated run (its
  * angle is not known); a picture (a mixed drawing); a mark whose curve was lost, or a fill too large to keep its shapes
  * (`extractor/pdf-visible-marks.ts`); a box over `BACKGROUND_SHARE` of the page; past `MAX_REGION_MARKS` marks.
  *
- * Missed on purpose, a written limit: a diagram drawn on the page without text, and the misses of `./figure-labels.ts`.
+ * Missed on purpose, a written limit: a diagram drawn on the page without text; the misses of `./figure-labels.ts`; a
+ * line chart whose point markers are curves (06 p38, the two lower charts: curves are not drawn again); a horizontal bar
+ * chart, whose bars are as low as shaded cells (06 p88: no chart's ink, so its frame's title still refuses it).
  * Pure: no PDF, no IR. Drawn by `./figure-svg.ts`.
  */
 
-import { closedFrames } from "./figure-frames";
+import { closedFrames, holdsChartInk } from "./figure-frames";
 
 /** A text run as the figures read it. */
 export interface FigureRun {
@@ -92,6 +98,12 @@ const CONCORD_SHARE = 0.2;
 /** A frame at most this many times the area of the ink it holds is the figure's own; a larger one frames a page or a
  *  section. Starting value to calibrate: 1.1 (05 p6) to 1.6 (06 p31) measured. */
 const FRAME_MAX_RATIO = 3;
+/** A figure's box, and the closed frames that bound it (`./figure-frames.ts`). */
+interface Found {
+  box: Box;
+  frames: readonly Box[];
+}
+
 /** Above this share of the page, a box is the page itself. The same value as `pdf-visible-marks.ts#BACKGROUND_SHARE`. */
 const BACKGROUND_SHARE = 0.8;
 /** Bounds against a hostile page: past these, no figure on the page. */
@@ -180,11 +192,21 @@ function inkFigures(marks: readonly FigureMark[], runs: readonly FigureRun[]): B
 }
 
 /** Why a candidate box is not drawn, or `undefined` when it may be. */
-function refusal(box: Box, runs: readonly FigureRun[], marks: readonly FigureMark[], page: Box): string | undefined {
+function refusal(
+  { box, frames }: Found,
+  runs: readonly FigureRun[],
+  marks: readonly FigureMark[],
+  page: Box,
+): string | undefined {
   if (area(box) > BACKGROUND_SHARE * area(page)) return "page";
   for (const run of runs) {
     if (!centreIn(runBox(run), box)) continue;
-    if (!run.isLabel) return "content";
+    // Inside a chart's own frame every text is the chart's (a title of twelve words, the labels of two charts in a table
+    // whose gridlines our detector read: 06 p88, p38). A frame without a chart's ink is a table's (05a p1).
+    const isChartText = frames.some(
+      (frame) => centreIn(runBox(run), frame) && holdsChartInk(frame, marks, run.fontSize),
+    );
+    if (!run.isLabel && !isChartText) return "content";
     if (run.isRotated) return "rotated";
   }
   for (const mark of marks) {
@@ -209,7 +231,7 @@ export function findVectorFigures<R extends FigureRun>(
   );
   if (declared.length === 0 || declared.length > MAX_ARTIFACT_RUNS) return [];
   const drawable = marks.filter((mark) => mark.kind !== "image" && mark.xMax - mark.xMin <= 0.9 * page.width);
-  const found: Box[] = [];
+  const found: Found[] = [];
   const frames = closedFrames(drawable);
   for (const group of groupsOf(declared, runBox, ART_GAP_PT)) {
     const text = union(group.map(runBox));
@@ -226,13 +248,17 @@ export function findVectorFigures<R extends FigureRun>(
     const touched = frames.filter(
       (frame) => confirmed.some((box) => overlap(frame, box) > 0) && area(frame) <= FRAME_MAX_RATIO * inkArea,
     );
-    found.push(union(touched.length > 0 ? [...touched, ...confirmed] : [candidate, ...confirmed]));
+    const box = union(touched.length > 0 ? [...touched, ...confirmed] : [candidate, ...confirmed]);
+    found.push({ box, frames: touched });
   }
   // Boxes that overlap are one figure; a merged box is judged again.
-  const merged = groupsOf(found, (box) => box, 0).map((boxes) => union(boxes));
+  const merged = groupsOf(found, (entry) => entry.box, 0).map((entries) => ({
+    box: union(entries.map((entry) => entry.box)),
+    frames: entries.flatMap((entry) => entry.frames),
+  }));
   return merged
-    .filter((box) => refusal(box, inked, marks, pageBox) === undefined)
-    .map((box) => ({
+    .filter((entry) => refusal(entry, inked, marks, pageBox) === undefined)
+    .map(({ box }) => ({
       box,
       runs: inked.filter((run) => centreIn(runBox(run), box)),
       marks: drawable.filter((mark) => centreIn(mark, box)),
