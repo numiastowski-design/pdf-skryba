@@ -52,6 +52,23 @@ const chart = (): { runs: FigureRun[]; marks: FigureMark[] } => ({
 });
 
 describe("findVectorFigures", () => {
+  it("a chart framed by four rules stops at its frame: short texts chained above it stay out (05 p6, 09/12/2026)", () => {
+    const { runs, marks } = chart();
+    // A table of short texts above the chart, 20 pt apart: the label group chains them down to the chart's title.
+    const table = [run("Loans receivable", 140, 560), run("8,508", 260, 540), run("Five-Year Summary", 140, 500)];
+    const frame = [
+      rule(130, 280, 310, 280),
+      rule(310, 280, 310, 475),
+      rule(130, 475, 310, 475),
+      rule(130, 280, 130, 475),
+    ];
+    const figures = findVectorFigures([...runs, ...table], [...marks, ...frame], PAGE);
+    // Failure value: one figure up to y 570 holding the table, its words drawn into the picture.
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.box.yMax).toBeLessThanOrEqual(476);
+    expect(figures[0]!.runs.map((r) => r.text)).toEqual(["Loans by year", "72,547", "48,072", "2019", "2020"]);
+  });
+
   it("a chart whose labels the document declares artifacts, with bars around them, is one figure", () => {
     const { runs, marks } = chart();
     const figures = findVectorFigures(runs, marks, PAGE);

@@ -23,6 +23,8 @@
  * Pure: no PDF, no IR. Drawn by `./figure-svg.ts`.
  */
 
+import { closedFrames } from "./figure-frames";
+
 /** A text run as the figures read it. */
 export interface FigureRun {
   text: string;
@@ -87,6 +89,9 @@ const MARGIN_SHARE = 0.08;
 /** The share of a candidate the second reading must cover. Measured: real charts 0.21 to 1.0, artifact sections 0 to
  *  0.03 (see the header). */
 const CONCORD_SHARE = 0.2;
+/** A frame at most this many times the area of the ink it holds is the figure's own; a larger one frames a page or a
+ *  section. Starting value to calibrate: 1.1 (05 p6) to 1.6 (06 p31) measured. */
+const FRAME_MAX_RATIO = 3;
 /** Above this share of the page, a box is the page itself. The same value as `pdf-visible-marks.ts#BACKGROUND_SHARE`. */
 const BACKGROUND_SHARE = 0.8;
 /** Bounds against a hostile page: past these, no figure on the page. */
@@ -205,6 +210,7 @@ export function findVectorFigures<R extends FigureRun>(
   if (declared.length === 0 || declared.length > MAX_ARTIFACT_RUNS) return [];
   const drawable = marks.filter((mark) => mark.kind !== "image" && mark.xMax - mark.xMin <= 0.9 * page.width);
   const found: Box[] = [];
+  const frames = closedFrames(drawable);
   for (const group of groupsOf(declared, runBox, ART_GAP_PT)) {
     const text = union(group.map(runBox));
     const ink = drawable.filter((mark) => near(mark, text, INK_NEAR_PT));
@@ -215,7 +221,12 @@ export function findVectorFigures<R extends FigureRun>(
     const confirmed = inkFigures(region, inked).filter((box) => overlap(box, candidate) > 0);
     const covered = confirmed.reduce((sum, box) => sum + overlap(box, candidate), 0);
     if (covered < CONCORD_SHARE * area(candidate)) continue;
-    found.push(union([candidate, ...confirmed]));
+    // A CLOSED FRAME the ink touches bounds the figure (`./figure-frames.ts`): the labels chained beyond it stay text.
+    const inkArea = area(union(confirmed));
+    const touched = frames.filter(
+      (frame) => confirmed.some((box) => overlap(frame, box) > 0) && area(frame) <= FRAME_MAX_RATIO * inkArea,
+    );
+    found.push(union(touched.length > 0 ? [...touched, ...confirmed] : [candidate, ...confirmed]));
   }
   // Boxes that overlap are one figure; a merged box is judged again.
   const merged = groupsOf(found, (box) => box, 0).map((boxes) => union(boxes));

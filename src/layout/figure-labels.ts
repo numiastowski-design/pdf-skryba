@@ -17,7 +17,7 @@
  *    teacher's box stopped short of, and 2 figures the marks did not give: a line chart Word left untagged, 06 p102,
  *    and a flow diagram of an untagged PDF, 49 p8), no table taken.
  * Missed, a written limit: a chart titled with twelve words or more inside its frame (06 p88: the title reads as prose
- * and the figure is refused), and a chart under a table's notes (06 p101).
+ * and the figure is refused), and the first chart of 06 p101 (its second is found since the frames of `./figure-frames.ts`).
  * Pure: no PDF, no IR.
  */
 import type { Box, FigureMark } from "./vector-figures";
