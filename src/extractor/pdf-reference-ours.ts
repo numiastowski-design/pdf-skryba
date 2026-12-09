@@ -69,7 +69,6 @@ function buildReferenceRun(group: readonly GlyphFragment[], pageObjectId: string
   return {
     text: group.map((glyph) => glyph.text).join(""),
     verticalCentre,
-    ...(first.isArtifact === true ? { isArtifact: true as const } : {}),
     ...(mcid !== undefined && pageObjectId !== undefined ? { markedContentId: `${pageObjectId}_mc${mcid}` } : {}),
     ...(isRotated ? { isRotated: true as const } : {}),
   };

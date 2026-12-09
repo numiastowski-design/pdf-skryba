@@ -592,9 +592,8 @@ describe("buildGlyphFragments — what a text run needs from each glyph", () => 
       { operator: "endMarkedContent", operands: null },
       show(g("c")),
     ]);
-    // Trial of 09/12/2026 (branch essai-quadrillage-app): the /Artifact tag is not read, nothing is one.
     expect(frags.map((f) => [f.mcid, f.isArtifact])).toEqual([
-      [7, false],
+      [7, true],
       [7, false],
       [undefined, false],
     ]);
@@ -627,8 +626,7 @@ describe("buildGlyphFragments — the tag of a plain `BMC` (fixture 33, page 6)"
       { operator: "showText", operands: [[{ unicode: "b", width: 500, isSpace: false }]] },
       { operator: "endMarkedContent", operands: null },
     ]);
-    // Trial of 09/12/2026 (branch essai-quadrillage-app): the /Artifact tag is not read, nothing is one.
-    expect(frags.map((f) => f.isArtifact)).toEqual([false, false]);
+    expect(frags.map((f) => f.isArtifact)).toEqual([true, false]);
   });
 });
 

@@ -32,7 +32,10 @@ export function pageVectorFigures(
     y: run.y,
     width: run.width,
     fontSize: run.fontSize,
-    isArtifact: run.isArtifact,
+    // NO DECLARED MARK REACHES THE LAYOUT (trial of 09/12/2026, owner: geometry, style and grid only; the reader still
+    // records `/Artifact` for the development tools, `tools/marker-truth.ts`). With no artifact run, no figure takes a
+    // run: its labels stay page text until our own recognition replaces the mark.
+    isArtifact: false,
     isRotated: run.isRotated,
     isBold: run.weight === "bold",
   }));
@@ -44,9 +47,10 @@ export function pageVectorFigures(
 }
 
 /** Is this run drawn by one of the figures, so out of the page's text? The rule of `findVectorFigures`: an artifact run
- *  whose centre lies in the figure's box. */
+ *  whose centre lies in the figure's box — and no run is one for the layout (see `pageVectorFigures`). */
 export function isDrawnByFigure(figures: readonly PageVectorFigure[], run: PdfTextRun): boolean {
-  if (!run.isArtifact || run.text.trim() === "") return false;
+  const isArtifactForLayout = false;
+  if (!isArtifactForLayout || run.text.trim() === "") return false;
   const x = run.x + run.width / 2;
   const y = run.y + 0.28 * run.fontSize;
   return figures.some(({ box }) => x >= box.xMin && x <= box.xMax && y >= box.yMin && y <= box.yMax);

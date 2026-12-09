@@ -46,9 +46,11 @@ describe("referenceOfGlyphs: la seconde lecture, depuis notre géométrie", () =
     expect(cycles[0]!.markedContentId).toBe("p3R_mc7");
   });
 
-  it("un artefact et un texte tourné sont marqués", () => {
+  // Trial of 09/12/2026 (owner: no mark the PDF declares reaches the app): an artifact is no longer marked for the
+  // letters control; only the reader records it, for the development tools.
+  it("un texte tourné est marqué, un artefact ne l'est plus", () => {
     const [artifact] = buildReferenceTextRuns([glyph("A", 0, { isArtifact: true })], undefined);
-    expect(artifact!.isArtifact).toBe(true);
+    expect(artifact!.isArtifact).toBeUndefined();
     const [rotated] = buildReferenceTextRuns(
       [glyph("R", 0, { matrix: { a: 0, b: 10, c: -10, d: 0, e: 0, f: 0 } })],
       undefined,
