@@ -57,8 +57,39 @@ function withMarkerJoined<T extends PositionedItem>(pieces: T[][]): T[][] {
 
 const startSquare = (piece: readonly PositionedItem[], square: number): number => Math.floor(piece[0]!.x / square);
 
+/** Two lines whose baselines are this close, and whose items do not overlap, are one row of the grid. The value of the
+ *  development tool (`scripts/grid-to-storage.ts#SAME_LINE_PT`). THE TWO POPULATIONS: the labels of a CV's left column
+ *  stand 1.2 to 1.9 pt off the first line of their text (« Mission » 707.5 under 709.4, « remarquables/succès » 603.6
+ *  over 602.4); the reader's own line tolerance (`layout/tolerances.ts#SAME_LINE_PT`, 1 pt) leaves them two lines.
+ *  Starting value to calibrate: the nearest pair of side-by-side lines that are NOT one row is not measured yet. */
+const ROW_PT = 2;
+
+const extentOf = (line: readonly PositionedItem[]): { left: number; right: number } => ({
+  left: Math.min(...line.map((item) => item.x)),
+  right: Math.max(...line.map((item) => item.x + item.width)),
+});
+
+/** The lines, top first, with a line merged into the row before it when its baseline is within `ROW_PT` of that row's
+ *  FIRST line and no item of the two overlaps; a row's items stay left to right. Empty lines are passed over. */
+function rowsOf<T extends PositionedItem>(lines: readonly (readonly T[])[]): T[][] {
+  const rows: { y: number; items: T[] }[] = [];
+  for (const line of lines) {
+    if (line.length === 0) continue;
+    const last = rows[rows.length - 1];
+    if (last !== undefined && Math.abs(last.y - line[0]!.y) <= ROW_PT) {
+      const [a, b] = [extentOf(last.items), extentOf(line)];
+      if (a.right <= b.left || b.right <= a.left) {
+        last.items = [...last.items, ...line].sort((p, q) => p.x - q.x);
+        continue;
+      }
+    }
+    rows.push({ y: line[0]!.y, items: [...line] });
+  }
+  return rows.map((row) => row.items);
+}
+
 /**
- * The sections of some lines, top first, each line's items left to right:
+ * The sections of some lines, top first, each line's items left to right, two lines of one row taken as one (`rowsOf`):
  * 1. a line of two to five pieces opens a section of as many cells;
  * 2. a line of one piece that starts on the square of a cell right of the first, in the section just above, goes on in
  *    that cell (« Formation Graphisme Web » under « 2001 | Formation développement web »);
@@ -69,7 +100,7 @@ export function gridSections<T extends PositionedItem>(
   square = GRID_SQUARE_PT,
 ): GridSection<T>[] {
   const sections: GridSection<T>[] = [];
-  for (const line of lines) {
+  for (const line of rowsOf(lines)) {
     const pieces = withMarkerJoined(piecesOf(line, square));
     if (pieces.length === 0) continue;
     const last = sections[sections.length - 1];
