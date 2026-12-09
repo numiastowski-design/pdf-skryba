@@ -4,38 +4,49 @@
  * which runs they take out of the page's text, and the picture each one becomes (`pdf-page-figures.ts`, an image with its
  * words as alternative text).
  *
- * NOT here: the rule that finds a figure (layout), the drawing (layout), where the picture lands in the page (the image
- * placement of `pdf-image-anchors.ts`, as for any picture).
+ * NO DECLARED MARK REACHES THE LAYOUT (owner, 09/12/2026): a figure's labels are the runs that read as labels by their
+ * geometry (`layout/figure-labels.ts`), never the `/Artifact` marks the reader still records for the development tools
+ * (`tools/marker-truth.ts`). Guard: `declared-markers-door.test.ts`.
+ *
+ * NOT here: the rule that finds a figure (layout), which runs read as labels (layout), the drawing (layout), where the
+ * picture lands in the page (the image placement of `pdf-image-anchors.ts`, as for any picture).
  */
+import { figureLabels } from "../layout/figure-labels";
 import { figureSvg, figureWords } from "../layout/figure-svg";
+import type { TableGrid } from "../layout/geometry";
 import { findVectorFigures, type Box } from "../layout/vector-figures";
 import type { PdfTextRun } from "./pdf-source";
 import type { VisibleMark } from "./pdf-visible-marks";
 
-/** One figure of a page, ready to place: its box, its SVG, its words in reading order. */
+/** One figure of a page, ready to place: its box, its SVG, its words in reading order, and where the runs it draws
+ *  start (`originKey`): the page loop meets COPIES of the reader's runs (re-spaced, linked), which keep their origin. */
 export interface PageVectorFigure {
   box: Box;
   svg: string;
   words: string;
+  drawnOrigins: ReadonlySet<string>;
 }
 
-/** The figures of one page; none when the page has no visible marks kept. */
+/** A run's origin, the key a copy of it shares. */
+const originKey = (run: { x: number; y: number }): string => `${run.x.toFixed(2)}|${run.y.toFixed(2)}`;
+
+/** The figures of one page; none when the page has no visible marks kept. `tables`: the outer boxes of the tables the
+ *  page's detector built, which the label rule reads. */
 export function pageVectorFigures(
   runs: readonly PdfTextRun[],
   marks: readonly VisibleMark[],
   page: { width: number; height: number },
+  tables: readonly Box[] = [],
 ): PageVectorFigure[] {
   if (marks.length === 0) return [];
+  const labels = figureLabels(runs, marks, tables, page);
   const figureRuns = runs.map((run) => ({
     text: run.text,
     x: run.x,
     y: run.y,
     width: run.width,
     fontSize: run.fontSize,
-    // NO DECLARED MARK REACHES THE LAYOUT (trial of 09/12/2026, owner: geometry, style and grid only; the reader still
-    // records `/Artifact` for the development tools, `tools/marker-truth.ts`). With no artifact run, no figure takes a
-    // run: its labels stay page text until our own recognition replaces the mark.
-    isArtifact: false,
+    isLabel: labels.has(run),
     isRotated: run.isRotated,
     isBold: run.weight === "bold",
   }));
@@ -43,17 +54,13 @@ export function pageVectorFigures(
     box: figure.box,
     svg: figureSvg(figure),
     words: figureWords(figure),
+    drawnOrigins: new Set(figure.runs.filter((run) => run.text.trim() !== "").map(originKey)),
   }));
 }
 
-/** Is this run drawn by one of the figures, so out of the page's text? The rule of `findVectorFigures`: an artifact run
- *  whose centre lies in the figure's box — and no run is one for the layout (see `pageVectorFigures`). */
+/** Is this run drawn by one of the figures, so out of the page's text? */
 export function isDrawnByFigure(figures: readonly PageVectorFigure[], run: PdfTextRun): boolean {
-  const isArtifactForLayout = false;
-  if (!isArtifactForLayout || run.text.trim() === "") return false;
-  const x = run.x + run.width / 2;
-  const y = run.y + 0.28 * run.fontSize;
-  return figures.some(({ box }) => x >= box.xMin && x <= box.xMax && y >= box.yMin && y <= box.yMax);
+  return run.text.trim() !== "" && figures.some((figure) => figure.drawnOrigins.has(originKey(run)));
 }
 
 /** The page's runs less those its figures draw. The same array when no figure takes any. */
@@ -63,4 +70,17 @@ export function withoutFigureRuns(
 ): readonly PdfTextRun[] {
   if (figures === undefined || figures.length === 0) return runs;
   return runs.filter((run) => !isDrawnByFigure(figures, run));
+}
+
+/** The outer boxes of the tables the page's detector built (`PageTableGrid`), for the label rule. */
+export function tableBoxesOf(entry: { grid?: TableGrid; regions?: readonly { grid: TableGrid }[] } | undefined): Box[] {
+  const grids = entry?.regions?.map((region) => region.grid) ?? (entry?.grid === undefined ? [] : [entry.grid]);
+  return grids
+    .filter((grid) => grid.colBoundaries.length > 0 && grid.rowBoundaries.length > 0)
+    .map((grid) => ({
+      xMin: Math.min(...grid.colBoundaries),
+      xMax: Math.max(...grid.colBoundaries),
+      yMin: Math.min(...grid.rowBoundaries),
+      yMax: Math.max(...grid.rowBoundaries),
+    }));
 }

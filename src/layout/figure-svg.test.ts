@@ -7,18 +7,18 @@ import type { VectorFigure } from "./vector-figures";
 const figure = (): VectorFigure => ({
   box: { xMin: 100, xMax: 300, yMin: 200, yMax: 400 },
   runs: [
-    { text: "2020", x: 210, y: 210, width: 20, fontSize: 10, isArtifact: true, isRotated: false },
+    { text: "2020", x: 210, y: 210, width: 20, fontSize: 10, isLabel: true, isRotated: false },
     {
       text: "Title & <more>",
       x: 120,
       y: 380,
       width: 80,
       fontSize: 12,
-      isArtifact: true,
+      isLabel: true,
       isRotated: false,
       isBold: true,
     },
-    { text: "2019", x: 150, y: 210.4, width: 20, fontSize: 10, isArtifact: true, isRotated: false },
+    { text: "2019", x: 150, y: 210.4, width: 20, fontSize: 10, isLabel: true, isRotated: false },
   ],
   marks: [
     {

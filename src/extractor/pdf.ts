@@ -79,7 +79,7 @@ export { interleaveRegions } from "./pdf-region-order";
 export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 
 import { imageLossOf, type ImageLoss } from "./pdf-image-loss";
-import { pageVectorFigures, withoutFigureRuns, type PageVectorFigure } from "./pdf-vector-figures";
+import { pageVectorFigures, tableBoxesOf, withoutFigureRuns, type PageVectorFigure } from "./pdf-vector-figures";
 
 /** ONE `pdf-image-unread` notice for the images lost on the pages kept as digital, or none. `replaced`: the pages whose
  *  digital blocks another reading replaced: their images were never to be published, so their losses are not losses. */
@@ -250,7 +250,8 @@ const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: Extractio
   const trimByPage = new Map<number, MarkBox>();
   const figuresByPage = new Map<number, PageVectorFigure[]>();
   source.pages.forEach((page, pageIndex) => {
-    const figures = pageVectorFigures(page.runs, signals.visibleByPage.get(pageIndex) ?? [], page);
+    const marks = signals.visibleByPage.get(pageIndex) ?? [];
+    const figures = pageVectorFigures(page.runs, marks, page, tableBoxesOf(gridByPage.get(pageIndex)));
     if (figures.length > 0) figuresByPage.set(pageIndex, figures);
     const bullets = drawnBulletCandidates(signals.visibleByPage.get(pageIndex) ?? []);
     if (bullets.length > 0) bulletsByPage.set(pageIndex, bullets);
@@ -537,18 +538,16 @@ const withBandsFallen = (pages: readonly (readonly IRBlock[])[]): IRBlock[][] =>
 const letterReference = (
   source: PdfSource,
   tableBandsByPage: ReadonlyMap<number, readonly { top: number; bottom: number }[]>,
-): PdfExtractResult["textSource"]["reference"] => {
-  return {
-    pages: source.pages.map((page) => page.reference ?? []),
-    ...(tableBandsByPage.size > 0
-      ? {
-          tableBandsByPage: new Map(
-            [...tableBandsByPage].map(([page, bands]) => [page, bands.map((band) => ({ ...band }))]),
-          ),
-        }
-      : {}),
-  };
-};
+): PdfExtractResult["textSource"]["reference"] => ({
+  pages: source.pages.map((page) => page.reference ?? []),
+  ...(tableBandsByPage.size > 0
+    ? {
+        tableBandsByPage: new Map(
+          [...tableBandsByPage].map(([page, bands]) => [page, bands.map((band) => ({ ...band }))]),
+        ),
+      }
+    : {}),
+});
 
 /** A text run reduced to its text and geometry, for the text source. */
 const toTextSourceRun = (run: PdfTextRun): TextSourceRun => ({

@@ -2,9 +2,9 @@
  * The VECTOR FIGURES of a page (a chart, a diagram drawn with shapes), found by two readings that must agree (decided
  * 08/12/2026, family C of the 52-page review: a chart's labels came out as a table):
  *
- * 1. **What the document declares.** Word tags every word of a chart it draws `/Artifact` (ISO 32000-1 §14.8.2.2): title,
- *    axis, values, legend. The artifact runs away from the page's head and foot (running heads are artifacts too) are
- *    grouped by nearness; a group, with the ink painted around it, is a candidate.
+ * 1. **What reads as labels.** The runs that read as a figure's labels by their geometry (`./figure-labels.ts`; until
+ *    09/12/2026, Word's `/Artifact` marks, ISO 32000-1 §14.8.2.2, which the owner took out of the product that day) away
+ *    from the page's head and foot are grouped by nearness; a group, with the ink painted around it, is a candidate.
  * 2. **What the eye sees.** In the same place, the painted marks grouped by touch: a group is a figure's ink when it
  *    holds `MIN_SOLID` solid shapes (bars, areas, not rules) or `MIN_OBLIQUE` oblique strokes (the lines of a line chart).
  *
@@ -13,12 +13,14 @@
  * `/Artifact`; a page foot); reading 2 alone gave 298 on 203 pages, mostly tables with shaded cells (3 real in 16). Their
  * agreement: 32 figures at a coverage of 0.21 to 1.0, the Canva pages at 0 to 0.03.
  *
- * Abstentions (today's output stays): a run NOT declared an artifact inside the box (real content); a rotated run (its
+ * The figures below were measured with the marks; the geometric labels' own measure is in `./figure-labels.ts`.
+ *
+ * Abstentions (today's output stays): a run that is NOT a label inside the box (real content); a rotated run (its
  * angle is not known); a picture (a mixed drawing); a mark whose curve was lost, or a fill too large to keep its shapes
  * (`extractor/pdf-visible-marks.ts`); a box over `BACKGROUND_SHARE` of the page; past `MAX_REGION_MARKS` marks.
  *
- * Missed on purpose, a written limit: a chart whose words the document does not tag (a PDF not made by Word, report 49
- * p10), and a diagram drawn on the page without text. Pure: no PDF, no IR. Drawn by `./figure-svg.ts`.
+ * Missed on purpose, a written limit: a diagram drawn on the page without text, and the misses of `./figure-labels.ts`.
+ * Pure: no PDF, no IR. Drawn by `./figure-svg.ts`.
  */
 
 /** A text run as the figures read it. */
@@ -28,7 +30,7 @@ export interface FigureRun {
   y: number;
   width: number;
   fontSize: number;
-  isArtifact: boolean;
+  isLabel: boolean;
   isRotated: boolean;
   isBold?: boolean;
 }
@@ -177,7 +179,7 @@ function refusal(box: Box, runs: readonly FigureRun[], marks: readonly FigureMar
   if (area(box) > BACKGROUND_SHARE * area(page)) return "page";
   for (const run of runs) {
     if (!centreIn(runBox(run), box)) continue;
-    if (!run.isArtifact) return "content";
+    if (!run.isLabel) return "content";
     if (run.isRotated) return "rotated";
   }
   for (const mark of marks) {
@@ -198,10 +200,7 @@ export function findVectorFigures<R extends FigureRun>(
   const pageBox = { xMin: 0, xMax: page.width, yMin: 0, yMax: page.height };
   const declared = inked.filter(
     (run) =>
-      run.isArtifact &&
-      !run.isRotated &&
-      run.y > MARGIN_SHARE * page.height &&
-      run.y < (1 - MARGIN_SHARE) * page.height,
+      run.isLabel && !run.isRotated && run.y > MARGIN_SHARE * page.height && run.y < (1 - MARGIN_SHARE) * page.height,
   );
   if (declared.length === 0 || declared.length > MAX_ARTIFACT_RUNS) return [];
   const drawable = marks.filter((mark) => mark.kind !== "image" && mark.xMax - mark.xMin <= 0.9 * page.width);

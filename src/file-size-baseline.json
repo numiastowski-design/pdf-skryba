@@ -8,6 +8,6 @@
   "extractor/pdf-paragraphs.ts": 445,
   "extractor/pdf-source.ts": 701,
   "extractor/pdf-table-detector.ts": 730,
-  "extractor/pdf.ts": 562,
+  "extractor/pdf.ts": 561,
   "layout/page-furniture.ts": 460
 }

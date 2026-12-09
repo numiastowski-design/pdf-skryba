@@ -11,7 +11,7 @@ const run = (text: string, x: number, y: number, extra: Partial<FigureRun> = {})
   y,
   width: text.length * 5,
   fontSize: 10,
-  isArtifact: true,
+  isLabel: true,
   isRotated: false,
   ...extra,
 });
@@ -66,7 +66,7 @@ describe("findVectorFigures", () => {
   it("a run the document does NOT declare an artifact inside the box: no figure, the text stays text", () => {
     const { runs, marks } = chart();
     // Failure value: one figure, and real content drawn into a picture.
-    expect(findVectorFigures([...runs, run("Note", 200, 350, { isArtifact: false })], marks, PAGE)).toEqual([]);
+    expect(findVectorFigures([...runs, run("Note", 200, 350, { isLabel: false })], marks, PAGE)).toEqual([]);
   });
 
   it("artifact text with no bars near it (a page title, a section a producer tags artifact): no figure", () => {
