@@ -74,6 +74,7 @@ import {
   type VisibleMark,
 } from "./pdf-visible-marks";
 import { foldGridShadingEdges } from "../layout/shading-edges";
+import { withoutUnderlines } from "../layout/underlines";
 import { mergeDoubledBoundaries } from "../layout/straddled-boundaries";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
@@ -922,8 +923,7 @@ function withMergedDoubledRails(
     const inExtent = fragmentsInRowExtent(grid, flatFragments);
     const fragmentCenters = inExtent.map((fragment) => fragment.x + fragment.width / 2);
     // The text PASSES OVER the pair: a fragment starts before its lower boundary and ends after the upper one.
-    const crosses = (low: number, high: number): boolean =>
-      inExtent.some((fragment) => fragment.x < low && fragment.x + fragment.width > high);
+    const crosses = (low: number, high: number) => inExtent.some((f) => f.x < low && f.x + f.width > high);
     const merged = mergeDoubledBoundaries(columns, fragmentCenters, DOUBLED_RAIL_MAX_GAP_PT, crosses);
     return { ...grid, colBoundaries: foldGridShadingEdges({ ...grid, colBoundaries: merged }, lines, fragmentCenters) };
   });
@@ -1047,7 +1047,7 @@ export async function detectPdfPageSignals(
     // paragraphs and images in reading order, all words kept. A page left with no region records `no-grid` and must NOT
     // fall to the alignment path. Tried and set aside: a page-wide « non-axis edge of a few points » rule, whose populations
     // overlap real tables. Known leftover: a lone box (1x1) stays a one-cell table. A curve gives no edge at all.
-    const gridLines = removeImageFrames(classified, imageBoxes);
+    const gridLines = removeImageFrames(withoutUnderlines(classified, allFragments), imageBoxes);
     const allVectorGrids = withMergedDoubledRails(buildGridsFromVectorLines(gridLines), fragmentsByLine, gridLines);
     const vectorGrids = allVectorGrids.filter((grid) => !isBoxesInVoidsRegion(grid, boxes));
     if (allVectorGrids.length > 0 && vectorGrids.length === 0) {
