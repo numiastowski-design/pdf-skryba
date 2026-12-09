@@ -67,6 +67,8 @@ export interface MarkState {
   isFillUnknown: boolean;
   fillAlpha: number;
   strokeAlpha: number;
+  /** The stroke's line width in user space (§8.4.3.2); absent, a hairline. */
+  lineWidth?: number;
 }
 
 const isFiniteBox = (box: MarkBox): boolean =>
@@ -160,6 +162,19 @@ export function segmentInClip(segment: LineSegment, clip: MarkBox | undefined): 
  *  caller's cap: a path of 200 000 points is ONE operator). */
 function strokeMarks(path: PdfPathOperand, state: MarkState, limit: number): VisibleMark[] {
   const marks: VisibleMark[] = [];
+  // A stroke paints half its width on each side of its path: a side lying just outside the clip still shows its inner
+  // half. Word clips a chart 0.03 pt inside its frame's top side, which was dropped (06 p100, 09/12/2026).
+  const { a, b, c, d } = state.matrix;
+  const half = ((state.lineWidth ?? 0) * Math.sqrt(Math.abs(a * d - b * c))) / 2;
+  const clip =
+    state.clip === undefined || half === 0 || state.clip.xMin > state.clip.xMax || state.clip.yMin > state.clip.yMax
+      ? state.clip
+      : {
+          xMin: state.clip.xMin - half,
+          xMax: state.clip.xMax + half,
+          yMin: state.clip.yMin - half,
+          yMax: state.clip.yMax + half,
+        };
   for (const subpath of path.subpaths) {
     for (let index = 1; index < subpath.length && marks.length < limit; index += 1) {
       const from = applyMatrix(state.matrix, subpath[index - 1]!.x, subpath[index - 1]!.y);
@@ -171,7 +186,7 @@ function strokeMarks(path: PdfPathOperand, state: MarkState, limit: number): Vis
           yMin: Math.min(from.y, to.y),
           yMax: Math.max(from.y, to.y),
         },
-        state.clip,
+        clip,
       );
       if (side !== undefined)
         marks.push({ ...side, kind: "stroke", line: { x1: from.x, y1: from.y, x2: to.x, y2: to.y } });

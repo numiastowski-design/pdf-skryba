@@ -147,6 +147,43 @@ describe("walkPage: visible marks after the code review (04/12/2026)", () => {
   });
 });
 
+describe("walkPage: a stroke on its clip's edge (09/12/2026, 06 p100)", () => {
+  const lineWidth = (width: number): Op => ({ operator: "setLineWidth", operands: [width] });
+  // A Word chart frame: its rectangle's top at y 350.67, the chart's clip stopping at y 350.64. A renderer paints the
+  // half of the 0.75-pt line inside the clip; the top side was dropped and the frame read with three sides.
+  it("keeps a side lying outside the clip by less than half the line width", () => {
+    const marks = visibleOf([
+      path("endPath", 100, 100, 400, 250.64, true),
+      lineWidth(0.75),
+      path("stroke", 141.75, 138.42, 327.35, 212.25),
+    ]);
+    // Failure value: three sides, the top one missing.
+    expect(marks).toHaveLength(4);
+    expect(marks).toContainEqual(["stroke", 142, 351, 469, 351]);
+  });
+
+  it("a clip that hides everything still hides a thick stroke", () => {
+    // Two clips that do not meet leave an empty clip at the corner (300, 300) (`narrowClip`); grown by a 4-pt half width
+    // it would show the stroke beside that corner again.
+    const marks = visibleOf([
+      path("endPath", 0, 0, 100, 100, true),
+      path("endPath", 300, 300, 100, 100, true),
+      lineWidth(8),
+      path("stroke", 300, 290, 50, 50),
+    ]);
+    expect(marks).toEqual([]);
+  });
+
+  it("drops a side lying outside the clip by more than half the line width", () => {
+    const marks = visibleOf([
+      path("endPath", 100, 100, 400, 250.64, true),
+      lineWidth(0.75),
+      path("stroke", 141.75, 138.42, 327.35, 213.25),
+    ]);
+    expect(marks).toHaveLength(3);
+  });
+});
+
 describe("walkPage: what a figure needs to be drawn again (08/12/2026)", () => {
   const marksOf = (ops: Op[]) => walkPage(ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];
 
