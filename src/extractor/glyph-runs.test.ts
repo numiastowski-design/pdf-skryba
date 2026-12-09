@@ -86,8 +86,9 @@ describe("glyphRuns — where a run closes", () => {
       show("ab"),
       ET,
     ]);
+    // Trial of 09/12/2026 (branch essai-quadrillage-app): the /Artifact tag is not read, nothing is one.
     expect(runs.map((r) => [r.text, r.isArtifact])).toEqual([
-      ["12", true],
+      ["12", false],
       ["ab", false],
     ]);
   });

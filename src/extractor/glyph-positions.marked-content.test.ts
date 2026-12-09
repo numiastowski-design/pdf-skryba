@@ -84,8 +84,9 @@ describe("readGlyphs with nested marked content", () => {
       { operator: "endMarkedContent", operands: null },
       ...show(),
     ];
+    // Trial of 09/12/2026 (branch essai-quadrillage-app): the /Artifact tag is not read, nothing is one.
     expect(buildGlyphFragments(ops).map((g) => [g.mcid, g.isArtifact])).toEqual([
-      [4, true],
+      [4, false],
       [4, false],
       [undefined, false],
     ]);

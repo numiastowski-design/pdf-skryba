@@ -398,8 +398,9 @@ describe("walkPage: the OCR layer verdict", () => {
       { operator: "endMarkedContent", operands: null },
       { operator: "paintImageXObject", operands: ["out"] },
     ];
+    // Trial of 09/12/2026 (branch essai-quadrillage-app): the /Artifact tag is not read, nothing is one.
     expect(walk(ops).imageBoxes.map((b) => [b.name, b.isArtifact])).toEqual([
-      ["in", true],
+      ["in", false],
       ["span", false],
       ["out", false],
     ]);

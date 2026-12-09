@@ -1,5 +1,5 @@
 {
-  "extractor/glyph-positions.ts": 654,
+  "extractor/glyph-positions.ts": 650,
   "extractor/pdf-image-anchors.ts": 730,
   "extractor/pdf-objects/document.ts": 518,
   "extractor/pdf-objects/parse.ts": 487,
@@ -8,6 +8,6 @@
   "extractor/pdf-paragraphs.ts": 445,
   "extractor/pdf-source.ts": 701,
   "extractor/pdf-table-detector.ts": 730,
-  "extractor/pdf.ts": 584,
+  "extractor/pdf.ts": 562,
   "layout/page-furniture.ts": 460
 }

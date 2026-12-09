@@ -701,16 +701,13 @@ function applyMarkedContentOperator(
   }
 }
 
-/** Opens one marked-content level: its `/MCID`, and whether its tag is `/Artifact`. */
+/** Opens one marked-content level: its `/MCID`. Its tag is NOT read (trial of 09/12/2026, branch
+ *  `essai-quadrillage-app`; owner: nothing the PDF declares, geometry, style and grid only): no glyph is an `/Artifact`
+ *  any more, whatever the producer wrote. */
 function enterMarkedContent(args: unknown, walk: GlyphWalk): void {
-  // `BDC`: [tag, MCID or null], the tag already a string; `BMC`: [tag] with the tag still a name object `{ name }`
-  // (a producer may tag its footer with `BMC`).
+  // `BDC`: [tag, MCID or null]; `BMC`: [tag].
   const list = Array.isArray(args) ? (args as unknown[]) : [];
-  const tag = typeof list[0] === "string" ? list[0] : (list[0] as { name?: unknown } | null | undefined)?.name;
-  walk.markedContent.push(
-    typeof list[1] === "number" && Number.isInteger(list[1]) ? list[1] : undefined,
-    tag === "Artifact",
-  );
+  walk.markedContent.push(typeof list[1] === "number" && Number.isInteger(list[1]) ? list[1] : undefined, false);
   walk.section += 1;
 }
 

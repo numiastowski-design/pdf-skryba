@@ -35,10 +35,11 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
       595,
       842,
     );
+    // Trial of 09/12/2026 (branch essai-quadrillage-app): the /Artifact tag is not read, nothing is one.
     expect(imageBoxes.map((b) => [b.name, b.isArtifact])).toEqual([
       ["before", false],
-      ["inside", true],
-      ["still-inside", true],
+      ["inside", false],
+      ["still-inside", false],
       ["after", false],
     ]);
   });
@@ -49,12 +50,14 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
       595,
       842,
     );
-    expect(imageBoxes.map((b) => b.isArtifact)).toEqual([true, false]);
+    // Trial of 09/12/2026 (branch essai-quadrillage-app): the /Artifact tag is not read, nothing is one.
+    expect(imageBoxes.map((b) => b.isArtifact)).toEqual([false, false]);
   });
 
   it("an unbalanced extra endMarkedContent does not break the count", () => {
     const { imageBoxes } = walkPage([emc, bmc("Artifact"), image("a"), emc, emc, image("b")], 595, 842);
-    expect(imageBoxes.map((b) => b.isArtifact)).toEqual([true, false]);
+    // Trial of 09/12/2026 (branch essai-quadrillage-app): the /Artifact tag is not read, nothing is one.
+    expect(imageBoxes.map((b) => b.isArtifact)).toEqual([false, false]);
   });
 
   // No wall clock: a scan of the marked-content stack is observed through the array methods that would do it.
@@ -81,7 +84,8 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
 
   it("deep nesting with the Artifact at the bottom still flags every image", () => {
     const ops = [bmc("Artifact"), ...Array.from({ length: 100_000 }, () => bmc("Span")), image("deep")];
-    expect(walkPage(ops, 595, 842).imageBoxes.map((b) => b.isArtifact)).toEqual([true]);
+    // Trial of 09/12/2026 (branch essai-quadrillage-app): the /Artifact tag is not read, nothing is one.
+    expect(walkPage(ops, 595, 842).imageBoxes.map((b) => b.isArtifact)).toEqual([false]);
   });
 });
 

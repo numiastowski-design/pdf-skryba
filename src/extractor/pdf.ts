@@ -66,7 +66,6 @@ import type { DeclaredZone } from "./pdf-bands";
 import { pageColumnCut, type ColumnCut } from "./pdf-column-cut";
 import { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";
 import { documentZones } from "./pdf-row-zones";
-import { declaredRanks } from "./pdf-reading-order";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
 
 /** The PDF path is read from `./pdf`: tests and neighbours already import these
@@ -319,23 +318,10 @@ const prepareImages = async (
   return { blockImagesAll, readEmbedded, store, storeForPage, pagesOfImage, encodeBudget: createEncodeBudget() };
 };
 
-/**
- * THE READING ORDER THAT THE DOCUMENT DECLARES, page by page (the logical structure order of a tagged PDF, ISO 32000-1
- * §14.8.2.3). The ranks are set on the reader's own runs, and found again through `originalOf`: a re-spaced run is a COPY,
- * and its copy is not in the table. Nothing here invents a fallback — a page without a usable structure tree has no rank,
- * and its reading stays geometric.
- */
-const declaredRankFor = (source: PdfSource, originalOf: ReadonlyMap<PositionedItem, PdfTextRun>) =>
-  source.pages.map((page) => {
-    const ranks = declaredRanks(page);
-    if (ranks === undefined) return undefined;
-    const byRun = new Map<PdfTextRun, number>();
-    page.runs.forEach((run, index) => {
-      const rank = ranks[index];
-      if (rank !== undefined) byRun.set(run, rank);
-    });
-    return (item: PdfTextRun): number | undefined => byRun.get(originalOf.get(item) ?? item);
-  });
+// NO READING ORDER DECLARED BY THE DOCUMENT (trial of 09/12/2026, branch `essai-quadrillage-app`; owner: « rien garder
+// des infos word ou autre, tout de géométrie, éléments de style et grille »). The structure tree of a tagged PDF (ISO
+// 32000-1 §14.8.2.3) is still read by `pdf-source.ts`, but neither the page layout nor the letters control follows it:
+// every page is read on its geometry. A Word CV declared its left column before its right one, and was published so.
 
 /** Everything the page loop reads of the document, decided before the first page is laid out. */
 interface DocumentRead {
@@ -349,7 +335,6 @@ interface DocumentRead {
   readonly bandsByPage: ReturnType<typeof computeGridBand>[][];
   readonly scale: DocumentScale;
   readonly images: DocumentImages;
-  readonly declaredRankByPage: ReturnType<typeof declaredRankFor>;
   /** The boxed blocks of a column: flat (the default) or one of the two variants in option (`pdf-framed-blocks.ts`). */
   readonly framed: FramedBlocks;
   /** What a band of N ≥ 2 columns becomes: one table of one row × N cells, or one row per rank of numbered
@@ -489,7 +474,7 @@ const reportPagePlans = (
 
 /** Each page down the stage list (`pdf-page-stages.ts`), in page order. */
 const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
-  const { items, glyphsByPage, sourceRun, detected, bandsByPage, scale, source, declaredRankByPage } = doc;
+  const { items, glyphsByPage, sourceRun, detected, bandsByPage, scale, source } = doc;
   const pages: IRBlock[][] = [];
   const scannedPageIndices: number[] = [];
   const deliberateRemovals: string[] = [];
@@ -516,7 +501,6 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
       regions: detected.gridByPage.get(pageIndex)?.regions,
       headingLevelOf,
       isSmallSize,
-      declaredRank: declaredRankByPage[pageIndex],
       layout: pageLayoutReader(doc, pageIndex, pageItems, lostImageCounts, pagePlans),
     });
     if (outcome.isScanned) scannedPageIndices.push(pageIndex);
@@ -547,22 +531,15 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
 const withBandsFallen = (pages: readonly (readonly IRBlock[])[]): IRBlock[][] =>
   pages.map((blocks) => foldLayeredHeaders(blocks));
 
-/** The text cycles of every page for a letters control, the structure-tree order of the pages published in it
- *  (`declaredRanks`: the tree accounts for all the page's content text), and the pages the table stage laid out, with
- *  the bands of their rendered tables. A page laid by the table stage keeps its own interleaving: the control judges the
- *  order of its prose outside the bands. */
+/** The text cycles of every page for a letters control, and the pages the table stage laid out, with the bands of their
+ *  rendered tables. A page laid by the table stage keeps its own interleaving: the control judges the order of its prose
+ *  outside the bands. No structure-tree order (trial of 09/12/2026): the control judges the geometry's, as the layout. */
 const letterReference = (
   source: PdfSource,
   tableBandsByPage: ReadonlyMap<number, readonly { top: number; bottom: number }[]>,
 ): PdfExtractResult["textSource"]["reference"] => {
-  const structureOrderByPage = new Map<number, string[]>();
-  source.pages.forEach((page, index) => {
-    if (page.declaredOrder !== undefined && declaredRanks(page) !== undefined)
-      structureOrderByPage.set(index, [...page.declaredOrder]);
-  });
   return {
     pages: source.pages.map((page) => page.reference ?? []),
-    ...(structureOrderByPage.size > 0 ? { structureOrderByPage } : {}),
     ...(tableBandsByPage.size > 0
       ? {
           tableBandsByPage: new Map(
@@ -750,7 +727,6 @@ export const extractPdf = async (
     { fillsByPage: detected.signals.filledByPage, evidence: opts?.columns ?? "gutter" },
   );
   const images = await prepareImages(source.document, readItems, detected.signals, cost);
-  const declaredRankByPage = declaredRankFor(source, originalOf);
 
   const doc: DocumentRead = {
     source,
@@ -762,7 +738,6 @@ export const extractPdf = async (
     bandsByPage,
     scale,
     images,
-    declaredRankByPage,
     framed: opts?.framed ?? DEFAULT_FRAMED_BLOCKS,
     bandLayout: opts?.bands ?? DEFAULT_BAND_LAYOUT,
   };

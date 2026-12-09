@@ -397,7 +397,8 @@ function applyMarkedContentOp(
     walker.layers.leave();
     return;
   }
-  const isArtifact = Array.isArray(args) && args[0] === "Artifact";
+  // The `/Artifact` tag is not read (trial of 09/12/2026, `glyph-positions.ts#enterMarkedContent`): nothing is one.
+  const isArtifact = false;
   walker.markedIsArtifact.push(isArtifact);
   if (isArtifact) walker.artifactDepth += 1;
   walker.layers.enter(op, args, isLayerVisible);
