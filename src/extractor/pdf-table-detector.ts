@@ -73,6 +73,7 @@ import {
   type MarkBox,
   type VisibleMark,
 } from "./pdf-visible-marks";
+import { foldGridShadingEdges } from "../layout/shading-edges";
 import { mergeDoubledBoundaries } from "../layout/straddled-boundaries";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
@@ -899,33 +900,32 @@ function classifyImages(
 }
 
 /** The vector grids with the doubled edge of each thick rail merged into ONE column boundary
- *  (`straddled-boundaries.ts`); rows are not touched. The guard reads what the geometry reads: rotated runs stay out of
+ *  (`straddled-boundaries.ts`), then Word's shading edges folded onto their rule (`shading-edges.ts`); rows are not touched. The guard reads what the geometry reads: rotated runs stay out of
  *  `fragmentsByLine` (their boxes are false), and only the fragments inside a grid's row extent can veto a merge — prose
  *  elsewhere on the page says nothing about the grid's rails (same scoping as `gridHoldsItsContent`). Centres are built
  *  per grid, only when one exists. */
-function withMergedDoubledRails(grids: readonly TableGrid[], fragmentsByLine: readonly Fragment[][]): TableGrid[] {
+function withMergedDoubledRails(
+  grids: readonly TableGrid[],
+  fragmentsByLine: readonly Fragment[][],
+  lines: readonly ClassifiedLine[],
+): TableGrid[] {
   let flatFragments: readonly Fragment[] | undefined;
   return grids.map((grid) => {
     const columns = grid.colBoundaries;
     // Short-circuit: no pair of consecutive boundaries within `MAX_NARROW_COLUMN_LOOK_PT` means nothing to merge and no
     // centres to build. The bound is that of the LOOK, not of the merge: a CROSSED pair collapses beyond
     // `DOUBLED_RAIL_MAX_GAP_PT`, so it still has to be looked at.
-    if (
-      !columns.some(
-        (boundary, index) => index > 0 && Math.abs(boundary - columns[index - 1]!) <= MAX_NARROW_COLUMN_LOOK_PT,
-      )
-    )
-      return grid;
+    const isNarrow = (boundary: number, at: number) =>
+      at > 0 && Math.abs(boundary - columns[at - 1]!) <= MAX_NARROW_COLUMN_LOOK_PT;
+    if (!columns.some(isNarrow)) return grid;
     flatFragments ??= fragmentsByLine.flat();
     const inExtent = fragmentsInRowExtent(grid, flatFragments);
     const fragmentCenters = inExtent.map((fragment) => fragment.x + fragment.width / 2);
     // The text PASSES OVER the pair: a fragment starts before its lower boundary and ends after the upper one.
     const crosses = (low: number, high: number): boolean =>
       inExtent.some((fragment) => fragment.x < low && fragment.x + fragment.width > high);
-    return {
-      ...grid,
-      colBoundaries: mergeDoubledBoundaries(columns, fragmentCenters, DOUBLED_RAIL_MAX_GAP_PT, crosses),
-    };
+    const merged = mergeDoubledBoundaries(columns, fragmentCenters, DOUBLED_RAIL_MAX_GAP_PT, crosses);
+    return { ...grid, colBoundaries: foldGridShadingEdges({ ...grid, colBoundaries: merged }, lines, fragmentCenters) };
   });
 }
 
@@ -1048,7 +1048,7 @@ export async function detectPdfPageSignals(
     // fall to the alignment path. Tried and set aside: a page-wide « non-axis edge of a few points » rule, whose populations
     // overlap real tables. Known leftover: a lone box (1x1) stays a one-cell table. A curve gives no edge at all.
     const gridLines = removeImageFrames(classified, imageBoxes);
-    const allVectorGrids = withMergedDoubledRails(buildGridsFromVectorLines(gridLines), fragmentsByLine);
+    const allVectorGrids = withMergedDoubledRails(buildGridsFromVectorLines(gridLines), fragmentsByLine, gridLines);
     const vectorGrids = allVectorGrids.filter((grid) => !isBoxesInVoidsRegion(grid, boxes));
     if (allVectorGrids.length > 0 && vectorGrids.length === 0) {
       grids.push({ pageIndex, origin: "no-grid" });
