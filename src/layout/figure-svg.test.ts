@@ -78,4 +78,21 @@ describe("figureWords", () => {
     // Failure value: « 2020 2019 » (the page's drawing order).
     expect(figureWords(figure())).toBe("Title & <more> 2019 2020");
   });
+
+  it("glues runs that touch on a line, spaces runs set apart (17 p6, 09/12/2026)", () => {
+    // Failure value: « ( en millions $ ) », one space between every run.
+    const at = (text: string, x: number, width: number) => ({
+      text,
+      x,
+      y: 376,
+      width,
+      fontSize: 11,
+      isLabel: true,
+      isRotated: false,
+    });
+    const runs = [at("(", 150, 3.7), at("en millions $", 153.71, 62), at(")", 215.75, 3.7), at("2024", 260, 20)];
+    expect(figureWords({ ...figure(), runs })).toBe("(en millions $) 2024");
+    // A run ending in its own space touches the next one by its width: the space it carries stays.
+    expect(figureWords({ ...figure(), runs: [at("Very ", 100, 28), at("Likely", 128, 30)] })).toBe("Very Likely");
+  });
 });

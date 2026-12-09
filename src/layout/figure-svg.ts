@@ -79,7 +79,25 @@ export function figureSvg(figure: VectorFigure): string {
   ].join("");
 }
 
-/** The figure's words in reading order: lines top to bottom, runs left to right on a line, one space between. */
+/** Two runs of a line closer than this share of the font size touch: no space between them (a bracket and its word,
+ *  « million » and its « s », 0.01 to 0.04 pt apart on 17 p6). Starting value to calibrate: a space is about 0.25 em. */
+const TOUCH_SHARE = 0.1;
+
+/** A line's runs left to right, glued where they touch, one space where they stand apart. */
+const lineText = (line: readonly FigureRun[]): string =>
+  [...line]
+    .sort((a, b) => a.x - b.x)
+    .reduce((text, run, at, sorted) => {
+      const before = sorted[at - 1];
+      const touches =
+        before !== undefined &&
+        run.x - (before.x + before.width) < TOUCH_SHARE * run.fontSize &&
+        !/\s$/u.test(before.text) &&
+        !/^\s/u.test(run.text);
+      return at === 0 ? run.text.trim() : `${text}${touches ? "" : " "}${run.text.trim()}`;
+    }, "");
+
+/** The figure's words in reading order: lines top to bottom, runs left to right on a line (`lineText`). */
 export function figureWords(figure: VectorFigure): string {
   const runs = figure.runs.filter((run) => run.text.trim() !== "").sort((a, b) => b.y - a.y || a.x - b.x);
   const lines: FigureRun[][] = [];
@@ -88,5 +106,5 @@ export function figureWords(figure: VectorFigure): string {
     if (line !== undefined && Math.abs(line[0]!.y - run.y) < SAME_LINE_SHARE * run.fontSize) line.push(run);
     else lines.push([run]);
   }
-  return lines.flatMap((line) => [...line].sort((a, b) => a.x - b.x).map((run) => run.text.trim())).join(" ");
+  return lines.map(lineText).join(" ");
 }
