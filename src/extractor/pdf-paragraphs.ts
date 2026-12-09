@@ -139,7 +139,7 @@ const bodyIndentOf = (lines: readonly Line[]): number => {
 };
 
 /** The margins, median gap and body indent of a segment of lines. */
-const measureSegment = (lines: readonly Line[]): SegmentMeasures => {
+const measureSegment = (lines: readonly Line[], containerRight = 0): SegmentMeasures => {
   // The reference margin is the SEGMENT's: on a page in two bands, `readingSegments` has already separated the columns,
   // so it is the column's margin. Taking it on the block would amount to asking the widest line whether it reaches its
   // own end, which is always true.
@@ -153,7 +153,8 @@ const measureSegment = (lines: readonly Line[]): SegmentMeasures => {
   // `pdf-bands.ts#columnEdge`). It repairs that case, but it collapses on ragged-right text where no pair of lines shares
   // its right edge, and glues a list item to the next paragraph. The discriminant is not defined, so we do not decide.
   // The real cause is elsewhere: a footer that `layout/page-furniture.ts` does not recognise.
-  const marginRight = lines.length > 0 ? computeMaximum(lines, (line) => line.right) : 0;
+  // A segment set in a wider container (`SegmentReading.containerRight`) is judged against that container's edge.
+  const marginRight = Math.max(containerRight, lines.length > 0 ? computeMaximum(lines, (line) => line.right) : 0);
   const marginLeft = lines.length > 0 ? computeMinimum(lines, (line) => line.left) : 0;
   return {
     marginLeft,
@@ -431,9 +432,12 @@ export const paragraphsFromLines = (
   /** Does a small block set beside a bigger one move below it (`pdf-side-blocks.ts`)? Off on a page read in columns or
    *  as a table (the owner, 01/12/2026): there the « bigger » lines are a neighbouring column, not a title. */
   movesSideBlocks = true,
+  /** The right edge of the container the segment is set in (`SegmentReading.containerRight`). Absent, the segment's
+   *  widest line sets the margin, as before. */
+  containerRight?: number,
 ): IRBlock[] => {
   const lines = movesSideBlocks ? sideBlocksBelowTheirNeighbours(givenLines) : givenLines;
-  const measures = measureSegment(lines);
+  const measures = measureSegment(lines, containerRight);
   const asideLimitOf = asideLimitsOf(lines, asidePicture, measures.marginRight);
   const policy: HeadingPolicy = { headingLevelOf, isSmallSize };
   const blocks: IRBlock[] = [];
@@ -637,6 +641,10 @@ export interface SegmentReading {
   movesSideBlocks?: boolean | undefined;
   /** A painted bullet stands before the line (`pdf-drawn-bullets.ts`). Absent, no line has one. */
   drawnBulletBefore?: ((line: Line) => boolean) | undefined;
+  /** The right edge of the container the segment is set in, when it reaches further than the segment's own lines: a
+   *  section of a page read on its grid is set in the page's text, not in its widest line (trial of 09/12/2026,
+   *  `pdf-grid-page.ts`). Absent, the segment's widest line sets the margin. */
+  containerRight?: number | undefined;
 }
 
 /** THE PICTURE A LINE RUNS BESIDE, identified by its left edge: one whose box holds the line's baseline and which
@@ -648,12 +656,8 @@ export const asidePictureReader =
     pictures.find((picture) => line.y <= picture.top && line.y >= picture.bottom && picture.xMin >= line.right)?.xMin;
 
 /** The lines a painted bullet opens, marked so (`Line.opensWithDrawnBullet`); the others as they are. */
-const withDrawnBullets = (lines: Line[], reading: SegmentReading): Line[] => {
-  const opens = reading.drawnBulletBefore;
-  return opens === undefined
-    ? lines
-    : lines.map((line) => (opens(line) ? { ...line, opensWithDrawnBullet: true } : line));
-};
+const withDrawnBullets = (lines: Line[], { drawnBulletBefore: opens }: SegmentReading): Line[] =>
+  opens === undefined ? lines : lines.map((line) => (opens(line) ? { ...line, opensWithDrawnBullet: true } : line));
 
 /** The blocks of one segment of grouped items. `classe` false gives no headings and no small text: the content of a
  *  block set beside another. */
@@ -669,4 +673,5 @@ export const paragraphsFromSegment = (
     shouldClassifyTextSizes ? reading.isSmallSize : undefined,
     reading.asidePicture,
     reading.movesSideBlocks ?? true,
+    reading.containerRight,
   );
