@@ -55,7 +55,7 @@ export const ROMAN = /^\s*[IVXivx]{1,4}[.)]\s+/u;
 /** The indent is quantised: two lines at 53.8 and 54.1 are at the same level. */
 const INDENT_QUANTUM_PT = 3;
 /** A lone item is not a list: it is an indented paragraph. */
-const MIN_ITEMS = 2;
+export const MIN_ITEMS = 2;
 
 /*
  * WRITTEN LIMIT, NOT A DEFECT TO FIX. A labelling re-read of French and English documents found 35 items published as
@@ -233,7 +233,7 @@ const BULLET_RUN_MAX_DRIFT_PT = SAME_LINE_PT;
 /** How much farther than the list's own line pitch a tail may start, in points: the same noise. Starting value to calibrate. */
 const BULLET_TAIL_MAX_GAP_SLACK_PT = 1;
 
-const BULLET_LEAD_CHARS = new Set(["•", "▪", "◦", "‣", "●"]);
+export const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●"]);
 const ANY_BULLET_LEAD = /[•▪◦‣●]/u;
 
 /** The pieces of a line `readBlockLayout` needs: its text, left edge, baseline (decreasing down the page) and its first two items. */

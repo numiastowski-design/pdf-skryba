@@ -23,7 +23,8 @@ import { countHeaderRows } from "../layout/merged-cells";
 import { joinCutUrlRows } from "./pdf-row-url-join";
 import type { GlyphFragment } from "./glyph-positions";
 import { gatherRotatedWords } from "./pdf-rotated-words";
-import { cellParagraphs, joinCellLines } from "./pdf-cell-paragraphs";
+import { cellTextBlocks } from "./pdf-cell-lists";
+import { joinCellLines } from "./pdf-cell-paragraphs";
 import { fillBetween } from "./pdf-links";
 
 const SPACE = /\s/u;
@@ -533,7 +534,10 @@ export function renderTableRegion(
       const recomposed = recomposeCellText(cellFragments, span, bodyTextSize);
       const lines = JOIN_CELL_LINES && contentColumnCount === 1 ? joinCellLines(recomposed, span.right) : recomposed;
       recordCollapsedPaintings(cellFragments, span, bodyTextSize, report.removal ?? (() => {}));
-      const texts = cellParagraphs(lines);
+      // Its paragraphs, and its bulleted lists when it holds readable ones (`./pdf-cell-lists.ts`).
+      const { blocks, boxes } = cellTextBlocks(lines, ({ text, fragments, raised }) =>
+        cellInlines(text, fragments, hrefOf, raised),
+      );
       // Written limit: a cell carries no bold. A `CellLine` carries no emphasis, and a cell paragraph is one plain
       // inline; the text itself is kept.
       //
@@ -549,11 +553,6 @@ export function renderTableRegion(
       //    the cell's right edge as the margin: a cell of two lines has no margin of its own, the shorter line never
       //    has room, and distinct entries of one cell rejoin (a subject and its teacher, two grades).
       // Written limit: a one-column table whose cell holds a list still glues two entries together.
-      const blocks: IRBlock[] = texts.map(({ text, fragments, raised }) => ({
-        kind: "paragraph" as const,
-        inlines: cellInlines(text, fragments, hrefOf, raised),
-      }));
-      const boxes: CellParagraphBox[] = [...texts];
 
       placeCellImages(blocks, boxes, imagesByCell.get(`${cell.row},${cell.col}`) ?? []);
 
