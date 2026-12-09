@@ -53,7 +53,11 @@ const here = dirname(fileURLToPath(import.meta.url));
  *  through the cells, left cell first, the order the flat reading had. */
 const inReadingOrder = (blocks: readonly IRBlock[]): IRBlock[] =>
   blocks.flatMap((b) =>
-    b.kind === "table" ? b.rows.flatMap((row) => row.cells.flatMap((cell) => inReadingOrder(cell.blocks))) : [b],
+    b.kind === "table"
+      ? b.rows.flatMap((row) => row.cells.flatMap((cell) => inReadingOrder(cell.blocks)))
+      : b.kind === "columns"
+        ? b.cells.flatMap((cell) => inReadingOrder(cell))
+        : [b],
   );
 const textes = async (nom: string): Promise<string[]> => {
   const { pages } = await extractPdf(new Uint8Array(readFileSync(join(here, `../../fixtures/pdf/${nom}`))));
@@ -154,8 +158,9 @@ describe("16 — les deux colonnes se lisent dans l'ordre (lot 3)", () => {
 });
 
 describe("17 — le tableau sans bordure, en rangées (décision du 08/12/2026)", () => {
-  // Its sides are not prose: one row per risk, the risk beside its measure (`./pdf-row-zones.ts`). Before, accepted on
-  // 04/12/2026: two columns, the left one whole, then the right one.
+  // Its sides are not prose: one row per risk, the risk beside its measure (`./pdf-row-zones.ts`), each row a layout
+  // (no rule, 09/12/2026: `./pdf-row-forms.ts`). Before, accepted on 04/12/2026: two columns, the left one whole, then
+  // the right one.
   it("les deux en-têtes sont séparés, chacun dans sa cellule", async () => {
     const t = await textes("17-Tableau-Sans-Bordure-Cellules-Longues.pdf");
     expect(t).not.toContain("Risque identifie Mesure de mitigation");

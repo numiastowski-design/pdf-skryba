@@ -559,7 +559,7 @@ const measureItemColumnWidths = (items: readonly PdfTextRun[][][]): number[] => 
 
 /**
  * A BAND OF N >= 2 COLUMNS IS ONE TABLE OF ONE ROW x N CELLS, one column per cell, blocks in the order the bands are
- * read: a page layout cannot live in a tab of the publisher's wiki, so the columns go in a table.
+ * read. A row of a zone without rules takes its zone's form afterwards (`./pdf-formed-rows.ts`).
  * A change of RENDERING only: the bands, their cuts and their order come from `pdf-bands.ts` untouched. What crosses the cut
  * is not a column run and stays outside; a run of ONE band stays flat prose. On purpose this path leaves NO
  * `flattenedGridPages` trace: a single band facing an N-column truth is a reading defect, and the bench must keep

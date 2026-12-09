@@ -3,7 +3,6 @@
  *  what each band becomes (`extractor/pdf-image-anchors.ts` for the container, `extractor/pdf-paragraphs.ts` for the
  *  paragraphs). */
 
-import type { RowForm } from "./pdf-row-forms";
 import { cutAt } from "./pdf-zone-tree";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findMode } from "../layout/mode";
@@ -451,6 +450,9 @@ const readBands = <T extends PositionedItem>(
     (segment) => segment.lines.length > 0,
   );
 };
+
+/** How the rows of a table without rules are published (`./pdf-row-forms.ts`): paragraphs in order, or layouts. */
+export type RowForm = "paragraphs" | "layouts";
 
 /** A column zone the page columns declared (`layout/page-columns.ts`): its height, and the column lines across it. */
 export interface DeclaredZone {

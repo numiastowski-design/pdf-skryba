@@ -58,7 +58,11 @@ const bytes = () => new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/1
  *  through the cells, left cell first, the order the flat reading had. */
 const inReadingOrder = (blocks: readonly IRBlock[]): IRBlock[] =>
   blocks.flatMap((b) =>
-    b.kind === "table" ? b.rows.flatMap((row) => row.cells.flatMap((cell) => inReadingOrder(cell.blocks))) : [b],
+    b.kind === "table"
+      ? b.rows.flatMap((row) => row.cells.flatMap((cell) => inReadingOrder(cell.blocks)))
+      : b.kind === "columns"
+        ? b.cells.flatMap((cell) => inReadingOrder(cell))
+        : [b],
   );
 
 const textesDeLaPage = async (index: number): Promise<string[]> => {

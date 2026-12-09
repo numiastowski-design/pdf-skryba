@@ -532,15 +532,18 @@ describe("headings and SIDE-BY-SIDE blocks (14/09/2026)", () => {
    * No threshold added: `detectColumnGutter` is an already measured signal, and
    * "overlaps" is a binary question.
    */
-  it("15: « FACTURE » is a heading, the sender/recipient title block is not", async () => {
+  it("15: « FACTURE » is a heading, and the sender's name over the two addresses (owner's decision of 09/12/2026)", async () => {
     const bytes = new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/15-Facture-Libelle-Valeur.pdf")));
     const { pages } = await extractPdf(bytes);
     const headings = flattenPdfPages(pages).blocks.filter(
       (b): b is Extract<IRBlock, { kind: "heading" }> => b.kind === "heading",
     );
-    // The sender and the recipient stand in rows (`./pdf-row-zones.ts`, 08/12/2026): the sender's name is the first
-    // cell of the first row, no heading above the table (the owner's 14/09 decision: the sender block is no heading).
-    expect(headings.map((h) => `h${h.level} ${h.inlines.map((i) => i.text).join("")}`)).toEqual(["h1 FACTURE"]);
+    // The two addresses are a zone without rules (`./pdf-row-forms.ts`); the sender's name, larger, stands over it as
+    // its title. The owner kept it so on 09/12/2026, seen on the page (on 14/09: « the sender block is no heading »).
+    expect(headings.map((h) => `h${h.level} ${h.inlines.map((i) => i.text).join("")}`)).toEqual([
+      "h2 ATELIER MIKSUMIA",
+      "h1 FACTURE",
+    ]);
   });
 
   it("17: the document's title is kept — it overlaps no gutter", async () => {

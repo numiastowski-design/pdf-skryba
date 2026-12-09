@@ -62,9 +62,10 @@ import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
 import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../layout/coordinate-table";
 import { BULLET } from "../layout/list";
 import type { ColumnText } from "../layout/page-columns";
-import type { DeclaredZone, RowPlace } from "./pdf-bands";
+import type { DeclaredZone, RowForm, RowPlace } from "./pdf-bands";
 import { cellOfLines } from "./pdf-zone-images";
-import { formedRow, zoneReading, type LayoutVariant, type RowForm } from "./pdf-row-forms";
+import { formedRow } from "./pdf-formed-rows";
+import { zoneReading, type ZoneReading } from "./pdf-row-forms";
 import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
 import type { VisibleMark } from "./pdf-visible-marks";
 import type { PdfPageSignals } from "./pdf-table-detector";
@@ -232,39 +233,22 @@ function closingRule(
   return isAway ? lowest : undefined;
 }
 
-/** The layout variant of the trial of 09/12/2026, by `SKRYBA_LAYOUT_VARIANT` (one, joined, pictureAlone): TRIAL ONLY. */
-const TRIAL_VARIANT = ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-  ?.SKRYBA_LAYOUT_VARIANT ?? "joined") as LayoutVariant;
-
-/** The form of a table read without rules (`./pdf-row-forms.ts`): its lines below its top, each in its column and its
- *  row, and the pictures whose centre stands in it. */
+/** The form of a table read without rules (`./pdf-row-forms.ts`): its pieces of text and the page's pictures. */
 function readingOf(
   table: CoordinateTable,
   rowEdges: readonly number[],
   within: readonly Run[],
   marks: readonly VisibleMark[],
-): ReturnType<typeof zoneReading> {
-  const cuts = [...table.cuts].sort((a, b) => a - b);
-  const columnAt = (x: number): number => cuts.filter((cut) => cut <= x).length;
-  const top = rowEdges[0]!;
-  const bottom = rowEdges[rowEdges.length - 1]!;
-  const lines = within
-    .filter((run) => run.y <= top)
-    .map((run) => ({
-      column: columnAt(run.x + run.width / 2),
-      row: rowEdges.slice(1).findIndex((edge) => run.y >= edge),
-      y: run.y,
-      x0: run.x,
-      x1: run.x + run.width,
-      size: run.fontSize,
-    }))
-    .map((line) => ({ ...line, row: line.row === -1 ? rowEdges.length - 2 : line.row }));
-  const pictures = marks
-    .filter(
-      (mark) => mark.kind === "image" && (mark.yMin + mark.yMax) / 2 <= top && (mark.yMin + mark.yMax) / 2 >= bottom,
-    )
-    .map((mark) => ({ column: columnAt((mark.xMin + mark.xMax) / 2), top: mark.yMax, bottom: mark.yMin }));
-  return zoneReading({ lines, rows: rowEdges.length - 1, pictures, top, bottom }, TRIAL_VARIANT);
+): ZoneReading | undefined {
+  return zoneReading({
+    texts: within.map((run) => ({ y: run.y, x0: run.x, x1: run.x + run.width, size: run.fontSize })),
+    pictures: marks
+      .filter((mark) => mark.kind === "image")
+      .map((mark) => ({ x0: mark.xMin, x1: mark.xMax, top: mark.yMax, bottom: mark.yMin })),
+    cuts: table.cuts,
+    rowEdges,
+    lone: table.lone ?? [],
+  });
 }
 
 /** The zones of a page with each zone that is a table cut into one zone per row, on the table's own separators,
@@ -335,7 +319,8 @@ export function rowPlaceOf(zones: readonly DeclaredZone[], bands: readonly PdfTe
   const first = cells[0] ?? cells.find((cell) => cell?.form !== undefined);
   if (first?.rows === undefined || first.width === undefined) return undefined;
   const columns = cells.map((cell) => cell?.band ?? -1);
-  if (bands.length === 1 && columns[0]! > 0) {
+  // In a zone with a form, a band over the cut comes out as it is wherever it starts: no half of a layout.
+  if (bands.length === 1 && (columns[0]! > 0 || first.form !== undefined)) {
     const runs = bands[0]!.flat(2).filter((run) => run.text.trim() !== "");
     const cuts = zones.find((zone) => zone.rows === first.rows)?.cuts ?? [];
     const isAcross = cuts.some((cut) => runs.some((run) => run.x < cut) && runs.some((run) => run.x + run.width > cut));
@@ -396,9 +381,9 @@ export function mergeRowTables(rendered: readonly IRBlock[][], places: readonly 
     // A table without rules: paragraphs or layouts, no table (`./pdf-row-forms.ts`); a title over it stays as it is.
     if (place?.form !== undefined) {
       const isTitle = place.columns.length === 1 && place.columns[0] === -1;
-      blocks.push(
-        ...(isTitle ? row : formedRow(row, place.form, whole ? padded(whole, place) : oneCellRow(row, place))),
-      );
+      const alone = whole === undefined ? oneCellRow(row, place) : undefined;
+      const shaped = whole === undefined ? (alone === undefined ? row : [alone]) : [padded(whole, place)];
+      blocks.push(...(isTitle ? row : formedRow(shaped, place.form, place.width)));
       open = undefined;
       return;
     }

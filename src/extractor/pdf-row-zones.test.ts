@@ -282,12 +282,20 @@ describe("mergeRowTables: the rows of one zone are one table", () => {
     const layouts = { ...place(0), form: "layouts" as const };
     const alone = { ...layouts, columns: [0] };
     const merged = mergeRowTables(
-      [[table("left", "right")], [{ kind: "paragraph", inlines: [{ text: "below" }] } as IRBlock]],
+      [[table("left", "right")], [{ kind: "paragraph", inlines: [{ text: "below" }] }]],
       [layouts, alone],
     );
     // Failure value: one table of two rows.
     expect(merged.map((block) => block.kind)).toEqual(["columns", "columns"]);
     expect((merged[1] as { cells: unknown[][] }).cells[1]).toEqual([]);
+  });
+
+  it("a group with a form lets no table out: a title over a row's table stays, the table takes the form", () => {
+    const pairs = { ...place(0), form: "paragraphs" as const };
+    const title = { kind: "heading", level: 3, inlines: [{ text: "Experience" }] } as IRBlock;
+    const merged = mergeRowTables([[title, table("2018", "a")], [table("2017", "b")]], [pairs, pairs]);
+    // Failure value: heading, table, paragraph, paragraph (the first row not one plain table, kept as it was).
+    expect(merged.map((block) => block.kind)).toEqual(["heading", "paragraph", "paragraph", "paragraph", "paragraph"]);
   });
 
   it("three one-row tables of one group: one table of three rows", () => {
@@ -386,6 +394,12 @@ describe("rowPlaceOf: where a row of bands stands in its zone of rows", () => {
 
   it("a row of one band that starts in the first column stands there, over a cut or not", () => {
     expect(rowPlaceOf(zones, band(56, 250))?.columns).toEqual([0]);
+  });
+
+  it("in a zone with a form, a row of one band over the cut stands in no column: it comes out as it is", () => {
+    const layouts = [{ ...zones[0]!, form: "layouts" as const }];
+    // Failure value: columns [0] (a line across the page in the left half of a layout).
+    expect(rowPlaceOf(layouts, band(56, 250))?.columns).toEqual([-1]);
   });
 
   it("a row of layouts that opens on a picture's band (no text) takes its place from its first band of text (09/12/2026)", () => {
