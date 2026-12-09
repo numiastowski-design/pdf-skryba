@@ -14,6 +14,8 @@
  *     (a CV, 08/12/2026: the next job's « SOCIETE GENERALE | 2015 » under the job's bottom border was a row of its
  *     table); the zone stops at the rule. More lines under it are the body of a table ruled under its header; a line
  *     right under it is a total under its rule: the zone stays.
+ *  3 ter. The rules across the zone's whole text, give or take `RULE_REACH_PT`, go to the table reading with what each
+ *     text says (`layout/coordinate-table.ts`, rule 7: a ruled table of figures reads its rows by rules and neighbours).
  *  4. Nor a table whose columns are all full lines with about one line per row: texts side by side (`isSideBySide`).
  *  4 bis. A row the table says is LONE (a title or a caption alone in the first column between two tables) gets no zone:
  *     its lines read whole, and the rows under it are another table.
@@ -24,6 +26,9 @@
  *     at the same heights (`ROW_AGREEMENT_PT`): two columns of independent blocks on one line grid (a catalogue's two
  *     columns of lots, 08/12/2026: the across table opened a row only where both sides happened to, lots 94 to 96 in
  *     one row). Two readings must agree; the zone stays as it is.
+ *  6. The rows of a group make one table (`mergeRowTables`); a row with text in its first column only, rendered as
+ *     paragraphs, joins the group's open table as a row (`labelRow`): a group label of a figures statement (report 17
+ *     p8, 09/12/2026: « Prêts » cut the statement in three tables).
  *  Tried then dropped (08/12/2026): reading the rows across as plain lines (two addresses side by side came out mixed,
  *  line by line); rows read on the two sides of ONE cut only (a zone of several cuts was left in columns: the figures
  *  of an invoice stacked by column, away from their labels); no table of two columns with a row whose one-line cells
@@ -184,6 +189,20 @@ function rulesWithin(marks: readonly VisibleMark[], zone: DeclaredZone): { y: nu
   return rules;
 }
 
+/** A rule across the text may stop this short of it (rule 3 ter): report 55 p26's borders start 0.3 pt right of its
+ *  titles. A value to calibrate. */
+const RULE_REACH_PT = 1;
+
+/** The heights of the rules across the whole of some runs, inside a zone (rule 3 ter). */
+function rulesAcross(marks: readonly VisibleMark[], zone: DeclaredZone, within: readonly Run[]): number[] {
+  if (within.length === 0) return [];
+  const left = Math.min(...within.map((run) => run.x));
+  const right = Math.max(...within.map((run) => run.x + run.width));
+  return rulesWithin(marks, zone)
+    .filter((rule) => rule.from <= left + RULE_REACH_PT && rule.to >= right - RULE_REACH_PT)
+    .map((rule) => rule.y);
+}
+
 /** A value to calibrate (rule 3 bis), measured 08/12/2026: from a rule to the letters of the line under it, a total
  *  stands 0.23 font size away (report 05 p7), the next block 1.8 (a CV's next job). */
 const RULE_CLEARANCE_EM = 1;
@@ -228,8 +247,9 @@ export function tableZones(
       yMax: run.y + ASCENT_EM * run.fontSize,
       baseline: run.y,
       fontSize: run.fontSize,
+      text: run.text,
     }));
-    const read = coordinateTable(texts);
+    const read = coordinateTable(texts, rulesAcross(marks, zone, within));
     const cuts = read?.cuts.filter((_, index) => !isBulletColumn(read.cuts, index, within)) ?? [];
     const table = read === undefined || cuts.length === 0 ? undefined : { ...read, cuts };
     if (table === undefined || isSideBySide(table, within) || hasIndependentSides(zone.cuts, texts))
@@ -290,8 +310,22 @@ function padded(table: IRTable, place: RowPlace): IRTable {
   return { ...table, rows: [{ ...table.rows[0]!, cells: row }] };
 }
 
+/** A row whose text stands in its zone's first column only, rendered as paragraphs, as a one-row table: its paragraphs
+ *  in the first cell, the others empty (a group label inside a figures statement, report 17 p8's « Prêts »). */
+function labelRow(row: readonly IRBlock[], place: RowPlace): IRTable | undefined {
+  const isLabel =
+    row.length > 0 &&
+    place.width > 1 &&
+    row.every((block) => block.kind === "paragraph") &&
+    place.columns.every((column) => column === 0);
+  if (!isLabel) return undefined;
+  const cells = Array.from({ length: place.width }, (_, column) => ({ blocks: column === 0 ? [...row] : [] }));
+  return { kind: "table", rows: [{ cells }] };
+}
+
 /** The blocks of some rendered rows, the rows of one group (`DeclaredZone.rows`) in one table: a row joins the table
- *  before it when both are one plain table, of as many cells, in the same group. */
+ *  before it when both are one plain table, of as many cells, in the same group; or when it is a label in the first
+ *  column only (`labelRow`), inside the group's open table. */
 export function mergeRowTables(rendered: readonly IRBlock[][], places: readonly (RowPlace | undefined)[]): IRBlock[] {
   const blocks: IRBlock[] = [];
   /** The table the next row may join, and its group. */
@@ -300,7 +334,9 @@ export function mergeRowTables(rendered: readonly IRBlock[][], places: readonly 
     const place = places[index];
     const group = place?.group;
     const whole = place === undefined ? undefined : plainTable(row);
-    const plain = whole === undefined || place === undefined ? undefined : padded(whole, place);
+    const label =
+      whole === undefined && place !== undefined && open?.group === group ? labelRow(row, place) : undefined;
+    const plain = label ?? (whole === undefined || place === undefined ? undefined : padded(whole, place));
     if (plain === undefined || group === undefined) {
       blocks.push(...row);
       open = undefined;

@@ -269,6 +269,20 @@ describe("mergeRowTables: the rows of one zone are one table", () => {
     expect((merged[0] as { columnWidths: number[] }).columnWidths).toEqual([22, 214]);
   });
 
+  it("a row with text in its first column only, inside its group's table, is a row of it (09/12/2026)", () => {
+    const label = { kind: "paragraph", inlines: [{ text: "Loans" }] } as IRBlock;
+    const merged = mergeRowTables(
+      [[table("Year", "2024", "2023")], [label], [table("Small", "8 508", "40 153")]],
+      [place(0, [0, 1, 2], 3), place(0, [0], 3), place(0, [0, 1, 2], 3)],
+    );
+    // Failure value: table, paragraph, table (report 17 p8: « Prêts » and « Engagements de financement et passifs
+    // éventuels » cut the statement in three tables).
+    expect(merged).toHaveLength(1);
+    const rows = (merged[0] as { rows: { cells: { blocks: unknown[] }[] }[] }).rows;
+    expect(rows).toHaveLength(3);
+    expect(rows[1]!.cells.map((cell) => cell.blocks)).toEqual([[label], [], []]);
+  });
+
   it("another group, no group, or a row that is not one plain table starts again", () => {
     const heading = { kind: "heading", level: 1, inlines: [{ text: "t" }] } as IRBlock;
     const merged = mergeRowTables(

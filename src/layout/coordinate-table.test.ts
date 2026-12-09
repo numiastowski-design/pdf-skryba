@@ -179,3 +179,85 @@ describe("coordinateTable: a line alone in the first column after a paragraph wh
     expect(table.splits).toHaveLength(1);
   });
 });
+
+describe("coordinateTable: in a table with rules, a line of figures opens a row, the lines around it go by their neighbours (09/12/2026)", () => {
+  /** A piece of text with what it says. */
+  const said = (x: number, baseline: number, width: number, words: string) => ({
+    ...text(x, baseline, width),
+    text: words,
+  });
+  /** A figure ending at `right`, about 5 pt a character. */
+  const figure = (right: number, baseline: number, words: string) =>
+    said(right - 5 * words.length, baseline, 5 * words.length, words);
+  /** A line of a label at `x` and three figures ending at x = 278, 328 and 377. */
+  const figures = (baseline: number, label: string | undefined, values: [string, string, string]) => [
+    ...(label === undefined ? [] : [said(70.3, baseline, 5 * label.length, label)]),
+    figure(278, baseline, values[0]),
+    figure(328, baseline, values[1]),
+    figure(377, baseline, values[2]),
+  ];
+
+  it("a figures statement between its rules: one row a line of figures, a wrapped label and a two-line header stay whole", () => {
+    const boxes = [
+      // A header of two lines, each cell ending where its figures end.
+      said(260.9, 682.18, 20, "Loans"),
+      said(311.1, 682.18, 20, "Loans"),
+      said(228.9, 671.86, 52, "commercial"),
+      said(290, 671.86, 41, "sovereign"),
+      said(359.4, 671.86, 20.6, "Total"),
+      // A group label alone, the lines of its group indented under it.
+      said(56, 659.98, 22, "Loans"),
+      ...figures(648.58, "Small", ["8 508", "-", "8 508"]),
+      ...figures(637.06, "Medium", ["11", "422", "433"]),
+      ...figures(625.54, "Large", ["425", "16 992", "17 417"]),
+      ...figures(613.54, undefined, ["8 944", "17 414", "26 358"]),
+      // A group label wrapped on two lines, a line white above it.
+      said(56, 590.02, 135.2, "Financing commitments and"),
+      said(56, 578.5, 70.2, "contingent items"),
+      ...figures(566.98, "Commitments", ["941", "2 273", "3 214"]),
+      ...figures(555.58, "Guarantees", ["-", "18 500", "18 500"]),
+      ...figures(543.58, undefined, ["941", "20 773", "21 714"]),
+      said(56, 531.55, 21, "Total"),
+      figure(272.9, 531.55, "9 885"),
+      said(272.9, 531.55, 5, "$"),
+      figure(323.1, 531.55, "38 187"),
+      said(323.1, 531.55, 5, "$"),
+      figure(371.9, 531.55, "48 072"),
+      said(371.9, 531.55, 5, "$"),
+    ];
+    const table = coordinateTable(boxes, [669.6, 623.1, 611.1, 553.2, 541.2, 529.1])!;
+    // Failure value (before 09/12/2026): 8 splits, the label « Loans » in the row of the header and the wrapped label in the
+    // row of its group's first line of figures.
+    expect(table.splits).toHaveLength(10);
+    expect(table.lone).toBeUndefined();
+    // No row between the two lines of the header, nor between the two lines of the wrapped label.
+    expect(table.splits.some((split) => split < 682.18 && split > 671.86)).toBe(false);
+    expect(table.splits.some((split) => split < 590.02 && split > 578.5)).toBe(false);
+    // The group label alone is a row of its own, over the first line of its group.
+    expect(table.splits.some((split) => split < 659.98 && split > 648.58)).toBe(true);
+  });
+
+  it("a title between two tables of figures, in a stretch between rules with no figures, stays out (report 55 p26)", () => {
+    const row = (baseline: number, label: string, value: string) => [
+      said(36.2, baseline, 5 * label.length, label),
+      figure(421.2, baseline, value),
+    ];
+    const boxes = [
+      ...row(360, "Received", "5,981"),
+      ...row(349, "Closed", "6,065"),
+      ...row(338, "Carried over", "24,544"),
+      said(30.8, 301.49, 140, "Section 2: Informal requests"),
+      said(30.8, 277.25, 128.5, "2.1 Number of informal requests"),
+      said(365.8, 253.73, 88, "Number of Requests"),
+      ...row(242.81, "Received", "408"),
+      ...row(232.01, "Outstanding", "156"),
+      ...row(221.09, "Closed", "381"),
+    ];
+    const table = coordinateTable(boxes, [356.7, 345.8, 334.9, 321.85, 251.45, 240.65, 229.85, 219])!;
+    // Failure value (before 09/12/2026): lone [3, 4], the title and its caption apart, and the header of the second table
+    // in the row of its first figures (one cell « Number of Requests » over « 408 »).
+    expect(table.lone).toEqual([3]);
+    expect(table.splits).toHaveLength(7);
+    expect(table.splits.some((split) => split < 253.73 && split > 242.81)).toBe(true);
+  });
+});

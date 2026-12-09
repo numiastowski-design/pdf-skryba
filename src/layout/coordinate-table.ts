@@ -24,6 +24,16 @@
  *  6. The two sides of every separator SHARE THEIR LINES: of the lines of the side that has fewer, `SHARED_LINES` stand
  *     on a line of the other side. Otherwise the texts are side by side, each on its own lines, and no table: a
  *     catalogue's two columns of lots, the axis labels of a chart beside its bars.
+ *  7. IN A TABLE WITH RULES, THE ROWS GO BY THE RULES AND THE NEIGHBOURS (owner's reading, 09/12/2026), in place of rules
+ *     3 to 3 ter. A RULE is a line the PDF draws across the whole text (given by the caller); no row passes over one. A
+ *     LINE OF FIGURES (every text outside the first column a figure, `FIGURE_PIECE`) opens a row. A line without figures
+ *     goes with the line right under it, in the same stretch between rules, when a text of one LINES UP with a text of
+ *     the other in the same column (`SAME_EDGE_PT`): same left edge in the first column, a column of labels set from the
+ *     left; same left or right edge in another. A wrapped label, a header on two lines, a « 31 March » over its year go
+ *     together; a group label over its indented lines opens a row of its own. A row
+ *     alone in the first column, in a stretch between rules that holds no line of figures, is LONE (report 55 p26: a
+ *     title and its caption between two tables). It applies from two lines of figures and one rule across the table
+ *     (report 17 p8: the lines of figures of a group were one cell, « 8 508 11 425 8 944 »).
  *  Tried then dropped (08/12/2026): a row for every line with text in two columns, whatever the whites (a borderless
  *  register whose cells run over three lines: nine rows for seven); the two kinds of whites everywhere (an invoice whose
  *  blocks stand further apart than its lines: three rows for twelve).
@@ -34,6 +44,11 @@
 
 import { MIN_WIDTH_EM } from "./column-whites";
 import type { ColumnText } from "./page-columns";
+
+/** A text of a table; `text`, what it says, is only read to tell a figure (rule 7). */
+export interface TableText extends ColumnText {
+  text?: string;
+}
 
 /** A table found in some text. */
 export interface CoordinateTable {
@@ -59,7 +74,9 @@ export interface CoordinateTable {
  *                              white of each: word spaces 0.30 to 0.84 (two CVs, a booklet), list markers before their
  *                              text 1.00 to 1.17, tables 1.60 and more. A thin gap, the middle of it
  *   `PARAGRAPH_WHITE_EM`  0.5  half a line empty: line whites 0.11 (two addresses) and 0.19 (a CV) font size, the CV's
- *                              paragraph whites 1.7 */
+ *                              paragraph whites 1.7
+ *   `SAME_EDGE_PT`        1    two edges this close line up: the cells of report 17 p8 and 55 p26 agree to 0.1 pt, their
+ *                              indented lines stand 14.3 pt and more aside (09/12/2026) */
 const SAME_LINE_PT = 2;
 const CROSSING_SHARE = 0.2;
 const MIN_CROSSED_LINES = 5;
@@ -67,16 +84,24 @@ const SHARED_LINES = 0.5;
 const TWO_KINDS_RATIO = 2;
 const WORD_SPACE_EM = 0.9;
 const PARAGRAPH_WHITE_EM = 0.5;
+const SAME_EDGE_PT = 1;
+/** A piece of a figure: digits, their separators, a sign, a currency or a percent; a dash alone is a nil. Closed, on the
+ *  model of `extractor/pdf-cell-paragraphs.ts#NUMBER_ALONE`, but by piece: a PDF draws « 9 885 $ » as three. */
+// eslint-disable-next-line sonarjs/super-linear-regex -- judged safe: one character class, anchored
+const FIGURE_PIECE = /^[\s\d.,%$€£¥()+\-−–—]+$/u;
+const FIGURE_MARK = /[\d\-−–—]/u;
+/** Under this many lines of figures, rule 7 does not apply. */
+const MIN_FIGURE_LINES = 2;
 
 interface Line {
   baseline: number;
   top: number;
   bottom: number;
-  texts: ColumnText[];
+  texts: TableText[];
 }
 
 /** The texts as lines, top first. */
-function linesOf(texts: readonly ColumnText[]): Line[] {
+function linesOf(texts: readonly TableText[]): Line[] {
   const lines: Line[] = [];
   for (const text of [...texts].sort((a, b) => b.baseline - a.baseline)) {
     const last = lines[lines.length - 1];
@@ -286,14 +311,86 @@ function withLoneRows(
   return { starts: all, lone };
 }
 
+/** What rule 7 reads of a table: its lines by band, its separators and the heights of its rules. */
+interface Ruled {
+  grouped: readonly Line[][];
+  separators: readonly number[];
+  rules: readonly number[];
+}
+
+/** Whether a band is a line of figures (rule 7): every text outside the first column a figure, one at least. */
+function isFigureBand(lines: readonly Line[], ruled: Ruled, firstColumn: number): boolean {
+  const values = lines.flatMap((line) => line.texts).filter((text) => columnOf(ruled.separators, text) !== firstColumn);
+  return (
+    values.length > 0 &&
+    values.every((text) => text.text !== undefined && FIGURE_PIECE.test(text.text)) &&
+    values.some((text) => FIGURE_MARK.test(text.text!))
+  );
+}
+
+/** Whether a text of one band lines up with a text of the other in the same column (rule 7): by the left edge in the
+ *  first column (an indented label whose end falls under a wrapped label's end is no continuation), by either edge in
+ *  another. */
+function linesUp(
+  above: readonly Line[],
+  under: readonly Line[],
+  separators: readonly number[],
+  firstColumn: number,
+): boolean {
+  const texts = (lines: readonly Line[]): TableText[] => lines.flatMap((line) => line.texts);
+  return texts(above).some((a) =>
+    texts(under).some((b) => {
+      const column = columnOf(separators, a);
+      if (column !== columnOf(separators, b)) return false;
+      const isLeft = Math.abs(a.xMin - b.xMin) <= SAME_EDGE_PT;
+      return isLeft || (column !== firstColumn && Math.abs(a.xMax - b.xMax) <= SAME_EDGE_PT);
+    }),
+  );
+}
+
+/** The rows of a table with rules (rule 7), from its first row; undefined when the rule does not apply. */
+function ruledRowStarts(
+  bands: readonly Band[],
+  ruled: Ruled,
+  first: number,
+): { starts: number[]; lone: number[] } | undefined {
+  const firstColumn = Math.min(...bands.flatMap((band) => [...band.columns]));
+  const figures = ruled.grouped.map((lines, index) => index >= first && isFigureBand(lines, ruled, firstColumn));
+  const baseline = (index: number): number => Math.min(...ruled.grouped[index]!.map((line) => line.baseline));
+  const stretch = (index: number): number => ruled.rules.filter((rule) => rule > baseline(index)).length;
+  const last = bands.length - 1;
+  const isRuled = ruled.rules.some((rule) => rule < baseline(first) && rule > baseline(last));
+  if (!isRuled || figures.filter(Boolean).length < MIN_FIGURE_LINES) return undefined;
+  const starts: number[] = [];
+  for (let index = first; index <= last; index += 1) {
+    if (bands[index]!.hasTwoLines) return undefined;
+    const joins =
+      index > first &&
+      stretch(index) === stretch(index - 1) &&
+      !figures[index - 1]! &&
+      linesUp(ruled.grouped[index - 1]!, ruled.grouped[index]!, ruled.separators, firstColumn);
+    if (!joins) starts.push(index);
+  }
+  const withFigures = new Set(figures.flatMap((isFigure, index) => (isFigure ? [stretch(index)] : [])));
+  const isFirstColumnOnly = (band: Band): boolean => band.columns.size === 1 && band.columns.has(firstColumn);
+  const lone = starts.flatMap((start, row) => {
+    const span = bands.slice(start, starts[row + 1] ?? bands.length);
+    return span.every(isFirstColumnOnly) && !withFigures.has(stretch(start)) ? [row] : [];
+  });
+  return { starts, lone };
+}
+
 /** The rows (rules 2 to 4): the index of the band each one opens on, and the lone rows; undefined for no table. */
 function rowStarts(
   bands: readonly Band[],
   whites: readonly number[],
   emPt: number,
+  ruled: Ruled,
 ): { starts: number[]; lone: number[] } | undefined {
   const first = bands.findIndex((band) => band.columns.size >= 2);
   if (first === -1) return undefined;
+  const byRules = ruledRowStarts(bands, ruled, first);
+  if (byRules !== undefined) return byRules;
   const least = leastRowWhite(bands, whites, first);
   const starts: number[] = [];
   for (let index = first; index < bands.length; index += 1) {
@@ -339,8 +436,12 @@ function keptSeparators(
   return columns.slice(1).map((column) => separators[column.members[0]! - 1]!);
 }
 
-/** The table some texts stand in, read by their coordinates; undefined when they are no table. */
-export function coordinateTable(texts: readonly ColumnText[]): CoordinateTable | undefined {
+/** The table some texts stand in, read by their coordinates; undefined when they are no table. `rules`: the heights of
+ *  the lines the PDF draws across the whole text (rule 7). */
+export function coordinateTable(
+  texts: readonly TableText[],
+  rules: readonly number[] = [],
+): CoordinateTable | undefined {
   if (texts.length === 0) return undefined;
   const lines = linesOf(texts);
   const sizes = texts.map((text) => text.fontSize).sort((a, b) => a - b);
@@ -350,7 +451,7 @@ export function coordinateTable(texts: readonly ColumnText[]): CoordinateTable |
   const grouped = bandsOf(lines);
   const bands = grouped.map((band) => bandOf(band, separators));
   const whites = bands.map((band, index) => (index === 0 ? 0 : bands[index - 1]!.bottom - band.top));
-  const rows = rowStarts(bands, whites, emPt);
+  const rows = rowStarts(bands, whites, emPt, { grouped, separators, rules });
   const starts = rows?.starts;
   const first = starts?.[0];
   if (rows === undefined || starts === undefined || first === undefined) return undefined;
