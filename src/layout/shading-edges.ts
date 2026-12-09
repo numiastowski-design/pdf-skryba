@@ -12,7 +12,7 @@
  * `./merged-cells.ts` still recognises it (the cap that holds `./straddled-boundaries.ts` at 4 pt does not apply).
  * Pure: numbers in, numbers out.
  */
-import type { ClassifiedLine, TableGrid } from "./geometry";
+import type { ClassifiedLine, Fragment, TableGrid } from "./geometry";
 
 /** The widest sliver a shading strip leaves beside a rule. Starting value to calibrate: slivers of 5.2 to 6.6 pt (Word's
  *  cell padding, report 19); the narrowest real column with text is 4.73 pt, kept by the fragment-centre guard. */
@@ -70,4 +70,46 @@ export function foldGridShadingEdges(
   // One column left is a frame (a box around a page of prose, 10 p38-p40), not a table: the fold abstains rather than
   // hand the page a one-cell table it never had.
   return folded.length < 3 ? [...grid.colBoundaries] : folded;
+}
+
+/** How high a letter stands over its baseline, as a share of its text's height: a row boundary in that band cuts it. */
+const LETTER_SHARE = 0.7;
+
+/**
+ * THE ROWS: a shading strip's edge is no row boundary either. Excel and Word paint a grey cell, then a strip per text
+ * line on top of it; the strip's edge became a row boundary through the line (leeds p107: « Completed » on baseline
+ * 789.24, the edge at 791.0), and the whole table was refused for letters straddling a row. An inner row boundary is
+ * dropped when two readings agree: no thin rule backs it (`ON_RULE_PT`, `RULE_MAX_THICKNESS_PT`), and a letter of the
+ * grid crosses it (between a baseline and `LETTER_SHARE` of the text's height above it). Either alone keeps it: a table
+ * ruled by its shading alone, or a rule a raised letter touches. The outer boundaries are never dropped.
+ */
+export function foldGridRowEdges(
+  grid: TableGrid,
+  lines: readonly ClassifiedLine[],
+  fragments: readonly Fragment[],
+): TableGrid {
+  const rows = grid.rowBoundaries;
+  const left = Math.min(...grid.colBoundaries);
+  const right = Math.max(...grid.colBoundaries);
+  const across = (xMin: number, xMax: number) => xMax > left && xMin < right;
+  const onRule = (boundary: number) =>
+    lines.some(
+      (line) =>
+        line.orientation === "horizontal" &&
+        (line.thickness ?? 0) <= RULE_MAX_THICKNESS_PT &&
+        Math.abs(line.y - boundary) <= ON_RULE_PT &&
+        across(line.xMin, line.xMax),
+    );
+  const crossed = (boundary: number) =>
+    fragments.some(
+      (fragment) =>
+        fragment.text.trim() !== "" &&
+        across(fragment.x, fragment.x + fragment.width) &&
+        fragment.y < boundary &&
+        boundary < fragment.y + LETTER_SHARE * fragment.height,
+    );
+  const kept = rows.filter(
+    (boundary, at) => at === 0 || at === rows.length - 1 || onRule(boundary) || !crossed(boundary),
+  );
+  return kept.length === rows.length ? grid : { ...grid, rowBoundaries: kept };
 }

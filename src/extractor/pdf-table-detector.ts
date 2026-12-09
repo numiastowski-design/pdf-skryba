@@ -73,7 +73,7 @@ import {
   type MarkBox,
   type VisibleMark,
 } from "./pdf-visible-marks";
-import { foldGridShadingEdges } from "../layout/shading-edges";
+import { foldGridRowEdges, foldGridShadingEdges } from "../layout/shading-edges";
 import { withoutUnderlines } from "../layout/underlines";
 import { mergeDoubledBoundaries } from "../layout/straddled-boundaries";
 
@@ -901,7 +901,7 @@ function classifyImages(
 }
 
 /** The vector grids with the doubled edge of each thick rail merged into ONE column boundary
- *  (`straddled-boundaries.ts`), then Word's shading edges folded onto their rule (`shading-edges.ts`); rows are not touched. The guard reads what the geometry reads: rotated runs stay out of
+ *  (`straddled-boundaries.ts`), then Word's shading edges folded onto their rule, rows and columns (`shading-edges.ts`). The guard reads what the geometry reads: rotated runs stay out of
  *  `fragmentsByLine` (their boxes are false), and only the fragments inside a grid's row extent can veto a merge — prose
  *  elsewhere on the page says nothing about the grid's rails (same scoping as `gridHoldsItsContent`). Centres are built
  *  per grid, only when one exists. */
@@ -910,8 +910,9 @@ function withMergedDoubledRails(
   fragmentsByLine: readonly Fragment[][],
   lines: readonly ClassifiedLine[],
 ): TableGrid[] {
-  let flatFragments: readonly Fragment[] | undefined;
-  return grids.map((grid) => {
+  const flatFragments = fragmentsByLine.flat();
+  return grids.map((built) => {
+    const grid = foldGridRowEdges(built, lines, flatFragments);
     const columns = grid.colBoundaries;
     // Short-circuit: no pair of consecutive boundaries within `MAX_NARROW_COLUMN_LOOK_PT` means nothing to merge and no
     // centres to build. The bound is that of the LOOK, not of the merge: a CROSSED pair collapses beyond
@@ -919,7 +920,6 @@ function withMergedDoubledRails(
     const isNarrow = (boundary: number, at: number) =>
       at > 0 && Math.abs(boundary - columns[at - 1]!) <= MAX_NARROW_COLUMN_LOOK_PT;
     if (!columns.some(isNarrow)) return grid;
-    flatFragments ??= fragmentsByLine.flat();
     const inExtent = fragmentsInRowExtent(grid, flatFragments);
     const fragmentCenters = inExtent.map((fragment) => fragment.x + fragment.width / 2);
     // The text PASSES OVER the pair: a fragment starts before its lower boundary and ends after the upper one.
