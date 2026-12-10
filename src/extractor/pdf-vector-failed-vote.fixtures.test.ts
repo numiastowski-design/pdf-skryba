@@ -14,7 +14,10 @@ const textOf = (block: IRBlock): string =>
     ? block.inlines.map((i) => i.text).join("")
     : block.kind === "table"
       ? block.rows.flatMap((r) => r.cells.flatMap((c) => c.blocks.map(textOf))).join(" ")
-      : "";
+      : // A cell's bulleted lines are a list since 10/12/2026 (`layout/cell-text.ts`, a bullet ends a wrap).
+        block.kind === "list"
+        ? block.items.flatMap((item) => item.map(textOf)).join(" ")
+        : "";
 
 describe("failed vote then a real table", () => {
   it("docx-reel/07 page 18: the Cohorts table is published as a table, after the long table", async () => {
