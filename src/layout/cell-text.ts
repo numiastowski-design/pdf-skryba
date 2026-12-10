@@ -109,6 +109,11 @@ export interface CellLine {
  * **THIS THRESHOLD HAS A DOMAIN OF VALIDITY, bounded by the CELL WIDTH.** The fills above were measured in wide cells.
  * In an 18.6 pt column, every value fills: the threshold no longer separates anything there. The degeneracy guard, in
  * `recomposeCellText`, handles this case; the threshold itself must not be moved to answer it.
+ *
+ * **WRITTEN LIMIT (decided 10/12/2026): a narrow cell may keep one line break too many.** The fill is measured against
+ * the whole cell, margins included: in a label cell 112.9 pt wide, Word wraps « Requirement for » at 92.7 pt (82 %), so
+ * the wrap is kept and the cell shows two lines (07-moj p21; also 282 p9, 49 p6 p8 p9, 03 p4, 38 p8). No word is lost.
+ * Tried and set aside: measuring the fill against the cell less its margins (86 % there) moved 237 pages of 120 PDFs.
  */
 const WRAP_FILL_RATIO = 0.85;
 
