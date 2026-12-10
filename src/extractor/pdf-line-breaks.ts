@@ -62,6 +62,23 @@ export const isDeliberateBreak = (line: Line, next: Line, marginRight: number): 
   marginRight - line.right - next.firstWordWidth >= DELIBERATE_BREAK_SPARE_EM * line.fontSize;
 
 /**
+ * A GAP FAR WIDER THAN THE TEXT'S OWN LINE PITCH ends a paragraph: wider than `PITCH_BREAK_RATIO` times the segment's
+ * median baseline gap AND than `PITCH_BREAK_MIN_SIZES` sizes. The absolute rule of `pdf-paragraphs.ts`
+ * (`PARAGRAPH_BREAK_GAP_RATIO`, 2.2 sizes) misses a body set tight: policing report 14 p72, 12 pt set at 15.9 pt
+ * (1.32 sizes), paragraphs 26 pt apart (2.17 sizes, 1.64 pitches), published as one. Both readings are required: the
+ * pitch alone would cut a tight text at any loose line, the size alone is the 2.2 rule. Starting values to calibrate;
+ * the two populations of that page: line gaps 1.00 to 1.05 pitches, paragraph gaps 1.62 to 1.64. Measured on 120
+ * PDFs against the 27 with their Word: 59 joined paragraphs split again, one false split seen (leeds p35, a cell whose
+ * PDF opens 1.5 pitches inside a sentence): visible, the bias of this module.
+ */
+const PITCH_BREAK_RATIO = 1.4;
+const PITCH_BREAK_MIN_SIZES = 1.6;
+export const isWideForItsPitch = (line: Line, next: Line, medianGap: number): boolean =>
+  medianGap > 0 &&
+  line.y - next.y > PITCH_BREAK_RATIO * medianGap &&
+  line.y - next.y > PITCH_BREAK_MIN_SIZES * next.fontSize;
+
+/**
  * Two lines centred on each other do not continue a paragraph.
  *
  * `isDeliberateBreak` assumes left-aligned text against a margin, where a line's right edge says the text stopped for

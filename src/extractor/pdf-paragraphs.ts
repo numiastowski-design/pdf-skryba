@@ -45,6 +45,7 @@ import {
   hangsFromMarker,
   isCentredPair,
   isDeliberateBreak,
+  isWideForItsPitch,
   startsNewItem,
 } from "./pdf-line-breaks";
 
@@ -74,11 +75,9 @@ const inlinesFromRuns = (runs: readonly TextRun[]): Inline[] =>
       ...(run.marker === undefined && run.href !== undefined ? { href: run.href } : {}),
     }));
 
-/** What a segment of lines is measured against: its margins, its usual line gap and its body indent. */
+/** What a segment of lines is measured against: its right margin, its usual line gap and its body indent. */
 interface SegmentMeasures {
-  readonly marginLeft: number;
   readonly marginRight: number;
-  readonly blockWidth: number;
   /** The median gap between two consecutive baselines. */
   readonly medianGap: number;
   readonly bodyIndent: number;
@@ -155,14 +154,7 @@ const measureSegment = (lines: readonly Line[], containerRight = 0): SegmentMeas
   // The real cause is elsewhere: a footer that `layout/page-furniture.ts` does not recognise.
   // A segment set in a wider container (`SegmentReading.containerRight`) is judged against that container's edge.
   const marginRight = Math.max(containerRight, lines.length > 0 ? computeMaximum(lines, (line) => line.right) : 0);
-  const marginLeft = lines.length > 0 ? computeMinimum(lines, (line) => line.left) : 0;
-  return {
-    marginLeft,
-    marginRight,
-    blockWidth: marginRight - marginLeft,
-    medianGap: medianGapOf(lines),
-    bodyIndent: bodyIndentOf(lines),
-  };
+  return { marginRight, medianGap: medianGapOf(lines), bodyIndent: bodyIndentOf(lines) };
 };
 
 /** The marker a document gave itself (`layout/induced-markers.ts`), when the fixed list sees none: the line's first
@@ -363,6 +355,8 @@ interface SegmentContext {
   readonly asideLimitOf: (line: Line) => number | undefined;
   /** Is a size a heading size on this page? For two heading lines of one block (`pdf-heading-blocks.ts`). */
   readonly isHeadingSize: (size: number) => boolean;
+  /** The segment's median baseline gap (`medianGapOf`), 0 when unknown: its own line pitch. */
+  readonly medianGap: number;
 }
 
 /**
@@ -402,6 +396,7 @@ const junctionOf = (
     endsWithPageLeader(previous.text) ||
     line.fontSize !== previous.fontSize ||
     (previous.y - line.y) / line.fontSize > PARAGRAPH_BREAK_GAP_RATIO ||
+    isWideForItsPitch(previous, line, context.medianGap) ||
     startsNewItem(previous, line) ||
     line.opensWithDrawnBullet === true ||
     line.opensWithDropCap === true ||
@@ -454,6 +449,7 @@ export const paragraphsFromLines = (
     centredContainerWidth,
     asideLimitOf,
     isHeadingSize: (size) => headingLevelOf?.(size) !== undefined,
+    medianGap: measures.medianGap,
   };
 
   for (const [index, line] of lines.entries()) {

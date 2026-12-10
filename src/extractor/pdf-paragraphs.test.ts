@@ -53,7 +53,9 @@ describe("les lignes qui longent une image se mesurent entre elles (12/11/2026)"
     line(476, L3, { firstWordWidth: 20 }),
     line(464, L4, { firstWordWidth: 20 }),
   ];
-  const below = line(440, L5, { firstWordWidth: 20 });
+  // One pitch below: this describe is about the line beside the picture, not about a gap (two pitches, 440, would open
+  // a paragraph by `pdf-line-breaks.ts#isWideForItsPitch`; the real page of `sd-2479793` has no such gap there).
+  const below = line(452, L5, { firstWordWidth: 20 });
   const asidePicture = (l: Line): number | undefined => (beside.includes(l) ? 330 : undefined);
 
   it("🔴 les lignes collées à l'image font UN paragraphe, et la ligne courte le termine", () => {
@@ -64,7 +66,7 @@ describe("les lignes qui longent une image se mesurent entre elles (12/11/2026)"
   // The upper line is judged on the obstacle it had: whether it stops short is answered by its own geometry, not
   // by the lower line, which has the page's full width.
   it("🔴 une ligne courte le long de l'image ferme son paragraphe, même si la suivante est sous l'image", () => {
-    const short = line(464, L3, { firstWordWidth: 20 }); // 39 characters, nineteen fewer than the group
+    const short = line(476, L3, { firstWordWidth: 20 }); // 39 characters, nineteen fewer than the group
     const lines = [line(500, L1, { firstWordWidth: 20 }), line(488, L2, { firstWordWidth: 20 }), short, below];
     const aside = (l: Line): number | undefined => (l === below ? undefined : 330);
     expect(kinds(paragraphsFromLines(lines, undefined, undefined, undefined, aside))).toEqual([
@@ -203,6 +205,30 @@ describe("paragraphsFromLines: gathering the lines", () => {
       "paragraph:alpha",
       "paragraph:beta",
     ]);
+  });
+
+  it("🔴 a gap far wider than the segment's own line pitch opens a paragraph, under 2.2 sizes (policing 14 p72, 10/12/2026)", () => {
+    // Body 12 pt set at 15.9 pt; paragraphs 26 pt apart: 2.17 sizes, under the absolute 2.2, but 1.64 line pitches.
+    const full = (y: number, word: string) => line(y, `${word} goes on to the right edge of the column here`);
+    const lines = [
+      full(700, "one"),
+      full(684, "two"),
+      full(668, "three"),
+      full(642, "four"),
+      full(626, "five"),
+      full(610, "six"),
+    ];
+    expect(kinds(paragraphsFromLines(lines)).map((k) => k.split(" ")[0])).toEqual(["paragraph:one", "paragraph:four"]);
+  });
+
+  it("a gap a little wider than the line pitch, or wide in pitches but narrow in sizes, stays inside the paragraph", () => {
+    const full = (y: number, word: string) => line(y, `${word} goes on to the right edge of the column here`);
+    // 21 pt after a 16 pt pitch: 1.31 pitches.
+    const loose = [full(700, "one"), full(684, "two"), full(668, "three"), full(647, "four"), full(631, "five")];
+    expect(kinds(paragraphsFromLines(loose))).toHaveLength(1);
+    // A tight pitch of 10 pt and a gap of 16: 1.6 pitches, but 1.33 sizes, an ordinary line gap.
+    const tight = [full(700, "one"), full(690, "two"), full(680, "three"), full(664, "four"), full(654, "five")];
+    expect(kinds(paragraphsFromLines(tight))).toHaveLength(1);
   });
 
   it("the junction space goes on the piece before (a bold piece keeps it, the next piece never starts with it); a link continues only with the same link", () => {
