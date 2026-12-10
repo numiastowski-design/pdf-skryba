@@ -4,7 +4,7 @@
  *  on (`extractor/glyph-positions.ts`). */
 
 import type { GlyphFragment } from "./glyph-positions";
-import { measureFirstWordWidth } from "../layout/cell-text";
+import { measureFirstWordWidth } from "../layout/first-word-width";
 import { readMarker } from "../layout/list";
 import type { Line } from "./pdf-model";
 import { SAME_LINE_TOLERANCE } from "./pdf-lines";

@@ -1,7 +1,7 @@
 /**
  * The glyphs assigned to one table cell turned back into readable lines: the last link of the analysis chain, after
- * `assignFragmentsToCells` has placed each glyph in exactly one cell. Also exports `measureFirstWordWidth`, the one rule for
- * a line's first-word advance, shared with the page reader.
+ * `assignFragmentsToCells` has placed each glyph in exactly one cell. A line's first-word advance comes from the rule it
+ * shares with the page reader (`./first-word-width.ts`).
  * Not here: the assignment itself (`./fragment-cells.ts`), nor the document blocks: the caller wraps the lines
  * (`extractor/pdf-table-render.ts`).
  *
@@ -11,6 +11,7 @@
 
 import { computeMinimum } from "../lib/extent";
 import { WORD_GAP_EM } from "./word-gap";
+import { measureFirstWordWidth } from "./first-word-width";
 import { groupIntoReseatedLines } from "./baseline-lines";
 import { BULLET } from "./list";
 import { clusterPositions, findDominantTextSize, type Fragment } from "./geometry";
@@ -308,20 +309,6 @@ const raisedCallsOf = (line: readonly Fragment[]): ReadonlySet<Fragment> => {
     if (rise > SUPERSCRIPT_MIN_RISE_EM * hostSize && rise <= SUPERSCRIPT_MAX_RISE_EM * hostSize) raised.add(glyph);
   }
   return raised;
-};
-
-/** THE EXACT ADVANCE OF A LINE'S FIRST WORD: the sum of its glyph widths up to the next blank, leading blanks skipped.
- *  The ONE rule, for the page's glyphs (`extractor/pdf-line-breaks.ts#createFirstWordWidthReader`) and for a cell's. Glyphs
- *  come in reading order. */
-export const measureFirstWordWidth = (line: readonly { text: string; width: number }[]): number => {
-  let width = 0;
-  for (const glyph of line) {
-    const isBlank = glyph.text.trim().length === 0;
-    if (isBlank && width === 0) continue;
-    if (isBlank) break;
-    width += glyph.width;
-  }
-  return width;
 };
 
 /** A logical line under construction: the output, plus the junction state. */

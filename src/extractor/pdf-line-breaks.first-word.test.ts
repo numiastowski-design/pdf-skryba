@@ -1,6 +1,6 @@
 /**
  * Exhaustive audit of 07/10/2026 (F2): the page's first-word width stopped at a LEADING space and gave 0 (« unknown », so the
- * deliberate-break judgement abstained), while the cell reader (`layout/cell-text.ts#measureFirstWordWidth`) skips leading blanks —
+ * deliberate-break judgement abstained), while the cell reader (`layout/first-word-width.ts#measureFirstWordWidth`) skips leading blanks —
  * the comments call them the same measure. A line indented with spaces (common under Word) is measured from its first word.
  */
 import { describe, expect, it } from "vitest";
