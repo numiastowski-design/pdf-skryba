@@ -2,7 +2,7 @@
  *  the minimum number of boundaries below which there is no grid at all.
  *  Not here: what is done with the clusters, such as grids from painted lines (`./vector-grid.ts`), from aligned
  *  columns (`./aligned-grid.ts`), and cells from intersections (`./intersection-cells.ts`). */
-import { SAME_POSITION_PT } from "./tolerances";
+import { SAME_POSITION_PT } from "../../layout/tolerances";
 
 /** Two line positions within this many PDF points are the same grid line: stroked lines and rectangle edges are never
  *  exact duplicates, even when the generator meant one straight border. */

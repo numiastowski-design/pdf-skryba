@@ -27,7 +27,7 @@ export type {
   Matrix2D,
   TableGrid,
 } from "doc-ir/internal";
-export { clusterPositions } from "./position-clusters";
+export { clusterPositions } from "../tables/detect/position-clusters";
 export {
   applyMatrix,
   classifyLineSegment,
@@ -37,15 +37,19 @@ export {
   subpathsToSegments,
   translateMatrix,
 } from "doc-ir/internal";
-export { buildGridFromVectorLines, buildGridsFromVectorLines, removeImageFrames } from "./vector-grid";
-export { findCellsByIntersection, isBoxesInVoidsRegion } from "./intersection-cells";
+export { buildGridFromVectorLines, buildGridsFromVectorLines, removeImageFrames } from "../tables/detect/vector-grid";
+export { findCellsByIntersection, isBoxesInVoidsRegion } from "../tables/detect/intersection-cells";
 export {
   buildGridFromAlignedRows,
   detectAlignedColumns,
   hasWeakTabularitySignal,
   identifyAlignedTableLines,
-} from "./aligned-grid";
-export { assignFragmentsToCells, groupFragmentsIntoRowBands, groupFragmentsIntoVisualLines } from "./fragment-cells";
+} from "../tables/detect/aligned-grid";
+export {
+  assignFragmentsToCells,
+  groupFragmentsIntoRowBands,
+  groupFragmentsIntoVisualLines,
+} from "../tables/detect/fragment-cells";
 export { findDominantTextSize } from "./text-size";
 export {
   detectColumnGutter,

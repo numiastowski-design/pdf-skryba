@@ -3,7 +3,7 @@
  *  Not here: the borderless case, read from aligned columns (`./aligned-grid.ts`), the cells read from real
  *  intersections (`./intersection-cells.ts`), nor what a grid becomes (`extractor/pdf-table-render.ts`). */
 
-import { computeMaximum, computeMinimum } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../../lib/extent";
 import type { ClassifiedLine, TableGrid } from "doc-ir/internal";
 import {
   CLUSTER_TOLERANCE,
@@ -14,7 +14,7 @@ import {
 } from "./position-clusters";
 import { lowerBound } from "./intervals";
 import { splitByOrientation } from "doc-ir/internal";
-import { MIN_COVERAGE, SAME_POSITION_PT } from "./tolerances";
+import { MIN_COVERAGE, SAME_POSITION_PT } from "../../layout/tolerances";
 
 /** A candidate border line must span at least this fraction of the grid's own bounding box on its cross axis to be
  *  part of THIS grid, rather than an unrelated mark elsewhere on the page (a footer rule, a decorative underline) that

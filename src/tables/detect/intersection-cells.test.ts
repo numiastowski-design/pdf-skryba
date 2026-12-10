@@ -11,7 +11,7 @@ import {
   type CellRect,
   type ClassifiedLine,
   type TableGrid,
-} from "./geometry";
+} from "../../layout/geometry";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = JSON.parse(readFileSync(join(here, "boxes-in-voids.fixture.json"), "utf8")) as {

@@ -15,7 +15,7 @@ import { measureFirstWordWidth } from "./first-word-width";
 import { groupIntoReseatedLines } from "./baseline-lines";
 import { BULLET } from "./list";
 import type { Fragment } from "doc-ir/internal";
-import { clusterPositions } from "./position-clusters";
+import { clusterPositions } from "../tables/detect/position-clusters";
 import { findDominantTextSize } from "./text-size";
 import {
   findDominantSizeByCharacters,

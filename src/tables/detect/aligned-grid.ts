@@ -3,7 +3,7 @@
  *  Not here: the grid the page draws (`./vector-grid.ts`), the placement of the fragments in the cells
  *  (`./fragment-cells.ts`), nor the prose-or-columns discriminant (`./column-discriminant.ts`). */
 
-import { computeMaximum } from "../lib/extent";
+import { computeMaximum } from "../../lib/extent";
 import type { Fragment, TableGrid } from "doc-ir/internal";
 import { CLUSTER_TOLERANCE, clusterGroups, MIN_BOUNDARIES } from "./position-clusters";
 

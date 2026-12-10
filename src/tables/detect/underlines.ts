@@ -8,8 +8,8 @@
  * (a row's border under a short heading), set lower, or continued at an end by another line at its height (a row border
  * drawn one piece per cell, 12-orn p20) is kept. The two short ends of a dropped underline go with it. Pure: lines and fragments in, lines out.
  */
-import { computeMaximum } from "../lib/extent";
-import { itemsBetween } from "../lib/sorted-window";
+import { computeMaximum } from "../../lib/extent";
+import { itemsBetween } from "../../lib/sorted-window";
 import type { ClassifiedLine, Fragment } from "doc-ir/internal";
 
 /** An underline is at most this thick. Starting value to calibrate: Word link underlines of 0.60 to 0.84 pt measured

@@ -61,7 +61,7 @@ import {
   type TableGrid,
 } from "../layout/geometry";
 import { findHiddenRepaintFills, type PaintedBox } from "../layout/hidden-repaints";
-import { detectMergedCells } from "../layout/merged-cells";
+import { detectMergedCells } from "../tables/detect/merged-cells";
 import {
   imageMark,
   MAX_VISIBLE_MARKS,
@@ -77,7 +77,7 @@ import {
   type MarkBox,
   type VisibleMark,
 } from "./pdf-visible-marks";
-import { withoutUnderlines } from "../layout/underlines";
+import { withoutUnderlines } from "../tables/detect/underlines";
 import { fragmentsInRowExtent, refineGrids } from "../layout/grid-refinements";
 
 export { GRAPHICS_STATE_MAX_DEPTH };

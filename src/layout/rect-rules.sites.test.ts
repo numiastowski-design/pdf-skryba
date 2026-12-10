@@ -19,7 +19,7 @@ const OWN_SOURCES = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Row of the table → the production modules of this package that evaluate it. A new site is a new entry here. */
 const SITES: Partial<Record<Row, readonly string[]>> = {
-  "cell-encloses": ["layout/intersection-cells.ts"],
+  "cell-encloses": ["tables/detect/intersection-cells.ts"],
   "grid-claim": ["extractor/pdf-page-tables.ts"],
 };
 /** The rows this package evaluates nowhere: the declared formats' own. Named, so that a new row is filed on purpose. */

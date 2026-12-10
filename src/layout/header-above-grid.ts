@@ -15,7 +15,7 @@
  * elsewhere), nor the grid itself (`./vector-grid.ts`). Pure: a grid and fragments in, a grid out.
  */
 import { computeMaximum, computeMinimum } from "../lib/extent";
-import { groupFragmentsIntoVisualLines } from "./fragment-cells";
+import { groupFragmentsIntoVisualLines } from "../tables/detect/fragment-cells";
 import type { Fragment, TableGrid } from "doc-ir/internal";
 import { SAME_LINE_PT } from "./tolerances";
 

@@ -11,10 +11,10 @@
 import type { Inline, IRBlock } from "doc-ir";
 import { measureCellPadding, recomposeCellText } from "../layout/cell-text";
 import type { Fragment, MergedCell, MergeMap, TableGrid } from "doc-ir/internal";
-import { assignFragmentsToCells } from "../layout/fragment-cells";
+import { assignFragmentsToCells } from "../tables/detect/fragment-cells";
 import { findDominantTextSize } from "../layout/text-size";
 import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
-import { countHeaderRows } from "../layout/merged-cells";
+import { countHeaderRows } from "../tables/detect/merged-cells";
 import { joinCutUrlRows } from "./pdf-row-url-join";
 import type { GlyphFragment } from "./glyph-positions";
 import { gatherRotatedWords } from "./pdf-rotated-words";
