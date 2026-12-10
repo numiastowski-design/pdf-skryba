@@ -257,16 +257,20 @@ function buildOneRegion(
   //    count: 3 boundaries per true box against 11 here, two populations of one document each: not a threshold).
   // 3. **A one-cell table with no mark at all** (a title above a 4-column grid, the topmost mark of the page being the
   //    grid). Nothing to read; the heading is published.
-  const vote = findLargestAgreeingExtent(mergedVerticals.filter((vertical) => !isLyingFillEnd(vertical)));
+  const vote = voteOfRulesOverInnerFills(mergedVerticals.filter((vertical) => !isLyingFillEnd(vertical)));
   if (vote === undefined) return undefined;
   const rowExtent = vote.extent;
   const consumed = new Set(vote.members);
 
   // STEP 3: the admission stays generous: every vertical that covers the extent is a boundary. This recovers the
-  // table's right edge when it coincides with the page frame, and the separators that stop one row early.
+  // table's right edge when it coincides with the page frame, and the separators that stop one row early. One
+  // exception, when RULES won the vote: a fill that does not run the whole extent is a background inside the table
+  // (`voteOfRulesOverInnerFills`), not a column boundary.
+  const isRuleVote = vote.members.every(isRule);
   const gridVerticals = mergedVerticals.filter(
     (vertical) =>
-      measureOverlapFraction(vertical.low, vertical.high, rowExtent.low, rowExtent.high) >= MIN_SPAN_COVERAGE,
+      measureOverlapFraction(vertical.low, vertical.high, rowExtent.low, rowExtent.high) >= MIN_SPAN_COVERAGE &&
+      !(isRuleVote && !isRule(vertical) && !spansExtent(vertical, rowExtent)),
   );
   const colBoundaries = clusterPositions(gridVerticals.map((vertical) => vertical.at)).sort((a, b) => a - b);
   if (colBoundaries.length < MIN_BOUNDARIES) return { grid: undefined, consumed };
@@ -474,6 +478,33 @@ const joinCrossedRuns = (runs: readonly MergedLine[], group: number, isGapCrosse
   }
   return joinedRuns;
 };
+
+/** A painted line no thicker than a rule (`MAX_SEPARATOR_THICKNESS`). */
+const isRule = (line: MergedLine): boolean => line.thickness <= MAX_SEPARATOR_THICKNESS;
+
+/** Does `line` run the whole of `extent`, both ends within `CLUSTER_TOLERANCE`? */
+const spansExtent = (line: MergedLine, extent: MergedLine): boolean =>
+  line.low <= extent.low + CLUSTER_TOLERANCE && line.high >= extent.high - CLUSTER_TOLERANCE;
+
+/**
+ * THE VOTE, WHERE RULES OUTRANK THE BACKGROUNDS THEY ENCLOSE. Word paints a background behind every text line; in a
+ * column the backgrounds touch, so their short sides chain (`mergeCollinear`) into verticals hundreds of points long,
+ * thicker than a rule and no longer lying fill ends. On doc 10-pco p11, ten such chains (10.9 pt thick) agreed on
+ * 99.0..457.7 and outvoted the nine real borders (0.2 and 1 pt) on 91.9..534.1: the grid lost its header, first and
+ * last rows. When the plain vote is won by fills ONLY and the largest group of rules has an extent CONTAINING theirs, the
+ * rules win: the fills are backgrounds inside the table they draw. Containment, not a count: the two ends of one
+ * underline (two thin agreeing lines) cannot contain a fill-only table, which keeps its vote. A page with no rule votes
+ * as before, so the fill-only boxes of step 2's limit 2 keep their grid. No new threshold.
+ */
+function voteOfRulesOverInnerFills(
+  voters: readonly MergedLine[],
+): { extent: MergedLine; members: MergedLine[] } | undefined {
+  const vote = findLargestAgreeingExtent(voters);
+  if (vote === undefined || vote.members.some(isRule)) return vote;
+  const ruleVote = findLargestAgreeingExtent(voters.filter(isRule));
+  if (ruleVote === undefined || ruleVote.members.length < MIN_BOUNDARIES) return vote;
+  return spansExtent(ruleVote.extent, vote.extent) ? ruleVote : vote;
+}
 
 /** The short side of a lying fill: thicker than a rule, and no longer than its own thickness (see step 2 of
  *  `buildOneRegion`). */

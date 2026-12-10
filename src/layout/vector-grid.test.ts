@@ -778,3 +778,59 @@ describe("buildGridsFromVectorLines past a failed vote (doc 07 p18)", () => {
     expect(tops([...title, ...underline(790, 100, 400), ...t2])).toEqual([700, 300]);
   });
 });
+
+/**
+ * Doc 10-pco p11 (Word export, landscape): a ruled table of 9 columns and 8 rows, borders painted as thin fills (0.2 pt,
+ * 1 pt at the outer edges). Word also paints a WHITE background behind every text line (10.9 pt tall); in a column the
+ * backgrounds touch, so their short sides chain into verticals hundreds of points long, no longer lying fill ends. Ten
+ * such chains agree on 99.0..457.7 and outvoted the nine real borders: the grid lost its header, first and last rows.
+ * Coordinates read on the page (rounded); one piece per border, one stack of pieces per text start.
+ */
+describe("buildGridsFromVectorLines: stacked line backgrounds against real rules (doc 10-pco p11)", () => {
+  const v = (x: number, yMin: number, yMax: number, thickness: number): ClassifiedLine => ({
+    orientation: "vertical",
+    x,
+    yMin,
+    yMax,
+    thickness,
+  });
+  const h = (y: number, thickness: number): ClassifiedLine => ({
+    orientation: "horizontal",
+    y,
+    xMin: 66.6,
+    xMax: 956.6,
+    thickness,
+  });
+  const borders = [
+    v(66.6, 91.9, 534.1, 1),
+    ...[130.6, 328.8, 640.8, 674.6, 717.3, 828.1, 904.4].map((x) => v(x, 91.9, 534.1, 0.2)),
+    v(483.9, 110.3, 534.1, 0.2),
+    v(956.6, 91.9, 534.1, 1),
+  ];
+  const rows = [
+    h(534.1, 1),
+    h(490.9, 1),
+    ...[457.7, 413.5, 358.3, 209.4, 154.2, 110.1].map((y) => h(y, 0.2)),
+    h(91.9, 1),
+  ];
+  const BACKGROUND_PT = 10.9;
+  const stack = (x: number): ClassifiedLine[] =>
+    Array.from({ length: 33 }, (_, i) => v(x, 99 + i * 10.87, 99 + i * 10.87 + BACKGROUND_PT, BACKGROUND_PT));
+  const backgrounds = [646.0, 669.1, 679.9, 711.8, 722.6, 822.6, 833.4, 898.9, 909.7, 951.2].flatMap(stack);
+
+  it("the rules decide the extent: the header, the first and the last rows stay in the grid", () => {
+    const grids = buildGridsFromVectorLines([...borders, ...rows, ...backgrounds]);
+    expect(grids.map((g) => [g.rowBoundaries[0], g.rowBoundaries[g.rowBoundaries.length - 1]])).toEqual([
+      [534.1, 91.9],
+    ]);
+  });
+
+  it("a line background is no column boundary when rules vote", () => {
+    const [grid] = buildGridsFromVectorLines([...borders, ...rows, ...backgrounds]);
+    expect(grid?.colBoundaries).toEqual([66.6, 130.6, 328.8, 483.9, 640.8, 674.6, 717.3, 828.1, 904.4, 956.6]);
+  });
+
+  it("with no rule at all, the stacked backgrounds still vote (fill-only boxes keep their grid)", () => {
+    expect(buildGridsFromVectorLines([...rows, ...backgrounds]).length).toBe(1);
+  });
+});
