@@ -12,6 +12,7 @@
 import { computeMinimum } from "../lib/extent";
 import { WORD_GAP_EM } from "./word-gap";
 import { groupIntoReseatedLines } from "./baseline-lines";
+import { BULLET } from "./list";
 import { clusterPositions, findDominantTextSize, type Fragment } from "./geometry";
 import {
   findDominantSizeByCharacters,
@@ -546,7 +547,10 @@ export function recomposeCellText(
     // A junction is decided on the PRECEDING line: it is the one that fills the cell, so it is the one that announces
     // that the text continues.
     const isCut = previous !== undefined && isCutWord(previous, line, width, cutWords);
-    if (previous !== undefined && (previous.pendingWrap || isCut)) {
+    // A bullet opening the line never continues a sentence: a filled line above it is not its wrap (10-lpc p36,
+    // « our work involves: • carrying out… »). The bullet glyphs only (`./list.ts#BULLET`), never a dash.
+    const isWrap = previous?.pendingWrap === true && !BULLET.test(line.text);
+    if (previous !== undefined && (isWrap || isCut)) {
       joinWrappedLine(previous, line, opensWrap(line), isCut ? "" : wrapSeparator(previous.lastVisualText, line.text));
       continue;
     }

@@ -77,3 +77,20 @@ describe("recomposeCellText — wrap junction, rule J2 (ASCII hyphen or undersco
     expect(wrapped(upper, "cles.")).toEqual([`${upper} cles.`]);
   });
 });
+
+/**
+ * A BULLET OPENING THE LOWER LINE ENDS THE WRAP (10/12/2026). Real case: tender 10-lpc p36, a framed one-column box:
+ * « …our work involves: » fills the cell, so the next line was read as its wrap and the first item glued to the
+ * paragraph, « our work involves: • carrying out extensive research ». A bullet never continues a sentence.
+ */
+describe("recomposeCellText — a bullet opening the lower line ends the wrap (10-lpc p36)", () => {
+  it("🔴 a filled line then « • carrying out… »: two lines", () => {
+    const upper = "recommendations on future rates. To carry out these functions, our work involves:";
+    expect(wrapped(upper, "• carrying out")).toEqual([upper, "• carrying out"]);
+  });
+
+  it("a dash is not a bullet here: « - » opening the lower line still continues the wrap", () => {
+    const upper = "the range runs from the lowest value recorded in the year up to the";
+    expect(wrapped(upper, "- highest")).toEqual([`${upper} - highest`]);
+  });
+});
