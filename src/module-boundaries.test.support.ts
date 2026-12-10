@@ -26,7 +26,13 @@ export interface ModuleBoundary {
   /** SCREAMING_CASE names the module may take from its closed list because they are a shared PROTOCOL, not a
    *  threshold (a marker character both sides must write the same). Each one is a door. */
   readonly sharedConstants?: readonly string[];
+  /** Rules the module hands to the package's FIRST-PARTY entry (`lib/pdf-first-party-reader.ts`) and to no other file,
+   *  because a tool of the application must read the reader's own value. Each one is a door. */
+  readonly publishedRules?: readonly string[];
 }
+
+/** The one file a module may hand a rule to (`ModuleBoundary.publishedRules`). */
+const FIRST_PARTY_ENTRY = "lib/pdf-first-party-reader.ts";
 
 /** A rule: a named constant, written in SCREAMING_CASE. */
 const RULE_NAME = /^[A-Z][A-Z0-9_]*$/;
@@ -130,7 +136,11 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
       if (target === undefined || !inModule(target)) continue;
       if (target === entry) {
         if (!test)
-          for (const name of names.filter((imported) => RULE_NAME.test(imported)))
+          for (const name of names.filter(
+            (imported) =>
+              RULE_NAME.test(imported) &&
+              !(file === FIRST_PARTY_ENTRY && (boundary.publishedRules ?? []).includes(imported)),
+          ))
             violations.push(`${file}: takes the rule ${name} from ${entry}; a module's rules are its own`);
         continue;
       }
@@ -210,13 +220,12 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     folder: "paragraphs",
     sharedLowLevel: [
       "extractor/glyph-positions.ts",
-      "extractor/pdf-heading-blocks.ts",
       "extractor/pdf-lines.ts",
       "extractor/pdf-model.ts",
       "extractor/pdf-side-blocks.ts",
       "layout/cut-word.ts",
       "layout/first-word-width.ts",
-      "layout/heading-sizes.ts",
+      "headings/index.ts",
       "layout/mode.ts",
       "lists/index.ts",
       "lib/extent.ts",
@@ -237,5 +246,13 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: [],
     testExceptions: [],
+  },
+  {
+    // 10/12/2026.
+    folder: "headings",
+    sharedLowLevel: ["extractor/pdf-model.ts", "extractor/pdf-source.ts", "layout/mode.ts"],
+    packages: [],
+    testExceptions: [],
+    publishedRules: ["DEFAULT_HEADING_SIZE_RATIO"],
   },
 ];

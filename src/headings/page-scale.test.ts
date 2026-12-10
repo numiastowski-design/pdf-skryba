@@ -7,8 +7,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { scaleOfPage } from "./pdf-document-scale";
-import type { PdfTextRun } from "./pdf-source";
+import { scaleOfPage } from "./page-scale";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 const run = (text: string, fontSize: number): PdfTextRun =>
   ({

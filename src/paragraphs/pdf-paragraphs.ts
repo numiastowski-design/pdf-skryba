@@ -1,7 +1,7 @@
 /** Where one paragraph ends and the next begins, which of them is a heading, and which consecutive ones form a list.
  *  Assembles the lists here (`groupLists`, `stripMarker`, `candidateOf`) from the run detection of `lists/list.ts`.
  *  NOT here: the predicates that separate two lines (`paragraphs/pdf-line-breaks.ts`), nor the heading scale itself
- *  (`layout/heading-sizes.ts`, `extractor/pdf-document-scale.ts`). */
+ *  (`headings/heading-sizes.ts`, `extractor/pdf-document-scale.ts`). */
 
 /**
  * PDF has no paragraph markers in its content stream: "where does one paragraph end and the next begin" has to be
@@ -17,12 +17,11 @@
  * decide, faithful to the proportions of the page, even if that invents headings.
  */
 
-import { formsHeadingBlock } from "../extractor/pdf-heading-blocks";
+import { formsHeadingBlock, type HeadingLevel } from "../headings";
 import { sideBlocksBelowTheirNeighbours } from "../extractor/pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
 import { CUT_MARK, isCutAcrossLines } from "../layout/cut-word";
-import type { HeadingLevel } from "../layout/heading-sizes";
 import { findMode } from "../layout/mode";
 import { SAME_LINE_PT } from "./rules";
 import { induceMarkers, readLeadingMarkerToken } from "../lists";
@@ -86,7 +85,7 @@ interface SegmentMeasures {
 /** What the caller decides about headings (see the parameters of `paragraphsFromLines`). */
 interface HeadingPolicy {
   readonly headingLevelOf: ((size: number) => HeadingLevel | undefined) | undefined;
-  /** Smaller than the body of the page (`pdf-document-scale.ts#scaleOfPage`): the paragraph comes out as « Small text ». */
+  /** Smaller than the body of the page (`headings/page-scale.ts#scaleOfPage`): the paragraph comes out as « Small text ». */
   readonly isSmallSize: ((size: number) => boolean) | undefined;
 }
 
@@ -353,7 +352,7 @@ interface SegmentContext {
   readonly centredContainerWidth:
     ((line: Line, next: Line, segment: readonly Line[]) => number | undefined) | undefined;
   readonly asideLimitOf: (line: Line) => number | undefined;
-  /** Is a size a heading size on this page? For two heading lines of one block (`pdf-heading-blocks.ts`). */
+  /** Is a size a heading size on this page? For two heading lines of one block (`headings/pdf-heading-blocks.ts`). */
   readonly isHeadingSize: (size: number) => boolean;
   /** The segment's median baseline gap (`medianGapOf`), 0 when unknown: its own line pitch. */
   readonly medianGap: number;
@@ -384,7 +383,7 @@ const breaksOnGeometry = (previous: Line, line: Line, context: SegmentContext): 
 /** Does `line` open a new paragraph after `previous`? A font-size change, a large vertical gap, a new list item, a note
  *  number opening the line, a centred pair or a deliberate break (see the predicates of `pdf-line-breaks.ts`). */
 /** How `line` joins the paragraph `previous` belongs to: it opens a new one, it goes on after a space, or — two heading
- *  lines of one block (`pdf-heading-blocks.ts`) — it goes on after a line break. The geometry is asked once, last, as
+ *  lines of one block (`headings/pdf-heading-blocks.ts`) — it goes on after a line break. The geometry is asked once, last, as
  *  before: only when nothing else already decided. */
 const junctionOf = (
   previous: Line | undefined,
@@ -626,7 +625,7 @@ export interface SegmentReading {
   wordWidthAt: (y: number, left?: number) => number;
   markerBefore: ((item: PositionedItem) => ImageRef | undefined) | undefined;
   headingLevelOf: ((size: number) => HeadingLevel | undefined) | undefined;
-  /** Smaller than the page's body (`pdf-document-scale.ts#scaleOfPage`): « Small text ». Absent, no paragraph is small. */
+  /** Smaller than the page's body (`headings/page-scale.ts#scaleOfPage`): « Small text ». Absent, no paragraph is small. */
   isSmallSize?: ((size: number) => boolean) | undefined;
   centredContainer: ((line: Line, next: Line, segment: readonly Line[]) => number | undefined) | undefined;
   /** The picture a line runs beside (`asidePictureReader`). Absent, the segment's margin decides for every line. */

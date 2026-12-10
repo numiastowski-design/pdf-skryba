@@ -1,7 +1,7 @@
 /** Every module of the reader keeps its boundary, and the doors between modules only go down (owner's order of
  *  10/12/2026: a ratchet that keeps the modules fully sealed at all times).
  *   - each module: its files reach only the module, its closed list and no outside rule; outside reaches it by its entry;
- *   - the RATCHET: each module's doors (closed-list files, test exceptions and shared protocol constants) are exactly its count in `MODULE_DOORS`.
+ *   - the RATCHET: each module's doors (closed-list files, test exceptions, shared protocol constants and rules handed to the first-party entry) are exactly its count in `MODULE_DOORS`.
  *     One more is refused: a new door is a decision written here, never a fix. One fewer asks to lower the count. A new
  *     module enters with its own count. */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -23,8 +23,9 @@ const MODULE_DOORS: Readonly<Record<string, number>> = {
   tables: 17,
   superscript: 1,
   columns: 7,
-  paragraphs: 12,
+  paragraphs: 11,
   lists: 4,
+  headings: 4,
 };
 
 describe("the boundaries of the reader's modules", () => {
@@ -52,7 +53,10 @@ describe("the boundaries of the reader's modules", () => {
   for (const boundary of MODULE_BOUNDARIES) {
     it(`🔴 ${boundary.folder}: the ratchet, its doors only go down`, () => {
       const doors =
-        boundary.sharedLowLevel.length + boundary.testExceptions.length + (boundary.sharedConstants ?? []).length;
+        boundary.sharedLowLevel.length +
+        boundary.testExceptions.length +
+        (boundary.sharedConstants ?? []).length +
+        (boundary.publishedRules ?? []).length;
       const allowed = MODULE_DOORS[boundary.folder];
       expect(allowed, `${boundary.folder} has no count in MODULE_DOORS`).toBeDefined();
       expect(doors, doors > (allowed ?? 0) ? "a new door is a decision: write it here" : "lower its count").toBe(

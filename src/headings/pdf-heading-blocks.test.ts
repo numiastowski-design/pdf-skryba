@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { formsHeadingBlock as formsBlock } from "./pdf-heading-blocks";
-import type { Line } from "./pdf-model";
+import type { Line } from "../extractor/pdf-model";
 import { PARAGRAPH_BREAK_GAP_RATIO, paragraphsFromLines } from "../paragraphs";
 
 /** A line as the paragraph builder reads it; only text, baseline, size, weight and edges matter here. */

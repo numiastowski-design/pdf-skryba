@@ -6,7 +6,7 @@
 import type { ImageRef, IRBlock } from "doc-ir";
 import type { MergeMap, TableGrid } from "../layout/geometry";
 import { computeGridBand, type GridBand } from "../layout/grid-band";
-import type { HeadingLevel } from "../layout/heading-sizes";
+import type { HeadingLevel } from "../headings";
 import { holdsPoint, RECT_RULES, rawFromEdges } from "doc-ir/internal";
 import type { GlyphFragment } from "./glyph-positions";
 import { bandedSplit } from "./pdf-bands";

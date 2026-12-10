@@ -1,0 +1,8 @@
+/** The rules the heading files share. Copied, value unchanged, from `layout/tolerances.ts#SAME_LINE_PT` on 10/12/2026
+ *  when the headings became a module: now theirs, to be tuned on headings alone.
+ *  Not here: a rule only one heading file uses (it stays beside its code, as `DEFAULT_HEADING_SIZE_RATIO` or
+ *  `MIN_PAGE_BODY_LETTERS`).
+ *  Imports nothing. */
+
+/** Two left edges within this many PDF points are the same alignment. */
+export const SAME_LINE_PT = 1;

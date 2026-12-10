@@ -26,7 +26,7 @@
 
 import type { IRBlock } from "doc-ir";
 import type { MergeMap, TableGrid } from "../layout/geometry";
-import type { HeadingLevel } from "../layout/heading-sizes";
+import type { HeadingLevel } from "../headings";
 import type { GlyphFragment } from "./glyph-positions";
 import type { ColumnCut } from "../columns";
 import type { GridBand } from "./pdf-document-scale";
@@ -95,7 +95,7 @@ export interface PageContext {
   bandLayout: BandLayout;
   /** The tabular regions detected on this page, if any. */
   regions: readonly { grid: TableGrid; merge?: MergeMap }[] | undefined;
-  /** The heading level of a size, decided for this PAGE on its own sizes (`pdf-document-scale.ts#scaleOfPage`). */
+  /** The heading level of a size, decided for this PAGE on its own sizes (`headings/page-scale.ts#scaleOfPage`). */
   headingLevelOf: (size: number) => HeadingLevel | undefined;
   /** Smaller than the page's body: the paragraph is « Small text ». */
   isSmallSize: (size: number) => boolean;

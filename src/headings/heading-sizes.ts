@@ -1,10 +1,10 @@
 /** A document's heading levels drawn from its font sizes alone: the body size (the dominant one), every size at least
  *  T times it is a heading, and its level is the rank of its size among the heading sizes.
- *  Not here: the per-PAGE scale built on top (`extractor/pdf-document-scale.ts#scaleOfPage`), the abstention when the
+ *  Not here: the per-PAGE scale built on top (`./page-scale.ts#scaleOfPage`), the abstention when the
  *  prose is not representative (`extractor/pdf-document-scale.ts`), nor what a heading becomes in the document
  *  (`paragraphs/pdf-paragraphs.ts`). */
 
-import { findMode } from "./mode";
+import { findMode } from "../layout/mode";
 
 /**
  * WHY IT EXISTS. A reader that finds no heading loses more than structure: a long page with no headings is unusable

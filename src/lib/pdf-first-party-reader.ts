@@ -21,4 +21,4 @@ export { PdfObjectsRefusal } from "../extractor/pdf-objects/refusal";
 export { pdfPageTabs } from "../extractor/pdf-page-tabs";
 export { readPdfSource } from "../extractor/pdf-source";
 export { detectPdfTableGrids, walkPage } from "../extractor/pdf-table-detector";
-export { DEFAULT_HEADING_SIZE_RATIO } from "../layout/heading-sizes";
+export { DEFAULT_HEADING_SIZE_RATIO } from "../headings";

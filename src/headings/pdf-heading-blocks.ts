@@ -12,8 +12,8 @@
  *  one heading. Body text is never touched: it is not of a heading size.
  *  Called by: `paragraphs/pdf-paragraphs.ts#junctionOf`. */
 
-import { SAME_LINE_PT } from "../layout/tolerances";
-import type { Line } from "./pdf-model";
+import { SAME_LINE_PT } from "./rules";
+import type { Line } from "../extractor/pdf-model";
 
 const isBoldLine = (line: Line): boolean => line.runs.length > 0 && line.runs.every((run) => run.isBold);
 

@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IRBlock } from "doc-ir";
-import type { HeadingLevel } from "../layout/heading-sizes";
+import type { HeadingLevel } from "../headings";
 
 vi.mock("../lists", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lists")>();
