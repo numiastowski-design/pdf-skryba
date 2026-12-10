@@ -47,6 +47,7 @@ import {
   isDeliberateBreak,
   isWideForItsPitch,
   startsNewItem,
+  stopsShortAfterMarker,
 } from "./pdf-line-breaks";
 
 /** Signal 2 of the module doc: a same-size gap wider than this many font sizes opens a paragraph. Starting value to
@@ -403,11 +404,11 @@ const junctionOf = (
     opensWithNoteNumber(line)
   )
     return "paragraph";
+  if (stopsShortAfterMarker(previous, line, context.marginRight)) return "lineBreak";
   if (!breaksOnGeometry(previous, line, context)) return "space";
   // Two heading lines of one block are one heading: the geometry's break is not the author's there, the line is.
-  return formsHeadingBlock(previous, line, context.isHeadingSize, PARAGRAPH_BREAK_GAP_RATIO)
-    ? "lineBreak"
-    : "paragraph";
+  const isHeadingBlock = formsHeadingBlock(previous, line, context.isHeadingSize, PARAGRAPH_BREAK_GAP_RATIO);
+  return isHeadingBlock ? "lineBreak" : "paragraph";
 };
 
 /** The blocks of one segment of lines: paragraphs and headings, then the consecutive items gathered into lists. */
@@ -456,9 +457,7 @@ export const paragraphsFromLines = (
     const junction = junctionOf(previous, line, segment);
     if (junction === "paragraph") {
       flushParagraph(pending, lines, measures, policy, blocks, candidates, induced);
-      pending.size = line.fontSize;
-      pending.first = index;
-      pending.count = 1;
+      Object.assign(pending, { size: line.fontSize, first: index, count: 1 });
       appendRuns(pending.runs, line.runs, false);
     } else {
       pending.count += 1;

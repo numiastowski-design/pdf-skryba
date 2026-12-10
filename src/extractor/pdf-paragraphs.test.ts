@@ -553,3 +553,47 @@ describe("paragraphsFromLines: a drop cap opens a paragraph (the owner, 06/12/20
     expect(paragraphsFromLines([above, opened({})])).toHaveLength(1);
   });
 });
+
+/**
+ * AN ITEM'S MARKER LINE THAT STOPS SHORT goes on after a line break inside the item (`pdf-line-breaks.ts#stopsShortAfterMarker`,
+ * 10/12/2026). Real geometry: toolkit 03 p7, « 1. Leaders » ending at 125.3 then its text from 90 to 534.6; the Word
+ * holds the label and the text as two paragraphs of one item, the page published « Leaders Leaders set the vision ».
+ */
+describe("a short marker line ends with a line break inside its item (toolkit 03 p7, 10/12/2026)", () => {
+  const at = (y: number, text: string, left: number, right: number, firstWordWidth: number): Line =>
+    line(y, text, { left, right, firstWordWidth, fontSize: 11 });
+
+  it("🔴 « 1. Leaders » then its text: one item, the label kept on its own line", () => {
+    const lines = [
+      at(480.9, "1. Leaders", 72, 125.3, 8.5),
+      at(467.5, "Leaders set the vision, champion the change, and ensure alignment across their", 90, 534.6, 35.3),
+      at(454.0, "organizations. Their visible support drives engagement.", 90, 481.9, 60),
+      at(434.7, "2. Managers", 71.9, 134.9, 8.5),
+      at(421.3, "Managers act as front-line change agents. By understanding how new processes affect", 89.7, 534.8, 45),
+    ];
+    const json = JSON.stringify(paragraphsFromLines(lines));
+    expect(json).toContain("Leaders\\nLeaders set the vision");
+    expect(paragraphsFromLines(lines).map((block) => block.kind)).toEqual(["list"]);
+  });
+
+  it("abstains when the next line does not reach past the first word: a margin out to the page number decides nothing (23-inca p10)", () => {
+    const lines = [
+      at(
+        560,
+        "Le nombre de séjours complets sur l’année correspond au nombre de RHA et un peu plus loin",
+        76.8,
+        538.7,
+        20,
+      ),
+      at(
+        533.1,
+        "• Des informations relatives aux personnes : une personne hospitalisée plusieurs fois n’est",
+        77,
+        490.5,
+        5,
+      ),
+      at(519.8, "comptée qu’une seule fois (ex. âge, sexe).", 94.8, 281.5, 38),
+    ];
+    expect(JSON.stringify(paragraphsFromLines(lines))).not.toContain("\\n");
+  });
+});

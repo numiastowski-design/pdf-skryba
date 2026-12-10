@@ -270,6 +270,18 @@ export const startsNewItem = (line: Line, next: Line): boolean =>
 export const hangsFromMarker = (line: Line, next: Line): boolean =>
   next.left - line.left > SAME_LINE_PT && readMarker(line.text) !== undefined && !isSubBulletUnder(line, next);
 
+/**
+ * AN ITEM'S MARKER LINE THAT STOPS SHORT goes on after a LINE BREAK inside the item (« 1. Leaders » then « Leaders set
+ * the vision… », toolkit 03 p7 and its French twin 15 p8): `hangsFromMarker` keeps the pair from the centred rule and
+ * the deliberate-break rule alike, which glued a bold item label to its text. Not a new paragraph: the list would end
+ * there, its markers turned to text (measured, 120 PDFs). Two readings: the segment's margin, AND the next line itself
+ * reaching past the marker line's end plus its first word. The margin alone cut 23-inca p10 mid-sentence, a segment
+ * margin taken out to the page number at 538.7 while the text stops near 528. Measured, 120 PDFs: 18 pages, 12 joins
+ * the Word contradicts repaired, no word moved.
+ */
+export const stopsShortAfterMarker = (line: Line, next: Line, marginRight: number): boolean =>
+  hangsFromMarker(line, next) && isDeliberateBreak(line, next, Math.min(marginRight, next.right));
+
 /** `next` is a one-character bullet indented past the item's text, which starts where the marker line's `lead` ends. */
 const isSubBulletUnder = (line: Line, next: Line): boolean => {
   const { lead } = line;
