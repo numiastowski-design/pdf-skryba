@@ -14,7 +14,7 @@ import { measureCellPadding, recomposeCellText } from "./cell-text";
 import type { Fragment, MergedCell, MergeMap, TableGrid } from "doc-ir/internal";
 import { assignFragmentsToCells } from "../detect/fragment-cells";
 import { findDominantTextSize } from "../../layout/text-size";
-import { computeImageFrontier as sharedImageFrontier } from "../../layout/image-frontier";
+import { computeImageFrontier as sharedImageFrontier } from "../../images";
 import { countHeaderRows } from "../detect/merged-cells";
 import { joinCutUrlRows } from "./pdf-row-url-join";
 import type { GlyphFragment } from "../../extractor/glyph-positions";
@@ -222,7 +222,7 @@ const JOIN_CELL_LINES = true;
 
 /**
  * AN IMAGE WHOSE CENTRE IS IN A CELL IS PUBLISHED IN THAT CELL, among its text lines by height: before the first line
- * whose middle lies below the image's centre — the median rule of the page flow (`extractor/pdf-region-order.ts`). The text keeps
+ * whose middle lies below the image's centre — the median rule of the page flow (`images/pdf-region-order.ts`). The text keeps
  * its own order; images meeting at the same place go top to bottom, then left to right. An unreadable image leaves
  * nothing. Mutates `blocks`, whose paragraphs `lines` describes one to one.
  *

@@ -7,8 +7,8 @@
 
 import type { DeclaredZone, ReadSegment, RowForm } from "../reading";
 import { cutAt } from "../columns";
-import type { ImageAnchor } from "./pdf-model";
-import type { PdfTextRun } from "./pdf-source";
+import type { ImageAnchor } from "../extractor/pdf-model";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** A cell of a declared zone: the zone's index and the band's rank in it. */
 export interface ZoneCell {

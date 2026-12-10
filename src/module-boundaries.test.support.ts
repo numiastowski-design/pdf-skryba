@@ -190,9 +190,9 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "layout/dominant-size.ts",
   "layout/first-word-width.ts",
   "layout/hidden-repaints.ts",
-  "layout/image-frontier.ts",
   "layout/text-size.ts",
   "lib/extent.ts",
+  "images/index.ts",
   "lib/sorted-window.ts",
   "lists/index.ts",
 ];
@@ -296,6 +296,21 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "lib/extent.ts",
     ],
     packages: [],
+    testExceptions: [],
+  },
+  {
+    // 10/12/2026.
+    folder: "images",
+    sharedLowLevel: [
+      "columns/index.ts",
+      "extractor/pdf-model.ts",
+      "extractor/pdf-source.ts",
+      "layout/baseline-lines.ts",
+      "layout/grid-band.ts",
+      "lib/extent.ts",
+      "reading/index.ts",
+    ],
+    packages: ["doc-ir"],
     testExceptions: [],
   },
 ];

@@ -28,6 +28,7 @@ const MODULE_DOORS: Readonly<Record<string, number>> = {
   headings: 4,
   furniture: 1,
   reading: 7,
+  images: 7,
 };
 
 describe("the boundaries of the reader's modules", () => {

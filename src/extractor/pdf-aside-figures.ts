@@ -1,13 +1,13 @@
 /** The lines that run BESIDE a picture, and the one-row table that publishes the two side by side.
- *  NOT here: where a picture stands among the lines it COVERS (`layout/image-frontier.ts`), which picture a line
- *  is ordered against (`extractor/pdf-region-order.ts`), nor the reading of the picture itself
+ *  NOT here: where a picture stands among the lines it COVERS (`images/image-frontier.ts`), which picture a line
+ *  is ordered against (`images/pdf-region-order.ts`), nor the reading of the picture itself
  *  (`extractor/pdf-image-anchors.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";
 
 import type { ImageAnchor, PageRegion } from "./pdf-model";
-import { groupVisualLines } from "./pdf-region-order";
+import { groupVisualLines } from "../images";
 import type { PdfTextRun } from "./pdf-source";
 
 /** A picture, the lines that run beside it, and the table that holds both. */

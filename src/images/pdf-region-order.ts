@@ -7,9 +7,9 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";
 import { groupByBaseline } from "../layout/baseline-lines";
 import { isInBand } from "../layout/grid-band";
-import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
-import type { PageRegion } from "./pdf-model";
-import type { PdfTextRun } from "./pdf-source";
+import { computeImageFrontier as sharedImageFrontier } from "./image-frontier";
+import type { PageRegion } from "../extractor/pdf-model";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** The text item nearest to `blank` along x (the leftmost on a tie); `text` is not empty. */
 function nearestTextItem(blank: PdfTextRun, text: readonly PdfTextRun[]): PdfTextRun {

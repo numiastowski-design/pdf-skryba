@@ -1,7 +1,7 @@
 /** A page carrying grids, laid out in full: every table it renders, the prose between them, and the images — in the flow,
  *  or in the cell holding their centre.
  *  NOT here: the rendering of one grid (`tables/render/pdf-table-render.ts`), the reading order of the regions
- *  (`extractor/pdf-region-order.ts`), nor the fallback when nothing renders (`extractor/pdf-page-stages.ts`). */
+ *  (`images/pdf-region-order.ts`), nor the fallback when nothing renders (`extractor/pdf-page-stages.ts`). */
 
 import type { ImageRef, IRBlock } from "doc-ir";
 import type { MergeMap, TableGrid } from "../layout/geometry";
@@ -10,11 +10,11 @@ import type { HeadingLevel } from "../headings";
 import { holdsPoint, RECT_RULES, rawFromEdges } from "doc-ir/internal";
 import type { GlyphFragment } from "./glyph-positions";
 import { bandedSplit } from "../reading";
-import { createImageRegion, placeImages } from "./pdf-image-anchors";
+import { createImageRegion, placeImages } from "../images";
 import { groupItemsIntoLines } from "./pdf-lines";
 import type { ImageCandidate, Line, PositionedItem } from "./pdf-model";
 import { paragraphsFromSegment } from "../paragraphs";
-import { interleaveRegions } from "./pdf-region-order";
+import { interleaveRegions } from "../images";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "./pdf-source";
 import { renderTableRegion } from "../tables";

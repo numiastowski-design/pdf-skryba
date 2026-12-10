@@ -5,9 +5,9 @@
  * were one line for the region order and two for the paragraphs. One rule for both.
  */
 import { describe, expect, it } from "vitest";
-import { groupItemsIntoLines } from "./pdf-lines";
+import { groupItemsIntoLines } from "../extractor/pdf-lines";
 import { groupVisualLines } from "./pdf-region-order";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 const run = (text: string, x: number, y: number): PdfTextRun => ({
   text,

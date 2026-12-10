@@ -144,7 +144,7 @@ async function trial(seed: Seed, target: Target, damage: Damage): Promise<"read"
   }
   const words = publishedWords(result.pages);
   // THE SAME WORDS, NOT THE SAME ORDER (decision of 06/12/2026): a damaged image is no longer published, and a cell that
-  // held only that picture goes with it (`pdf-zone-images.ts#addPictureCells`), so the page around it may read in
+  // held only that picture goes with it (`images/pdf-zone-images.ts#addPictureCells`), so the page around it may read in
   // another, equally right order (run 47638932659: `40` p1, « Purpose » left the logo's cell and came after the title).
   const sorted = (list: readonly string[]): string[] => [...list].sort((a, b) => a.localeCompare(b));
   expect(sorted(words), `the same words as the intact ${seed.name} (object ${target.num}, ${target.kind})`).toEqual(

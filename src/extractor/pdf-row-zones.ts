@@ -57,7 +57,7 @@ import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../tables
 import { BULLET } from "./pdf-row-rules";
 import type { ColumnText } from "../columns";
 import type { DeclaredZone, RowForm, RowPlace } from "../reading";
-import { cellOfLines } from "./pdf-zone-images";
+import { cellOfLines } from "../images";
 import { formedRow } from "./pdf-formed-rows";
 import { zoneReading, type ZoneReading } from "./pdf-row-forms";
 import type { PdfSourcePage, PdfTextRun } from "./pdf-source";

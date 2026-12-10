@@ -10,7 +10,7 @@
  *  is on no plan.
  *  NOT here: which cut a page takes (`columns/pdf-column-cut.ts`), where a cut comes from (`columns/gutter.ts`,
  *  `extractor/pdf-table-detector.ts`), the band reading itself (`reading/pdf-bands.ts`), the declared-order rewrite
- *  (`reading/pdf-reading-order.ts`), nor who carves the slices (`extractor/pdf-region-order.ts`). */
+ *  (`reading/pdf-reading-order.ts`), nor who carves the slices (`images/pdf-region-order.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 
@@ -299,7 +299,7 @@ const watchedCandidate = (candidate: ImageCandidate, place: WatchedPlace): Image
  * (`pdf-image-anchors.ts#readColumnsWithImages`, `#readPageWithImages`). A page may be read in several chunks, in one, or
  * ask for no geometry at all.
  *
- * Those chunks are not handed out as geometry — `pdf-region-order.ts#interleaveRegions` calls its `prose` callback
+ * Those chunks are not handed out as geometry — `images/pdf-region-order.ts#interleaveRegions` calls its `prose` callback
  * with item lists as it walks the page, several times per band. So a plan built BEFORE the reading would have to run
  * that whole walk a second time, doubling the line grouping and the band readings. The reader therefore asks the plan
  * for each slice, and the plan answers and remembers.
