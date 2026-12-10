@@ -1,6 +1,6 @@
 /** TWO HEADING LINES OF ONE BLOCK ARE ONE HEADING (01/12/2026, the owner: lines of one block, « above all » the cover's
  *  edition number and its entry notice). A two-line heading set flush right or centred stood as two headings: its first
- *  line is short against a wide zone, which `pdf-line-breaks.ts#isDeliberateBreak` reads as an author's break, and a
+ *  line is short against a wide zone, which `paragraphs/pdf-line-breaks.ts#isDeliberateBreak` reads as an author's break, and a
  *  centred pair splits unless its container is found. Confluence then puts a heading's space between the two lines.
  *
  *  Two consecutive lines form one block when both are of a heading size, of one size and one weight (a line does not
@@ -10,7 +10,7 @@
  *
  *  THE BIAS, CHOSEN AND WRITTEN: two distinct headings of one size stacked one line apart on a common edge are read as
  *  one heading. Body text is never touched: it is not of a heading size.
- *  Called by: `pdf-paragraphs.ts#junctionOf`. */
+ *  Called by: `paragraphs/pdf-paragraphs.ts#junctionOf`. */
 
 import { SAME_LINE_PT } from "../layout/tolerances";
 import type { Line } from "./pdf-model";

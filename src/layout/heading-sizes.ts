@@ -2,7 +2,7 @@
  *  T times it is a heading, and its level is the rank of its size among the heading sizes.
  *  Not here: the per-PAGE scale built on top (`extractor/pdf-document-scale.ts#scaleOfPage`), the abstention when the
  *  prose is not representative (`extractor/pdf-document-scale.ts`), nor what a heading becomes in the document
- *  (`extractor/pdf-paragraphs.ts`). */
+ *  (`paragraphs/pdf-paragraphs.ts`). */
 
 import { findMode } from "./mode";
 

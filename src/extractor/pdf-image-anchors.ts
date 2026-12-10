@@ -20,7 +20,7 @@ import { buildContentsRows } from "./pdf-contents-rows";
 import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "./pdf-zone-images";
 import type { ReadSegment } from "./pdf-bands";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
-import type { ContainerBox } from "./pdf-line-breaks";
+import type { ContainerBox } from "../paragraphs";
 import { groupItemsIntoLines } from "./pdf-lines";
 import type { ImageAnchor, ImageCandidate, PageRegion } from "./pdf-model";
 import type { PagePlanReader } from "./pdf-page-plan";

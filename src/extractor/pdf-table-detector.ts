@@ -967,7 +967,7 @@ export async function detectPdfPageSignals(
       .map(classifyLineSegment)
       .filter((line): line is ClassifiedLine => line !== undefined);
     // Every CLOSED rectangle the page draws: the containers the centred-pair rule measures against
-    // (`pdf-line-breaks.ts#createCentredContainerReader`).
+    // (`paragraphs/pdf-line-breaks.ts#createCentredContainerReader`).
     const boxes = findCellsByIntersection(classified);
     if (boxes.length > 0) boxesByPage.set(pageIndex, boxes);
 

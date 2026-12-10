@@ -1,6 +1,6 @@
 /** Where one paragraph ends and the next begins, which of them is a heading, and which consecutive ones form a list.
  *  Assembles the lists here (`groupLists`, `stripMarker`, `candidateOf`) from the run detection of `layout/list.ts`.
- *  NOT here: the predicates that separate two lines (`extractor/pdf-line-breaks.ts`), nor the heading scale itself
+ *  NOT here: the predicates that separate two lines (`paragraphs/pdf-line-breaks.ts`), nor the heading scale itself
  *  (`layout/heading-sizes.ts`, `extractor/pdf-document-scale.ts`). */
 
 /**
@@ -17,14 +17,14 @@
  * decide, faithful to the proportions of the page, even if that invents headings.
  */
 
-import { formsHeadingBlock } from "./pdf-heading-blocks";
-import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
+import { formsHeadingBlock } from "../extractor/pdf-heading-blocks";
+import { sideBlocksBelowTheirNeighbours } from "../extractor/pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
 import { CUT_MARK, isCutAcrossLines } from "../layout/cut-word";
 import type { HeadingLevel } from "../layout/heading-sizes";
 import { findMode } from "../layout/mode";
-import { SAME_LINE_PT } from "../layout/tolerances";
+import { SAME_LINE_PT } from "./rules";
 import { induceMarkers, readLeadingMarkerToken } from "../layout/induced-markers";
 import {
   readBlockLayout,
@@ -37,8 +37,8 @@ import {
   type ListCandidate,
   type Marker,
 } from "../layout/list";
-import { linesFromGroups } from "./pdf-lines";
-import type { ImageCandidate, Line, PositionedItem, TextRun } from "./pdf-model";
+import { linesFromGroups } from "../extractor/pdf-lines";
+import type { ImageCandidate, Line, PositionedItem, TextRun } from "../extractor/pdf-model";
 import {
   continuesCentredLine,
   endsWithPageLeader,

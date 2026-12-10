@@ -1,6 +1,6 @@
 /** Whether a PDF font is bold: the ONE rule, read from what the font's descriptor declares, then from its name.
  *  NOT here: reading the font dictionary (`pdf-font-objects.ts`, the only caller), and what boldness is then used for —
- *  the `strong` mark of the paragraph pieces (`extractor/pdf-paragraphs.ts`).
+ *  the `strong` mark of the paragraph pieces (`paragraphs/pdf-paragraphs.ts`).
  *
  *  THREE OUTCOMES, BECAUSE THERE ARE THREE STATES OF KNOWLEDGE:
  *   - `bold`    — a reading ruled FOR.

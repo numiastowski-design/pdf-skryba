@@ -71,7 +71,7 @@ export interface Line {
    * has no real text.
    *
    * Read by ONE decision only — whether two centred lines are a wrap
-   * (`pdf-line-breaks.ts#continuesCentredLine`). Everything else keeps
+   * (`paragraphs/pdf-line-breaks.ts#continuesCentredLine`). Everything else keeps
    * `firstWordWidth`, which abstains without glyphs. The estimate was added when
    * many pages had no glyph advances; whether it is still needed is not measured.
    */
@@ -80,7 +80,7 @@ export interface Line {
    *  detected. A prose line only has word spaces. */
   maxInnerGap: number;
   /** Where the text resumes after that widest inner gap — the start of the
-   *  VALUE on a label/value line (`pdf-line-breaks.ts#valueColumnStarts`).
+   *  VALUE on a label/value line (`paragraphs/pdf-line-breaks.ts#valueColumnStarts`).
    *  Absent when the line has no inner gap. */
   valueStart?: number;
   /** The line's first real item, and where the next real item starts. On

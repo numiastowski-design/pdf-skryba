@@ -9,8 +9,8 @@
  *  where it is. No threshold: one size is the same size, bigger is bigger, and the boxes either overlap or not.
  *
  *  A heading and its paragraph are one under the other, never on one band: the rule does not see them.
- *  NOT here: the order of the lines (`pdf-lines.ts`), the paragraphs made of them (`pdf-paragraphs.ts`).
- *  Called by: `pdf-paragraphs.ts#paragraphsFromLines`. */
+ *  NOT here: the order of the lines (`pdf-lines.ts`), the paragraphs made of them (`paragraphs/pdf-paragraphs.ts`).
+ *  Called by: `paragraphs/pdf-paragraphs.ts#paragraphsFromLines`. */
 
 import type { Line } from "./pdf-model";
 

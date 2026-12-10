@@ -1,14 +1,13 @@
 /** Whether the break between two lines is DELIBERATE — the question a vertical gap cannot answer, decided on the width
  *  of the next first word, on centring, and on markers.
- *  NOT here: the assembly of the lines it separates (`extractor/pdf-paragraphs.ts`), nor the glyph advances it measures
+ *  NOT here: the assembly of the lines it separates (`paragraphs/pdf-paragraphs.ts`), nor the glyph advances it measures
  *  on (`extractor/glyph-positions.ts`). */
 
-import type { GlyphFragment } from "./glyph-positions";
+import type { GlyphFragment } from "../extractor/glyph-positions";
 import { measureFirstWordWidth } from "../layout/first-word-width";
 import { readMarker } from "../layout/list";
-import type { Line } from "./pdf-model";
-import { SAME_LINE_TOLERANCE } from "./pdf-lines";
-import { SAME_LINE_PT } from "../layout/tolerances";
+import type { Line } from "../extractor/pdf-model";
+import { SAME_LINE_PT } from "./rules";
 
 /**
  * The exact width of a line's first word: the sum of its glyph advances, up to the first space.
@@ -22,8 +21,7 @@ export const createFirstWordWidthReader =
   (y: number, left?: number): number => {
     const sameLine = glyphs
       .filter(
-        (glyph) =>
-          Math.abs(glyph.y - y) <= SAME_LINE_TOLERANCE && (left === undefined || glyph.x >= left - SAME_LINE_TOLERANCE),
+        (glyph) => Math.abs(glyph.y - y) <= SAME_LINE_PT && (left === undefined || glyph.x >= left - SAME_LINE_PT),
       )
       .sort((a, b) => a.x - b.x);
     // A glyph flagged `isSpace` (code 32) can carry a non-blank text; it still ends the word.

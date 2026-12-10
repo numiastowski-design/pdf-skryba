@@ -43,7 +43,7 @@ export interface DocumentScale {
   /** All the cuts of the document, ascending (a four-column page holds three): for the reading in bands. */
   gutterCuts: readonly number[];
   /** The horizontal reach of the document's body text — the last-resort
-   *  container of the centred-pair rule (`pdf-line-breaks.ts`). Undefined when
+   *  container of the centred-pair rule (`paragraphs/pdf-line-breaks.ts`). Undefined when
    *  there is no body class. */
   bodyTextArea: { left: number; right: number } | undefined;
   /** Is this token written whole somewhere in the document (`documentWordsOf`)? */

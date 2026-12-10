@@ -23,6 +23,9 @@ export interface ModuleBoundary {
   readonly packages: readonly string[];
   /** Tests outside the module that read a module file directly, each for a stated reason. */
   readonly testExceptions: readonly string[];
+  /** SCREAMING_CASE names the module may take from its closed list because they are a shared PROTOCOL, not a
+   *  threshold (a marker character both sides must write the same). Each one is a door. */
+  readonly sharedConstants?: readonly string[];
 }
 
 /** A rule: a named constant, written in SCREAMING_CASE. */
@@ -116,7 +119,9 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
           violations.push(`${file}: imports ${target}, outside the module and the closed list`);
           continue;
         }
-        for (const name of names.filter((imported) => RULE_NAME.test(imported)))
+        for (const name of names.filter(
+          (imported) => RULE_NAME.test(imported) && !(boundary.sharedConstants ?? []).includes(imported),
+        ))
           violations.push(
             `${file}: imports the rule ${name} from ${target}; a rule of ${boundary.folder} lives in ${prefix}rules.ts`,
           );
@@ -146,7 +151,6 @@ export function staleDoors(boundary: ModuleBoundary): string[] {
 const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "extractor/glyph-positions.ts",
   "extractor/glyph-runs.ts",
-  "extractor/pdf-line-breaks.ts",
   "extractor/pdf-links.ts",
   "extractor/pdf-model.ts",
   "extractor/pdf-source.ts",
@@ -156,6 +160,7 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "layout/dominant-size.ts",
   "layout/first-word-width.ts",
   "layout/hidden-repaints.ts",
+  "layout/list.ts",
   "layout/image-frontier.ts",
   "layout/text-size.ts",
   "lib/extent.ts",
@@ -198,5 +203,28 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir/internal"],
     testExceptions: [],
+  },
+  {
+    // 10/12/2026. The paragraph reading calls the lists, the headings and the side blocks: those doors close as each
+    // becomes a module (then through its entry).
+    folder: "paragraphs",
+    sharedLowLevel: [
+      "extractor/glyph-positions.ts",
+      "extractor/pdf-heading-blocks.ts",
+      "extractor/pdf-lines.ts",
+      "extractor/pdf-model.ts",
+      "extractor/pdf-side-blocks.ts",
+      "layout/cut-word.ts",
+      "layout/first-word-width.ts",
+      "layout/heading-sizes.ts",
+      "layout/induced-markers.ts",
+      "layout/list.ts",
+      "layout/mode.ts",
+      "lib/extent.ts",
+    ],
+    packages: ["doc-ir"],
+    testExceptions: [],
+    // The soft hyphen a join writes in place of a cut word's hyphen, read again by `layout/cut-word.ts#resolveCutHyphens`.
+    sharedConstants: ["CUT_MARK"],
   },
 ];

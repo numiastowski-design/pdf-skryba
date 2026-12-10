@@ -22,7 +22,7 @@ export interface PositionGroup<T> {
  *  LAST member (so a border painted at 100, 102, 104, 106 is one group of centre 103). The group's members are exactly the
  *  items chained, never a window around the centre. Sorted ascending by position (stable for equal positions).
  *  Other groupers differ on purpose: `extractor/pdf-bands.ts#columnEdge` and
- *  `extractor/pdf-line-breaks.ts#valueColumnStarts` anchor on the first key seen, `columns/gutter.ts` chains with its own
+ *  `paragraphs/pdf-line-breaks.ts#valueColumnStarts` anchor on the first key seen, `columns/gutter.ts` chains with its own
  *  tolerance. */
 export function clusterGroups<T>(
   items: readonly T[],

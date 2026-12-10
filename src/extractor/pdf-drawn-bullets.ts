@@ -1,7 +1,7 @@
 /** A BULLET THE DOCUMENT PAINTS instead of writing it: a small round dot filled just before a line's first word, at the
  *  height of its letters. It is not in the text layer (no reader extracts it, pdftotext included), so the list rules,
  *  which read a marker in the text, never see it.
- *  Decides ONE thing: that such a line OPENS a new paragraph (`pdf-paragraphs.ts#junctionOf`), so that two items of a
+ *  Decides ONE thing: that such a line OPENS a new paragraph (`paragraphs/pdf-paragraphs.ts#junctionOf`), so that two items of a
  *  narrow column are never joined as one wrapped sentence (decision of 06/12/2026, the Canva welcome booklet p5: « elle
  *  sert juste au passage à la ligne »). It makes no list, removes nothing, publishes no picture.
  *  NOT here: the visible marks themselves (`pdf-visible-marks.ts`), the bitmap markers of a legend

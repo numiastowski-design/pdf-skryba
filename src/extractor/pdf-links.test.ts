@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { GlyphFragment } from "./glyph-positions";
 import { linesFromGroups } from "./pdf-lines";
 import { fillBetween, findPageLinkSpans, buildPageLinkTie, PDF_MAX_LINKS_PER_PAGE } from "./pdf-links";
-import { paragraphsFromLines } from "./pdf-paragraphs";
+import { paragraphsFromLines } from "../paragraphs";
 import type { PdfLinkAnnotation, PdfTextRun } from "./pdf-source";
 
 const ADVANCE = 5;

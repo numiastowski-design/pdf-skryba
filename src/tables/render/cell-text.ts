@@ -58,7 +58,7 @@ export interface CellLine {
    *
    * This module decides where a logical line STARTS and ENDS; whether two logical lines are the two halves of one
    * sentence is a different question, asked one level up (`./pdf-cell-paragraphs.ts`) because it needs the
-   * typographer's rule (`extractor/pdf-line-breaks.ts#isDeliberateBreak`). The measurements it stands on are made here
+   * typographer's rule (`paragraphs/pdf-line-breaks.ts#isDeliberateBreak`). The measurements it stands on are made here
    * and nowhere else: recomposing the visual lines a second time outside would duplicate the reading, and the two
    * copies would drift.
    */

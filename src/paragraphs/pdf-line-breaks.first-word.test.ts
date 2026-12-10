@@ -4,7 +4,7 @@
  * the comments call them the same measure. A line indented with spaces (common under Word) is measured from its first word.
  */
 import { describe, expect, it } from "vitest";
-import type { GlyphFragment } from "./glyph-positions";
+import type { GlyphFragment } from "../extractor/glyph-positions";
 import { createFirstWordWidthReader } from "./pdf-line-breaks";
 
 const glyph = (text: string, x: number, width: number): GlyphFragment => ({

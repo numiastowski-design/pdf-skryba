@@ -1,7 +1,7 @@
 /** Where one paragraph ends and the next begins INSIDE a table cell — the ordinary rules applied only where they still
  *  hold, and a line break rather than a paragraph blank everywhere else.
  *  NOT here: the lines themselves and the wraps inside them (`./cell-text.ts`), the predicates this file asks
- *  (`extractor/pdf-line-breaks.ts`), nor the paragraphs of the prose AROUND a table (`extractor/pdf-paragraphs.ts`).
+ *  (`paragraphs/pdf-line-breaks.ts`), nor the paragraphs of the prose AROUND a table (`paragraphs/pdf-paragraphs.ts`).
  *  Called by: `./pdf-table-render.ts`, `./pdf-cell-lists.ts`. */
 
 /**
@@ -21,7 +21,7 @@
  *
  * NO THRESHOLD, NO LANGUAGE, NO SHAPE OF WORD. The conditions are structural and the predicates below are the ordinary
  * ones, unchanged:
- *  1. a CHANGE OF SIZE always opens a paragraph — signal 1 of `extractor/pdf-paragraphs.ts`, a strict equality;
+ *  1. a CHANGE OF SIZE always opens a paragraph — signal 1 of `paragraphs/pdf-paragraphs.ts`, a strict equality;
  *  2. a VERTICAL GAP wider than `PARAGRAPH_BREAK_GAP_RATIO` opens one — signal 2 of the same file, the same constant read
  *     from there and not copied;
  *  3. a DELIBERATE BREAK ends it — `isDeliberateBreak`;
@@ -40,9 +40,9 @@
 import type { CellLine } from "./cell-text";
 import { isCutAcrossLines } from "../../layout/cut-word";
 import type { Fragment } from "doc-ir/internal";
-import { isDeliberateBreak, startsNewItem } from "../../extractor/pdf-line-breaks";
+import { readMarker } from "../../layout/list";
 import type { Line } from "../../extractor/pdf-model";
-import { PARAGRAPH_BREAK_GAP_RATIO } from "../rules";
+import { DELIBERATE_BREAK_SPARE_EM, PARAGRAPH_BREAK_GAP_RATIO, SAME_LINE_PT } from "../rules";
 
 /**
  * A PIECE THAT IS ONLY A NUMBER — a grade, an amount, a percentage, a count.
@@ -97,6 +97,20 @@ const asLine = (line: CellLine): Line => ({
  * ABSTENTION: without the next line's first-word advance the typographer's question has no answer, and an unanswered
  * question SEPARATES here. Outside a cell the same absence stops a split; here it stops a join.
  */
+/** The cells' own copies of the page flow's two line-break questions (`paragraphs/pdf-line-breaks.ts`, copied on
+ *  10/12/2026 so that tuning paragraphs never moves a cell): the next line's first word would have fitted, with spare
+ *  room, before the margin; a marker on an outdented line, or on a flush line after a marker of its kind, opens an
+ *  item. */
+const isDeliberateBreak = (line: Line, next: Line, marginRight: number): boolean =>
+  next.firstWordWidth > 0 &&
+  marginRight - line.right - next.firstWordWidth >= DELIBERATE_BREAK_SPARE_EM * line.fontSize;
+const startsNewItem = (line: Line, next: Line): boolean => {
+  const marker = readMarker(next.text);
+  if (marker === undefined) return false;
+  const isFlushSibling = Math.abs(line.left - next.left) <= SAME_LINE_PT && readMarker(line.text)?.kind === marker.kind;
+  return line.left - next.left > SAME_LINE_PT || isFlushSibling;
+};
+
 const continuesCellParagraph = (previous: CellLine, next: CellLine, marginRight: number): boolean =>
   next.firstWordWidth > 0 &&
   !isNumberAlone(previous.text) &&
@@ -225,7 +239,7 @@ const continuedWith = (previous: string, line: string): string =>
  * « these are two distinct paragraphs », which we do not know. Nothing is merged and no word moves.
  *
  * THE SIGNAL IS THE ONE THAT ALREADY EXISTS: the vertical gap of `PARAGRAPH_BREAK_GAP_RATIO`, signal 2 of
- * `extractor/pdf-paragraphs.ts`, read from there — one value, three readers (page flow, cell join above, and this grouping).
+ * `paragraphs/pdf-paragraphs.ts`, read from there — one value, three readers (page flow, cell join above, and this grouping).
  *
  * IT RUNS AFTER `joinCellLines`, NEVER INSTEAD OF IT. That rule produces really continuous prose where it is sure — one
  * column, no number, no fabricated figure. This one only decides how what it LEAVES is presented: a line break instead
@@ -234,7 +248,7 @@ const continuedWith = (previous: string, line: string): string =>
  * AN UNMEASURABLE GAP GIVES A LINE BREAK: with no text size (`startFontSize` 0, a line carrying no measurable glyph) the
  * ratio has no meaning, so no paragraph break is PROVED, and the weaker claim is the line break.
  *
- * ONLY TABLE CELLS. The page flow keeps its own paragraphs (`extractor/pdf-paragraphs.ts`).
+ * ONLY TABLE CELLS. The page flow keeps its own paragraphs (`paragraphs/pdf-paragraphs.ts`).
  *
  * PURE: no I/O, no clock, no randomness, and its input is never mutated.
  */

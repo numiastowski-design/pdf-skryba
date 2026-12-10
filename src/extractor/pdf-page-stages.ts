@@ -33,12 +33,12 @@ import type { GridBand } from "./pdf-document-scale";
 import type { FramedBlocks } from "./pdf-framed-blocks";
 import { cutsLeaveGrid, gridPageBlocks } from "./pdf-grid-page";
 import { placeImages, readPageWithImages, type BandLayout } from "./pdf-image-anchors";
-import type { ContainerBox } from "./pdf-line-breaks";
+import type { ContainerBox } from "../paragraphs";
 import type { ImageCandidate, Line, PositionedItem } from "./pdf-model";
 import type { PagePlanReader } from "./pdf-page-plan";
 import { renderPageTables } from "./pdf-page-tables";
 import type { PageMarkers } from "./pdf-page-markers";
-import { asidePictureReader, paragraphsFromSegment } from "./pdf-paragraphs";
+import { asidePictureReader, paragraphsFromSegment } from "../paragraphs";
 import type { PdfTextRun } from "./pdf-source";
 
 /** What the table and flowing stages need and the scanned stage reads only in part: the markers, the figures and the
@@ -47,7 +47,7 @@ export interface PageLayout extends PageMarkers {
   /** Exact width of the first word at an ordinate — abstains with 0. */
   wordWidthAt: (y: number, left?: number) => number;
   /** The width of the container two lines share, for the centred-pair rule
-   *  (`pdf-line-breaks.ts#createCentredContainerReader`). */
+   *  (`paragraphs/pdf-line-breaks.ts#createCentredContainerReader`). */
   centredContainer: (line: Line, next: Line, segment: readonly Line[]) => number | undefined;
   /** The page's large images, not read yet. */
   imageCandidates: readonly ImageCandidate[];

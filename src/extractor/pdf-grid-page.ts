@@ -2,7 +2,7 @@
  *  paragraphs, a section of side-by-side cells gives a `columns` block of the paragraphs of each cell; and which column
  *  cuts leave a page to the grid (`cutsLeaveGrid`). A TRIAL of 09/12/2026 (branch `essai-quadrillage-app`).
  *  NOT here: the other conditions of a page going this way (`./pdf-page-stages.ts#gridPage`), the paragraphs themselves
- *  (`./pdf-paragraphs.ts`). */
+ *  (`paragraphs/pdf-paragraphs.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";

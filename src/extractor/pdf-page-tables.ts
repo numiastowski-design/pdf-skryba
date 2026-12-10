@@ -13,7 +13,7 @@ import { bandedSplit } from "./pdf-bands";
 import { createImageRegion, placeImages } from "./pdf-image-anchors";
 import { groupItemsIntoLines } from "./pdf-lines";
 import type { ImageCandidate, Line, PositionedItem } from "./pdf-model";
-import { paragraphsFromSegment } from "./pdf-paragraphs";
+import { paragraphsFromSegment } from "../paragraphs";
 import { interleaveRegions } from "./pdf-region-order";
 import { segmentsInDeclaredOrder } from "./pdf-reading-order";
 import type { PdfTextRun } from "./pdf-source";
@@ -61,7 +61,7 @@ export function renderPageTables(
   headingLevelOf?: (size: number) => HeadingLevel | undefined,
   /** The page's large images, not read yet — see `placeImages`. */
   imageCandidates: readonly ImageCandidate[] = [],
-  /** The container two lines share — see `pdf-line-breaks.ts#createCentredContainerReader`. */
+  /** The container two lines share — see `paragraphs/pdf-line-breaks.ts#createCentredContainerReader`. */
   centredContainer?: (line: Line, next: Line, segment: readonly Line[]) => number | undefined,
   /** Receives what a rendered table removes on purpose — see `renderTableRegion`. */
   recordRemoval?: (text: string) => void,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Line } from "./pdf-model";
-import { paragraphsFromLines } from "./pdf-paragraphs";
+import { paragraphsFromLines } from "../paragraphs";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 
 /** A line as the paragraph builder reads it; only text, baseline, size and edges matter here. */

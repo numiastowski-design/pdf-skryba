@@ -15,7 +15,7 @@
  * WHY IT IS THE SAME FAMILY AS « sous-utilisés » (29/10, the night before) AND
  * WHY IT NEEDED ITS OWN RULE. The cell rule (`tables/render/pdf-cell-paragraphs.ts`) only
  * fires on a line truly WRAPPED INSIDE A CELL; this text is prose, and the
- * junction is made elsewhere (`pdf-paragraphs.ts`). The counter-review of that
+ * junction is made elsewhere (`paragraphs/pdf-paragraphs.ts`). The counter-review of that
  * night is the reason this file exists rather than a shared predicate reused on
  * faith: a rule is only as safe as what its CALLER guarantees.
  *

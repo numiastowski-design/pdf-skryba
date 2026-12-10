@@ -12,7 +12,7 @@
  *  where the document is not consistent.
  *
  *  Not here: the fixed list of markers (`./list.ts#readMarker`), the grouping of items into lists
- *  (`./list.ts#findListRuns`), nor the decision to publish (`extractor/pdf-paragraphs.ts`). Nothing removes the
+ *  (`./list.ts#findListRuns`), nor the decision to publish (`paragraphs/pdf-paragraphs.ts`). Nothing removes the
  *  marker from the text: a PDF keeps its marker visible. */
 
 /** A line as the induction reads it: its text, and the left edge of its block. */

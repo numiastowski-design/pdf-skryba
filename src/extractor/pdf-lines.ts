@@ -1,5 +1,5 @@
 /** Which items form one visual line, and what that line measures: its text, its runs, its edges, its widest inner gap.
- *  NOT here: what a SUITE of lines means — paragraphs, headings, lists (`extractor/pdf-paragraphs.ts`) — nor the order a
+ *  NOT here: what a SUITE of lines means — paragraphs, headings, lists (`paragraphs/pdf-paragraphs.ts`) — nor the order a
  *  page in bands is read in (`extractor/pdf-bands.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
@@ -30,7 +30,7 @@ const innerGapOf = (items: readonly PositionedItem[]): { gap: number; end?: numb
 };
 
 /** The text of a run that carries ONLY a bitmap marker: nothing. The picture is the run; it survives its empty text
- *  through the filter of `pdf-paragraphs.ts#inlinesFromRuns`, which keeps every run that carries a marker. */
+ *  through the filter of `paragraphs/pdf-paragraphs.ts#inlinesFromRuns`, which keeps every run that carries a marker. */
 const EMPTY_MARKER_TEXT = "";
 
 /**

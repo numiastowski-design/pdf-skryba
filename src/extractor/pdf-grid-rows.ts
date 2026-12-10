@@ -1,7 +1,7 @@
 /** Where the lines of a page fall on a grid of 5 mm squares: the rows whose pieces stand an empty square apart become
  *  sections of side-by-side cells, every other line a section of one column. A TRIAL of 09/12/2026 (branch
  *  `essai-quadrillage-app`), carried over from the development tool `scripts/grid-to-storage.ts`.
- *  NOT here: which page is read this way (`./pdf-grid-page.ts`), nor the paragraphs of a cell (`./pdf-paragraphs.ts`). */
+ *  NOT here: which page is read this way (`./pdf-grid-page.ts`), nor the paragraphs of a cell (`paragraphs/pdf-paragraphs.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { readMarker } from "../layout/list";

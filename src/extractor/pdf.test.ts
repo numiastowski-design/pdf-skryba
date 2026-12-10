@@ -11,7 +11,7 @@ import type { IRBlock } from "doc-ir";
 import { extractPdf, hangsFromMarker, isCentredPair, isDeliberateBreak, startsNewItem, type Line } from "./pdf";
 import { flattenPdfPages } from "./pdf-flat.test.support";
 import { bandedSplit } from "./pdf-bands";
-import { createCentredContainerReader, continuesCentredLine, valueColumnStarts } from "./pdf-line-breaks";
+import { createCentredContainerReader, continuesCentredLine, valueColumnStarts } from "../paragraphs";
 import { PAGE_SIZED_LIMITS } from "./pdf-page-caps.test.support";
 
 // Real fixture from the golden corpus, the case the product promises: "a structured

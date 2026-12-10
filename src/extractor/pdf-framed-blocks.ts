@@ -4,7 +4,7 @@
  *  NOT here: the rectangles themselves (`extractor/pdf-table-detector.ts`, `boxesByPage`), nor what the groups become
  *  (`extractor/pdf-image-anchors.ts#rowBlocks`). */
 
-import type { ContainerBox } from "./pdf-line-breaks";
+import type { ContainerBox } from "../paragraphs";
 import type { PdfTextRun } from "./pdf-source";
 
 /**

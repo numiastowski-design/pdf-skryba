@@ -41,8 +41,13 @@ export const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "�
 export const MIN_ITEMS = 2;
 
 /** A same-size gap between two cell lines wider than this many font sizes opens a paragraph. Taken from
- *  `extractor/pdf-paragraphs.ts#PARAGRAPH_BREAK_GAP_RATIO`; now the tables' own. */
+ *  `paragraphs/pdf-paragraphs.ts#PARAGRAPH_BREAK_GAP_RATIO`; now the tables' own. */
 export const PARAGRAPH_BREAK_GAP_RATIO = 2.2;
+
+/** A cell line ends deliberately when the next line's first word would have fitted with this much spare room (em of
+ *  the line's size). Taken from `paragraphs/pdf-line-breaks.ts#DELIBERATE_BREAK_SPARE_EM` on 10/12/2026; now the
+ *  tables' own. */
+export const DELIBERATE_BREAK_SPARE_EM = 0.45;
 
 /** A raised call is at most this share of its host's size. Taken from
  *  `layout/superscript.ts#SUPERSCRIPT_MAX_SIZE_RATIO`; now the tables' own. */

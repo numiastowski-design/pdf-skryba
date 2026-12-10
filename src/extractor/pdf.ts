@@ -58,7 +58,7 @@ import {
   createFirstWordWidthReader,
   valueColumnStarts,
   type ContainerBox,
-} from "./pdf-line-breaks";
+} from "../paragraphs";
 import { pageMarkers } from "./pdf-page-markers";
 import { findPageFigures } from "./pdf-page-figures";
 import { createPagePlanReader, type PagePlan } from "./pdf-page-plan";
@@ -71,7 +71,7 @@ import { layoutPage, type PageLayout } from "./pdf-page-stages";
 /** The PDF path is read from `./pdf`: tests and neighbours already import these
  *  names from it, and each now lives in the file of the stage that decides it. */
 export type { ImageAnchor, ImageCandidate, Line, PageRegion, PdfExtractResult, TextRun } from "./pdf-model";
-export { isCentredPair, isDeliberateBreak, hangsFromMarker, startsNewItem } from "./pdf-line-breaks";
+export { isCentredPair, isDeliberateBreak, hangsFromMarker, startsNewItem } from "../paragraphs";
 export { interleaveImages, placeImages, readPageWithImages } from "./pdf-image-anchors";
 import { DEFAULT_BAND_LAYOUT, type BandLayout } from "./pdf-image-anchors";
 import { DEFAULT_FRAMED_BLOCKS, type FramedBlocks } from "./pdf-framed-blocks";
