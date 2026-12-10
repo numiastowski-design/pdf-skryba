@@ -236,6 +236,21 @@ describe("paragraphsFromLines: gathering the lines", () => {
     expect(kinds(paragraphsFromLines(cell))).toHaveLength(1);
   });
 
+  it("a sentence that ends on a note call (« growth.¹ », « growth.12 », « growth.[3] ») is ended: a wide gap after it opens a paragraph", () => {
+    const size = { fontSize: 10 };
+    const full = (y: number, text: string) => line(y, `${text} goes on to the right edge of the column`, size);
+    for (const end of ["growth.¹", "growth.12", "growth.[3]"]) {
+      const lines = [
+        full(723, "The partnership seeks to drive economic"),
+        full(711.5, "growth in the region and its skills, and"),
+        line(700, `and drives business ${end}`, size),
+        full(682.7, "see the annex for the figures of the year"),
+      ];
+      // Failure value: one paragraph, the note call read as a sentence going on.
+      expect(kinds(paragraphsFromLines(lines)), end).toHaveLength(2);
+    }
+  });
+
   it("an address that starts in lowercase is no word going on: a wide gap before it still opens a paragraph (leeds p38, 10/12/2026)", () => {
     const size = { fontSize: 10 };
     const full = (y: number, text: string) => line(y, `${text} goes on to the right edge of the column`, size);
