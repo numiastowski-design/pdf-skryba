@@ -52,9 +52,9 @@
  *  Decides: the cuts, the rows, where the table starts. NOT here: the zones (`extractor/pdf-zone-tree.ts`), the reading.
  *  PURE: no I/O, no clock, no randomness. */
 
-import { computeMaximum, computeMinimum } from "../lib/extent";
-import { firstIndexAtLeast } from "../lib/sorted-window";
-import { MIN_WIDTH_EM } from "./column-whites";
+import { computeMaximum, computeMinimum } from "../../lib/extent";
+import { firstIndexAtLeast } from "../../lib/sorted-window";
+import { MIN_WIDTH_EM } from "../../layout/column-whites";
 import type { PlacedText as ColumnText } from "./coordinate-text";
 
 /** A text of a table; `text`, what it says, is only read to tell a figure (rule 7). */

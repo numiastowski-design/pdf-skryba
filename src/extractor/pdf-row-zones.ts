@@ -60,7 +60,7 @@ import {
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { isContentsColumn } from "./pdf-contents-rows";
 import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
-import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../layout/coordinate-table";
+import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../tables/coordinates/coordinate-table";
 import { BULLET } from "../layout/list";
 import type { ColumnText } from "../layout/page-columns";
 import type { DeclaredZone, RowForm, RowPlace } from "./pdf-bands";
