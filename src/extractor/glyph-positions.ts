@@ -637,12 +637,16 @@ function glyphBox(origin: { x: number; y: number }, next: { x: number; y: number
   return { xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys) };
 }
 
-/** Is a glyph at (x, y) painted WHITE on the bare page — over no non-white box painted before it? Then a viewer does not show it. */
-const isWhiteOnBarePageAt = (walk: GlyphWalk, x: number, y: number): boolean =>
+/** Is a glyph painted WHITE on the bare page — its MIDDLE over no non-white box painted before it? Then a viewer does not
+ *  show it. Its origin was asked first: a cell's text set from the very edge of its fill (Word, moj guidance p23) fell
+ *  a rounding error outside it, and its first letter was dropped. */
+const isWhiteOnBarePageAt = (walk: GlyphWalk, glyph: PageBox): boolean =>
   walk.stack.current.fillColour === WHITE &&
   !walk.isShelterListFull &&
   !STROKING_MODES.has(walk.stack.current.textRenderMode) &&
-  !walk.shelterBoxes.some((box) => x >= box.xMin && x <= box.xMax && y >= box.yMin && y <= box.yMax);
+  !walk.shelterBoxes.some((box) => isPointInBox((glyph.xMin + glyph.xMax) / 2, (glyph.yMin + glyph.yMax) / 2, box));
+const isPointInBox = (x: number, y: number, box: PageBox): boolean =>
+  x >= box.xMin && x <= box.xMax && y >= box.yMin && y <= box.yMax;
 
 /** The begin and end of a form XObject. Returns false for any other operator. */
 function applyFormOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
@@ -815,6 +819,7 @@ const SIZE_MARK = { hiddenReason: "size" as const };
 const CLIP_MARK = { hiddenReason: "clip" as const };
 const UNPAINTED_MARK = { isUnpainted: true as const };
 const UNREAD_FONT_MARK = { isFontUnread: true as const };
+type HiddenMark = Pick<GlyphFragment, "hiddenReason" | "isUnpainted">;
 /** A glyph's mark, in the order of the verdicts: its size first and its form window (both hold without a hiding
  *  policy: neither shows in an operator a pre-scan could announce), then its layer,
  *  its mode, and white on white. `isWhiteOnBarePageAt` costs a search, so it is evaluated in its branch only. */
@@ -826,20 +831,17 @@ function readGlyphMark(
   origin: { x: number; y: number },
   next: { x: number; y: number },
   rendering: Matrix2D,
-): Pick<GlyphFragment, "hiddenReason" | "isUnpainted"> {
+): HiddenMark {
   if (height < MIN_VISIBLE_HEIGHT) return SIZE_MARK;
   // The glyph's box is measured inside a window only (a form, a clipping path): without one there is none to leave.
   const { window } = walk.stack.current;
   if (window !== undefined && isOutsideWindow(glyphBox(origin, next, rendering), window)) return CLIP_MARK;
   if (isLayerVisible === undefined) return NO_MARK;
-  return readHiddenMark(walk.layers.isHidden, textRenderMode, isWhiteOnBarePageAt(walk, origin.x, origin.y));
+  const white = isWhiteOnBarePageAt(walk, glyphBox(origin, next, rendering));
+  return readHiddenMark(walk.layers.isHidden, textRenderMode, white);
 }
 
-function readHiddenMark(
-  layerHidden: boolean,
-  textRenderMode: number,
-  whiteOnPage: boolean,
-): Pick<GlyphFragment, "hiddenReason" | "isUnpainted"> {
+function readHiddenMark(layerHidden: boolean, textRenderMode: number, whiteOnPage: boolean): HiddenMark {
   if (layerHidden) return LAYER_MARK;
   if (INVISIBLE_TEXT_MODES.has(textRenderMode)) return MODE_MARK;
   if (NOT_PAINTED_MODES.has(textRenderMode)) return UNPAINTED_MARK;

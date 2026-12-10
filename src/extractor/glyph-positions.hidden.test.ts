@@ -340,6 +340,19 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
     expect(marks([fill("#003366"), box(50, 650, 400, 750), fill("#ffffff"), ...show("a")])).toEqual(["a:-"]);
   });
 
+  it("🔴 white text whose first glyph starts ON the left edge of its dark box is shown (moj data sharing guidance p23)", () => {
+    // A Word cell: dark blue fill from x 71.664, white bold « Interviews or » set from x 71.664. The glyph's origin fell
+    // a rounding error left of the box, so « I » and « Q » were dropped as white on the bare page. The glyph's MIDDLE
+    // decides: here 102.5, inside the box.
+    expect(marks([fill("#003366"), box(100.000001, 650, 400, 750), fill("#ffffff"), ...show("a")])).toEqual(["a:-"]);
+    // Its baseline on the box's bottom edge, the same.
+    expect(marks([fill("#003366"), box(50, 700.000001, 400, 750), fill("#ffffff"), ...show("a")])).toEqual(["a:-"]);
+  });
+
+  it("a white glyph whose middle is off the dark box stays hidden: a box touching its right side does not shelter it", () => {
+    expect(marks([fill("#003366"), box(103, 650, 400, 750), fill("#ffffff"), ...show("a")])).toEqual(["a:paint"]);
+  });
+
   it("a white box shelters nothing, and a dark box elsewhere on the page neither", () => {
     expect(marks([fill("#ffffff"), box(50, 650, 400, 750), ...show("a")])).toEqual(["a:paint"]);
     expect(marks([fill("#003366"), box(50, 50, 400, 150), fill("#ffffff"), ...show("a")])).toEqual(["a:paint"]);
