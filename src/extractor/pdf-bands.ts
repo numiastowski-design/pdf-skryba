@@ -1,5 +1,5 @@
 /** Whether a page is read as two or more bands rather than one column, and where that zone begins and ends.
- *  NOT here: where the cut itself falls (`layout/gutter.ts` for a gutter, `layout/geometry.ts` for a painted edge), nor
+ *  NOT here: where the cut itself falls (`columns/gutter.ts` for a gutter, `layout/geometry.ts` for a painted edge), nor
  *  what each band becomes (`extractor/pdf-image-anchors.ts` for the container, `extractor/pdf-paragraphs.ts` for the
  *  paragraphs). */
 
@@ -98,7 +98,7 @@ export const MAX_BAND_ZONES_PER_PAGE = 64;
  *
  * Starting value to calibrate, between two populations (words per fragment of the POORER side of the cut, zones of 4
  * lines and more): table rows read as a zone 1.0 to 1.1, real column zones under a headline 1.9 to 5.7. The 4 words per
- * fragment of `layout/column-discriminant.ts#hasProseInBands` answers another question (a label column against prose)
+ * fragment of `columns/column-discriminant.ts#hasProseInBands` answers another question (a label column against prose)
  * and would refuse real zones. Words per LINE was tried and discarded: a real narrow column can carry fewer words a line
  * than a table row.
  */
@@ -454,7 +454,7 @@ const readBands = <T extends PositionedItem>(
 /** How the rows of a table without rules are published (`./pdf-row-forms.ts`): paragraphs in order, or layouts. */
 export type RowForm = "paragraphs" | "layouts";
 
-/** A column zone the page columns declared (`layout/page-columns.ts`): its height, and the column lines across it. */
+/** A column zone the page columns declared (`columns/page-columns.ts`): its height, and the column lines across it. */
 export interface DeclaredZone {
   top: number;
   bottom: number;

@@ -682,7 +682,7 @@ export interface PdfPageSignals {
    *  any. */
   boxesByPage: Map<number, CellRect[]>;
   /** What the eye sees painted on each page with text (`walkPage(...).visible`), for the page columns
-   *  (`./pdf-page-columns.ts`). Filled only when asked (`keepVisibleMarks`): production keeps nothing it does not read.
+   *  (`columns/pdf-page-columns.ts`). Filled only when asked (`keepVisibleMarks`): production keeps nothing it does not read.
    *  Absent for a page without any. */
   visibleByPage: Map<number, VisibleMark[]>;
   /** The pages whose marks passed `MAX_VISIBLE_MARKS`: they have no column. */

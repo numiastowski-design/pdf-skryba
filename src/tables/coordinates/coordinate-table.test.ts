@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { coordinateTable } from "./coordinate-table";
-import type { ColumnText } from "../../layout/page-columns";
+import type { ColumnText } from "../../columns";
 
 const SIZE = 9;
 const text = (x: number, baseline: number, width: number): ColumnText => ({

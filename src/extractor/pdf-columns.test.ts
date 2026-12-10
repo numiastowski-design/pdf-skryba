@@ -26,7 +26,7 @@
  * WHAT BATCH 1 DID NOT CLOSE, AND WHAT CLOSED IT LATER
  * =========================================================
  * Two columns placed at the same ordinates remained a single visual line,
- * hence a single mixed paragraph. `layout/gutter.ts` closes it on 16/09/2026 by
+ * hence a single mixed paragraph. `columns/gutter.ts` closes it on 16/09/2026 by
  * providing a cut when no painted rule gives one.
  *
  * THE PRICE THAT BATCH 1 PAID IN THE MEANTIME, and why it had to be paid:
@@ -146,7 +146,7 @@ describe("l'entrelacement est FERMÉ (16/09/2026) — la gouttière donne la cou
   // its two columns came out glued in a single line. This block
   // pinned the defect; it now pins its closure.
   //
-  // What made it possible: `layout/gutter.ts` provides a cut when no rule
+  // What made it possible: `columns/gutter.ts` provides a cut when no rule
   // gives one, it is decided at the scale of the DOCUMENT, and the columns zone
   // tightens onto a CONTIGUOUS run — without which the chart at the bottom of
   // page 0 stretched the zone until it enclosed the full-width paragraph.

@@ -43,7 +43,7 @@ export const SUPERSCRIPT_MIN_RISE_EM = 0.2;
  *  0.13 to 0.16 em of the note's size. Such a number is reseated onto the line it opens, in every flow: it is then the
  *  line's first item, so `isRaisedCall` does not mark it `sup`, and the page reads « 1 The Commission notes… ». The
  *  nearest foreign raised item before a line's start is the previous column's end, a gutter away
- *  (`layout/gutter.ts#MIN_GUTTER_PT`, 8 pt: 0.9 em at a 9 pt body, 1.1 em at 7 pt). THE TWO POPULATIONS THE VALUE SITS
+ *  (`columns/gutter.ts#MIN_GUTTER_PT`, 8 pt: 0.9 em at a 9 pt body, 1.1 em at 7 pt). THE TWO POPULATIONS THE VALUE SITS
  *  BETWEEN: the 25 measured note numbers, 0.13 to 0.16 em; and the guard of `pdf-superscript.fixtures.test.ts`, a raised
  *  smaller letter 0.30 em before a line that « follows nothing » and stays alone (synthetic; a first value of 0.3 took
  *  it, and the test said so). Starting value to calibrate. */

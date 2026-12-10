@@ -1,12 +1,12 @@
 /** What cannot be decided page by page: which lines are page furniture, which sizes are headings, and where the column
  *  cut falls for the whole document.
- *  NOT here: the rules themselves (`layout/page-furniture.ts`, `layout/heading-sizes.ts`, `layout/gutter.ts`), nor
+ *  NOT here: the rules themselves (`layout/page-furniture.ts`, `layout/heading-sizes.ts`, `columns/gutter.ts`), nor
  *  anything about a single page (`extractor/pdf.ts`). */
 
 import type { PaintedBox } from "../layout/hidden-repaints";
 import { detectColumnGutter } from "../layout/geometry";
-import { findDocumentColumnCut, findDocumentColumnCuts, rankDocumentCuts } from "../layout/gutter";
-import { findGridCuts } from "../layout/column-grid";
+import { findDocumentColumnCut, findDocumentColumnCuts, rankDocumentCuts } from "../columns";
+import { findGridCuts } from "../columns";
 import {
   findBodySize,
   DEFAULT_HEADING_SIZE_RATIO,

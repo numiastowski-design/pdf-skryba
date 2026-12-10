@@ -1,5 +1,5 @@
 /** The VISIBLE marks of a page (`walkPage(...).visible`): what a reader's eye sees painted, inside its clip, for the page
- *  columns (`layout/page-columns.ts`). Each case has a failure value distinct from the expected one. */
+ *  columns (`columns/page-columns.ts`). Each case has a failure value distinct from the expected one. */
 import { describe, expect, it } from "vitest";
 
 import { walkPage } from "./pdf-table-detector";

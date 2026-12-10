@@ -8,14 +8,14 @@
  *  reads none of them.
  *  ⚠️ WRITTEN LIMIT: the plan only knows the pictures the DETECTOR kept. A masked image that never becomes a candidate
  *  is on no plan.
- *  NOT here: which cut a page takes (`extractor/pdf-column-cut.ts`), where a cut comes from (`layout/gutter.ts`,
+ *  NOT here: which cut a page takes (`columns/pdf-column-cut.ts`), where a cut comes from (`columns/gutter.ts`,
  *  `extractor/pdf-table-detector.ts`), the band reading itself (`extractor/pdf-bands.ts`), the declared-order rewrite
  *  (`extractor/pdf-reading-order.ts`), nor who carves the slices (`extractor/pdf-region-order.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 
 import { readingBands, readingSegments, readingZones, type DeclaredZone, type ReadSegment } from "./pdf-bands";
-import type { ColumnCut } from "./pdf-column-cut";
+import type { ColumnCut } from "../columns";
 import {
   inkOfLine,
   isDropCap,

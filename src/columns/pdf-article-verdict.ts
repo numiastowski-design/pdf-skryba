@@ -7,13 +7,14 @@
  *  Tried then dropped (08/12/2026): the side measured to the page's edge (a three-column journal: 28 % for 88 %); the
  *  fill alone (an invoice's quantities and unit prices fill their own width: 51 % for 0 %); a verdict per page (a front
  *  page under its masthead falls to 58 %); blocks cut where the set of lines changes (a page in nine pieces).
- *  Decides: the share and the verdict. NOT here: the lines (`layout/page-columns.ts`), what an article changes
- *  (`./pdf-row-zones.ts#documentZones`).
+ *  Decides: the share and the verdict. NOT here: the lines (`columns/page-columns.ts`), what an article changes
+ *  (`extractor/pdf-row-zones.ts#documentZones`).
  *  PURE: no I/O, no clock, no randomness. */
 
-import { isProse, SAME_ROW_PT } from "./pdf-page-columns";
-import type { ColumnLine } from "../layout/page-columns";
-import type { PdfSourcePage } from "./pdf-source";
+import { isProse } from "./pdf-page-columns";
+import { SAME_ROW_PT } from "./rules";
+import type { ColumnLine } from "./page-columns";
+import type { PdfSourcePage } from "../extractor/pdf-source";
 
 type Run = PdfSourcePage["runs"][number];
 

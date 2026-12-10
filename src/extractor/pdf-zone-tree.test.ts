@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { readingZones } from "./pdf-bands";
 import type { PositionedItem } from "./pdf-model";
-import { declaredZones } from "./pdf-page-columns";
+import { declaredZones } from "../columns";
 
 const NEWSPAPER = [
   { x: 199, top: 834, bottom: 69 },

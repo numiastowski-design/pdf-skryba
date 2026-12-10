@@ -63,7 +63,7 @@ import { pageMarkers } from "./pdf-page-markers";
 import { findPageFigures } from "./pdf-page-figures";
 import { createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import type { DeclaredZone } from "./pdf-bands";
-import { pageColumnCut, type ColumnCut } from "./pdf-column-cut";
+import { pageColumnCut, type ColumnCut } from "../columns";
 import { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";
 import { documentZones } from "./pdf-row-zones";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";

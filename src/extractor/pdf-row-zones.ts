@@ -1,7 +1,7 @@
 /** THE ROWS OF A COLUMN ZONE (owner's rule, 08/12/2026: one column, one row; several columns, one row or more). A CV's
  *  years beside their titles: read as two columns, the years came out as one paragraph, « 2018 2017 2015 2001 », away
  *  from their titles.
- *  1. A zone with PROSE on both sides of each of its cuts (`./pdf-article-verdict.ts#isProseColumn`: full lines, ten
+ *  1. A zone with PROSE on both sides of each of its cuts (`columns/pdf-article-verdict.ts#isProseColumn`: full lines, ten
  *     font sizes long) is read column by column. The fill alone took a column of right-aligned figures for prose.
  *  2. Elsewhere the zone is a TABLE read by the coordinates of its text (`tables/coordinates/coordinate-table.ts`): its own column
  *     separators replace the zone's cuts, and each of its rows is a zone of its own for the reading
@@ -42,27 +42,20 @@
  *  A zone whose cut steps, or that holds zones, is read the same way, on its whole text: a short gutter inside a
  *  figures table made the zone hold another, and it stayed in columns (an annual report's note, 08/12/2026).
  *  Decides: the zones of a document's pages, the bands of a run grouped into rows, and the merge of their tables. NOT
- *  here: the lines (`layout/page-columns.ts`), the zones (`./pdf-zone-tree.ts`), the table's geometry
+ *  here: the lines (`columns/page-columns.ts`), the zones (`./pdf-zone-tree.ts`), the table's geometry
  *  (`tables/coordinates/coordinate-table.ts`), the reading (`./pdf-bands.ts`), the cells (`./pdf-image-anchors.ts`).
  *  PURE: no I/O, no clock, no randomness. */
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
-import {
-  ASCENT_EM,
-  declaredZones,
-  DESCENT_EM,
-  isProse,
-  pageColumnsOf,
-  rowsMeet,
-  SAME_ROW_PT,
-} from "./pdf-page-columns";
+import { declaredZones, isProse, pageColumnsOf, rowsMeet } from "../columns";
+import { ASCENT_EM, DESCENT_EM, SAME_ROW_PT } from "./pdf-row-rules";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { isContentsColumn } from "./pdf-contents-rows";
-import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
+import { isArticleDocument, isProseColumn } from "../columns";
 import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../tables";
 import { BULLET } from "../layout/list";
-import type { ColumnText } from "../layout/page-columns";
+import type { ColumnText } from "../columns";
 import type { DeclaredZone, RowForm, RowPlace } from "./pdf-bands";
 import { cellOfLines } from "./pdf-zone-images";
 import { formedRow } from "./pdf-formed-rows";
@@ -118,7 +111,7 @@ function isContentsZone(cuts: readonly number[], runs: readonly Run[]): boolean 
 const SIDE_BY_SIDE_LINES_PER_ROW = 1.5;
 
 /** Whether a table found in a zone is texts side by side (rule 4): every one of its columns has full lines
- *  (`./pdf-page-columns.ts#isProse`, to the separator it stands left of) and nearly every line opens a row. The zone's
+ *  (`columns/pdf-page-columns.ts#isProse`, to the separator it stands left of) and nearly every line opens a row. The zone's
  *  own cut may see only the last gutter: three columns on its left read as one long, the narrow one on its right too
  *  short to pass for prose (`06` p119: 7.7 font sizes, the threshold 10). */
 function isSideBySide(table: CoordinateTable, runs: readonly Run[]): boolean {
@@ -436,7 +429,7 @@ export function mergeRowTables(rendered: readonly IRBlock[][], places: readonly 
 }
 
 /** The zones of every page of a document that has some, by page. The columns are searched WITHOUT the thin rules
- *  (owner's rule, 08/12/2026: ignore the rules, draw our own lines). An ARTICLE (`./pdf-article-verdict.ts`) has
+ *  (owner's rule, 08/12/2026: ignore the rules, draw our own lines). An ARTICLE (`columns/pdf-article-verdict.ts`) has
  *  no rows; elsewhere each zone that is a table is cut into its rows (`tableZones`).
  *  The bias, chosen: in an article, a borderless table reads as columns, and a small table (a programme, a ranking)
  *  gets no rows. */

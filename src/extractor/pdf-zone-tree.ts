@@ -1,15 +1,15 @@
-/** THE COLUMN ZONES OF A PAGE AS A TREE, from its column lines (`layout/page-columns.ts`), for the band reading
+/** THE COLUMN ZONES OF A PAGE AS A TREE, from its column lines (`columns/page-columns.ts`), for the band reading
  *  (`./pdf-bands.ts#readingZones`). Two things the slices across the page could not say (owner's drawing of the newspaper
  *  `sd-2479793` p1, 06/12/2026):
  *  1. A line that HOLDS others (theirs heights inside its own) cuts the page first; the others are zones of its cells. The
  *     sidebar beside an article is read whole, then the article; slices across the page cut the sidebar into pieces.
  *  2. A gutter that STEPS is one cut: a line that ends where another starts, a little to its side, just below. Under the
  *     photo the article's gutters move 44 and 41 pt over; read as two lines, the page was cut between them.
- *  Decides: the steps, the holding lines, the zones. NOT here: the lines (`layout/page-columns.ts`), the reading.
+ *  Decides: the steps, the holding lines, the zones. NOT here: the lines (`columns/page-columns.ts`), the reading.
  *  PURE: no I/O, no clock, no randomness. */
 
 import type { CutStep, DeclaredZone } from "./pdf-bands";
-import type { ColumnLine } from "../layout/page-columns";
+import type { ColumnLine } from "../columns";
 
 /** Starting values to calibrate, seen on the newspaper p1:
  *   `MAX_STEP_PT`  60  a step moves the gutter this far at most (the newspaper's: 44 and 41)
@@ -93,7 +93,7 @@ function slicesOf(chains: readonly Chain[]): { top: number; bottom: number; chai
 const sameChains = (a: readonly Chain[], b: readonly Chain[]): boolean =>
   a.length === b.length && a.every((chain, index) => chain === b[index]);
 
-/** Whether the two sides of a line share their rows over its height (`./pdf-page-columns.ts#rowsMeet`). */
+/** Whether the two sides of a line share their rows over its height (`columns/pdf-page-columns.ts#rowsMeet`). */
 export type RowsMeet = (x: number, top: number, bottom: number) => boolean;
 
 /** Whether `outer` holds `inner`: `inner`'s height inside `outer`'s, `outer` taller, and its two sides NOT on shared

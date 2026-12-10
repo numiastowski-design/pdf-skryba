@@ -1,7 +1,7 @@
 /** The one rule for « same visual line »: items whose baselines are strictly under `SAME_LINE_TOLERANCE` points of the
  *  line's FIRST item (anchored, so a chain of near-equal baselines cannot drift into one line).
  *  Not here: what a line means (`extractor/pdf-lines.ts`). */
-import { PAGE_FLOW_RESEAT, reseatSuperscripts, type ReseatRules, type SuperscriptReading } from "../superscript";
+import { reseatSuperscripts, type ReseatRules, type SuperscriptReading } from "../superscript";
 import { reseatListMarkers } from "./list-marker-reseat";
 import { SAME_LINE_PT } from "./tolerances";
 
@@ -34,7 +34,7 @@ export const groupByBaseline = <T extends { x: number; y: number }>(
 export const groupIntoReseatedLines = <T extends SuperscriptReading & { text: string }>(
   items: readonly T[],
   sizeOf: (item: T) => number,
-  reseat: ReseatRules = PAGE_FLOW_RESEAT,
+  reseat?: ReseatRules,
 ): T[][] =>
   reseatListMarkers(
     reseatSuperscripts(groupByBaseline(items.filter((item) => item.text.length > 0)), sizeOf, reseat),

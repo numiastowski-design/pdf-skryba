@@ -28,7 +28,7 @@ import type { IRBlock } from "doc-ir";
 import type { MergeMap, TableGrid } from "../layout/geometry";
 import type { HeadingLevel } from "../layout/heading-sizes";
 import type { GlyphFragment } from "./glyph-positions";
-import type { ColumnCut } from "./pdf-column-cut";
+import type { ColumnCut } from "../columns";
 import type { GridBand } from "./pdf-document-scale";
 import type { FramedBlocks } from "./pdf-framed-blocks";
 import { cutsLeaveGrid, gridPageBlocks } from "./pdf-grid-page";

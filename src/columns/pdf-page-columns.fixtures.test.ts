@@ -16,10 +16,11 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { MAX_COLUMN_WORK } from "../layout/page-columns";
-import { declaredZones, detectPdfPageColumns, tableBoxes } from "./pdf-page-columns";
-import { readPdfSource } from "./pdf-source";
-import { detectPdfPageSignals, detectPdfTableGrids } from "./pdf-table-detector";
+import { MAX_COLUMN_WORK } from "./page-columns";
+import { declaredZones, tableBoxes } from "./pdf-page-columns";
+import { detectPdfPageColumns } from "./pdf-page-columns.test.support";
+import { readPdfSource } from "../extractor/pdf-source";
+import { detectPdfPageSignals, detectPdfTableGrids } from "../extractor/pdf-table-detector";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const columnsOf = async (name: string) =>

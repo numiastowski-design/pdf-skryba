@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { findDocumentColumnCuts } from "../layout/gutter";
+import { findDocumentColumnCuts } from "../columns";
 import { readingBands, type ReadSegment } from "./pdf-bands";
 import { pagePlanOf, createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import { readPdfSource, type PdfTextRun } from "./pdf-source";

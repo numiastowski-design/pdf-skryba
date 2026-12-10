@@ -19,7 +19,7 @@ export const SAME_LINE_PT = 1;
 export const MIN_COVERAGE = 0.6;
 
 /** A white this many em wide, at least, separates two columns of a coordinate table. Taken from
- *  `layout/column-whites.ts#MIN_WIDTH_EM`; now the tables' own. */
+ *  `columns/column-whites.ts#MIN_WIDTH_EM`; now the tables' own. */
 export const MIN_WIDTH_EM = 0.5;
 
 /** The gap, in em of the font size, between two glyphs of a cell that is a word break. Taken from

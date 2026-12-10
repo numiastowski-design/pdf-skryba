@@ -20,7 +20,7 @@
  *  (`tables/coordinates/coordinate-table.ts`), cutting the zones (`./pdf-row-zones.ts`), forming a rendered row
  *  (`./pdf-formed-rows.ts`). */
 import type { RowForm } from "./pdf-bands";
-import { ASCENT_EM, DESCENT_EM } from "./pdf-page-columns";
+import { ASCENT_EM, DESCENT_EM } from "./pdf-row-rules";
 
 /** A piece of text of a zone: its baseline, its x extent, its font size. */
 export interface FormText {

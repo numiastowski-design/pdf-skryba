@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 
 import { pageColumnsOf } from "./pdf-page-columns";
-import type { PdfSourcePage } from "./pdf-source";
-import type { PdfPageSignals } from "./pdf-table-detector";
+import type { PdfSourcePage } from "../extractor/pdf-source";
+import type { PdfPageSignals } from "../extractor/pdf-table-detector";
 
 const SIZE = 9;
 const run = (text: string, x: number, y: number, width: number) =>

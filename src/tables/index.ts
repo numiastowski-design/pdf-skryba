@@ -8,7 +8,7 @@
  *   - `ir/`: the folding of a header cut into lines, on the document blocks;
  *   - `rules.ts`: the thresholds the tables decide with, their own.
  *  NOT here: where a table is looked for on a page and what it competes with (`extractor/pdf-table-detector.ts`,
- *  `extractor/pdf-page-tables.ts`, `extractor/pdf-row-zones.ts`), the page columns (`layout/page-columns.ts`).
+ *  `extractor/pdf-page-tables.ts`, `extractor/pdf-row-zones.ts`), the page columns (`columns/page-columns.ts`).
  *  The boundary is held by `../module-boundaries.test.ts`. */
 
 export {

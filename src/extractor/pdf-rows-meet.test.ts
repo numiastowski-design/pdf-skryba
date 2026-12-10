@@ -1,9 +1,9 @@
-/** `rowsMeet` (`./pdf-page-columns.ts`) on hand-made pages: a form's labels and values share their rows; two columns of
+/** `rowsMeet` (`columns/pdf-page-columns.ts`) on hand-made pages: a form's labels and values share their rows; two columns of
  *  prose set on one baseline grid (the newspaper `sd-2479793` p1, 06/12/2026) share their baselines but are not rows. */
 import { describe, expect, it } from "vitest";
 
 import type { PdfSourcePage } from "./pdf-source";
-import { rowsMeet } from "./pdf-page-columns";
+import { rowsMeet } from "../columns";
 
 const run = (text: string, x: number, y: number, width: number) => ({
   text,

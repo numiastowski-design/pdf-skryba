@@ -1,10 +1,10 @@
 /** WHAT THE EYE SEES PAINTED on a page: one box per visible mark (a fill, one side of a stroke, an image), cut to the
- *  clip in force, in default user space. The page columns read them (`layout/page-columns.ts`): a column is a white
+ *  clip in force, in default user space. The page columns read them (`columns/page-columns.ts`): a column is a white
  *  that nothing visible crosses.
  *  Decides: which painting is visible (not white, not at opacity 0, not the paper, inside its clip) and which box it
  *  shows. A stroke shows its sides, never the area it encloses.
  *  NOT here: the walk over the operators, the graphics state and the layers (`pdf-table-detector.ts#walkPage`, the one
- *  walker of a page, which calls these functions); what the boxes mean (`layout/page-columns.ts`).
+ *  walker of a page, which calls these functions); what the boxes mean (`columns/page-columns.ts`).
  *  Written limits: the stroke COLOUR is not read by our operator decoding (only the fill colour is), so a white stroke
  *  counts as visible; a stroke's width is not added to its box; a diagonal stroke side counts as its whole box; a
  *  stroked curve stops at its first curve (`decodePathSubpaths`), so a rounded frame is partly absent; a white fill
@@ -55,7 +55,7 @@ const CURVE_LOST_PT = 0.5;
 const BACKGROUND_SHARE = 0.8;
 
 /** Bound against a hostile page: past this many marks, a page's marks are dropped and the page flagged (`walkPage`). The
- *  same bound as `layout/page-columns.ts#MAX_COLUMN_OBSTACLES`: past it the page has no column anyway. */
+ *  same bound as `columns/page-columns.ts#MAX_COLUMN_OBSTACLES`: past it the page has no column anyway. */
 export const MAX_VISIBLE_MARKS = 20_000;
 
 /** The marks a page walk collects. `marks` is undefined when not collected or past the cap (`overflow`). */

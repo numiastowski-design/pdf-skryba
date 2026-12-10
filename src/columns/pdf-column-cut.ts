@@ -1,10 +1,10 @@
 /** Which of the two cuts a page is read on: the painted one, or the document's gutter, decided on whether it actually
  *  separates the text.
- *  NOT here: where either cut comes from (`extractor/pdf-table-detector.ts` paints, `layout/gutter.ts` infers), nor the
+ *  NOT here: where either cut comes from (`extractor/pdf-table-detector.ts` paints, `columns/gutter.ts` infers), nor the
  *  band reading that uses it (`extractor/pdf-bands.ts`). */
 
-import type { DeclaredZone } from "./pdf-bands";
-import type { PdfTextRun } from "./pdf-source";
+import type { DeclaredZone } from "../extractor/pdf-bands";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** A column cut: its abscissa, and the bound above which it holds. */
 export interface ColumnCut {

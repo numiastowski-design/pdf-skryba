@@ -1,13 +1,13 @@
 /** The columns of each page of a PDF, from our reader's output: the text runs, the visible marks of the page's one walk
- *  (`./pdf-table-detector.ts#walkPage`) and the table regions it found, handed to the geometry (`layout/page-columns.ts`).
+ *  (`extractor/pdf-table-detector.ts#walkPage`) and the table regions it found, handed to the geometry (`columns/page-columns.ts`).
  *  Decides: what a text run's box is for the columns, and which box a table region is (its outer boundaries, as the
  *  detector gives them: no growth, no correction).
  *  Written limit: the page starts at x = 0 (`PdfSourcePage` carries no left edge), so a CropBox shifted in x cuts the
  *  content on the right and the rule abstains there.
- *  NOT here: the column rules (`layout/page-columns.ts`), the reading of a page on its zones (`pdf-bands.ts`), which
+ *  NOT here: the column rules (`columns/page-columns.ts`), the reading of a page on its zones (`pdf-bands.ts`), which
  *  `pdf.ts` asks for with the zones made here. */
 
-import { zoneTree, type RowsMeet } from "./pdf-zone-tree";
+import { zoneTree, type RowsMeet } from "../extractor/pdf-zone-tree";
 import {
   findPageColumns,
   type ColumnBox,
@@ -15,15 +15,11 @@ import {
   type ColumnMark,
   type ColumnText,
   type PageColumns,
-} from "../layout/page-columns";
-import type { DeclaredZone } from "./pdf-bands";
-import { detectPdfPageSignals, type PdfPageSignals } from "./pdf-table-detector";
-import { readPdfSource, type PdfSourcePage } from "./pdf-source";
-
-/** A run's box, from its baseline: the share of the font size below and above it. Starting values, those of the
- *  drawings (04/12/2026): a Latin font's descender and cap height. */
-export const DESCENT_EM = 0.22;
-export const ASCENT_EM = 0.78;
+} from "./page-columns";
+import type { DeclaredZone } from "../extractor/pdf-bands";
+import type { PdfPageSignals } from "../extractor/pdf-table-detector";
+import type { PdfSourcePage } from "../extractor/pdf-source";
+import { ASCENT_EM, DESCENT_EM, SAME_ROW_PT } from "./rules";
 
 /** One run as a column box. */
 const boxOf = (run: PdfSourcePage["runs"][number]): ColumnText => ({
@@ -43,7 +39,7 @@ function textBoxes(page: PdfSourcePage): ColumnText[] {
 /** The written spaces of a page: each single space run, as its own box, blocks a column where it stands (07/12/2026,
  *  with the owner: a column never passes between two words of a line). A run of several blanks (a tab drawn as spaces)
  *  does not block: it may stand in a gutter. Runs drawn end to end with no space between them (`11-pmogo` p6: « d » ends
- *  at 462.29, « ’ » starts at 462.34) are kept together by the gutter's minimum width (`layout/page-columns.ts`).
+ *  at 462.29, « ’ » starts at 462.34) are kept together by the gutter's minimum width (`columns/page-columns.ts`).
  *  Tried then dropped (4.3.0 to 4.6.0): joints between the neighbouring runs of one line, found by a walk over the runs
  *  sorted by baseline then x. Two columns' lines sit a hair apart (`sd-2479793` p2: 351.71 and 351.70; `47` p3: 628.1
  *  and 628.0999999999999), so the walk took a right column's last run for the left column's first one's neighbour and
@@ -79,7 +75,7 @@ export function tableBoxes(signals: PdfPageSignals, pageIndex: number): ColumnBo
 }
 
 /** Starting values to calibrate: a drawn mark is a rule when it is this thin (the tolerance a drawn element loses on
- *  each edge, `layout/page-columns.ts`), or flat and long: thinner than a line of small text and this many times
+ *  each edge, `columns/page-columns.ts`), or flat and long: thinner than a line of small text and this many times
  *  longer than thick. An annual report draws the rules of its figures as filled bars 3 to 4 pt thick (08/12/2026). */
 const RULE_MAX_PT = 2;
 const BAR_MAX_PT = 6;
@@ -117,13 +113,11 @@ export function pageColumnsOf(
   });
 }
 
-/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): a tree (`./pdf-zone-tree.ts`). */
+/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): a tree (`extractor/pdf-zone-tree.ts`). */
 export function declaredZones(columns: readonly ColumnLine[], rowsMeet?: RowsMeet): DeclaredZone[] {
   return zoneTree(columns, rowsMeet);
 }
 
-/** Starting value to calibrate: two baselines this close are one row. */
-export const SAME_ROW_PT = 1;
 /** Starting value to calibrate: the share of the right side's baselines that meet one on the left for the two sides to
  *  share their rows. */
 const SHARED_ROWS = 0.5;
@@ -178,11 +172,4 @@ export function isProse(runs: readonly PdfSourcePage["runs"][number][], x?: numb
   if (!(width > 0)) return false;
   const fills = [...ends.values()].map((end) => (end - start) / width).sort((a, b) => a - b);
   return fills[fills.length >> 1]! >= PROSE_FILL;
-}
-
-/** The columns of every page of a PDF, from its bytes: for tests and drawing tools. */
-export async function detectPdfPageColumns(bytes: Uint8Array): Promise<PageColumns[]> {
-  const source = await readPdfSource(bytes, { shouldKeepOperators: (_pageIndex, runs) => runs.length > 0 });
-  const signals = await detectPdfPageSignals(bytes, source, undefined, true);
-  return source.pages.map((page, pageIndex) => pageColumnsOf(page, pageIndex, signals));
 }

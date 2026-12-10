@@ -3,7 +3,8 @@
  *  parser, as `./file-size.test.ts` reads the sources:
  *   (a) a production file of the module imports only files of the module, the allowed packages, or a shared low-level
  *       function or type of the module's closed list; and it imports no RULE (a SCREAMING_CASE name) from outside;
- *   (b) a production file outside the module reaches it only through its entry, `<module>/index.ts`;
+ *   (b) a production file outside the module reaches it only through its entry, `<module>/index.ts`, and takes no RULE
+ *       from it: a module's thresholds are its own, never handed out;
  *   (c) a test outside the module does the same, but for the module's named exceptions.
  *  The modules and their doors are listed here, `MODULE_BOUNDARIES`; `./module-boundaries.test.ts` holds them, and its
  *  ratchet (`MODULE_DOORS`) lets the doors only go down. */
@@ -121,7 +122,13 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
           );
         continue;
       }
-      if (target === undefined || !inModule(target) || target === entry) continue;
+      if (target === undefined || !inModule(target)) continue;
+      if (target === entry) {
+        if (!test)
+          for (const name of names.filter((imported) => RULE_NAME.test(imported)))
+            violations.push(`${file}: takes the rule ${name} from ${entry}; a module's rules are its own`);
+        continue;
+      }
       if (test && boundary.testExceptions.includes(file)) continue;
       violations.push(`${file}: reaches ${target} past the entry ${entry}`);
     }
@@ -174,6 +181,22 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     folder: "superscript",
     sharedLowLevel: ["layout/line-moves.ts"],
     packages: [],
+    testExceptions: [],
+  },
+  {
+    // 10/12/2026. The doors to the reading order (`pdf-bands`, `pdf-zone-tree`) and to the table detector's page walk
+    // close when those families become modules.
+    folder: "columns",
+    sharedLowLevel: [
+      "extractor/pdf-bands.ts",
+      "extractor/pdf-source.ts",
+      "extractor/pdf-table-detector.ts",
+      "extractor/pdf-zone-tree.ts",
+      "layout/mode.ts",
+      "layout/text-size.ts",
+      "lib/extent.ts",
+    ],
+    packages: ["doc-ir/internal"],
     testExceptions: [],
   },
 ];

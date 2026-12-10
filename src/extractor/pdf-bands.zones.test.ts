@@ -1,4 +1,4 @@
-/** A page read on DECLARED zones (`readingZones`): the page columns (`layout/page-columns.ts`) say where each column zone
+/** A page read on DECLARED zones (`readingZones`): the page columns (`columns/page-columns.ts`) say where each column zone
  *  starts and ends; the band reading no longer guesses it (04/12/2026). Geometry of the booklet p13: one line at 278
  *  over the whole page, the left column ending higher than the right one. */
 import { describe, expect, it } from "vitest";

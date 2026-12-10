@@ -1,6 +1,6 @@
 /** The document's dominant body size, the normaliser that turns a threshold in points into a threshold in multiples
  *  of the text itself.
- *  Not here: the thresholds that use it, such as the gutter (`./column-discriminant.ts`), the heading rule
+ *  Not here: the thresholds that use it, such as the gutter (`columns/column-discriminant.ts`), the heading rule
  *  (`./heading-sizes.ts`) and the wrapped-cell text (`tables/render/cell-text.ts`). */
 
 import type { Fragment } from "doc-ir/internal";

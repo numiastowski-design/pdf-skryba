@@ -2,7 +2,7 @@
  *  another, with content on both sides. Pure geometry on boxes, in default user space (y upwards).
  *  Decides: the corridors (full-width whites), the column lines (x, top, bottom), and which white is too narrow, too
  *  short or too lonely to be a column.
- *  NOT here: reading the PDF (the boxes come from `extractor/pdf-page-columns.ts`), finding the tables (their regions
+ *  NOT here: reading the PDF (the boxes come from `columns/pdf-page-columns.ts`), finding the tables (their regions
  *  come from the caller and are used as given), what a column becomes on the published page (the rendering, a later lot).
  *
  *  The rules (set on drawings of twelve real pages, 04/12/2026):

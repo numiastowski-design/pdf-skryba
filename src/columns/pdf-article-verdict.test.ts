@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { articleShare, isArticleDocument } from "./pdf-article-verdict";
-import type { PdfSourcePage } from "./pdf-source";
+import type { PdfSourcePage } from "../extractor/pdf-source";
 
 const SIZE = 9;
 const run = (x: number, y: number, width: number) =>
