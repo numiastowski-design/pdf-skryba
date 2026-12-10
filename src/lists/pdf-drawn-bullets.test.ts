@@ -5,8 +5,8 @@
 import { describe, expect, it } from "vitest";
 
 import { drawnBulletReader } from "./pdf-drawn-bullets";
-import type { Line } from "./pdf-model";
-import type { VisibleMark } from "./pdf-visible-marks";
+import type { Line } from "../extractor/pdf-model";
+import type { VisibleMark } from "../extractor/pdf-visible-marks";
 
 const SIZE = 11;
 const line = (y: number, left = 69.8): Line => ({

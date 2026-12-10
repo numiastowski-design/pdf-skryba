@@ -54,7 +54,7 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 import { isContentsColumn } from "./pdf-contents-rows";
 import { isArticleDocument, isProseColumn } from "../columns";
 import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../tables";
-import { BULLET } from "../layout/list";
+import { BULLET } from "./pdf-row-rules";
 import type { ColumnText } from "../columns";
 import type { DeclaredZone, RowForm, RowPlace } from "./pdf-bands";
 import { cellOfLines } from "./pdf-zone-images";

@@ -11,7 +11,7 @@
  * list columns pin live behaviour of `list.ts`, including decisions taken on real documents. Those rows are all here;
  * the registry's indirection is gone and the patterns are imported from `list.ts` itself.
  *
- * Run: npx vitest run --project=main src/layout/list.markers.test.ts
+ * Run: npx vitest run --project=main src/lists/list.markers.test.ts
  */
 
 import { describe, expect, it } from "vitest";

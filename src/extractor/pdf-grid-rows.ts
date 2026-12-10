@@ -4,7 +4,7 @@
  *  NOT here: which page is read this way (`./pdf-grid-page.ts`), nor the paragraphs of a cell (`paragraphs/pdf-paragraphs.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
-import { readMarker } from "../layout/list";
+import { readMarker } from "../lists";
 import type { PositionedItem } from "./pdf-model";
 
 /** A square of a Rhodia pad, 5 mm. Starting value of the trial; the page's left edge is taken at x = 0. */
@@ -49,7 +49,7 @@ function withMarkerJoined<T extends PositionedItem>(pieces: T[][]): T[][] {
     .trim();
   const marker = readMarker(`${text} x`);
   // One character that is no digit: the bullet of a symbol font, read as a letter (« o », « § »), which no list rule
-  // takes for a marker (`layout/list.ts`, symbol-font bullets measured and left alone).
+  // takes for a marker (`lists/list.ts`, symbol-font bullets measured and left alone).
   const isSymbolBullet = text.length === 1 && !/\d/u.test(text);
   return isSymbolBullet || (marker !== undefined && marker.length >= text.length)
     ? [[...first, ...second], ...rest]

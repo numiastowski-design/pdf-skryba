@@ -160,11 +160,11 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "layout/dominant-size.ts",
   "layout/first-word-width.ts",
   "layout/hidden-repaints.ts",
-  "layout/list.ts",
   "layout/image-frontier.ts",
   "layout/text-size.ts",
   "lib/extent.ts",
   "lib/sorted-window.ts",
+  "lists/index.ts",
 ];
 /** Tests outside the module that read a module file directly, each for a stated reason. */
 const TABLES_TEST_EXCEPTIONS: readonly string[] = [
@@ -217,14 +217,25 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "layout/cut-word.ts",
       "layout/first-word-width.ts",
       "layout/heading-sizes.ts",
-      "layout/induced-markers.ts",
-      "layout/list.ts",
       "layout/mode.ts",
+      "lists/index.ts",
       "lib/extent.ts",
     ],
     packages: ["doc-ir"],
     testExceptions: [],
     // The soft hyphen a join writes in place of a cut word's hyphen, read again by `layout/cut-word.ts#resolveCutHyphens`.
     sharedConstants: ["CUT_MARK"],
+  },
+  {
+    // 10/12/2026.
+    folder: "lists",
+    sharedLowLevel: [
+      "extractor/pdf-model.ts",
+      "extractor/pdf-visible-marks.ts",
+      "layout/line-moves.ts",
+      "lib/extent.ts",
+    ],
+    packages: [],
+    testExceptions: [],
   },
 ];

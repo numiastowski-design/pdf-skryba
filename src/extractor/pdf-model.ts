@@ -85,10 +85,10 @@ export interface Line {
   valueStart?: number;
   /** The line's first real item, and where the next real item starts. On
    *  « 1.<tab>text » it gives where an item's TEXT starts, one of the two
-   *  readings of `layout/list.ts#findItemTextLeft`. Absent with fewer than two real
+   *  readings of `lists/list.ts#findItemTextLeft`. Absent with fewer than two real
    *  items. */
   lead?: { text: string; nextLeft: number };
-  /** A bullet the document PAINTS stands just before the line (`pdf-drawn-bullets.ts`): the line opens a paragraph.
+  /** A bullet the document PAINTS stands just before the line (`lists/pdf-drawn-bullets.ts`): the line opens a paragraph.
    *  Absent everywhere else. */
   opensWithDrawnBullet?: true;
   /** The line opens with a drop cap (`pdf-lines.ts#dropCapOf`): a drop cap is always the first letter of a paragraph

@@ -1,10 +1,10 @@
 /** A lone list marker drawn off its text's baseline is moved onto the text beside it: a LIST rule (it reads the bullet
- *  characters of `./list.ts`), applied while the page's lines are grouped (`./baseline-lines.ts`). It lived beside the
+ *  characters of `./list.ts`), applied while the page's lines are grouped (`layout/baseline-lines.ts`). It lived beside the
  *  superscripts until 10/12/2026.
  *  Not here: the superscripts and subscripts (`superscript/`), the list items themselves (`./list.ts`). */
 
 import { BULLET } from "./list";
-import { applyMoves, isBlankText, type Move } from "./line-moves";
+import { applyMoves, isBlankText, type Move } from "../layout/line-moves";
 
 /** What the rule reads of a run: its box and, when known, its text. */
 export interface MarkerReading {

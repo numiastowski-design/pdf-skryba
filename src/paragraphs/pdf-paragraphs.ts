@@ -1,5 +1,5 @@
 /** Where one paragraph ends and the next begins, which of them is a heading, and which consecutive ones form a list.
- *  Assembles the lists here (`groupLists`, `stripMarker`, `candidateOf`) from the run detection of `layout/list.ts`.
+ *  Assembles the lists here (`groupLists`, `stripMarker`, `candidateOf`) from the run detection of `lists/list.ts`.
  *  NOT here: the predicates that separate two lines (`paragraphs/pdf-line-breaks.ts`), nor the heading scale itself
  *  (`layout/heading-sizes.ts`, `extractor/pdf-document-scale.ts`). */
 
@@ -25,7 +25,7 @@ import { CUT_MARK, isCutAcrossLines } from "../layout/cut-word";
 import type { HeadingLevel } from "../layout/heading-sizes";
 import { findMode } from "../layout/mode";
 import { SAME_LINE_PT } from "./rules";
-import { induceMarkers, readLeadingMarkerToken } from "../layout/induced-markers";
+import { induceMarkers, readLeadingMarkerToken } from "../lists";
 import {
   readBlockLayout,
   findBulletRuns,
@@ -36,7 +36,7 @@ import {
   quantiseIndent,
   type ListCandidate,
   type Marker,
-} from "../layout/list";
+} from "../lists";
 import { linesFromGroups } from "../extractor/pdf-lines";
 import type { ImageCandidate, Line, PositionedItem, TextRun } from "../extractor/pdf-model";
 import {
@@ -157,7 +157,7 @@ const measureSegment = (lines: readonly Line[], containerRight = 0): SegmentMeas
   return { marginRight, medianGap: medianGapOf(lines), bodyIndent: bodyIndentOf(lines) };
 };
 
-/** The marker a document gave itself (`layout/induced-markers.ts`), when the fixed list sees none: the line's first
+/** The marker a document gave itself (`lists/induced-markers.ts`), when the fixed list sees none: the line's first
  *  token is one of them. Safety comes from the induction, not from this test, which only reads its conclusion. */
 const inducedMarkerOf = (text: string, induced: readonly string[]): Marker | undefined => {
   const found = readLeadingMarkerToken(text);
@@ -200,7 +200,7 @@ const flushParagraph = (
   policy: HeadingPolicy,
   blocks: IRBlock[],
   candidates: ListCandidate[],
-  /** The markers this document gave itself (`layout/induced-markers.ts`); empty when it has none. No default value
+  /** The markers this document gave itself (`lists/induced-markers.ts`); empty when it has none. No default value
    *  on purpose: a silent default would read a document without its own markers and nothing would say so. */
   induced: readonly string[],
 ): void => {
@@ -438,7 +438,7 @@ export const paragraphsFromLines = (
   const blocks: IRBlock[] = [];
   /** One list candidate per emitted block, in the same order — see `findListRuns`. */
   const candidates: ListCandidate[] = [];
-  // The markers this segment gives itself, induced once then read for each block (`layout/induced-markers.ts`). The
+  // The markers this segment gives itself, induced once then read for each block (`lists/induced-markers.ts`). The
   // fixed list of `readMarker` goes first; induction only serves where it sees nothing.
   const induced = induceMarkers(lines.map((line) => ({ text: line.text, left: line.left })));
   const pending: PendingParagraph = { runs: [], size: undefined, first: 0, count: 0 };
@@ -470,13 +470,13 @@ export const paragraphsFromLines = (
 };
 
 /**
- * CONSECUTIVE ITEMS BECOME A LIST (`layout/list.ts`).
+ * CONSECUTIVE ITEMS BECOME A LIST (`lists/list.ts`).
  *
  * A marker is REMOVED from the item's text only when the list's own marker replaces it: a bullet in a bullet list, a
  * number in an ordered list. Keeping it would print it twice — « •• one ». A reader whose output renders no marker keeps
  * every marker; ours renders them.
  *
- * Every other marker STAYS in the text: a letter or a Roman numeral always (`layout/list.ts#MarkerKind`), and a bullet
+ * Every other marker STAYS in the text: a letter or a Roman numeral always (`lists/list.ts#MarkerKind`), and a bullet
  * inside an ordered list or a number inside a bullet list, which the list's own marker would silently replace.
  *
  * A block that is not a paragraph closes any run in progress: a heading in the middle of a list is not part of it.
@@ -535,7 +535,7 @@ const withoutMarkerAt = (
     : stripMarker(block, marker.length);
 };
 
-/** The simple bulleted runs (`layout/list.ts#findBulletRuns`), unless a run above already holds one of their blocks. */
+/** The simple bulleted runs (`lists/list.ts#findBulletRuns`), unless a run above already holds one of their blocks. */
 const freeBulletRuns = <R extends { start: number; end: number; tail?: number | undefined }>(
   bulletRunList: readonly R[],
   runs: readonly { start: number; end: number }[],
@@ -633,7 +633,7 @@ export interface SegmentReading {
   asidePicture?: ((line: Line) => number | undefined) | undefined;
   /** False on a page read in columns or as a table: no small block moves below its neighbours there. Absent, true. */
   movesSideBlocks?: boolean | undefined;
-  /** A painted bullet stands before the line (`pdf-drawn-bullets.ts`). Absent, no line has one. */
+  /** A painted bullet stands before the line (`lists/pdf-drawn-bullets.ts`). Absent, no line has one. */
   drawnBulletBefore?: ((line: Line) => boolean) | undefined;
   /** The right edge of the container the segment is set in, when it reaches further than the segment's own lines: a
    *  section of a page read on its grid is set in the page's text, not in its widest line (trial of 09/12/2026,

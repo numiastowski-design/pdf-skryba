@@ -2,7 +2,7 @@
  *  line's FIRST item (anchored, so a chain of near-equal baselines cannot drift into one line).
  *  Not here: what a line means (`extractor/pdf-lines.ts`). */
 import { reseatSuperscripts, type ReseatRules, type SuperscriptReading } from "../superscript";
-import { reseatListMarkers } from "./list-marker-reseat";
+import { reseatListMarkers } from "../lists";
 import { SAME_LINE_PT } from "./tolerances";
 
 /** Two items are on the same visual line when their baselines are less than this many points apart.

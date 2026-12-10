@@ -10,8 +10,8 @@
  *  baselines; the continuation lines have none. The letters of a logo drawn as paths (4.8 × 6.6 pt) are not round.
  *  PURE: no I/O, no clock, no randomness. */
 
-import type { Line } from "./pdf-model";
-import type { VisibleMark } from "./pdf-visible-marks";
+import type { Line } from "../extractor/pdf-model";
+import type { VisibleMark } from "../extractor/pdf-visible-marks";
 
 /** Starting values to calibrate, against one size of body text. The booklet's dot is 0.34 of its body size, the 4.8 pt
  *  logo letters 0.44 by 0.6; a dot is at least a quarter of a size and at most half. The quarter, measured on the 80

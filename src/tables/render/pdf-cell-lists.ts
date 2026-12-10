@@ -1,7 +1,7 @@
 /**
  * THE BULLETED LISTS OF A TABLE CELL, and the blocks of a cell's text. A Word cell holding a list drew its bullets as text
  * (« • »): the cell came out as one paragraph, the bullets in it, and Confluence and Rovo saw no list (07-moj p20,
- * 09/12/2026). The page flow's simple bulleted run (`layout/list.ts#findBulletRuns`) is applied to the logical lines of
+ * 09/12/2026). The page flow's simple bulleted run (`lists/list.ts#findBulletRuns`) is applied to the logical lines of
  * the cell, with the same conditions:
  *  - an item opens on a real bullet character (`BULLET_LEAD_CHARS`) set apart from its text (`MARKER_GAP_EM`);
  *  - every bullet of the cell at one x, every item text at one x (`SAME_LINE_PT`), at least `MIN_ITEMS` bullets;

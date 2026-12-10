@@ -5,7 +5,7 @@
 
 import type { GlyphFragment } from "../extractor/glyph-positions";
 import { measureFirstWordWidth } from "../layout/first-word-width";
-import { readMarker } from "../layout/list";
+import { readMarker } from "../lists";
 import type { Line } from "../extractor/pdf-model";
 import { SAME_LINE_PT } from "./rules";
 

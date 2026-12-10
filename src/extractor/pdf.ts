@@ -64,7 +64,7 @@ import { findPageFigures } from "./pdf-page-figures";
 import { createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import type { DeclaredZone } from "./pdf-bands";
 import { pageColumnCut, type ColumnCut } from "../columns";
-import { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";
+import { drawnBulletCandidates, drawnBulletReader } from "../lists";
 import { documentZones } from "./pdf-row-zones";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
 
@@ -230,7 +230,7 @@ interface DocumentSignals {
   readonly tableDetections: PdfTableDetection[];
   /** The column zones of each page, from what is visible on it (`pdf-page-columns.ts`). */
   readonly zonesByPage: Map<number, DeclaredZone[]>;
-  /** The small round fills of each page that may be painted bullets (`pdf-drawn-bullets.ts`), kept when the other
+  /** The small round fills of each page that may be painted bullets (`lists/pdf-drawn-bullets.ts`), kept when the other
    *  marks are dropped. */
   readonly bulletsByPage: Map<number, VisibleMark[]>;
   /** The finished page each page's crop marks draw, when all four corners say it alike (`pdf-trim-marks.ts`). */

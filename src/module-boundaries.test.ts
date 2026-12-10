@@ -4,13 +4,14 @@
  *   - the RATCHET: each module's doors (closed-list files, test exceptions and shared protocol constants) are exactly its count in `MODULE_DOORS`.
  *     One more is refused: a new door is a decision written here, never a fix. One fewer asks to lower the count. A new
  *     module enters with its own count. */
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import {
   boundaryViolations,
+  fromSource,
   MODULE_BOUNDARIES,
   SOURCE_ROOT,
   sourceFiles,
@@ -18,7 +19,13 @@ import {
 } from "./module-boundaries.test.support";
 
 /** The doors of each module. Each count only goes down. */
-const MODULE_DOORS: Readonly<Record<string, number>> = { tables: 17, superscript: 1, columns: 7, paragraphs: 13 };
+const MODULE_DOORS: Readonly<Record<string, number>> = {
+  tables: 17,
+  superscript: 1,
+  columns: 7,
+  paragraphs: 12,
+  lists: 4,
+};
 
 describe("the boundaries of the reader's modules", () => {
   const files = sourceFiles(SOURCE_ROOT);
@@ -53,4 +60,20 @@ describe("the boundaries of the reader's modules", () => {
       );
     });
   }
+  // A move leaves a mock aimed at the old path: it then mocks nothing, silently (10/12/2026, the lists move: a mock of
+  // `../layout/list` survived, caught only because the test called `mockClear`).
+  it("🔴 every vi.mock of a relative path reaches a file", () => {
+    const stale = sourceFiles(SOURCE_ROOT)
+      .filter((path) => path.endsWith(".test.ts"))
+      .flatMap((path) =>
+        [...readFileSync(path, "utf8").matchAll(/vi\.(?:do)?[mM]ock\(\s*"(\.[^"]*)"/g)]
+          .map((match) => match[1]!)
+          .filter((specifier) => {
+            const base = resolve(dirname(path), specifier);
+            return ![`${base}.ts`, join(base, "index.ts")].some((candidate) => existsSync(candidate));
+          })
+          .map((specifier) => `${fromSource(path)}: ${specifier}`),
+      );
+    expect(stale).toEqual([]);
+  });
 });

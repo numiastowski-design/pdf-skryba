@@ -40,7 +40,7 @@
 import type { CellLine } from "./cell-text";
 import { isCutAcrossLines } from "../../layout/cut-word";
 import type { Fragment } from "doc-ir/internal";
-import { readMarker } from "../../layout/list";
+import { readMarker } from "../../lists";
 import type { Line } from "../../extractor/pdf-model";
 import { DELIBERATE_BREAK_SPARE_EM, PARAGRAPH_BREAK_GAP_RATIO, SAME_LINE_PT } from "../rules";
 

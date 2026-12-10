@@ -1,6 +1,6 @@
 /** Moving runs between the lines of a page: one move, and the lines once the moves are applied. A mechanism with no
  *  threshold, shared by the superscript reading (`superscript/reseat.ts`) and the lone list marker
- *  (`./list-marker-reseat.ts`).
+ *  (`lists/list-marker-reseat.ts`).
  *  Not here: which run moves where (each caller's rule). */
 
 /** One item reseated from the line at index `from` to the line at index `to`. */

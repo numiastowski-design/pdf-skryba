@@ -2,7 +2,7 @@
  *  it here (`extractor/pdf-lines.ts`, through `./index.ts`); the table cells keep their own reading and thresholds
  *  (`tables/`).
  *  Not here: the thresholds (`./rules.ts`), the `sup` mark of a line (`./raised-call.ts`), the line grouping itself
- *  (`layout/baseline-lines.ts`), the lone list marker (`layout/list-marker-reseat.ts`). */
+ *  (`layout/baseline-lines.ts`), the lone list marker (`lists/list-marker-reseat.ts`). */
 import { applyMoves, isBlankText, type Move } from "../layout/line-moves";
 import {
   LEADING_CALL_GAP_EM,

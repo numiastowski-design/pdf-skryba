@@ -1,0 +1,18 @@
+/** The list module, its ONE entry (10/12/2026): reading a line's marker, finding the runs of items and their indents,
+ *  the markers a document repeats (`./induced-markers.ts`, kept as a model, never deleted), the bullets drawn as paths,
+ *  and the reseating of a marker set off its line. Its thresholds are its own (`./rules.ts` and beside each file).
+ *  Held by `../module-boundaries.test.ts`. */
+export { induceMarkers, readLeadingMarkerToken } from "./induced-markers";
+export {
+  collectOrderedPieces,
+  findBulletRuns,
+  findItemTextLeft,
+  findListRuns,
+  quantiseIndent,
+  readBlockLayout,
+  readMarker,
+  type ListCandidate,
+  type Marker,
+} from "./list";
+export { reseatListMarkers } from "./list-marker-reseat";
+export { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";

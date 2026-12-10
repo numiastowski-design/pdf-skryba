@@ -1,7 +1,7 @@
 /**
  * THE LISTS a page of lines publishes (16/09/2026): the lettered items and the ordered lists, on lines built here.
  *
- * `src/layout/list.test.ts` tests the RULE on fabricated candidates; this file tests the paragraphs and lists
+ * `src/lists/list.test.ts` tests the RULE on fabricated candidates; this file tests the paragraphs and lists
  * `paragraphsFromLines` hands over.
  * NOT here: the cases on real documents the package may not carry, held by the app.
  */

@@ -33,7 +33,7 @@
  */
 
 import { collapseBlanks } from "doc-ir/internal";
-import { readMarker } from "../layout/list";
+import { readMarker } from "../lists";
 import {
   conservationKey,
   type ConservationVerdict,

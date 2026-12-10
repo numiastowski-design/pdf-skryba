@@ -26,17 +26,17 @@ export const MIN_WIDTH_EM = 0.5;
  *  `layout/word-gap.ts#WORD_GAP_EM`; now the tables' own. */
 export const WORD_GAP_EM = 0.1;
 
-/** The bullet characters a cell line may open on. Taken from `layout/list.ts#BULLET_CHARS`; now the tables' own. */
+/** The bullet characters a cell line may open on. Taken from `lists/list.ts#BULLET_CHARS`; now the tables' own. */
 const BULLET_CHARS = "•▪◦‣·●⁃→";
 
-/** A cell line opening on a bullet. Taken from `layout/list.ts#BULLET`; now the tables' own. */
+/** A cell line opening on a bullet. Taken from `lists/list.ts#BULLET`; now the tables' own. */
 export const BULLET = new RegExp(`^\\s*[${BULLET_CHARS}]\\s*`, "u");
 
-/** The bullets that open a list item inside a cell. Taken from `layout/list.ts#BULLET_LEAD_CHARS`; now the tables'
+/** The bullets that open a list item inside a cell. Taken from `lists/list.ts#BULLET_LEAD_CHARS`; now the tables'
  *  own. */
 export const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●"]);
 
-/** A lone item is not a list: a cell list needs at least this many. Taken from `layout/list.ts#MIN_ITEMS`; now the
+/** A lone item is not a list: a cell list needs at least this many. Taken from `lists/list.ts#MIN_ITEMS`; now the
  *  tables' own. */
 export const MIN_ITEMS = 2;
 

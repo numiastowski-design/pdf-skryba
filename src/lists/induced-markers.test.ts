@@ -1,10 +1,10 @@
 /**
- * A list marker induced from the document itself. `layout/list.ts#readMarker` knows a fixed list of markers, and a lone
+ * A list marker induced from the document itself. `lists/list.ts#readMarker` knows a fixed list of markers, and a lone
  * letter is not one of them: items whose bullet is an "o" (Word's level-2 bullet, rendered as the letter) came out
  * as paragraphs.
  * The rule adds a marker only if the document uses it as one: the same token opens at least three lines, all at the
  * same indent. That is what tells the bullet "o" from the Italian word "o", which opens sentences at any indent.
- * Run: npx vitest run --project=main src/layout/induced-markers.test.ts
+ * Run: npx vitest run --project=main src/lists/induced-markers.test.ts
  */
 import { describe, expect, it } from "vitest";
 

@@ -8,12 +8,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IRBlock } from "doc-ir";
 import type { HeadingLevel } from "../layout/heading-sizes";
 
-vi.mock("../layout/list", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../layout/list")>();
+vi.mock("../lists", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lists")>();
   return { ...actual, findListRuns: vi.fn(actual.findListRuns) };
 });
 
-import { findListRuns, type ListCandidate } from "../layout/list";
+import { findListRuns, type ListCandidate } from "../lists";
 import type { Line, TextRun } from "../extractor/pdf-model";
 import { paragraphsFromLines } from "./pdf-paragraphs";
 
