@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Fragment, TableGrid } from "./geometry";
+import type { Fragment, TableGrid } from "../../layout/geometry";
 import { withHeaderRowAbove, withRowBelow } from "./header-above-grid";
 
 const word = (text: string, x: number, width: number, y: number, height = 12): Fragment => ({

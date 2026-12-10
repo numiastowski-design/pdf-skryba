@@ -78,7 +78,7 @@ import {
   type VisibleMark,
 } from "./pdf-visible-marks";
 import { withoutUnderlines } from "../tables/detect/underlines";
-import { fragmentsInRowExtent, refineGrids } from "../layout/grid-refinements";
+import { fragmentsInRowExtent, refineGrids } from "../tables/refine/grid-refinements";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
 

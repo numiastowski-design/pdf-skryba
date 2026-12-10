@@ -12,8 +12,8 @@
  * `./merged-cells.ts` still recognises it (the cap that holds `./straddled-boundaries.ts` at 4 pt does not apply).
  * Pure: numbers in, numbers out.
  */
-import { computeMaximum, computeMinimum } from "../lib/extent";
-import { firstIndexAtLeast, itemsBetween } from "../lib/sorted-window";
+import { computeMaximum, computeMinimum } from "../../lib/extent";
+import { firstIndexAtLeast, itemsBetween } from "../../lib/sorted-window";
 import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
 
 /** The widest sliver a shading strip leaves beside a rule. Starting value to calibrate: slivers of 5.2 to 6.6 pt (Word's

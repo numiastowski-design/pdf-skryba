@@ -6,14 +6,14 @@
  * Not here: building the grids (`./vector-grid.ts`), the merges (`./merged-cells.ts`), the detector's stages
  * (`../extractor/pdf-table-detector.ts`, its caller). Pure: grids, fragments and lines in, grids out.
  */
-import { computeMaximum, computeMinimum } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../../lib/extent";
 import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
 import { findBandedTables } from "./banded-table";
 import { withHeaderRowAbove, withRowBelow } from "./header-above-grid";
-import type { PaintedBox } from "./hidden-repaints";
+import type { PaintedBox } from "../../layout/hidden-repaints";
 import { foldGridRowEdges, foldGridShadingEdges } from "./shading-edges";
 import { mergeDoubledBoundaries } from "./straddled-boundaries";
-import { SAME_LINE_PT } from "./tolerances";
+import { SAME_LINE_PT } from "../../layout/tolerances";
 
 /** Two column boundaries of a vector grid at most this far apart (pt, inclusive), with no fragment centre between them,
  *  are the doubled edge of ONE thick rail and merge (`layout/straddled-boundaries.ts`). Starting value to calibrate,
