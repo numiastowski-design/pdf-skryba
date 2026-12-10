@@ -597,3 +597,30 @@ describe("a short marker line ends with a line break inside its item (toolkit 03
     expect(JSON.stringify(paragraphsFromLines(lines))).not.toContain("\\n");
   });
 });
+
+/**
+ * TWO FLUSH LINES EACH OPENING A MARKER OF ONE KIND ARE TWO ITEMS (`pdf-line-breaks.ts#startsNewItem`, 10/12/2026).
+ * Real geometry: accessibility plan 04 p28, a glossary « → NSERC : Natural Sciences and Engineering Research Council
+ * of Canada » then « → PSES : Public Service Employee Survey », every entry one line from x 54.1; the longest entry
+ * sets the segment's margin, so the deliberate-break rule found no room and glued the next entry to it.
+ */
+describe("flush sibling items each opening a marker (04 p28, 10/12/2026)", () => {
+  const at = (y: number, text: string, right: number): Line =>
+    line(y, text, { left: 54.1, right, firstWordWidth: 9, fontSize: 9 });
+
+  it("🔴 « → NSERC : … of Canada » then « → PSES : … »: two entries", () => {
+    const lines = [
+      at(454.0, "→ NSERC : Natural Sciences and Engineering Research Council of Canada", 362.0),
+      at(434.5, "→ PSES : Public Service Employee Survey", 231.1),
+    ];
+    expect(JSON.stringify(paragraphsFromLines(lines))).not.toContain("Canada → PSES");
+  });
+
+  it("a flush line opening with a number under a line WITHOUT a marker stays its continuation", () => {
+    const lines = [
+      at(454.0, "The two reports were published together by the commission in", 362.0),
+      at(434.5, "2019. They describe the same survey", 231.1),
+    ];
+    expect(JSON.stringify(paragraphsFromLines(lines))).toContain("commission in 2019. They");
+  });
+});

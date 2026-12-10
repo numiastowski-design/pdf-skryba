@@ -244,9 +244,18 @@ export const valueColumnStarts = (lines: readonly { left: number; valueStart?: n
  * Both conditions are needed together. The outdent alone is the classic indented paragraph, whose following lines
  * come back to the margin; the marker alone is a dash inside a sentence. Without an indent, it is not a bullet.
  * The tolerance only absorbs coordinate noise.
+ *
+ * FLUSH SIBLINGS (10/12/2026): with no outdent, a line opening a marker of the SAME kind as the line above, at the same
+ * left, opens an item too: the wrap of an item never starts with the item's marker at the marker's place. Glossary 04
+ * p28, « → NSERC : … Council of Canada » then « → PSES : … », one line each from x 54.1: the longest entry sets the
+ * segment's margin, so `isDeliberateBreak` found no room and glued the next entry to it.
  */
-export const startsNewItem = (line: Line, next: Line): boolean =>
-  line.left - next.left > SAME_LINE_PT && readMarker(next.text) !== undefined;
+export const startsNewItem = (line: Line, next: Line): boolean => {
+  const marker = readMarker(next.text);
+  if (marker === undefined) return false;
+  const isFlushSibling = Math.abs(line.left - next.left) <= SAME_LINE_PT && readMarker(line.text)?.kind === marker.kind;
+  return line.left - next.left > SAME_LINE_PT || isFlushSibling;
+};
 
 /**
  * A marker line and the indented line after it are an item and its continuation, never a centred block: without this

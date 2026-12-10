@@ -27,8 +27,8 @@ import { SAME_LINE_PT } from "./tolerances";
  * And when the character IS there, it can be wrong (see the written limits below): a symbol font writes its bullet as
  * « x » or as a private code point, and only the font would tell. The font is not read here.
  */
-/** The bullet characters the list reader knows, once. */
-const BULLET_CHARS = "•▪◦‣·●⁃";
+/** The bullet characters the list reader knows, once. « → » since 10/12/2026: Word's arrow bullet, glossary 04 p28. */
+const BULLET_CHARS = "•▪◦‣·●⁃→";
 /** A line opening on a bullet. Its behaviour, with the four other marker patterns below, is frozen as a matrix in
  *  `./list.markers.test.ts`: one line per example, one column per rule, so a drift shows as a cell. */
 export const BULLET = new RegExp(`^\\s*[${BULLET_CHARS}]\\s*`, "u");
