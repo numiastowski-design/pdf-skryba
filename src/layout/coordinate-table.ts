@@ -55,7 +55,7 @@
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { firstIndexAtLeast } from "../lib/sorted-window";
 import { MIN_WIDTH_EM } from "./column-whites";
-import type { ColumnText } from "./page-columns";
+import type { PlacedText as ColumnText } from "./coordinate-text";
 
 /** A text of a table; `text`, what it says, is only read to tell a figure (rule 7). */
 export interface TableText extends ColumnText {

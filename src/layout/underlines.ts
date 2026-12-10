@@ -10,7 +10,7 @@
  */
 import { computeMaximum } from "../lib/extent";
 import { itemsBetween } from "../lib/sorted-window";
-import type { ClassifiedLine, Fragment } from "./geometry";
+import type { ClassifiedLine, Fragment } from "doc-ir/internal";
 
 /** An underline is at most this thick. Starting value to calibrate: Word link underlines of 0.60 to 0.84 pt measured
  *  (`./vector-grid.ts`), table rules of 0.5 pt too: thickness alone separates nothing, it only bounds. */

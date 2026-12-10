@@ -14,7 +14,9 @@ import { WORD_GAP_EM } from "./word-gap";
 import { measureFirstWordWidth } from "./first-word-width";
 import { groupIntoReseatedLines } from "./baseline-lines";
 import { BULLET } from "./list";
-import { clusterPositions, findDominantTextSize, type Fragment } from "./geometry";
+import type { Fragment } from "doc-ir/internal";
+import { clusterPositions } from "./position-clusters";
+import { findDominantTextSize } from "./text-size";
 import {
   findDominantSizeByCharacters,
   SUPERSCRIPT_MAX_RISE_EM,

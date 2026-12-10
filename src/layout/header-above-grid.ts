@@ -16,7 +16,7 @@
  */
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { groupFragmentsIntoVisualLines } from "./fragment-cells";
-import type { Fragment, TableGrid } from "./geometry";
+import type { Fragment, TableGrid } from "doc-ir/internal";
 import { SAME_LINE_PT } from "./tolerances";
 
 /** The top of a fragment. */

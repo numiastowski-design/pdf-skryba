@@ -38,7 +38,7 @@
 
 import type { CellLine } from "../layout/cell-text";
 import { isCutAcrossLines } from "../layout/cut-word";
-import type { Fragment } from "../layout/geometry";
+import type { Fragment } from "doc-ir/internal";
 import { isDeliberateBreak, startsNewItem } from "./pdf-line-breaks";
 import type { Line } from "./pdf-model";
 import { PARAGRAPH_BREAK_GAP_RATIO } from "./pdf-paragraphs";

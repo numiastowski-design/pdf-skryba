@@ -18,7 +18,7 @@
  * Pure: fills and fragments in, grids out.
  */
 import { computeMaximum } from "../lib/extent";
-import type { Fragment, TableGrid } from "./geometry";
+import type { Fragment, TableGrid } from "doc-ir/internal";
 import type { PaintedBox } from "./hidden-repaints";
 import { itemsBetween } from "../lib/sorted-window";
 import { SAME_LINE_PT, SAME_POSITION_PT } from "./tolerances";
