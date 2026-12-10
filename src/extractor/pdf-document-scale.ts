@@ -46,6 +46,8 @@ export interface DocumentScale {
    *  container of the centred-pair rule (`pdf-line-breaks.ts`). Undefined when
    *  there is no body class. */
   bodyTextArea: { left: number; right: number } | undefined;
+  /** Is this token written whole somewhere in the document (`documentWordsOf`)? */
+  isDocumentWord: (token: string) => boolean;
 }
 
 /** Which signal says "columns". The column cut is decided for the whole document, never per page: page by page, two
@@ -357,5 +359,14 @@ export const decideDocumentScale = (
     gutterCut: gutters.cut,
     gutterCuts: gutters.all,
     bodyTextArea,
+    isDocumentWord: documentWordsOf(items),
   };
+};
+
+/** The tokens the document writes, read run by run (a run never spans two lines): what a cell asks before joining a
+ *  word it cut without a hyphen (`layout/cell-text.ts#isCutWord`). A word a producer splits across two runs is missing,
+ *  so the cell abstains: the safe side. */
+const documentWordsOf = (items: readonly PdfTextRun[][]): ((token: string) => boolean) => {
+  const words = new Set(items.flat().flatMap((run) => run.text.split(/\s+/u)));
+  return (token) => words.has(token);
 };

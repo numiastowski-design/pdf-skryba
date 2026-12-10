@@ -63,6 +63,9 @@ export interface PageLayout extends PageMarkers {
   /** The closed rectangles drawn on the page (`pdf-table-detector.ts#boxesByPage`): the candidate frames of the boxed
    *  blocks of a column (`pdf-framed-blocks.ts`). */
   frames: readonly ContainerBox[];
+  /** Is this token written whole somewhere in the document (`pdf-document-scale.ts#documentWordsOf`)? For the words a
+   *  table cell cut without a hyphen. Absent, no such word is joined. */
+  isDocumentWord?: (token: string) => boolean;
 }
 
 /** What every stage reads. Built once per page by `pdf.ts`. */
@@ -200,6 +203,7 @@ const tablePage: PageStage = {
       () => {
         flattenedGrid = true;
       },
+      laid.isDocumentWord,
     );
     if (!rendered) return undefined;
     laid.placeDocumentImages(rendered);

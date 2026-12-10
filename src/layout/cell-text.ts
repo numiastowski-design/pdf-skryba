@@ -323,13 +323,87 @@ interface BuildingLine extends CellLine {
   pendingWrap: boolean;
   /** The text of the LAST visual line joined into this one (never the accumulated text): the junction rules read only it. */
   lastVisualText: string;
+  /** Where that last visual line starts: with `right`, its span (`isCutWord`). */
+  lastVisualStart: number;
 }
+
+/** What a cell needs to join a word it cut WITHOUT a hyphen (`isCutWord`), read on the whole table and the whole document. */
+export interface CutWordReading {
+  /** The room the table's cells keep between a rule and their text, in points (`measureCellPadding`); 0 when unknown. */
+  readonly padding: number;
+  /** Is this token written whole somewhere in the document? */
+  readonly isDocumentWord: (token: string) => boolean;
+}
+
+/** Two offsets closer than this, in points, are one padding. STARTING VALUE TO CALIBRATE: on orn p31 the left-aligned cells
+ *  of five columns start 5.12 to 5.19 pt from their rule (spread 0.07), a centred header 8 to 40 pt. */
+const PADDING_WINDOW_PT = 0.5;
+/** A padding is shared by at least this many cells: one or two cells starting close to a rule are not a habit. */
+const PADDING_MIN_CELLS = 3;
+
+/**
+ * THE PADDING OF A TABLE'S CELLS: the SMALLEST offset from a cell's left rule to its first ink that at least
+ * `PADDING_MIN_CELLS` cells share (within `PADDING_WINDOW_PT`). Read on the table, never on one cell: in a centred cell
+ * the room left of the text is centring, not padding. The smallest shared offset is the left-aligned cells' (centred and
+ * indented cells start further in); a smaller padding leaves MORE room, so the biased error is to abstain. 0 when no
+ * offset is shared: the rule-to-rule width stays.
+ */
+export const measureCellPadding = (
+  cells: readonly (readonly (readonly Fragment[])[])[],
+  colBoundaries: readonly number[],
+): number => {
+  const offsets = cells
+    .flatMap((row) =>
+      row.flatMap((box, col) => {
+        const ink = box.filter(isInk);
+        return ink.length > 0 ? [computeMinimum(ink, (glyph) => glyph.x) - colBoundaries[col]!] : [];
+      }),
+    )
+    .filter((offset) => offset > 0)
+    .sort((a, b) => a - b);
+  for (let first = 0; first + PADDING_MIN_CELLS <= offsets.length; first++)
+    if (offsets[first + PADDING_MIN_CELLS - 1]! - offsets[first]! <= PADDING_WINDOW_PT) return offsets[first]!;
+  return 0;
+};
+
+/**
+ * A WORD THE CELL CUT WITHOUT A HYPHEN, joined back only when TWO readings agree (the owner, 10/12/2026):
+ *  - THE GEOMETRY: the upper visual line is ONE token, and its span plus the advance of the lower line's FIRST glyph is
+ *    wider than the cell's useful width (`reading.padding` off each side). A layout engine fills a line before it breaks
+ *    a word, so nothing more could have stood on that line. Alone it does not decide: a break at a real space can leave
+ *    as little room (« Short / Name » in a cell that holds no more).
+ *  - THE DOCUMENT: the joined token is written whole elsewhere in the same PDF (`reading.isDocumentWord`). No dictionary,
+ *    no model: the document's own words.
+ * Real case: orn p31, header « Mandatory » cut « Mandator / y » in a centred cell 70.1 pt wide, 59.8 pt once the 5.15 pt
+ * padding is off each side; « Mandator » 54.0 + « y » 6.6 = 60.6 pt; « Mandatory » 84 times whole in the document. Also
+ * the uppercase ends J1 refuses (« ORN_AGENCY_TYPE_LIS / T », « EDWARDSBURGH/CARDINA / L », orn p32, p41).
+ * Either reading missing, the junction stays as the other rules leave it: a visible space or break, never a false glue.
+ */
+const isCutWord = (
+  previous: BuildingLine,
+  line: VisualLine,
+  width: number,
+  reading: CutWordReading | undefined,
+): boolean => {
+  if (reading === undefined) return false;
+  const upper = previous.lastVisualText;
+  const token = upper.trim();
+  const lowerWord = line.text.trimStart().split(/\s/u)[0] ?? "";
+  const firstInk = line.fragments.find(isInk);
+  if (token.length === 0 || upper !== upper.trimEnd() || /\s/u.test(token) || lowerWord.length === 0) return false;
+  if (firstInk === undefined) return false;
+  const room = width - 2 * reading.padding;
+  return (
+    previous.right - previous.lastVisualStart + firstInk.width > room && reading.isDocumentWord(`${token}${lowerWord}`)
+  );
+};
 
 /** Joins the next visual line to `previous` (a wrap): text through `wrapSeparator`, the logical line now ends on THIS visual line, so
  *  its right edge and body size are the ones an end of line is judged on. `opensWrap` is whether this line fills the cell in turn. */
-function joinWrappedLine(previous: BuildingLine, line: VisualLine, opensWrap: boolean): void {
-  previous.text = `${previous.text.trimEnd()}${wrapSeparator(previous.lastVisualText, line.text)}${line.text.trimStart()}`;
+function joinWrappedLine(previous: BuildingLine, line: VisualLine, opensWrap: boolean, separator: string): void {
+  previous.text = `${previous.text.trimEnd()}${separator}${line.text.trimStart()}`;
   previous.lastVisualText = line.text;
+  previous.lastVisualStart = line.start;
   previous.pendingWrap = opensWrap;
   previous.right = line.end;
   previous.fontSize = line.size;
@@ -355,12 +429,14 @@ const endsOnJoiningHyphen = (upperLine: string): boolean =>
  *  2 298 false positives.
  *  J2 « hyphen » (`endsOnJoiningHyphen`): the upper visual line ends with an ASCII « - » or « _ »; the hyphen stays.
  *  Measured: 25 of 25, no false positive.
- *  WRITTEN LIMITS: « …LIS » + « T » and « …CARDINA » + « L » (an uppercase lower line) stay spaced; an em dash is out of
+ *  WRITTEN LIMITS: « …LIS » + « T » and « …CARDINA » + « L » (an uppercase lower line) stay spaced HERE, `isCutWord` joins
+ *  them when the document writes the whole word; an em dash is out of
  *  the rule; a wrapped token whose upper line holds several tokens (a bold « GET » before a URL) or sits UNDER the 85 %
  *  fill never reaches this junction: the cut stays, ugly, visible and placed where the paper wraps.
  *  A line that ends with a blank glyph keeps its space (the document wrote it).
- *  TRIED AND SET ASIDE: « the glued form exists elsewhere in the document as one token »: 0 false positives on the same
- *  2 464 junctions, but it misses an 87-character URL with a unique prefix and adds nothing over the one-token rule.
+ *  « The glued form exists elsewhere in the document as one token »: 0 false positives on the same 2 464 junctions, set
+ *  aside here on 27/10 as adding nothing over the one-token rule; taken up on 10/12 as the second reading of `isCutWord`,
+ *  for the cuts this rule cannot see (an uppercase end, a line under the fill).
  *  J2's measured limits (96 real J2 junctions over 45 documents: 81 compounds right, 4 wrong): a Word SOFT HYPHEN
  *  (w:softHyphen) paints a hyphen the source text does not hold, so the join keeps a stray hyphen (4 words, ONE Dutch
  *  document); and a source hyphen FOLLOWED by a space the PDF never paints at the line end glues two tokens
@@ -409,6 +485,8 @@ export function recomposeCellText(
   bounds: CellBounds,
   /** The document's dominant body size, in points. Absent ⇒ absolute fallback. */
   bodyTextSize?: number,
+  /** The table's padding and the document's words, for a word cut without a hyphen (`isCutWord`). Absent, never joined. */
+  cutWords?: CutWordReading,
 ): CellLine[] {
   const indentTolerance =
     bodyTextSize !== undefined && bodyTextSize > 0 ? INDENT_TOLERANCE_RATIO * bodyTextSize : INDENT_TOLERANCE_FALLBACK;
@@ -467,8 +545,9 @@ export function recomposeCellText(
     const previous = logicalLines[logicalLines.length - 1];
     // A junction is decided on the PRECEDING line: it is the one that fills the cell, so it is the one that announces
     // that the text continues.
-    if (previous !== undefined && previous.pendingWrap) {
-      joinWrappedLine(previous, line, opensWrap(line));
+    const isCut = previous !== undefined && isCutWord(previous, line, width, cutWords);
+    if (previous !== undefined && (previous.pendingWrap || isCut)) {
+      joinWrappedLine(previous, line, opensWrap(line), isCut ? "" : wrapSeparator(previous.lastVisualText, line.text));
       continue;
     }
     logicalLines.push({
@@ -486,6 +565,7 @@ export function recomposeCellText(
       ...(line.raised.size > 0 ? { raised: line.raised } : {}),
       pendingWrap: opensWrap(line),
       lastVisualText: line.text,
+      lastVisualStart: line.start,
     });
   }
 

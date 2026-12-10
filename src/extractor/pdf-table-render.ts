@@ -9,7 +9,7 @@
  *  table continued on the next page (tables are not joined across pages). */
 
 import type { Inline, IRBlock } from "doc-ir";
-import { recomposeCellText } from "../layout/cell-text";
+import { measureCellPadding, recomposeCellText } from "../layout/cell-text";
 import {
   assignFragmentsToCells,
   findDominantTextSize,
@@ -447,6 +447,9 @@ export function renderTableRegion(
    *  caller lists the page in `PdfExtractResult.flattenedGridPages`, to tell a DECIDED flattening from a missed table —
    *  and never when a table block comes out (the comb included). */
   report: { removal?: ((text: string) => void) | undefined; flattened?: (() => void) | undefined } = {},
+  /** Is this token written whole in the document? With the table's padding, joins a word a cell cut without a hyphen
+   *  (`layout/cell-text.ts#isCutWord`). Absent, no such word is joined. */
+  isDocumentWord?: (token: string) => boolean,
 ): IRBlock[] | undefined {
   const top = grid.rowBoundaries[0]!;
   const bottom = grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
@@ -512,6 +515,9 @@ export function renderTableRegion(
   const hrefOf = linkTargetsOf(inRange);
 
   const contentColumns = contentColumnsOf(cells, images, grid);
+  const cutWords = isDocumentWord
+    ? { padding: measureCellPadding(cells, grid.colBoundaries), isDocumentWord }
+    : undefined;
 
   // A REGION OF ONE COLUMN: THE CONDITION UNDER WHICH A CELL JOINS ITS LINES (the reasoning is at
   // `pdf-cell-paragraphs.ts`) AND UNDER WHICH THE REGION IS PUBLISHED FLAT (`flatOneColumnRegion`). Read on the columns
@@ -531,7 +537,7 @@ export function renderTableRegion(
       // `depth` is available and DELIBERATELY UNUSED: keeping the separation claims nothing; deciding that « indented »
       // means « subordinate » is a claim of another class.
       const span = { left: grid.colBoundaries[cell.col]!, right: grid.colBoundaries[cell.col + cell.colspan]! };
-      const recomposed = recomposeCellText(cellFragments, span, bodyTextSize);
+      const recomposed = recomposeCellText(cellFragments, span, bodyTextSize, cutWords);
       const lines = JOIN_CELL_LINES && contentColumnCount === 1 ? joinCellLines(recomposed, span.right) : recomposed;
       recordCollapsedPaintings(cellFragments, span, bodyTextSize, report.removal ?? (() => {}));
       // Its paragraphs, and its bulleted lists when it holds readable ones (`./pdf-cell-lists.ts`).

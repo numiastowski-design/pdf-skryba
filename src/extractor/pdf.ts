@@ -392,13 +392,12 @@ const pageLayoutReader = (
   pagePlans: Map<number, PagePlan> | undefined,
 ): (() => PageLayout) => {
   const { source, cost, glyphsByPage, detected, scale, images } = doc;
-  const { signals, cutByPage } = detected;
   let laid: PageLayout | undefined;
   return () => {
     if (laid !== undefined) return laid;
     const markers = pageMarkers(images.store, {
       items: pageItems,
-      inlineImages: signals.inlineImagesByPage.get(pageIndex) ?? [],
+      inlineImages: detected.signals.inlineImagesByPage.get(pageIndex) ?? [],
     });
     const { candidates, place, lost } = findPageFigures(images.storeForPage(pageIndex), cost, {
       source: source.pages[pageIndex],
@@ -411,7 +410,7 @@ const pageLayoutReader = (
     // The page columns decide (04/12/2026): their zones when they found some; else only a painted cut bound above a
     // table (`boundedCutAboveGrids`, kept until its witness is seen), never the old statistical gutter.
     const zones = detected.zonesByPage.get(pageIndex);
-    const painted = cutByPage.get(pageIndex);
+    const painted = detected.cutByPage.get(pageIndex);
     const cut: ColumnCut | undefined =
       zones !== undefined
         ? {
@@ -422,7 +421,7 @@ const pageLayoutReader = (
         : painted?.above !== undefined
           ? pageColumnCut(pageItems, painted, undefined)
           : undefined;
-    const boxes = boxesOfPage(signals, pageIndex);
+    const boxes = boxesOfPage(detected.signals, pageIndex);
     const planner = createPagePlanReader(cut);
     pagePlans?.set(pageIndex, planner.plan);
     laid = {
@@ -440,6 +439,7 @@ const pageLayoutReader = (
       drawnBulletBefore: drawnBulletReader(detected.bulletsByPage.get(pageIndex) ?? []),
       planner,
       frames: boxes,
+      isDocumentWord: scale.isDocumentWord,
     };
     return laid;
   };

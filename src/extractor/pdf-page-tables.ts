@@ -78,6 +78,8 @@ export function renderPageTables(
   /** Called once per region published FLAT by the one-column rule (`renderTableRegion`): the page carries a DECIDED
    *  flattening, listed in `PdfExtractResult.flattenedGridPages`. */
   recordFlattened?: () => void,
+  /** Is this token written whole in the document? For the words a cell cut without a hyphen (`renderTableRegion`). */
+  isDocumentWord?: (token: string) => boolean,
 ): IRBlock[] | undefined {
   // AN IMAGE WHOSE CENTRE IS INSIDE A GRID'S BOX, ON BOTH AXES, goes into that grid's cell if the grid renders. An image
   // beside a table — in its height, not its width — stays in the page flow: a small grid would otherwise swallow the
@@ -103,6 +105,7 @@ export function renderPageTables(
           claimedBy[candidateIndex] === regionIndex ? [candidate] : [],
         ),
         { removal: recordRemoval, flattened: recordFlattened },
+        isDocumentWord,
       ),
       index: regionIndex,
     }))
