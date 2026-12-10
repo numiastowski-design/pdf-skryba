@@ -1,0 +1,155 @@
+/** A raised, smaller run belongs to the line below it, a lowered, smaller one to the line above it. The page flow reads
+ *  it here (`extractor/pdf-lines.ts`, through `./index.ts`); the table cells keep their own reading and thresholds
+ *  (`tables/`).
+ *  Not here: the thresholds (`./rules.ts`), the `sup` mark of a line (`./raised-call.ts`), the line grouping itself
+ *  (`layout/baseline-lines.ts`), the lone list marker (`layout/list-marker-reseat.ts`). */
+import { applyMoves, isBlankText, type Move } from "../layout/line-moves";
+import {
+  LEADING_CALL_GAP_EM,
+  SUBSCRIPT_MAX_DROP_EM,
+  SUBSCRIPT_MAX_SIZE_RATIO,
+  SUPERSCRIPT_MAX_RISE_EM,
+  SUPERSCRIPT_MAX_SIZE_RATIO,
+} from "./rules";
+
+/** The thresholds a reseating reads. A caller with its own reading (the table cells, `tables/rules.ts`) passes its own
+ *  copies, so tuning one never moves the other; the page flow takes `PAGE_FLOW_RESEAT` (this module's `./rules.ts`). */
+export interface ReseatRules {
+  readonly superscriptMaxSizeRatio: number;
+  readonly superscriptMaxRiseEm: number;
+  readonly leadingCallGapEm: number;
+  readonly subscriptMaxSizeRatio: number;
+  readonly subscriptMaxDropEm: number;
+  /** How far past the host's right edge (em x host size) an item may start and still follow it; 0 = inside the host's span. */
+  readonly trailingGapEm: number;
+}
+
+/** The page flow's reseating: this module's own thresholds, no trailing reach. */
+export const PAGE_FLOW_RESEAT: ReseatRules = {
+  superscriptMaxSizeRatio: SUPERSCRIPT_MAX_SIZE_RATIO,
+  superscriptMaxRiseEm: SUPERSCRIPT_MAX_RISE_EM,
+  leadingCallGapEm: LEADING_CALL_GAP_EM,
+  subscriptMaxSizeRatio: SUBSCRIPT_MAX_SIZE_RATIO,
+  subscriptMaxDropEm: SUBSCRIPT_MAX_DROP_EM,
+  trailingGapEm: 0,
+};
+
+/** What the rule reads of a run: its box and its text size (the page flow carries `fontSize`, a table glyph its
+ *  `height`). */
+export interface SuperscriptReading {
+  x: number;
+  y: number;
+  width: number;
+  /** When known: a blank run is never moved by the subscript rule (a small space glyph under a heading carries no
+   *  subscript; moving it only added a trailing space to the heading). */
+  text?: string;
+}
+
+/** A host line's horizontal span, by loops (a hostile line of 100k items would overflow a spread). */
+const measureHostExtent = <T extends SuperscriptReading>(host: readonly T[]): { left: number; right: number } => {
+  let left = Infinity;
+  let right = -Infinity;
+  for (const item of host) {
+    left = Math.min(left, item.x);
+    right = Math.max(right, item.x + item.width);
+  }
+  return { left, right };
+};
+
+/** The host size under a candidate is that of the text BENEATH it, not the tallest glyph of the line. A drop cap
+ *  « C' » of 36 pt made its whole visual line (a visual line crosses the page, other columns included) a host of
+ *  36 pt, and the two body lines above its baseline (9 pt, 19 and 10 pt higher) passed for its superscripts. The items
+ *  of the host that overlap the candidate horizontally decide; a call that opens its line, before the first item,
+ *  takes the nearest item's size. */
+const findSizeUnder = <T extends SuperscriptReading>(
+  item: T,
+  host: readonly T[],
+  sizeOf: (item: T) => number,
+): number => {
+  const right = item.x + item.width;
+  // The item that covers the most of the candidate decides: a drop cap's box touches the word that follows it by a point.
+  const measureOverlap = (hostItem: T): number =>
+    Math.min(right, hostItem.x + hostItem.width) - Math.max(item.x, hostItem.x);
+  const beneath = host.filter((hostItem) => measureOverlap(hostItem) > 0);
+  if (beneath.length > 0)
+    return sizeOf(
+      beneath.reduce((best, hostItem) => (measureOverlap(hostItem) > measureOverlap(best) ? hostItem : best)),
+    );
+  const measureGap = (hostItem: T): number =>
+    hostItem.x >= right ? hostItem.x - right : item.x - (hostItem.x + hostItem.width);
+  return sizeOf(host.reduce((best, hostItem) => (measureGap(hostItem) < measureGap(best) ? hostItem : best)));
+};
+
+/** Moves each raised, smaller item onto the line below and each lowered, smaller item onto the line above it. Decided
+ *  against the ORIGINAL grouping, applied afterwards: a reseated item never travels twice. `sizeOf` is the item's text size in points. */
+export const reseatSuperscripts = <T extends SuperscriptReading>(
+  groups: T[][],
+  sizeOf: (item: T) => number,
+  rules: ReseatRules = PAGE_FLOW_RESEAT,
+): T[][] => {
+  const { trailingGapEm } = rules;
+  // The host is the line the item sits over, not the next one of the list: on a page of several columns the lines
+  // interleave in y order, and the line after a note call is often another column's. The lines below (above for a
+  // subscript) are walked and the first one within reach that contains the item wins.
+  // Written limit: a wide line of another column, within reach and containing the call, would take it; "nearest
+  // first" bounds that risk.
+  const extents = groups.map((host) => ({ baseline: host[0]!.y, ...measureHostExtent(host) }));
+  const isOverHost = (item: T, hostIndex: number, gap: number, hostSize: number): boolean => {
+    const { left, right } = extents[hostIndex]!;
+    // A number that opens its note ends just before the line's left edge (`LEADING_CALL_GAP_EM`); a call that
+    // follows it starts inside, or just past its right edge for a cell (`trailingGapEm`).
+    const itemRight = item.x + item.width;
+    const isNoteNumber = itemRight <= left && left - itemRight <= rules.leadingCallGapEm * hostSize;
+    return isNoteNumber || (item.x > left && item.x < right + gap * hostSize);
+  };
+  // COST: the cheap height test comes first, and the walk stops once no further line can host the item: with the lines
+  // top to bottom (checked, not assumed), the distance only grows, and no host is taller than the tallest item of the
+  // page.
+  let tallest = 0;
+  for (const group of groups) for (const item of group) tallest = Math.max(tallest, sizeOf(item));
+  const isTopToBottom = extents.every((extent, i) => i === 0 || extent.baseline <= extents[i - 1]!.baseline);
+  const findHostBelow = (groupIndex: number, item: T): number | undefined => {
+    for (let hostIndex = groupIndex + 1; hostIndex < groups.length; hostIndex++) {
+      const { baseline } = extents[hostIndex]!;
+      if (isTopToBottom && item.y - baseline > rules.superscriptMaxRiseEm * tallest) break;
+      if (!(item.y > baseline)) continue;
+      const hostSize = findSizeUnder(item, groups[hostIndex]!, sizeOf);
+      if (!(item.y - baseline <= rules.superscriptMaxRiseEm * hostSize)) continue;
+      if (!(sizeOf(item) <= rules.superscriptMaxSizeRatio * hostSize)) continue;
+      if (isOverHost(item, hostIndex, trailingGapEm, hostSize)) return hostIndex;
+    }
+    return undefined;
+  };
+  const findHostAbove = (groupIndex: number, item: T): number | undefined => {
+    for (let hostIndex = groupIndex - 1; hostIndex >= 0; hostIndex--) {
+      const { baseline } = extents[hostIndex]!;
+      if (isTopToBottom && baseline - item.y > rules.subscriptMaxDropEm * tallest) break;
+      if (!(item.y < baseline)) continue;
+      const hostSize = findSizeUnder(item, groups[hostIndex]!, sizeOf);
+      if (!(baseline - item.y <= rules.subscriptMaxDropEm * hostSize)) continue;
+      if (!(sizeOf(item) <= rules.subscriptMaxSizeRatio * hostSize)) continue;
+      if (isOverHost(item, hostIndex, trailingGapEm, hostSize)) return hostIndex;
+    }
+    return undefined;
+  };
+
+  const moves: Move<T>[] = [];
+  const claimed = new Set<T>();
+  for (const [groupIndex, group] of groups.entries()) {
+    for (const item of group) {
+      const to = findHostBelow(groupIndex, item);
+      if (to === undefined) continue;
+      moves.push({ from: groupIndex, to, item });
+      claimed.add(item);
+    }
+  }
+  for (const [groupIndex, group] of groups.entries()) {
+    for (const item of group) {
+      if (claimed.has(item) || isBlankText(item.text)) continue;
+      const to = findHostAbove(groupIndex, item);
+      if (to === undefined) continue;
+      moves.push({ from: groupIndex, to, item });
+    }
+  }
+  return applyMoves(groups, moves);
+};

@@ -1,7 +1,8 @@
 /** The one rule for « same visual line »: items whose baselines are strictly under `SAME_LINE_TOLERANCE` points of the
  *  line's FIRST item (anchored, so a chain of near-equal baselines cannot drift into one line).
  *  Not here: what a line means (`extractor/pdf-lines.ts`). */
-import { reseatListMarkers, reseatSuperscripts, type SuperscriptReading } from "./superscript";
+import { PAGE_FLOW_RESEAT, reseatSuperscripts, type ReseatRules, type SuperscriptReading } from "../superscript";
+import { reseatListMarkers } from "./list-marker-reseat";
 import { SAME_LINE_PT } from "./tolerances";
 
 /** Two items are on the same visual line when their baselines are less than this many points apart.
@@ -27,14 +28,15 @@ export const groupByBaseline = <T extends { x: number; y: number }>(
 };
 
 /** The lines of a page or a cell: items of empty text dropped, grouped by baseline, each raised smaller item reseated onto
- *  the line below it (`./superscript.ts`), every line sorted by x. `sizeOf` is the item's text size in points (the page
- *  flow carries `fontSize`, a table glyph its `height`). `trailingGapEm` is `reseatSuperscripts`'s (cells only; 0 = page flow). */
+ *  the line below it (`superscript/reseat.ts`), every line sorted by x. `sizeOf` is the item's text size in points (the page
+ *  flow carries `fontSize`, a table glyph its `height`). `reseat` is the reseating's thresholds: the page flow's by default,
+ *  the cells pass their own (`tables/rules.ts#CELL_RESEAT`). */
 export const groupIntoReseatedLines = <T extends SuperscriptReading & { text: string }>(
   items: readonly T[],
   sizeOf: (item: T) => number,
-  trailingGapEm = 0,
+  reseat: ReseatRules = PAGE_FLOW_RESEAT,
 ): T[][] =>
   reseatListMarkers(
-    reseatSuperscripts(groupByBaseline(items.filter((item) => item.text.length > 0)), sizeOf, trailingGapEm),
+    reseatSuperscripts(groupByBaseline(items.filter((item) => item.text.length > 0)), sizeOf, reseat),
     sizeOf,
   ).map((group) => [...group].sort((a, b) => a.x - b.x));

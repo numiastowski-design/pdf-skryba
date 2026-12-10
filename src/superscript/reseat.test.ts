@@ -2,7 +2,7 @@
  *  past a line's right edge may be the value of the next column of a tight grid not rebuilt; it is left where it is. */
 import { describe, expect, it } from "vitest";
 
-import { reseatSuperscripts } from "./superscript";
+import { PAGE_FLOW_RESEAT, reseatSuperscripts } from "./reseat";
 
 /** The cells' trailing-call gap (`tables/rules.ts#TRAILING_CALL_GAP_EM`), the value the cell reader passes. */
 const TRAILING_CALL_GAP_EM = 0.3;
@@ -22,7 +22,10 @@ describe("reseatSuperscripts — a call that starts at its host line's right edg
   });
 
   it("🔴 a cell asks for the trailing bound and gets the call back on its line", () => {
-    const out = reseatSuperscripts(groups(), (it) => it.size, TRAILING_CALL_GAP_EM);
+    const out = reseatSuperscripts(groups(), (it) => it.size, {
+      ...PAGE_FLOW_RESEAT,
+      trailingGapEm: TRAILING_CALL_GAP_EM,
+    });
     expect(out.flat().length).toBe(2);
     expect(out.filter((g) => g.length > 0).map((g) => g.map((it) => it.text).sort())).toEqual([["2", "Total"]]);
   });

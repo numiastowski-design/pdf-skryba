@@ -12,7 +12,7 @@
  * THE RULE.
  *  - A run closes on a change of `Tf` font, a change of size, a baseline shift (the text rise REMOVED) of more than
  *    0.25 × the size (an absolute 0.5 pt would make a same-size superscript a run of its own, which
- *    `layout/superscript.ts` does not hang back), a step back of more than 0.2 em, a gap of more than 0.6 em, a change of
+ *    `superscript/reseat.ts` does not hang back), a step back of more than 0.2 em, a gap of more than 0.6 em, a change of
  *    direction, and every marked-content or form XObject boundary (`GlyphFragment.section`).
  *  - Inside a run, ONE space is written for one or several blank glyphs, or for a gap of more than 0.1 em (Poppler's
  *    `minWordBreakSpace`).

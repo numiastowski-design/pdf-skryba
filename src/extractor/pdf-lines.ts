@@ -5,13 +5,8 @@
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef } from "doc-ir";
 import { groupIntoReseatedLines, SAME_LINE_TOLERANCE } from "../layout/baseline-lines";
-import {
-  findDominantSizeByCharacters,
-  LEADING_CALL_GAP_EM,
-  SUPERSCRIPT_MAX_RISE_EM,
-  SUPERSCRIPT_MAX_SIZE_RATIO,
-  SUPERSCRIPT_MIN_RISE_EM,
-} from "../layout/superscript";
+import { findDominantSizeByCharacters } from "../layout/dominant-size";
+import { isRaisedCall } from "../superscript";
 import type { Line, PositionedItem, TextRun } from "./pdf-model";
 
 export { SAME_LINE_TOLERANCE };
@@ -239,43 +234,6 @@ const trimBlankEnds = (group: readonly PositionedItem[]): readonly PositionedIte
 /** The item of a line that stands on the line's baseline: the first ink item of the dominant size. */
 const hostOf = (measured: readonly PositionedItem[], size: number): PositionedItem | undefined =>
   measured.find((item) => item.fontSize === size && item.text.trim() !== "");
-
-/**
- * A NOTE CALL OR AN ORDINAL SUFFIX IS A TOKEN OF ITS OWN (« Money2. », « 0.5th »). An item that FOLLOWS the host's first
- * item, is smaller than `SUPERSCRIPT_MAX_SIZE_RATIO` of the host's size and raised between `SUPERSCRIPT_MIN_RISE_EM` and
- * `SUPERSCRIPT_MAX_RISE_EM` of it (the rule that hung it back on its line, `layout/superscript.ts`) is published as a
- * `sup` inline: a reader or a search index sees « Money 2. », not « Money2. », while the text stays the document's
- * (« 18th »: `<sup>` never ends a word for the conservation check). A space in the text was refused: it would write
- * « 18 th », a letter-spaced ordinal the document does not have.
- */
-const isRaisedCall = (item: PositionedItem, host: PositionedItem | undefined, size: number): boolean => {
-  if (
-    host === undefined ||
-    item === host ||
-    item.text.trim() === "" ||
-    !(item.x > host.x || opensAsNoteNumber(item, host, size))
-  )
-    return false;
-  const rise = item.y - host.y;
-  return (
-    item.fontSize <= SUPERSCRIPT_MAX_SIZE_RATIO * size &&
-    rise > SUPERSCRIPT_MIN_RISE_EM * size &&
-    rise <= SUPERSCRIPT_MAX_RISE_EM * size
-  );
-};
-
-/**
- * A NOTE NUMBER OPENS ITS NOTE. The small raised digit at the foot of a column is reseated onto the line it opens
- * (`layout/superscript.ts#LEADING_CALL_GAP_EM`); it is then the line's FIRST item, and « follows nothing », so it would be
- * published as a plain number that no paragraph rule could tell from a first word. A leading DIGIT run that ends within
- * that same gap before the host is the note's number, and is marked like a call. So is ONE lowercase letter (10/12/2026:
- * the table notes « a », « b », « e » of the SSHRC report read « aAwards data… »); a raised word or capital still
- * follows nothing (`pdf-lines.sup.test.ts`).
- */
-const opensAsNoteNumber = (item: PositionedItem, host: PositionedItem, size: number): boolean =>
-  /^(?:\d+|\p{Ll})$/u.test(item.text.trim()) &&
-  item.x + item.width <= host.x &&
-  host.x - (item.x + item.width) <= LEADING_CALL_GAP_EM * size;
 
 /** ONE letter, with the punctuation its own item carries: « C », « C’ », never « Le ». A producer may draw « C’ » as ONE
  *  run, so a shape of exactly one letter would miss the very case this is written for. */

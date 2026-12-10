@@ -16,13 +16,13 @@ import { groupIntoReseatedLines } from "../../layout/baseline-lines";
 import type { Fragment } from "doc-ir/internal";
 import { clusterPositions } from "../detect/position-clusters";
 import { findDominantTextSize } from "../../layout/text-size";
-import { findDominantSizeByCharacters } from "../../layout/superscript";
+import { findDominantSizeByCharacters } from "../../layout/dominant-size";
 import {
   BULLET,
   SUPERSCRIPT_MAX_RISE_EM,
   SUPERSCRIPT_MAX_SIZE_RATIO,
   SUPERSCRIPT_MIN_RISE_EM,
-  TRAILING_CALL_GAP_EM,
+  CELL_RESEAT,
   WORD_GAP_EM,
 } from "../rules";
 
@@ -82,7 +82,7 @@ export interface CellLine {
    *  Optional: a line built by hand has none. */
   fragments?: readonly Fragment[];
   /** The fragments of the line that are raised calls (footnote numbers, « m² »), read per VISUAL line with the page flow's
-   *  geometry (`layout/superscript.ts`). The text keeps them glued as drawn; the renderer marks them `sup`. Absent when none. */
+   *  geometry (`superscript/reseat.ts`). The text keeps them glued as drawn; the renderer marks them `sup`. Absent when none. */
   raised?: ReadonlySet<Fragment>;
 }
 
@@ -497,9 +497,9 @@ export function recomposeCellText(
   // tokens in a row is what `joinGlyphs` refuses to cut.
   // A footnote call is raised over the line it belongs to, so it falls in a visual line of its own; in a cell merged
   // across columns the calls of several columns, at the end of their own words, would be read as ONE line and joined
-  // at the end of the line above (« data held by 345 HMCTS »). The page flow's rule (`layout/superscript.ts`, same two
+  // at the end of the line above (« data held by 345 HMCTS »). The page flow's rule (`superscript/reseat.ts`, same two
   // readings, same constants) hangs each back on the line below it.
-  const visualLines: VisualLine[] = groupIntoReseatedLines(fragments, (glyph) => glyph.height, TRAILING_CALL_GAP_EM)
+  const visualLines: VisualLine[] = groupIntoReseatedLines(fragments, (glyph) => glyph.height, CELL_RESEAT)
     .map((line) => visualLineOf(line, width))
     .filter((line) => line.text.length > 0);
   if (visualLines.length === 0) return [];
