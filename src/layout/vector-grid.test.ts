@@ -901,3 +901,121 @@ describe("buildGridsFromVectorLines: a table of shaded cells is no pile (doc 10-
     expect(buildGridsFromVectorLines([...edges, ...sides])).toHaveLength(1);
   });
 });
+
+/**
+ * Doc 18 p16 (Word, landscape): two ruled tables. The first has a title row and a two-level header: its outer borders run
+ * from 478.3 to 575.5, the header's group borders to 552.4, the three sub-column separators to 529.1, all from the same
+ * bottom rule. Three sub-columns outvoted two borders: the grid lost its title and header rows. Borders that share an
+ * end with the winning extent and contain it are the same table, nested: the extent grows to theirs.
+ */
+describe("buildGridsFromVectorLines: nested header borders (doc 18 p16)", () => {
+  const v = (x: number, yMin: number, yMax: number): ClassifiedLine => ({
+    orientation: "vertical",
+    x,
+    yMin,
+    yMax,
+    thickness: 0.5,
+  });
+  const h = (y: number, xMin: number, xMax: number): ClassifiedLine => ({
+    orientation: "horizontal",
+    y,
+    xMin,
+    xMax,
+    thickness: 0.5,
+  });
+  const first = [
+    v(36.3, 478.3, 575.5),
+    v(971.8, 478.3, 575.5),
+    v(248.4, 478.3, 552.4),
+    v(778.1, 478.3, 552.4),
+    ...[453.8, 555.7, 657.4].map((x) => v(x, 478.3, 529.1)),
+    h(575.5, 36.3, 971.8),
+    h(552.4, 36.3, 971.8),
+    h(529.1, 248.4, 778.1),
+    h(501.0, 36.3, 971.8),
+    h(478.3, 36.3, 971.8),
+  ];
+
+  it("the title and header rows stay in the grid", () => {
+    const [grid] = buildGridsFromVectorLines(first);
+    expect(grid?.rowBoundaries).toEqual([575.5, 552.4, 529.1, 501.0, 478.3]);
+    expect(grid?.colBoundaries).toEqual([36.3, 248.4, 453.8, 555.7, 657.4, 778.1, 971.8]);
+  });
+
+  // The second table of the page: outer borders 365.7..454.4 win, its two column separators run only under the two
+  // title rows, 365.7..413.7 (54 % of the height, under the 60 % admission): they are columns all the same.
+  // WRITTEN LIMIT (see step 3 of `buildOneRegion`): expected to fail until a discriminant separates them from gauge marks.
+  it.fails("separators that share the bottom rule and hold rows are columns of the winning borders", () => {
+    const second = [
+      v(36.3, 365.7, 454.4),
+      v(971.8, 365.7, 454.4),
+      v(348.0, 365.7, 413.7),
+      v(660.0, 365.7, 413.7),
+      ...[454.4, 434.0, 413.7, 385.6, 365.7].map((y) => h(y, 36.3, 971.8)),
+    ];
+    const [grid] = buildGridsFromVectorLines(second);
+    expect(grid?.colBoundaries).toEqual([36.3, 348.0, 660.0, 971.8]);
+    expect(grid?.rowBoundaries).toEqual([454.4, 434.0, 413.7, 385.6, 365.7]);
+  });
+
+  // 47 p17: three 1 pt marks in the middle of the header cells, crossed by the header text, one row tall.
+  it("marks inside one header row are no separators", () => {
+    const table = [
+      ...[56.8, 164.4, 422.4, 538.5].map((x) => v(x, 492.3, 543.6)),
+      ...[110.6, 293.4, 480.4].map((x) => v(x, 526.3, 543.6)),
+      ...[543.6, 526.3, 509.2, 492.3].map((y) => h(y, 56.8, 538.5)),
+    ];
+    const [grid] = buildGridsFromVectorLines(table);
+    expect(grid?.colBoundaries).toEqual([56.8, 164.4, 422.4, 538.5]);
+  });
+
+  it("a page frame that shares no end with the table does not stretch it", () => {
+    const frame = [v(20, 20, 800), v(990, 20, 800), h(20, 20, 990), h(800, 20, 990)];
+    const grids = buildGridsFromVectorLines([...first, ...frame]);
+    expect(grids[0]?.rowBoundaries[0]).toBe(575.5);
+  });
+});
+
+describe("buildGridsFromVectorLines: bars of a chart are no nested borders (doc 06 p89)", () => {
+  const side = (x: number, top: number): ClassifiedLine => ({
+    orientation: "vertical",
+    x,
+    yMin: 332.8,
+    yMax: top,
+    thickness: 0.5,
+  });
+  const base = { orientation: "horizontal", y: 332.8, xMin: 100, xMax: 400, thickness: 0.5 } as const;
+  /** Three bars on one axis, each two sides; the short bars are the three agreeing pairs, the tall ones stand aside. */
+  const bars = [
+    side(110, 360),
+    side(120, 360),
+    side(140, 360),
+    side(150, 360),
+    side(170, 360),
+    side(180, 360),
+    side(300, 392),
+    side(310, 392),
+    side(330, 392),
+    side(340, 392),
+  ];
+  it("taller bars beside the winning ones do not stretch the extent", () => {
+    const grids = buildGridsFromVectorLines([...bars, base, { ...base, y: 360 }, { ...base, y: 392 }]);
+    expect(grids.map((g) => g.rowBoundaries[0])).not.toContain(392);
+  });
+});
+
+describe("buildGridsFromVectorLines: axis ticks are no nested header (doc 06 p90)", () => {
+  it("ticks under a chart's axis do not grow into the chart's frame", () => {
+    const v = (x: number, yMin: number, yMax: number): ClassifiedLine => ({
+      orientation: "vertical",
+      x,
+      yMin,
+      yMax,
+      thickness: 1,
+    });
+    const h = (y: number): ClassifiedLine => ({ orientation: "horizontal", y, xMin: 105.1, xMax: 404.6, thickness: 1 });
+    const ticks = [165, 224.4, 284.8, 344.6].map((x) => v(x, 232.1, 235.3));
+    const frame = [v(105.1, 232.1, 393), v(404.6, 232.1, 393), h(235.3), h(393)];
+    expect(buildGridsFromVectorLines([...ticks, ...frame]).map((g) => g.colBoundaries.length)).not.toContain(6);
+  });
+});

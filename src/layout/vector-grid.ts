@@ -257,7 +257,8 @@ function buildOneRegion(
   //    count: 3 boundaries per true box against 11 here, two populations of one document each: not a threshold).
   // 3. **A one-cell table with no mark at all** (a title above a 4-column grid, the topmost mark of the page being the
   //    grid). Nothing to read; the heading is published.
-  const vote = voteOfRulesOverInnerFills(mergedVerticals.filter((vertical) => !isLyingFillEnd(vertical)));
+  const voters = mergedVerticals.filter((vertical) => !isLyingFillEnd(vertical));
+  const vote = growToNestedBorders(voteOfRulesOverInnerFills(voters), voters, mergedHorizontals);
   if (vote === undefined) return undefined;
   const rowExtent = vote.extent;
   const consumed = new Set(vote.members);
@@ -265,12 +266,20 @@ function buildOneRegion(
   // STEP 3: the admission stays generous: every vertical that covers the extent is a boundary. This recovers the
   // table's right edge when it coincides with the page frame, and the separators that stop one row early. One
   // exception, when RULES won the vote: a fill that does not run the whole extent is a background inside the table
-  // (`voteOfRulesOverInnerFills`), not a column boundary.
+  // (`voteOfRulesOverInnerFills`), not a column boundary. The vote's own members are boundaries whatever their coverage:
+  // a sub-column separator of a nested header (`growToNestedBorders`) runs only under its header.
+  //
+  // TRIED AND SET ASIDE: the converse, admitting the separators that share an end with WINNING outer borders and run
+  // under part of the table only (the second table of 18 p16: two separators under its two title rows, 54 % of its
+  // height). In agreeing pairs holding two rows, it found that table and three others, but it also admitted two gauge
+  // marks of a report card (an empty column in two rows); alone, three marks crossed by header text (47 p17, table lost).
+  // WRITTEN LIMIT: such a table is published as paragraphs (`vector-grid.test.ts`, expected failure).
   const isRuleVote = vote.members.every(isRule);
   const gridVerticals = mergedVerticals.filter(
     (vertical) =>
-      measureOverlapFraction(vertical.low, vertical.high, rowExtent.low, rowExtent.high) >= MIN_SPAN_COVERAGE &&
-      !(isRuleVote && !isRule(vertical) && !spansExtent(vertical, rowExtent)),
+      consumed.has(vertical) ||
+      (measureOverlapFraction(vertical.low, vertical.high, rowExtent.low, rowExtent.high) >= MIN_SPAN_COVERAGE &&
+        !(isRuleVote && !isRule(vertical) && !spansExtent(vertical, rowExtent))),
   );
   const colBoundaries = clusterPositions(gridVerticals.map((vertical) => vertical.at)).sort((a, b) => a - b);
   if (colBoundaries.length < MIN_BOUNDARIES) return { grid: undefined, consumed };
@@ -533,6 +542,65 @@ function isPileOfBands(
     isBandRow[isBandRow.length - 1] === true &&
     isBandRow.every((isBand, i) => isBand || isBandRow[i - 1] === true)
   );
+}
+
+/**
+ * NESTED BORDERS ARE ONE TABLE. A two-level header nests its borders: on doc 18 p16 three sub-column separators run
+ * from the bottom rule to 529.1, the header's group borders to 552.4, the outer borders to 575.5. Three outvote two, so
+ * the grid lost its title and header rows. When rules won the vote, a group of at least `MIN_BOUNDARIES` rules that
+ * SHARES an end with the winning extent, contains it, and stands left and right of its members is the same table: the extent grows to theirs, as often as such
+ * a group exists, from a winning group that holds a row (`holdsARow`). Sharing an end is what a page frame does not do (it encloses the table with room on both sides), so a
+ * frame still stretches nothing. No new threshold.
+ */
+function growToNestedBorders(
+  vote: { extent: MergedLine; members: MergedLine[] } | undefined,
+  voters: readonly MergedLine[],
+  horizontals: readonly MergedLine[],
+): { extent: MergedLine; members: MergedLine[] } | undefined {
+  if (vote === undefined || !vote.members.every(isRule) || !holdsARow(vote, horizontals)) return vote;
+  let grown = vote;
+  for (;;) {
+    const { extent, members } = grown;
+    const enclosing = voters.filter(
+      (line) =>
+        isRule(line) &&
+        !members.includes(line) &&
+        (Math.abs(line.low - extent.low) <= CLUSTER_TOLERANCE ||
+          Math.abs(line.high - extent.high) <= CLUSTER_TOLERANCE) &&
+        line.low <= extent.low + CLUSTER_TOLERANCE &&
+        line.high >= extent.high - CLUSTER_TOLERANCE &&
+        line.high - line.low > extent.high - extent.low + CLUSTER_TOLERANCE,
+    );
+    const group = findLargestAgreeingExtent(enclosing);
+    if (group === undefined || group.members.length < MIN_BOUNDARIES) return grown;
+    // Enclosing in x as well: a member left of every current one and a member right of every current one. Bars of a
+    // chart share the axis and the tall contain the short in y, but stand beside them (06 p89, p90, p100, p101).
+    const left = Math.min(...members.map((member) => member.at));
+    const right = Math.max(...members.map((member) => member.at));
+    const isAround =
+      group.members.some((member) => member.at < left - CLUSTER_TOLERANCE) &&
+      group.members.some((member) => member.at > right + CLUSTER_TOLERANCE);
+    if (!isAround) return grown;
+    grown = { extent: group.extent, members: [...members, ...group.members] };
+  }
+}
+
+/**
+ * Does the winning group hold at least one row: `MIN_BOUNDARIES` horizontals at distinct heights within its extent, each
+ * running from its leftmost member to its rightmost? The sub-columns of a nested header do (18 p16: three rules
+ * across them); the ticks under a chart's axis, 3.2 pt long, do not, and grew into the chart's frame (06 p79, p90).
+ */
+function holdsARow(vote: { extent: MergedLine; members: MergedLine[] }, horizontals: readonly MergedLine[]): boolean {
+  const left = Math.min(...vote.members.map((member) => member.at));
+  const right = Math.max(...vote.members.map((member) => member.at));
+  const across = horizontals.filter(
+    (horizontal) =>
+      horizontal.at >= vote.extent.low - CLUSTER_TOLERANCE &&
+      horizontal.at <= vote.extent.high + CLUSTER_TOLERANCE &&
+      horizontal.low <= left + CLUSTER_TOLERANCE &&
+      horizontal.high >= right - CLUSTER_TOLERANCE,
+  );
+  return clusterPositions(across.map((horizontal) => horizontal.at)).length >= MIN_BOUNDARIES;
 }
 
 /** The short side of a lying fill: thicker than a rule, and no longer than its own thickness (see step 2 of
