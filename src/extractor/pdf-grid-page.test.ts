@@ -5,7 +5,13 @@ import { describe, expect, it } from "vitest";
 import type { PositionedItem } from "./pdf-model";
 import { cutsLeaveGrid } from "./pdf-grid-page";
 
-const item = (x: number, x1: number, text: string): PositionedItem => ({ text, x, y: 700, width: x1 - x, fontSize: 10 });
+const item = (x: number, x1: number, text: string): PositionedItem => ({
+  text,
+  x,
+  y: 700,
+  width: x1 - x,
+  fontSize: 10,
+});
 /** The text of a CV page: labels from 70.9, their text from 192.3 to 538.1. */
 const page = [item(70.9, 140.3, "Responsabilités"), item(192.3, 538.1, "Vision produit, la roadmap")];
 
