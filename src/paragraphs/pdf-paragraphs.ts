@@ -5,7 +5,7 @@
 
 /**
  * PDF has no paragraph markers in its content stream: "where does one paragraph end and the next begin" has to be
- * inferred from layout (a tagged PDF's structure tree is read for the order only, `pdf-reading-order.ts`). Two signals:
+ * inferred from layout (a tagged PDF's structure tree is read for the order only, `reading/pdf-reading-order.ts`). Two signals:
  *  1. A **font-size change** from the previous line always starts a new paragraph: headings and body text differ in
  *     size, and a caption or footer in a smaller size after body text does too.
  *  2. Within the SAME font size, a vertical gap large relative to that size also starts a new paragraph (catches
@@ -148,7 +148,7 @@ const measureSegment = (lines: readonly Line[], containerRight = 0): SegmentMeas
   // out as one-line paragraphs cut mid-sentence.
   //
   // TRIED THEN SET ASIDE: "the margin is the edge that at least TWO lines reach to within 1 pt" (the form of
-  // `pdf-bands.ts#columnEdge`). It repairs that case, but it collapses on ragged-right text where no pair of lines shares
+  // `reading/pdf-bands.ts#columnEdge`). It repairs that case, but it collapses on ragged-right text where no pair of lines shares
   // its right edge, and glues a list item to the next paragraph. The discriminant is not defined, so we do not decide.
   // The real cause is elsewhere: a footer that `furniture/page-furniture.ts` does not recognise.
   // A segment set in a wider container (`SegmentReading.containerRight`) is judged against that container's edge.

@@ -2,11 +2,11 @@
  *  band holding its horizontal centre. The page columns already say what stands side by side, so inside a zone an
  *  image neither cuts the page by height (`pdf-image-anchors.ts#interleaveImages` on the whole page) nor becomes a
  *  « picture | text » row (`pdf-aside-figures.ts`): it joins the flow of its cell, at its height.
- *  Decides: the zone and band of an image, and of a band of lines, and the cell a picture alone makes. NOT here: reading the bands (`pdf-bands.ts`), placing
+ *  Decides: the zone and band of an image, and of a band of lines, and the cell a picture alone makes. NOT here: reading the bands (`reading/pdf-bands.ts`), placing
  *  the image among the lines of its cell (`pdf-image-anchors.ts`). */
 
-import type { DeclaredZone, ReadSegment, RowForm } from "./pdf-bands";
-import { cutAt } from "./pdf-zone-tree";
+import type { DeclaredZone, ReadSegment, RowForm } from "../reading";
+import { cutAt } from "../columns";
 import type { ImageAnchor } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
 
@@ -39,7 +39,7 @@ const leavesOf = (zones: readonly DeclaredZone[]): Leaf[] => {
   return leaves;
 };
 
-/** The zones of a tree (`./pdf-zone-tree.ts`) whose cells hold no zone, in reading order: a band that holds zones gives
+/** The zones of a tree (`columns/pdf-zone-tree.ts`) whose cells hold no zone, in reading order: a band that holds zones gives
  *  their leaves, a band beside it (a sidebar) a zone of one cell. A flat list gives itself. The cells of an image and of
  *  a band of lines are those of the leaves: on the newspaper `sd-2479793` p1, the photo goes to the article's middle
  *  column (06/12/2026), not to the whole article's band. */
@@ -152,7 +152,7 @@ export function cellOfImage(zones: readonly DeclaredZone[], anchor: ImageAnchor)
   return { zone, band: bandAt(leaves[zone]!, centreX, centreY) };
 }
 
-/** The cell a band of lines was read in (`pdf-bands.ts#readingZones`), from its first inked run; `undefined` for
+/** The cell a band of lines was read in (`reading/pdf-bands.ts#readingZones`), from its first inked run; `undefined` for
  *  full-width lines. */
 export function cellOfLines(
   zones: readonly DeclaredZone[],

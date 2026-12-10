@@ -4,9 +4,9 @@
  *  The owner's drawing: the sidebar read whole, then the article's title, then its three columns. */
 import { describe, expect, it } from "vitest";
 
-import { readingZones } from "./pdf-bands";
-import type { PositionedItem } from "./pdf-model";
-import { declaredZones } from "../columns";
+import { readingZones } from "../reading";
+import type { PositionedItem } from "../extractor/pdf-model";
+import { declaredZones } from "./pdf-page-columns";
 
 const NEWSPAPER = [
   { x: 199, top: 834, bottom: 69 },

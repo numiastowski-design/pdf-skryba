@@ -1,5 +1,5 @@
 /** THE COLUMN ZONES OF A PAGE AS A TREE, from its column lines (`columns/page-columns.ts`), for the band reading
- *  (`./pdf-bands.ts#readingZones`). Two things the slices across the page could not say (owner's drawing of the newspaper
+ *  (`extractor/pdf-bands.ts#readingZones`). Two things the slices across the page could not say (owner's drawing of the newspaper
  *  `sd-2479793` p1, 06/12/2026):
  *  1. A line that HOLDS others (theirs heights inside its own) cuts the page first; the others are zones of its cells. The
  *     sidebar beside an article is read whole, then the article; slices across the page cut the sidebar into pieces.
@@ -8,8 +8,8 @@
  *  Decides: the steps, the holding lines, the zones. NOT here: the lines (`columns/page-columns.ts`), the reading.
  *  PURE: no I/O, no clock, no randomness. */
 
-import type { CutStep, DeclaredZone } from "./pdf-bands";
-import type { ColumnLine } from "../columns";
+import type { CutStep, DeclaredZone } from "../reading";
+import type { ColumnLine } from "./page-columns";
 
 /** Starting values to calibrate, seen on the newspaper p1:
  *   `MAX_STEP_PT`  60  a step moves the gutter this far at most (the newspaper's: 44 and 41)

@@ -8,7 +8,7 @@
  *  NOT here: the reading of the bytes themselves
  *  (`extractor/pdf-embedded-images.ts`, `extractor/pdf-source.ts`), nor the
  *  ordering rule, which is `extractor/pdf-region-order.ts`, nor the band reading, which the plan delegates to
- *  `extractor/pdf-bands.ts`, nor frame membership (`extractor/pdf-framed-blocks.ts`). */
+ *  `reading/pdf-bands.ts`, nor frame membership (`extractor/pdf-framed-blocks.ts`). */
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
@@ -18,7 +18,7 @@ import { findAsideFigures } from "./pdf-aside-figures";
 import { findCaptions, mergeCaption } from "./pdf-captions";
 import { buildContentsRows } from "./pdf-contents-rows";
 import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "./pdf-zone-images";
-import type { ReadSegment } from "./pdf-bands";
+import type { ReadSegment } from "../reading";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "../paragraphs";
 import { groupItemsIntoLines } from "./pdf-lines";
@@ -560,7 +560,7 @@ const measureItemColumnWidths = (items: readonly PdfTextRun[][][]): number[] => 
 /**
  * A BAND OF N >= 2 COLUMNS IS ONE TABLE OF ONE ROW x N CELLS, one column per cell, blocks in the order the bands are
  * read. A row of a zone without rules takes its zone's form afterwards (`./pdf-formed-rows.ts`).
- * A change of RENDERING only: the bands, their cuts and their order come from `pdf-bands.ts` untouched. What crosses the cut
+ * A change of RENDERING only: the bands, their cuts and their order come from `reading/pdf-bands.ts` untouched. What crosses the cut
  * is not a column run and stays outside; a run of ONE band stays flat prose. On purpose this path leaves NO
  * `flattenedGridPages` trace: a single band facing an N-column truth is a reading defect, and the bench must keep
  * counting it `table_missed` — only the one-column REGION of `tables/render/pdf-table-render.ts` is a decision.
@@ -928,7 +928,7 @@ export function readPageWithImages(
   anchors: readonly ImageAnchor[],
   /** 🔴 THE PAGE'S PLAN (`extractor/pdf-page-plan.ts`), built once per page. Every reading of this page goes
    *  through it — it holds the column cuts and the bound of a painted cell, and it records each slice the page is
-   *  read in. Nothing here asks `pdf-bands.ts` directly. */
+   *  read in. Nothing here asks `reading/pdf-bands.ts` directly. */
   plan: PagePlanReader,
   /** 🔴 WHAT THE PAGE'S BANDS BECOME (`BandLayout`) and their framed blocks.
    *  ⚠️ WRITTEN LIMIT: no effect on a TAGGED page, which keeps its reading in the declared order. */

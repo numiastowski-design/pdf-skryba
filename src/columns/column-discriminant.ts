@@ -1,6 +1,6 @@
 /** Whether a page in two bands is a TABLE, real text COLUMNS, or neither: the gutter that cuts it, the vertical rhythm
  *  that betrays a table, and the positive proof of prose that has been wrapped.
- *  Not here: the reading order that follows the cut (`extractor/pdf-bands.ts`, `./gutter.ts`), nor the grids themselves
+ *  Not here: the reading order that follows the cut (`reading/pdf-bands.ts`, `./gutter.ts`), nor the grids themselves
  *  (`tables/detect/vector-grid.ts`, `tables/detect/aligned-grid.ts`). */
 
 import type { Fragment } from "doc-ir/internal";

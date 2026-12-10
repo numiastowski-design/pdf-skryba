@@ -3,13 +3,13 @@
  *  what each band becomes (`extractor/pdf-image-anchors.ts` for the container, `paragraphs/pdf-paragraphs.ts` for the
  *  paragraphs). */
 
-import { cutAt } from "./pdf-zone-tree";
+import { cutAt } from "../columns";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findMode } from "../layout/mode";
-import type { PositionedItem } from "./pdf-model";
-import { groupItemsIntoLines } from "./pdf-lines";
-import { wordHeads } from "./pdf-word-pieces";
-import { SAME_LINE_PT } from "../layout/tolerances";
+import type { PositionedItem } from "../extractor/pdf-model";
+import { groupItemsIntoLines } from "../extractor/pdf-lines";
+import { wordHeads } from "../extractor/pdf-word-pieces";
+import { SAME_LINE_PT } from "./rules";
 
 /**
  * The four parts of a page read in two bands.
@@ -451,7 +451,7 @@ const readBands = <T extends PositionedItem>(
   );
 };
 
-/** How the rows of a table without rules are published (`./pdf-row-forms.ts`): paragraphs in order, or layouts. */
+/** How the rows of a table without rules are published (`extractor/pdf-row-forms.ts`): paragraphs in order, or layouts. */
 export type RowForm = "paragraphs" | "layouts";
 
 /** A column zone the page columns declared (`columns/page-columns.ts`): its height, and the column lines across it. */
@@ -463,9 +463,9 @@ export interface DeclaredZone {
   steps?: readonly (readonly CutStep[] | undefined)[];
   /** Per band, the zones inside it (`./pdf-zone-tree.ts`); absent: no band holds zones. */
   inner?: readonly (readonly DeclaredZone[] | undefined)[];
-  /** The zone is one row of a zone of rows (`./pdf-row-zones.ts`): the group its rows share. */
+  /** The zone is one row of a zone of rows (`extractor/pdf-row-zones.ts`): the group its rows share. */
   rows?: number;
-  /** How the rows of a table without rules are published (`./pdf-row-forms.ts`); absent: as a table. */
+  /** How the rows of a table without rules are published (`extractor/pdf-row-forms.ts`); absent: as a table. */
   form?: RowForm;
 }
 
@@ -523,7 +523,7 @@ export const readingZones = <T extends PositionedItem>(
       const steps = zone.steps?.[index];
       return steps === undefined ? zone.cuts[index]! : cutAt(steps, y);
     };
-    // A piece of a word goes where its first piece goes (`./pdf-word-pieces.ts`).
+    // A piece of a word goes where its first piece goes (`extractor/pdf-word-pieces.ts`).
     const bandOf = (piece: T): number => {
       const item = heads.get(piece) ?? piece;
       return order.filter((index) => item.x + item.width / 2 >= cutOf(index, item.y)).length;
@@ -551,7 +551,7 @@ const bandIn =
     }).length;
 
 /** The lines of some items, top first: a line stands at its highest baseline, so a drop cap moved to its head
- *  (`./pdf-lines.ts#liftDropCaps`, on the baseline of the last line it spans) does not send it below the next one. */
+ *  (`extractor/pdf-lines.ts#liftDropCaps`, on the baseline of the last line it spans) does not send it below the next one. */
 const linesOf = <T extends PositionedItem>(items: readonly T[]): T[][] =>
   groupItemsIntoLines(items)
     .map((line) => sideWithoutBlankEnds(line, () => true))

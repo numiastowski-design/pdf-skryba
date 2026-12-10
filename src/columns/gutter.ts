@@ -1,6 +1,6 @@
 /** Where a column break falls when no line is painted to mark it, so that a two-column page is not read in zigzag, and
  *  so that a label column is not read as one either.
- *  Not here: the reading order that uses it (`extractor/pdf-bands.ts`), the bordered-table case, which has real edges
+ *  Not here: the reading order that uses it (`reading/pdf-bands.ts`), the bordered-table case, which has real edges
  *  (`layout/geometry.ts`), nor the prose test the cut must pass (`./column-discriminant.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";

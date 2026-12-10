@@ -3,7 +3,7 @@
  *  over the whole page, the left column ending higher than the right one. */
 import { describe, expect, it } from "vitest";
 
-import type { PositionedItem } from "./pdf-model";
+import type { PositionedItem } from "../extractor/pdf-model";
 import { readingBands, readingZones } from "./pdf-bands";
 
 const item = (text: string, x: number, y: number, width = 180): PositionedItem => ({ text, x, y, width, fontSize: 10 });

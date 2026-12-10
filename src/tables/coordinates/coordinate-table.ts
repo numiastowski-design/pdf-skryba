@@ -49,7 +49,7 @@
  *  blocks stand further apart than its lines: three rows for twelve).
  *  Written limits: a header cell across two columns closes the white between them (a caption beside the years of a
  *  figures table); a header on three lines is three rows.
- *  Decides: the cuts, the rows, where the table starts. NOT here: the zones (`extractor/pdf-zone-tree.ts`), the reading.
+ *  Decides: the cuts, the rows, where the table starts. NOT here: the zones (`columns/pdf-zone-tree.ts`), the reading.
  *  PURE: no I/O, no clock, no randomness.
  *  Called by: the row zones (`extractor/pdf-row-zones.ts`), through `../index.ts`. */
 

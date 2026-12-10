@@ -1,4 +1,4 @@
-/** A page read on the zones the page columns declared (`pdf-bands.ts#readingZones`), as the reader publishes it: each zone
+/** A page read on the zones the page columns declared (`reading/pdf-bands.ts#readingZones`), as the reader publishes it: each zone
  *  its own row of cells (04/12/2026, drawn first: two stacked zones are two rows, never one row of N1 + N2 cells). */
 import type { IRBlock } from "doc-ir";
 import { describe, expect, it } from "vitest";

@@ -4,10 +4,10 @@
  *  detector gives them: no growth, no correction).
  *  Written limit: the page starts at x = 0 (`PdfSourcePage` carries no left edge), so a CropBox shifted in x cuts the
  *  content on the right and the rule abstains there.
- *  NOT here: the column rules (`columns/page-columns.ts`), the reading of a page on its zones (`pdf-bands.ts`), which
+ *  NOT here: the column rules (`columns/page-columns.ts`), the reading of a page on its zones (`reading/pdf-bands.ts`), which
  *  `pdf.ts` asks for with the zones made here. */
 
-import { zoneTree, type RowsMeet } from "../extractor/pdf-zone-tree";
+import { zoneTree, type RowsMeet } from "./pdf-zone-tree";
 import {
   findPageColumns,
   type ColumnBox,
@@ -16,7 +16,7 @@ import {
   type ColumnText,
   type PageColumns,
 } from "./page-columns";
-import type { DeclaredZone } from "../extractor/pdf-bands";
+import type { DeclaredZone } from "../reading";
 import type { PdfPageSignals } from "../extractor/pdf-table-detector";
 import type { PdfSourcePage } from "../extractor/pdf-source";
 import { ASCENT_EM, DESCENT_EM, SAME_ROW_PT } from "./rules";
@@ -113,7 +113,7 @@ export function pageColumnsOf(
   });
 }
 
-/** The column zones of a page, for the band reading (`pdf-bands.ts#readingZones`): a tree (`extractor/pdf-zone-tree.ts`). */
+/** The column zones of a page, for the band reading (`reading/pdf-bands.ts#readingZones`): a tree (`columns/pdf-zone-tree.ts`). */
 export function declaredZones(columns: readonly ColumnLine[], rowsMeet?: RowsMeet): DeclaredZone[] {
   return zoneTree(columns, rowsMeet);
 }

@@ -15,7 +15,7 @@
  * lines). The first entry is its own line only: what stands above it (the running header, « SOMMAIRE ») is published
  * before the table, what stands below the last one (the page number, an entry without a number) after it.
  * Limit, written: the indentation of sub-entries is not published (no indentation in the IR yet, lot 2 of 06/12/2026).
- * NOT here: the column reading (`./pdf-bands.ts#readingZones`), the other row renderings (`./pdf-image-anchors.ts#renderRow`).
+ * NOT here: the column reading (`reading/pdf-bands.ts#readingZones`), the other row renderings (`./pdf-image-anchors.ts#renderRow`).
  */
 
 import type { IRBlock } from "doc-ir";

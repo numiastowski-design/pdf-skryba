@@ -4,7 +4,7 @@
  *  content identifiers are notes. An identifier is `p<num>R<gen>_mc<n>`: the page's object, then the `/MCID`.
  *  Two conditions of our reading: without `/ParentTree` (§14.7.4.4) nothing is walked, and neither is a page without
  *  `/StructParents`.
- *  NOT here: the role of an element beyond `Note` (`./pdf-reading-order.ts`), the geometry of the notes. */
+ *  NOT here: the role of an element beyond `Note` (`reading/pdf-reading-order.ts`), the geometry of the notes. */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { formatReferenceKey, type PdfDictionary, type PdfValue } from "./pdf-objects/objects";

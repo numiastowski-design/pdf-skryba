@@ -1,7 +1,7 @@
 /** The single entry point to a page's geometry, and the record of what that geometry gave: the column cuts the page is
  *  read on, and the SLICES it is read in — one per call of the reader, in reading order, each with the segments it
  *  produced. It decides nothing of its own beyond seating the drop caps of each column (`seatDropCaps`), and delegates
- *  the reading to `extractor/pdf-bands.ts` and `extractor/pdf-reading-order.ts`.
+ *  the reading to `reading/pdf-bands.ts` and `reading/pdf-reading-order.ts`.
  *
  *  It is a RECORDER, not a precomputation: a page is not read whole, so the plan is filled BY the one reading that
  *  already happens, slice by slice (the reason is at `createPagePlanReader`). It also carries the page's large pictures, and
@@ -9,12 +9,12 @@
  *  ⚠️ WRITTEN LIMIT: the plan only knows the pictures the DETECTOR kept. A masked image that never becomes a candidate
  *  is on no plan.
  *  NOT here: which cut a page takes (`columns/pdf-column-cut.ts`), where a cut comes from (`columns/gutter.ts`,
- *  `extractor/pdf-table-detector.ts`), the band reading itself (`extractor/pdf-bands.ts`), the declared-order rewrite
- *  (`extractor/pdf-reading-order.ts`), nor who carves the slices (`extractor/pdf-region-order.ts`). */
+ *  `extractor/pdf-table-detector.ts`), the band reading itself (`reading/pdf-bands.ts`), the declared-order rewrite
+ *  (`reading/pdf-reading-order.ts`), nor who carves the slices (`extractor/pdf-region-order.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 
-import { readingBands, readingSegments, readingZones, type DeclaredZone, type ReadSegment } from "./pdf-bands";
+import { readingBands, readingSegments, readingZones, type DeclaredZone, type ReadSegment } from "../reading";
 import type { ColumnCut } from "../columns";
 import {
   inkOfLine,
@@ -25,7 +25,7 @@ import {
   type LineInk,
 } from "./pdf-lines";
 import type { ImageCandidate } from "./pdf-model";
-import { segmentsInDeclaredOrder } from "./pdf-reading-order";
+import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "./pdf-source";
 
 /** Where one reading segment stands on the page, on BOTH axes. All four absent when it carries no inked item. */

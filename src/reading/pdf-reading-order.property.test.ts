@@ -9,7 +9,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { segmentsInDeclaredOrder, tieOverlapComponents } from "./pdf-reading-order";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 interface Extent {
   readonly segment: number;

@@ -9,13 +9,13 @@ import { computeGridBand, type GridBand } from "../layout/grid-band";
 import type { HeadingLevel } from "../headings";
 import { holdsPoint, RECT_RULES, rawFromEdges } from "doc-ir/internal";
 import type { GlyphFragment } from "./glyph-positions";
-import { bandedSplit } from "./pdf-bands";
+import { bandedSplit } from "../reading";
 import { createImageRegion, placeImages } from "./pdf-image-anchors";
 import { groupItemsIntoLines } from "./pdf-lines";
 import type { ImageCandidate, Line, PositionedItem } from "./pdf-model";
 import { paragraphsFromSegment } from "../paragraphs";
 import { interleaveRegions } from "./pdf-region-order";
-import { segmentsInDeclaredOrder } from "./pdf-reading-order";
+import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "./pdf-source";
 import { renderTableRegion } from "../tables";
 

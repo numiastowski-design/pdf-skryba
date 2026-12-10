@@ -21,7 +21,7 @@ export interface PositionGroup<T> {
 /** Groups items by CHAINING: sorted by position, an item joins the group while it is within `tolerance` of the group's
  *  LAST member (so a border painted at 100, 102, 104, 106 is one group of centre 103). The group's members are exactly the
  *  items chained, never a window around the centre. Sorted ascending by position (stable for equal positions).
- *  Other groupers differ on purpose: `extractor/pdf-bands.ts#columnEdge` and
+ *  Other groupers differ on purpose: `reading/pdf-bands.ts#columnEdge` and
  *  `paragraphs/pdf-line-breaks.ts#valueColumnStarts` anchor on the first key seen, `columns/gutter.ts` chains with its own
  *  tolerance. */
 export function clusterGroups<T>(

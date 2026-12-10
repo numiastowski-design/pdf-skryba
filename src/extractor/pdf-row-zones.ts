@@ -5,7 +5,7 @@
  *     font sizes long) is read column by column. The fill alone took a column of right-aligned figures for prose.
  *  2. Elsewhere the zone is a TABLE read by the coordinates of its text (`tables/coordinates/coordinate-table.ts`): its own column
  *     separators replace the zone's cuts, and each of its rows is a zone of its own for the reading
- *     (`./pdf-bands.ts`); their one-row tables are then one table. The lines above its first row leave the zone.
+ *     (`reading/pdf-bands.ts`); their one-row tables are then one table. The lines above its first row leave the zone.
  *  3. No table found there, or a contents list (`./pdf-contents-rows.ts` gives each entry its row): the zone stays as
  *     it is. Without table, a cut that only passes between words (`tables/coordinates/coordinate-table.ts#isWordSpaceCut`) goes;
  *     with none left, the zone goes and its lines read whole (a booklet's « Digital services | et B&B »).
@@ -42,8 +42,8 @@
  *  A zone whose cut steps, or that holds zones, is read the same way, on its whole text: a short gutter inside a
  *  figures table made the zone hold another, and it stayed in columns (an annual report's note, 08/12/2026).
  *  Decides: the zones of a document's pages, the bands of a run grouped into rows, and the merge of their tables. NOT
- *  here: the lines (`columns/page-columns.ts`), the zones (`./pdf-zone-tree.ts`), the table's geometry
- *  (`tables/coordinates/coordinate-table.ts`), the reading (`./pdf-bands.ts`), the cells (`./pdf-image-anchors.ts`).
+ *  here: the lines (`columns/page-columns.ts`), the zones (`columns/pdf-zone-tree.ts`), the table's geometry
+ *  (`tables/coordinates/coordinate-table.ts`), the reading (`reading/pdf-bands.ts`), the cells (`./pdf-image-anchors.ts`).
  *  PURE: no I/O, no clock, no randomness. */
 
 import type { IRBlock } from "doc-ir";
@@ -56,7 +56,7 @@ import { isArticleDocument, isProseColumn } from "../columns";
 import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../tables";
 import { BULLET } from "./pdf-row-rules";
 import type { ColumnText } from "../columns";
-import type { DeclaredZone, RowForm, RowPlace } from "./pdf-bands";
+import type { DeclaredZone, RowForm, RowPlace } from "../reading";
 import { cellOfLines } from "./pdf-zone-images";
 import { formedRow } from "./pdf-formed-rows";
 import { zoneReading, type ZoneReading } from "./pdf-row-forms";

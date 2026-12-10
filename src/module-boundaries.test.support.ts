@@ -29,6 +29,9 @@ export interface ModuleBoundary {
   /** Rules the module hands to the package's FIRST-PARTY entry (`lib/pdf-first-party-reader.ts`) and to no other file,
    *  because a tool of the application must read the reader's own value. Each one is a door. */
   readonly publishedRules?: readonly string[];
+  /** Files of the closed list the module may read for TYPES only (`import type`): a run-time import of one would close
+   *  a cycle between two module entries. */
+  readonly typeOnlyDoors?: readonly string[];
 }
 
 /** The one file a module may hand a rule to (`ModuleBoundary.publishedRules`). */
@@ -46,6 +49,8 @@ interface Import {
   target: string | undefined;
   /** The names it brings in. */
   names: string[];
+  /** Whether the whole declaration is `import type` / `export type`: erased, it loads nothing at run time. */
+  typeOnly: boolean;
 }
 
 const isTest = (name: string): boolean => /\.(test|test\.support)\.ts$/.test(name);
@@ -74,10 +79,15 @@ function importsOf(path: string): Import[] {
   const source = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
   const found: Import[] = [];
-  const add = (literal: ts.Expression | undefined, names: string[]): void => {
+  const add = (literal: ts.Expression | undefined, names: string[], typeOnly = false): void => {
     if (literal === undefined || !ts.isStringLiteral(literal)) return;
     const specifier = literal.text;
-    found.push({ specifier, target: specifier.startsWith(".") ? targetOf(path, specifier) : undefined, names });
+    found.push({
+      specifier,
+      target: specifier.startsWith(".") ? targetOf(path, specifier) : undefined,
+      names,
+      typeOnly,
+    });
   };
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) {
@@ -87,13 +97,21 @@ function importsOf(path: string): Import[] {
       const bindings = clause?.namedBindings;
       if (bindings !== undefined && ts.isNamedImports(bindings))
         for (const element of bindings.elements) names.push((element.propertyName ?? element.name).text);
-      add(node.moduleSpecifier, names);
+      const allTypes =
+        clause !== undefined &&
+        (clause.phaseModifier === ts.SyntaxKind.TypeKeyword ||
+          (clause.name === undefined &&
+            bindings !== undefined &&
+            ts.isNamedImports(bindings) &&
+            bindings.elements.length > 0 &&
+            bindings.elements.every((element) => element.isTypeOnly)));
+      add(node.moduleSpecifier, names, allTypes);
     } else if (ts.isExportDeclaration(node)) {
       const names =
         node.exportClause !== undefined && ts.isNamedExports(node.exportClause)
           ? node.exportClause.elements.map((element) => (element.propertyName ?? element.name).text)
           : ["*"];
-      add(node.moduleSpecifier, names);
+      add(node.moduleSpecifier, names, node.isTypeOnly);
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       add(node.arguments[0], ["*"]);
     }
@@ -112,7 +130,7 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
   for (const path of files) {
     const file = fromSource(path);
     const test = isTest(path);
-    for (const { specifier, target, names } of importsOf(path)) {
+    for (const { specifier, target, names, typeOnly } of importsOf(path)) {
       if (inModule(file)) {
         if (test) continue;
         if (target === undefined) {
@@ -125,6 +143,8 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
           violations.push(`${file}: imports ${target}, outside the module and the closed list`);
           continue;
         }
+        if (!typeOnly && (boundary.typeOnlyDoors ?? []).includes(target))
+          violations.push(`${file}: imports ${target} at run time; ${boundary.folder} reads it for types only`);
         for (const name of names.filter(
           (imported) => RULE_NAME.test(imported) && !(boundary.sharedConstants ?? []).includes(imported),
         ))
@@ -199,24 +219,24 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     testExceptions: [],
   },
   {
-    // 10/12/2026. The doors to the reading order (`pdf-bands`, `pdf-zone-tree`) and to the table detector's page walk
-    // close when those families become modules.
+    // 10/12/2026. The reading order is reached through its entry, for its types only (a run-time import would close a
+    // cycle: the reading calls `cutAt`); the table detector's page walk (`PdfPageSignals`, a type) stays a door.
     folder: "columns",
     sharedLowLevel: [
-      "extractor/pdf-bands.ts",
       "extractor/pdf-source.ts",
       "extractor/pdf-table-detector.ts",
-      "extractor/pdf-zone-tree.ts",
       "layout/mode.ts",
       "layout/text-size.ts",
       "lib/extent.ts",
+      "reading/index.ts",
     ],
     packages: ["doc-ir/internal"],
     testExceptions: [],
+    typeOnlyDoors: ["reading/index.ts"],
   },
   {
-    // 10/12/2026. The paragraph reading calls the lists, the headings and the side blocks: those doors close as each
-    // becomes a module (then through its entry).
+    // 10/12/2026. The lists and the headings are reached through their entries; the side blocks
+    // (`extractor/pdf-side-blocks.ts`) stay a door.
     folder: "paragraphs",
     sharedLowLevel: [
       "extractor/glyph-positions.ts",
@@ -259,6 +279,22 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     // 10/12/2026.
     folder: "furniture",
     sharedLowLevel: ["layout/grid-band.ts"],
+    packages: [],
+    testExceptions: [],
+  },
+  {
+    // 10/12/2026. The columns hand the zone tree's `cutAt`; the columns read this module for its types only, so no
+    // cycle runs between the two entries.
+    folder: "reading",
+    sharedLowLevel: [
+      "columns/index.ts",
+      "extractor/pdf-lines.ts",
+      "extractor/pdf-model.ts",
+      "extractor/pdf-source.ts",
+      "extractor/pdf-word-pieces.ts",
+      "layout/mode.ts",
+      "lib/extent.ts",
+    ],
     packages: [],
     testExceptions: [],
   },

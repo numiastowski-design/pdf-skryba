@@ -22,11 +22,12 @@ import {
 const MODULE_DOORS: Readonly<Record<string, number>> = {
   tables: 17,
   superscript: 1,
-  columns: 7,
+  columns: 6,
   paragraphs: 11,
   lists: 4,
   headings: 4,
   furniture: 1,
+  reading: 7,
 };
 
 describe("the boundaries of the reader's modules", () => {

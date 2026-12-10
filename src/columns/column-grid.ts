@@ -1,7 +1,7 @@
 /** Whether a page is a GRID OF COLUMNS, read on the left edges its blocks repeat rather than on the white between
  *  them: the signal that survives one stray fragment.
  *  Not here: the gutter, which reads the white (`./gutter.ts`), nor the prose test a gutter cut must pass
- *  (`./column-discriminant.ts`), nor the band reading that uses the cuts (`extractor/pdf-bands.ts`). */
+ *  (`./column-discriminant.ts`), nor the band reading that uses the cuts (`reading/pdf-bands.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { GutterItem } from "./gutter";

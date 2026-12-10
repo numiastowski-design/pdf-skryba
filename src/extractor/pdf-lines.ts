@@ -1,6 +1,6 @@
 /** Which items form one visual line, and what that line measures: its text, its runs, its edges, its widest inner gap.
  *  NOT here: what a SUITE of lines means — paragraphs, headings, lists (`paragraphs/pdf-paragraphs.ts`) — nor the order a
- *  page in bands is read in (`extractor/pdf-bands.ts`). */
+ *  page in bands is read in (`reading/pdf-bands.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef } from "doc-ir";
@@ -96,7 +96,7 @@ const linkPieces = (item: PositionedItem): { text: string; href?: string }[] => 
  * After the sort the gap is always >= 0.
  *
  * WHAT IT DOES NOT CLOSE: INTERLEAVING. Two columns at the same ordinates stay one visual line, hence one mixed
- * paragraph; that needs a partition by band (`pdf-bands.ts`).
+ * paragraph; that needs a partition by band (`reading/pdf-bands.ts`).
  *
  * A total, deterministic sort in two steps rather than one tolerant comparator: a comparator that called two items 0.5 pt
  * apart "equal" is NOT transitive (a~b, b~c, a!~c), and `Array.sort` then has no guaranteed result. So: strict order,

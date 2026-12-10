@@ -2,7 +2,7 @@
  *  nothing at all when the page's structure tree does not account for all of its CONTENT text, what the document
  *  declares an artifact excepted.
  *  NOT here: the read of the structure tree (`extractor/pdf-source.ts`), where the geometric segments come from
- *  (`extractor/pdf-bands.ts`), nor any use of the tree's structure TYPES, which never cross the boundary — one exception,
+ *  (`reading/pdf-bands.ts`), nor any use of the tree's structure TYPES, which never cross the boundary — one exception,
  *  `Note` content drawn below the rest of the page is ranked at the end (`declaredRanks`, through
  *  `extractor/pdf-source.ts#placeNotesAfterText`). */
 
@@ -44,8 +44,8 @@
  * claims (`pdf-page-tables.ts`), whose regions keep their own interleaving.
  */
 
-import type { PositionedItem } from "./pdf-model";
-import { placeNotesAfterText, type PdfSourcePage } from "./pdf-source";
+import type { PositionedItem } from "../extractor/pdf-model";
+import { placeNotesAfterText, type PdfSourcePage } from "../extractor/pdf-source";
 
 /**
  * The declared rank of each of a page's text cycles, by cycle index — or

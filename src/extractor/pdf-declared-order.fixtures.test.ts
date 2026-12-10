@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { extractPdf } from "./pdf";
-import { declaredRanks } from "./pdf-reading-order";
+import { declaredRanks } from "../reading";
 import { readPdfSource } from "./pdf-source";
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "../../fixtures/pdf");

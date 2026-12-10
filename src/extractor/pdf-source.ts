@@ -199,7 +199,7 @@ export interface PdfSourcePage {
    */
   declaredOrder?: readonly string[];
   /** The marked-content ids under a `Note` node of the page's tree (a footnote, ISO 32000-1 §14.8.4.3); absent when there is none. Read by
-   *  `./pdf-reading-order.ts#declaredRanks` (`placeNotesAfterText`) on the page side and by `notesLast` on the control side, which put the notes
+   *  `reading/pdf-reading-order.ts#declaredRanks` (`placeNotesAfterText`) on the page side and by `notesLast` on the control side, which put the notes
    *  last where the geometry agrees (each abstains otherwise); neither writes into `declaredOrder`, and `hoistAgainstTree` ignores roles. */
   noteIds?: ReadonlySet<string>;
   /** The page's text cycles in content-stream order, hidden text left out (built from our glyphs, `pdf-reference-ours.ts`): the reference of the letters control, independent of `runs`

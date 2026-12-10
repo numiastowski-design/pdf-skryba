@@ -13,3 +13,4 @@ export type { ColumnLine, ColumnText } from "./page-columns";
 export { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
 export { pageColumnCut, type ColumnCut } from "./pdf-column-cut";
 export { declaredZones, isProse, pageColumnsOf, rowsMeet } from "./pdf-page-columns";
+export { cutAt, type RowsMeet } from "./pdf-zone-tree";

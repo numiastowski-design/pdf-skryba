@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 
 import { declaredRanks, segmentsInDeclaredOrder } from "./pdf-reading-order";
-import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
+import type { PdfSourcePage, PdfTextRun } from "../extractor/pdf-source";
 
 const run = (text: string, markedContentId: string | undefined, artifact = false): PdfTextRun => ({
   text,

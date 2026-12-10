@@ -1,10 +1,10 @@
 /** THE PIECES OF ONE WORD (08/12/2026). A PDF may draw a word in two pieces that touch: an annual report's caption
  *  « (en million|s de dollars canadiens) », 0.01 font size apart. Read on a column cut, the second piece's centre
  *  stood right of the cut and the word was published in two cells. Two pieces of a line closer than `GLUED_EM` are one
- *  word: each piece is given the FIRST piece of its word, whose column it takes (`./pdf-bands.ts#readingZones`).
+ *  word: each piece is given the FIRST piece of its word, whose column it takes (`reading/pdf-bands.ts#readingZones`).
  *  Tried then dropped: a text across a cut goes to the column where it starts (a header a point wider than its figures,
  *  « Concessional | concessional », went to the column on its left: about twenty headers moved on 117 documents).
- *  Decides: which pieces are one word. NOT here: the lines (`./pdf-lines.ts`), the columns (`./pdf-bands.ts`).
+ *  Decides: which pieces are one word. NOT here: the lines (`./pdf-lines.ts`), the columns (`reading/pdf-bands.ts`).
  *  PURE: no I/O, no clock, no randomness. */
 
 import type { PositionedItem } from "./pdf-model";

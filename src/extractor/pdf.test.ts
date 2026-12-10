@@ -10,7 +10,7 @@ import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 import type { IRBlock } from "doc-ir";
 import { extractPdf, hangsFromMarker, isCentredPair, isDeliberateBreak, startsNewItem, type Line } from "./pdf";
 import { flattenPdfPages } from "./pdf-flat.test.support";
-import { bandedSplit } from "./pdf-bands";
+import { bandedSplit } from "../reading";
 import { createCentredContainerReader, continuesCentredLine, valueColumnStarts } from "../paragraphs";
 import { PAGE_SIZED_LIMITS } from "./pdf-page-caps.test.support";
 
