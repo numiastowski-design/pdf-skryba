@@ -3,6 +3,7 @@
  *  Not here: the borderless case, read from aligned columns (`./aligned-grid.ts`), the cells read from real
  *  intersections (`./intersection-cells.ts`), nor what a grid becomes (`extractor/pdf-table-render.ts`). */
 
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ClassifiedLine, TableGrid } from "doc-ir/internal";
 import {
   CLUSTER_TOLERANCE,
@@ -532,7 +533,7 @@ function isPileOfBands(
   rowBoundaries: readonly number[],
 ): boolean {
   if (rowBoundaries.length < MIN_BOUNDARIES + 1 || voters.some(isRule) || horizontals.some(isRule)) return false;
-  const bandHeight = Math.max(...voters.map((voter) => voter.thickness));
+  const bandHeight = computeMaximum(voters, (voter) => voter.thickness);
   const isBandRow = rowBoundaries
     .slice(1)
     .map((boundary, i) => rowBoundaries[i]! - boundary <= bandHeight + CLUSTER_TOLERANCE);
@@ -559,12 +560,15 @@ function growToNestedBorders(
 ): { extent: MergedLine; members: MergedLine[] } | undefined {
   if (vote === undefined || !vote.members.every(isRule) || !holdsARow(vote, horizontals)) return vote;
   let grown = vote;
+  const taken = new Set(vote.members);
+  // Each round the extent grows longer by more than `CLUSTER_TOLERANCE` and takes `MIN_BOUNDARIES` lines more: the
+  // rounds are fewer than the voters.
   for (;;) {
     const { extent, members } = grown;
     const enclosing = voters.filter(
       (line) =>
         isRule(line) &&
-        !members.includes(line) &&
+        !taken.has(line) &&
         (Math.abs(line.low - extent.low) <= CLUSTER_TOLERANCE ||
           Math.abs(line.high - extent.high) <= CLUSTER_TOLERANCE) &&
         line.low <= extent.low + CLUSTER_TOLERANCE &&
@@ -575,12 +579,13 @@ function growToNestedBorders(
     if (group === undefined || group.members.length < MIN_BOUNDARIES) return grown;
     // Enclosing in x as well: a member left of every current one and a member right of every current one. Bars of a
     // chart share the axis and the tall contain the short in y, but stand beside them (06 p89, p90, p100, p101).
-    const left = Math.min(...members.map((member) => member.at));
-    const right = Math.max(...members.map((member) => member.at));
+    const left = computeMinimum(members, (member) => member.at);
+    const right = computeMaximum(members, (member) => member.at);
     const isAround =
       group.members.some((member) => member.at < left - CLUSTER_TOLERANCE) &&
       group.members.some((member) => member.at > right + CLUSTER_TOLERANCE);
     if (!isAround) return grown;
+    for (const member of group.members) taken.add(member);
     grown = { extent: group.extent, members: [...members, ...group.members] };
   }
 }
@@ -591,8 +596,8 @@ function growToNestedBorders(
  * across them); the ticks under a chart's axis, 3.2 pt long, do not, and grew into the chart's frame (06 p79, p90).
  */
 function holdsARow(vote: { extent: MergedLine; members: MergedLine[] }, horizontals: readonly MergedLine[]): boolean {
-  const left = Math.min(...vote.members.map((member) => member.at));
-  const right = Math.max(...vote.members.map((member) => member.at));
+  const left = computeMinimum(vote.members, (member) => member.at);
+  const right = computeMaximum(vote.members, (member) => member.at);
   const across = horizontals.filter(
     (horizontal) =>
       horizontal.at >= vote.extent.low - CLUSTER_TOLERANCE &&

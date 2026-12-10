@@ -20,7 +20,9 @@
  * frame holds a chart's ink (`./vector-figures.ts`), not on 06 p88 (horizontal bars).
  * Pure: no PDF, no IR.
  */
-import { CELL_HEIGHT_EM, holdsChartInk } from "./figure-frames";
+import { computeMaximum, computeMinimum } from "../lib/extent";
+import { itemsBetween } from "../lib/sorted-window";
+import { CELL_HEIGHT_EM, chartInkOver } from "./figure-frames";
 import type { Box, FigureMark } from "./vector-figures";
 
 /** A text run as the label rule reads it. */
@@ -41,6 +43,7 @@ const PROSE_PITCH_EM = 1.6;
 const BACKGROUND_SHARE = 0.25;
 
 const wordsOf = (run: LabelRun): number => run.text.trim().split(/\s+/u).length;
+/** The run's centre: its middle across, and 0.28 of its size above its baseline (`figureLabels` windows on it too). */
 const centreIn = (run: LabelRun, box: Box): boolean => {
   const x = run.x + run.width / 2;
   const y = run.y + 0.28 * run.fontSize;
@@ -56,15 +59,15 @@ function fillBoxesOf(marks: readonly FigureMark[], page: { width: number; height
     if (shapes.length === 0) boxes.push({ xMin: mark.xMin, xMax: mark.xMax, yMin: mark.yMin, yMax: mark.yMax });
     for (const shape of shapes)
       boxes.push({
-        xMin: Math.min(...shape.map((point) => point.x)),
-        xMax: Math.max(...shape.map((point) => point.x)),
-        yMin: Math.min(...shape.map((point) => point.y)),
-        yMax: Math.max(...shape.map((point) => point.y)),
+        xMin: computeMinimum(shape, (point) => point.x),
+        xMax: computeMaximum(shape, (point) => point.x),
+        yMin: computeMinimum(shape, (point) => point.y),
+        yMax: computeMaximum(shape, (point) => point.y),
       });
   }
-  return boxes.filter(
-    (box) => (box.xMax - box.xMin) * (box.yMax - box.yMin) < BACKGROUND_SHARE * page.width * page.height,
-  );
+  return boxes
+    .filter((box) => (box.xMax - box.xMin) * (box.yMax - box.yMin) < BACKGROUND_SHARE * page.width * page.height)
+    .sort((a, b) => a.yMin - b.yMin);
 }
 
 /** The runs of a page that read as a figure's labels. `tables`: the outer boxes of the tables the page's detector built. */
@@ -74,10 +77,17 @@ export function figureLabels<R extends LabelRun>(
   tables: readonly Box[],
   page: { width: number; height: number },
 ): Set<R> {
+  // Each run looks at its neighbours only: the prose lines and the cells sorted by height (review of 10/12/2026).
   const fills = fillBoxesOf(marks, page);
-  const prose = runs.filter((run) => wordsOf(run) >= PROSE_WORDS);
+  const prose = runs.filter((run) => wordsOf(run) >= PROSE_WORDS).sort((a, b) => a.y - b.y);
+  const hasChartInk = chartInkOver(marks);
   const isInProse = (run: R): boolean =>
-    prose.some(
+    itemsBetween(
+      prose,
+      run.y - PROSE_PITCH_EM * run.fontSize,
+      run.y + PROSE_PITCH_EM * run.fontSize,
+      (other) => other.y,
+    ).some(
       (other) =>
         other !== run &&
         Math.abs(other.fontSize - run.fontSize) < 0.5 &&
@@ -88,8 +98,10 @@ export function figureLabels<R extends LabelRun>(
   const labels = new Set<R>();
   for (const run of runs) {
     if (run.isRotated || run.text.trim() === "" || wordsOf(run) >= PROSE_WORDS || isInProse(run)) continue;
-    if (fills.some((fill) => fill.yMax - fill.yMin <= CELL_HEIGHT_EM * run.fontSize && centreIn(run, fill))) continue;
-    if (tables.some((table) => centreIn(run, table) && !holdsChartInk(table, marks, run.fontSize))) continue;
+    const centreY = run.y + 0.28 * run.fontSize;
+    const cells = itemsBetween(fills, centreY - CELL_HEIGHT_EM * run.fontSize, centreY, (fill) => fill.yMin);
+    if (cells.some((fill) => fill.yMax - fill.yMin <= CELL_HEIGHT_EM * run.fontSize && centreIn(run, fill))) continue;
+    if (tables.some((table) => centreIn(run, table) && !hasChartInk(table, run.fontSize))) continue;
     labels.add(run);
   }
   return labels;

@@ -17,14 +17,20 @@
  * Not here: the vector grid (`./vector-grid.ts`), the merges (`./merged-cells.ts`, which reads a white row as unpainted).
  * Pure: fills and fragments in, grids out.
  */
+import { computeMaximum } from "../lib/extent";
 import type { Fragment, TableGrid } from "./geometry";
 import type { PaintedBox } from "./hidden-repaints";
+import { itemsBetween } from "../lib/sorted-window";
 import { SAME_LINE_PT, SAME_POSITION_PT } from "./tolerances";
 
 /** A white row is at most this many times as tall as the tallest grey row of its stack. Starting value to calibrate,
  *  between real white rows (1.0 times on 16 p5, 1.16 on osfi p10: one row each, like the grey ones) and a gap holding a
  *  dozen rows between two shaded lines (2.7 times on 05 p7, whose table the alignment reading had found). */
 const WHITE_ROW_MAX_RATIO = 1.5;
+
+/** Bound against a hostile page: past this many fills, the page abstains (30 000 specks of a vector plan would compare
+ *  every pair of bands). Starting value: a page of real banded tables paints a few hundred fills. */
+export const MAX_BAND_FILLS = 5000;
 
 interface Band {
   top: number;
@@ -53,9 +59,13 @@ function bandsOf(fills: readonly PaintedBox[]): Band[] {
   const used = new Set<PaintedBox>();
   for (const first of sorted) {
     if (used.has(first)) continue;
-    const sameHeight = sorted.filter(
-      (fill) => near(fill.yMax, first.yMax, SAME_LINE_PT) && near(fill.yMin, first.yMin, SAME_LINE_PT),
-    );
+    // The fills whose top is near this one's are contiguous in `sorted` (tops falling): a window, in the same order.
+    const sameHeight = itemsBetween(
+      sorted,
+      -(first.yMax + SAME_LINE_PT),
+      -(first.yMax - SAME_LINE_PT),
+      (fill) => -fill.yMax,
+    ).filter((fill) => near(fill.yMin, first.yMin, SAME_LINE_PT));
     // Chain from the leftmost: each next fill starts where the previous one ends.
     const chain = [sameHeight[0]!];
     for (const fill of sameHeight.slice(1)) {
@@ -129,6 +139,7 @@ export interface BandedTable {
 /** The banded tables of a page: each stack of bands, with one white row at least, whose text agrees. A stack with no
  *  white row is a table shaded all over, which the vector grid already reads. */
 export function findBandedTables(fills: readonly PaintedBox[], fragments: readonly Fragment[]): BandedTable[] {
+  if (fills.length > MAX_BAND_FILLS) return [];
   const bands = bandsOf(fills).sort((a, b) => b.top - a.top);
   const tables: BandedTable[] = [];
   let at = 0;
@@ -147,7 +158,7 @@ export function findBandedTables(fills: readonly PaintedBox[], fragments: readon
       const below = stack[index]!.top;
       if (above - below > SAME_LINE_PT) whiteRows.push([above, below]);
     }
-    const tallest = Math.max(...stack.map((band) => band.top - band.bottom));
+    const tallest = computeMaximum(stack, (band) => band.top - band.bottom);
     if (whiteRows.length === 0 || whiteRows.some(([above, below]) => above - below > tallest * WHITE_ROW_MAX_RATIO))
       continue;
     const rows: number[] = [];

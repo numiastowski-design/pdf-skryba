@@ -52,6 +52,8 @@
  *  Decides: the cuts, the rows, where the table starts. NOT here: the zones (`extractor/pdf-zone-tree.ts`), the reading.
  *  PURE: no I/O, no clock, no randomness. */
 
+import { computeMaximum, computeMinimum } from "../lib/extent";
+import { firstIndexAtLeast } from "../lib/sorted-window";
 import { MIN_WIDTH_EM } from "./column-whites";
 import type { ColumnText } from "./page-columns";
 
@@ -263,8 +265,8 @@ function bandOf(lines: readonly Line[], separators: readonly number[]): Band {
     }
   }
   return {
-    top: Math.max(...lines.map((line) => line.top)),
-    bottom: Math.min(...lines.map((line) => line.bottom)),
+    top: computeMaximum(lines, (line) => line.top),
+    bottom: computeMinimum(lines, (line) => line.bottom),
     columns,
     hasTwoLines,
   };
@@ -312,7 +314,10 @@ function withLoneRows(
 ): { starts: number[]; lone: number[] } {
   // The first column holding text: a stretch left of every line (a title set a little to the left) may make an empty
   // column 0 (report 55 p26).
-  const firstColumn = Math.min(...bands.flatMap((band) => [...band.columns]));
+  const firstColumn = computeMinimum(
+    bands.flatMap((band) => [...band.columns]),
+    (value) => value,
+  );
   const isFirstColumnOnly = (band: Band): boolean => band.columns.size === 1 && band.columns.has(firstColumn);
   const opened = new Set(starts);
   for (let index = starts[0]! + 1; index < bands.length; index += 1)
@@ -375,7 +380,7 @@ function isWrappedBefore(above: readonly Line[], under: readonly Line[], nextCol
   const label = above.flatMap((line) => line.texts);
   const next = under.flatMap((line) => line.texts).reduce((a, b) => (b.xMin < a.xMin ? b : a));
   if (!label.every(firstColumn) || !firstColumn(next)) return false;
-  return Math.max(...label.map((text) => text.xMax)) + firstWordWidth(next) > nextColumn;
+  return computeMaximum(label, (text) => text.xMax) + firstWordWidth(next) > nextColumn;
 }
 
 /** The rows of a table with rules (rule 7), from its first row; undefined when the rule does not apply. */
@@ -384,21 +389,31 @@ function ruledRowStarts(
   ruled: Ruled,
   first: number,
 ): { starts: number[]; lone: number[] } | undefined {
-  const firstColumn = Math.min(...bands.flatMap((band) => [...band.columns]));
+  const firstColumn = computeMinimum(
+    bands.flatMap((band) => [...band.columns]),
+    (value) => value,
+  );
   const figures = ruled.grouped.map((lines, index) => index >= first && isFigureBand(lines, ruled, firstColumn));
-  const baseline = (index: number): number => Math.min(...ruled.grouped[index]!.map((line) => line.baseline));
-  const stretch = (index: number): number => ruled.rules.filter((rule) => rule > baseline(index)).length;
+  const baseline = (index: number): number => computeMinimum(ruled.grouped[index]!, (line) => line.baseline);
+  // The rules above each band, counted once through the sorted rules.
+  const sortedRules = [...ruled.rules].sort((a, b) => a - b);
+  const stretches = ruled.grouped.map((_, index) => {
+    let below = firstIndexAtLeast(sortedRules, baseline(index), (rule) => rule);
+    while (sortedRules[below] === baseline(index)) below += 1;
+    return sortedRules.length - below;
+  });
+  const stretch = (index: number): number => stretches[index]!;
   const last = bands.length - 1;
   const isRuled = ruled.rules.some((rule) => rule < baseline(first) && rule > baseline(last));
   if (!isRuled || figures.filter(Boolean).length < MIN_FIGURE_LINES) return undefined;
   const starts: number[] = [];
   // Where the text right of the first column starts.
-  const nextColumn = Math.min(
-    ...ruled.grouped
+  const nextColumn = computeMinimum(
+    ruled.grouped
       .slice(first)
       .flatMap((lines) => lines.flatMap((line) => line.texts))
-      .filter((text) => columnOf(ruled.separators, text) !== firstColumn)
-      .map((text) => text.xMin),
+      .filter((text) => columnOf(ruled.separators, text) !== firstColumn),
+    (text) => text.xMin,
   );
   for (let index = first; index <= last; index += 1) {
     if (bands[index]!.hasTwoLines) return undefined;
@@ -475,6 +490,11 @@ function keptSeparators(
   return columns.slice(1).map((column) => separators[column.members[0]! - 1]!);
 }
 
+/** Bound against a hostile page: past this many column gaps, no table (each gap is tested against every text, and
+ *  0.25-pt text makes a gap of every space: review of 10/12/2026). Starting value: the widest real table seen holds
+ *  about twenty columns. */
+export const MAX_SEPARATORS = 64;
+
 /** The table some texts stand in, read by their coordinates; undefined when they are no table. `rules`: the heights of
  *  the lines the PDF draws across the whole text (rule 7). */
 export function coordinateTable(
@@ -485,7 +505,9 @@ export function coordinateTable(
   const lines = linesOf(texts);
   const sizes = texts.map((text) => text.fontSize).sort((a, b) => a - b);
   const emPt = sizes[sizes.length >> 1]!;
-  const separators = separatorsOf(lines, emPt).filter((separator) => isBeyondWordSpaces(lines, separator));
+  const gaps = separatorsOf(lines, emPt);
+  if (gaps.length > MAX_SEPARATORS) return undefined;
+  const separators = gaps.filter((separator) => isBeyondWordSpaces(lines, separator));
   if (separators.length === 0) return undefined;
   const grouped = bandsOf(lines);
   const bands = grouped.map((band) => bandOf(band, separators));

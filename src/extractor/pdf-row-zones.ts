@@ -57,6 +57,7 @@ import {
   rowsMeet,
   SAME_ROW_PT,
 } from "./pdf-page-columns";
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import { isContentsColumn } from "./pdf-contents-rows";
 import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
 import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../layout/coordinate-table";
@@ -86,13 +87,17 @@ function isProseZone(cuts: readonly number[], runs: readonly Run[]): boolean {
 /** Whether the last column of a zone may be the page numbers of a contents list (`./pdf-contents-rows.ts`, which
  *  gives each entry its row): such a zone is left to it. */
 function isContentsZone(cuts: readonly number[], runs: readonly Run[]): boolean {
-  const last = Math.max(...cuts);
+  const last = computeMaximum(cuts, (cut) => cut);
   const lines = new Map<number, Run[]>();
   const facing = new Set<number>();
   for (const run of runs) {
     const key = Math.round(run.y / SAME_ROW_PT);
     if (run.x + run.width / 2 < last) facing.add(key);
-    else lines.set(key, [...(lines.get(key) ?? []), run]);
+    else {
+      const line = lines.get(key);
+      if (line === undefined) lines.set(key, [run]);
+      else line.push(run);
+    }
   }
   const sorted = [...lines.entries()].sort((a, b) => b[0] - a[0]);
   return isContentsColumn(
@@ -203,8 +208,8 @@ const RULE_REACH_PT = 1;
 /** The heights of the rules across the whole of some runs, inside a zone (rule 3 ter). */
 function rulesAcross(marks: readonly VisibleMark[], zone: DeclaredZone, within: readonly Run[]): number[] {
   if (within.length === 0) return [];
-  const left = Math.min(...within.map((run) => run.x));
-  const right = Math.max(...within.map((run) => run.x + run.width));
+  const left = computeMinimum(within, (run) => run.x);
+  const right = computeMaximum(within, (run) => run.x + run.width);
   return rulesWithin(marks, zone)
     .filter((rule) => rule.from <= left + RULE_REACH_PT && rule.to >= right - RULE_REACH_PT)
     .map((rule) => rule.y);
@@ -221,14 +226,18 @@ function closingRule(
   marks: readonly VisibleMark[],
 ): number | undefined {
   if (within.length === 0 || zone.steps !== undefined || zone.inner !== undefined) return undefined;
-  const left = Math.min(...within.map((run) => run.x));
-  const right = Math.max(...within.map((run) => run.x + run.width));
+  const left = computeMinimum(within, (run) => run.x);
+  const right = computeMaximum(within, (run) => run.x + run.width);
   const across = rulesWithin(marks, zone).filter((rule) => rule.from <= left && rule.to >= right);
   const lowest = across[0]?.y;
   if (lowest === undefined || !within.some((run) => run.y > lowest)) return undefined;
   const under = within.filter((run) => run.y < lowest);
   const baselines = under.map((run) => run.y);
-  if (under.length === 0 || Math.max(...baselines) - Math.min(...baselines) > ROW_AGREEMENT_PT) return undefined;
+  if (
+    under.length === 0 ||
+    computeMaximum(baselines, (y) => y) - computeMinimum(baselines, (y) => y) > ROW_AGREEMENT_PT
+  )
+    return undefined;
   const isAway = under.every((run) => lowest - (run.y + ASCENT_EM * run.fontSize) >= RULE_CLEARANCE_EM * run.fontSize);
   return isAway ? lowest : undefined;
 }

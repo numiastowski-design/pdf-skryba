@@ -295,3 +295,14 @@ describe("coordinateTable: in a table with rules, a line of figures opens a row,
     expect(table.splits.some((split) => split < 119.3 && split > 107.78)).toBe(true);
   });
 });
+
+describe("coordinateTable: bounded against a hostile page (review 10/12/2026)", () => {
+  it("past MAX_SEPARATORS column gaps, reads no table", async () => {
+    const { MAX_SEPARATORS } = await import("./coordinate-table");
+    // Twenty rows of 70 figures, 30 pt apart: a grid too wide to be a table.
+    const texts = Array.from({ length: 20 * 70 }, (_, i) => text((i % 70) * 30, 700 - Math.floor(i / 70) * 14, 12));
+    expect(MAX_SEPARATORS).toBeLessThan(69);
+    // Failure value: a table of 70 columns.
+    expect(coordinateTable(texts)).toBeUndefined();
+  });
+});

@@ -75,3 +75,32 @@ describe("foldGridRowEdges", () => {
     expect(foldGridRowEdges({ ...grid, rowBoundaries: [795.6, 785.5] }, [], top).rowBoundaries).toEqual([795.6, 785.5]);
   });
 });
+
+describe("shading edges: bounded against a hostile page (review 10/12/2026)", () => {
+  it("folds 5 000 boundaries among 50 000 word centres and 5 000 rules in a few milliseconds", () => {
+    const boundaries = Array.from({ length: 5000 }, (_, i) => i * 10);
+    const centres = Array.from({ length: 50_000 }, (_, i) => 100_000 + i);
+    const rules = Array.from({ length: 5000 }, (_, i) => i * 10 + 3);
+    const started = performance.now();
+    const folded = foldShadingEdges(boundaries, centres, rules);
+    // Failure value: every boundary against every centre, 250 million tests.
+    expect(performance.now() - started).toBeLessThan(80);
+    expect(folded).toHaveLength(5000);
+  });
+
+  it("drops row edges of a grid of 3 000 rows among 30 000 words in a few milliseconds", () => {
+    const grid = { rowBoundaries: Array.from({ length: 3000 }, (_, i) => 30_000 - i * 10), colBoundaries: [0, 100] };
+    const words = Array.from({ length: 30_000 }, (_, i) => ({ text: "w", x: 10, y: 50_000 + i, width: 5, height: 10 }));
+    const lines = Array.from({ length: 3000 }, (_, i) => ({
+      orientation: "horizontal" as const,
+      y: 30_000 - i * 10 + 5,
+      xMin: 0,
+      xMax: 100,
+      thickness: 0.5,
+    }));
+    const started = performance.now();
+    foldGridRowEdges(grid, lines, words);
+    // Failure value: every row against every line and word, 99 million tests.
+    expect(performance.now() - started).toBeLessThan(300);
+  });
+});

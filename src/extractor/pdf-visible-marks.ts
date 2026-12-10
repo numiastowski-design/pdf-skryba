@@ -36,10 +36,15 @@ export interface VisibleMark extends MarkBox {
   isCurved?: true;
 }
 
-/** Past this many points, a fill keeps no shapes (and no figure is drawn from it): a bound on what one document holds,
- *  the size of the figure caps of the design (2 000 paths, 20 000 points per figure). Starting value to calibrate: the
- *  chart fills seen hold 5 to 40 points. */
+/** Past this many points, a fill keeps no shapes (and no figure is drawn from it): a bound on ONE fill. Starting value to
+ *  calibrate: the chart fills seen hold 5 to 40 points. What a page and a document hold is bounded apart
+ *  (`MAX_PAGE_SHAPE_POINTS`, `markWeight`). */
 const MAX_SHAPE_POINTS = 400;
+
+/** Past this many fill points on one page, the next fills keep their box but no shapes, so no figure is drawn from them
+ *  (review of 10/12/2026: 20 000 fills of 400 points each held 8 million points on one page). Two figures at the design's
+ *  cap of 20 000 points each. Starting value to calibrate. */
+export const MAX_PAGE_SHAPE_POINTS = 40_000;
 
 /** Tolerance, in points, between a path's box and the box of its decoded points before a curve is said lost: rounding
  *  in a producer's `minMax`. Starting value to calibrate. */
@@ -52,6 +57,49 @@ const BACKGROUND_SHARE = 0.8;
 /** Bound against a hostile page: past this many marks, a page's marks are dropped and the page flagged (`walkPage`). The
  *  same bound as `layout/page-columns.ts#MAX_COLUMN_OBSTACLES`: past it the page has no column anyway. */
 export const MAX_VISIBLE_MARKS = 20_000;
+
+/** The marks a page walk collects. `marks` is undefined when not collected or past the cap (`overflow`). */
+export interface MarkCollector {
+  visible: VisibleMark[] | undefined;
+  visibleOverflow: boolean;
+  shapePoints: number;
+}
+
+const pointsOf = (mark: VisibleMark): number => {
+  let points = 0;
+  for (const shape of mark.shapes ?? []) points += shape.length;
+  return points;
+};
+
+/** What a page's marks weigh in memory: one per mark, plus one per fill point. The document's bound is on this weight
+ *  (`pdf-table-detector.ts#MAX_DOCUMENT_VISIBLE_WEIGHT`). */
+export function markWeight(marks: readonly VisibleMark[]): number {
+  let weight = marks.length;
+  for (const mark of marks) weight += pointsOf(mark);
+  return weight;
+}
+
+/** Adds marks under the caps: past `MAX_VISIBLE_MARKS` the page's marks are dropped and the page flagged, never kept
+ *  truncated (a truncated list would show whites that are not there); past `MAX_PAGE_SHAPE_POINTS` a fill loses its
+ *  shapes. */
+export function addMarks(collector: MarkCollector, marks: readonly VisibleMark[]): void {
+  if (collector.visible === undefined) return;
+  if (collector.visible.length + marks.length > MAX_VISIBLE_MARKS) {
+    collector.visible = undefined;
+    collector.visibleOverflow = true;
+    return;
+  }
+  for (const mark of marks) {
+    const points = pointsOf(mark);
+    if (collector.shapePoints + points > MAX_PAGE_SHAPE_POINTS) {
+      const { shapes: _dropped, ...box } = mark;
+      collector.visible.push(box);
+    } else {
+      collector.shapePoints += points;
+      collector.visible.push(mark);
+    }
+  }
+}
 
 const FILLS = /fill|Fill/u;
 const STROKES = /stroke|Stroke/u;

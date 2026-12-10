@@ -75,3 +75,40 @@ describe("figureLabels", () => {
     expect(labelsOf([{ ...run("Axis", 100, 300), isRotated: true }])).toEqual([]);
   });
 });
+
+describe("figureLabels: bounded against a hostile page (review 10/12/2026)", () => {
+  it("reads 3 000 runs in a table of 3 000 strokes, beside 3 000 prose lines and 3 000 cells, in a few milliseconds", () => {
+    const short = Array.from({ length: 3000 }, (_, i) => run(`v${i}`, 100, i * 0.25, 9));
+    const prose = Array.from({ length: 3000 }, (_, i) =>
+      run("one two three four five six seven eight nine ten eleven twelve", 400, 2000 + i * 20, 11, 100),
+    );
+    const strokes: FigureMark[] = Array.from({ length: 3000 }, (_, i) => ({
+      kind: "stroke",
+      xMin: 90,
+      xMax: 200,
+      yMin: i * 0.25,
+      yMax: i * 0.25,
+      line: { x1: 90, y1: i * 0.25, x2: 200, y2: i * 0.25 },
+    }));
+    const cells: FigureMark[] = Array.from({ length: 3000 }, (_, i) => ({
+      kind: "fill",
+      xMin: 500,
+      xMax: 510,
+      yMin: 3000 + i * 30,
+      yMax: 3010 + i * 30,
+    }));
+    const started = performance.now();
+    const labels = figureLabels(
+      [...short, ...prose],
+      [...strokes, ...cells],
+      [{ xMin: 80, xMax: 300, yMin: -1, yMax: 800 }],
+      {
+        width: 612,
+        height: 100_000,
+      },
+    );
+    expect(performance.now() - started).toBeLessThan(150);
+    // Failure value: the short runs taken for labels (the table holds no chart ink).
+    expect(labels.size).toBe(0);
+  });
+});

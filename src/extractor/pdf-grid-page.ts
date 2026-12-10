@@ -4,6 +4,7 @@
  *  NOT here: the other conditions of a page going this way (`./pdf-page-stages.ts#gridPage`), the paragraphs themselves
  *  (`./pdf-paragraphs.ts`). */
 
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";
 import { gridSections } from "./pdf-grid-rows";
 import { groupItemsIntoLines } from "./pdf-lines";
@@ -22,8 +23,8 @@ const LABEL_COLUMN_SHARE = 0.25;
 function textEdges(items: readonly PositionedItem[]): { left: number; right: number } {
   const written = items.filter((item) => item.isRotated !== true && item.text.trim() !== "");
   return {
-    left: Math.min(...written.map((item) => item.x)),
-    right: Math.max(...written.map((item) => item.x + item.width)),
+    left: computeMinimum(written, (item) => item.x),
+    right: computeMaximum(written, (item) => item.x + item.width),
   };
 }
 

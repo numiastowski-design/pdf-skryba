@@ -414,3 +414,19 @@ describe("rowPlaceOf: where a row of bands stands in its zone of rows", () => {
     });
   });
 });
+
+describe("tableZones: bounded against a hostile page (review 10/12/2026)", () => {
+  it("reads 30 000 runs on one line of a zone in well under a second", () => {
+    const line = Array.from({ length: 30_000 }, (_, i) => run(200 + i * 0.01, 400, 5));
+    const started = performance.now();
+    tableZones([{ top: 420, bottom: 380, cuts: [150] }], pageOf(line));
+    // Failure value: each run copies its line again, 450 million copies.
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it("reads 200 000 runs of a zone without passing one argument per run", () => {
+    const runs = Array.from({ length: 200_000 }, (_, i) => run(10 + (i % 300), 380 + (i % 40), 5));
+    // Failure value: a RangeError from a spread of 200 000 arguments.
+    expect(() => tableZones([{ top: 420, bottom: 380, cuts: [150] }], pageOf(runs))).not.toThrow();
+  });
+});

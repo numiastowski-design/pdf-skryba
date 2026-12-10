@@ -65,9 +65,13 @@ import { detectMergedCells } from "../layout/merged-cells";
 import {
   imageMark,
   MAX_VISIBLE_MARKS,
+  MAX_PAGE_SHAPE_POINTS,
   cutToClip,
   narrowClip,
   paintedPathMarks,
+  addMarks,
+  markWeight,
+  type MarkCollector,
   segmentInClip,
   shadingMark,
   type MarkBox,
@@ -278,7 +282,7 @@ interface WalkState {
 }
 
 /** What one walk over a page's operators carries from one operator to the next, and what it collects. */
-interface PageWalker {
+interface PageWalker extends MarkCollector {
   stack: GraphicsStateStack<WalkState>;
   /** ⚠️ MARKED CONTENT HAS ITS OWN STACK, which is NOT the graphics state: `BDC`/`BMC`…`EMC` (ISO 32000-1 §14.6) nest
    *  independently of `q`/`Q`. So we push on the side, one boolean per level — "is this level an /Artifact?".
@@ -301,9 +305,6 @@ interface PageWalker {
    *  dropped at the end of the page, once every fill is known. */
   fillEdges: { fill: FilledRect; from: number; to: number }[];
   imageBoxes: ImageBox[];
-  /** Undefined when not collected or past the cap (`visibleOverflow`). */
-  visible: VisibleMark[] | undefined;
-  visibleOverflow: boolean;
   visibleTextOps: number;
   invisibleTextOps: number;
   maxImageCoverage: number;
@@ -452,18 +453,6 @@ function pathThickness(strokes: boolean, subpaths: PdfPathOperand["subpaths"], s
   return box === undefined ? 0 : Math.min(box.xMax - box.xMin, box.yMax - box.yMin);
 }
 
-/** Adds marks under the cap: past `MAX_VISIBLE_MARKS` the page's marks are dropped and the page flagged, never kept
- *  truncated (a truncated list would show whites that are not there). */
-function addMarks(walker: PageWalker, marks: readonly VisibleMark[]): void {
-  if (walker.visible === undefined) return;
-  if (walker.visible.length + marks.length > MAX_VISIBLE_MARKS) {
-    walker.visible = undefined;
-    walker.visibleOverflow = true;
-    return;
-  }
-  for (const mark of marks) walker.visible.push(mark);
-}
-
 /** How far inside the sheet's edges a fill may stop and still be the page's background. Starting value to calibrate: the
  *  page backgrounds seen (Canva booklet, fixture 26) cover the sheet exactly; the closest real panel measured, a coloured
  *  cover page (NSERC plan p5), leaves margins of tens of points. */
@@ -596,6 +585,7 @@ export function walkPage(
     imageBoxes: [],
     visible: options.collectVisible === true ? [] : undefined,
     visibleOverflow: false,
+    shapePoints: 0,
     visibleTextOps: 0,
     invisibleTextOps: 0,
     maxImageCoverage: 0,
@@ -708,9 +698,10 @@ export interface PdfPageSignals {
   visibleOverflowPages: Set<number>;
 }
 
-/** Bound on the visible marks one document keeps at once (`detectPdfPageSignals`, `keepVisibleMarks`): ten pages at the
- *  per-page cap. Starting value: the densest real document seen keeps far less (d55, 36 pages). */
-const MAX_DOCUMENT_VISIBLE_MARKS = 10 * MAX_VISIBLE_MARKS;
+/** Bound on what the visible marks of one document weigh at once (`markWeight`: one per mark, one per fill point;
+ *  `detectPdfPageSignals`, `keepVisibleMarks`): ten pages at the per-page caps. Starting value: the densest real document
+ *  seen keeps far less (d55, 36 pages). */
+const MAX_DOCUMENT_VISIBLE_WEIGHT = 10 * (MAX_VISIBLE_MARKS + MAX_PAGE_SHAPE_POINTS);
 
 /** The cut of a page read as two columns of prose: a gutter, no repeated second line rhythm (a table's), and prose on both
  *  sides. `secondRhythm` is a thunk so the rhythm is only measured once a gutter exists. */
@@ -908,7 +899,7 @@ export async function detectPdfPageSignals(
   const boxesByPage = new Map<number, CellRect[]>();
   const visibleByPage = new Map<number, VisibleMark[]>();
   const visibleOverflowPages = new Set<number>();
-  let keptMarks = 0;
+  let keptWeight = 0;
 
   const images: ImageSignals = {
     inlineImagesByPage,
@@ -965,10 +956,10 @@ export async function detectPdfPageSignals(
     if (filled.length > 0) filledByPage.set(pageIndex, filled);
     // A document-wide cap on the marks kept: past it, the next pages have no column (memory stays bounded however
     // many vector pages a document holds).
-    if (visible !== undefined && keptMarks + visible.length > MAX_DOCUMENT_VISIBLE_MARKS)
-      visibleOverflowPages.add(pageIndex);
+    const weight = visible === undefined ? 0 : markWeight(visible);
+    if (keptWeight + weight > MAX_DOCUMENT_VISIBLE_WEIGHT) visibleOverflowPages.add(pageIndex);
     else if (visible !== undefined && visible.length > 0) {
-      keptMarks += visible.length;
+      keptWeight += weight;
       visibleByPage.set(pageIndex, visible);
     }
     if (visibleOverflow) visibleOverflowPages.add(pageIndex);

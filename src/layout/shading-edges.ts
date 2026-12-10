@@ -12,6 +12,8 @@
  * `./merged-cells.ts` still recognises it (the cap that holds `./straddled-boundaries.ts` at 4 pt does not apply).
  * Pure: numbers in, numbers out.
  */
+import { computeMaximum, computeMinimum } from "../lib/extent";
+import { firstIndexAtLeast, itemsBetween } from "../lib/sorted-window";
 import type { ClassifiedLine, Fragment, TableGrid } from "./geometry";
 
 /** The widest sliver a shading strip leaves beside a rule. Starting value to calibrate: slivers of 5.2 to 6.6 pt (Word's
@@ -26,12 +28,18 @@ export function foldShadingEdges(
   fragmentCenters: readonly number[],
   rules: readonly number[],
 ): number[] {
+  // Sorted, so each boundary looks at its neighbours only (review of 10/12/2026).
+  const centres = [...fragmentCenters].sort((a, b) => a - b);
+  const sortedRules = [...rules].sort((a, b) => a - b);
+  const identity = (value: number): number => value;
+  const holdsIn = (sorted: readonly number[], low: number, high: number): boolean =>
+    (sorted[firstIndexAtLeast(sorted, low, identity)] ?? Number.POSITIVE_INFINITY) <= high;
   const isSliver = (i: number): boolean => {
     const low = boundaries[i]!;
     const high = boundaries[i + 1]!;
-    return high - low <= SHADING_SLIVER_MAX_PT && !fragmentCenters.some((centre) => centre >= low && centre <= high);
+    return high - low <= SHADING_SLIVER_MAX_PT && !holdsIn(centres, low, high);
   };
-  const onRule = (x: number): boolean => rules.some((rule) => Math.abs(rule - x) <= ON_RULE_PT);
+  const onRule = (x: number): boolean => holdsIn(sortedRules, x - ON_RULE_PT, x + ON_RULE_PT);
   const folded: number[] = [];
   let i = 0;
   while (i < boundaries.length) {
@@ -39,7 +47,7 @@ export function foldShadingEdges(
     while (end + 1 < boundaries.length && isSliver(end)) end += 1;
     const chain = boundaries.slice(i, end + 1);
     const ruled = chain.filter(onRule);
-    folded.push(...(chain.length > 1 && ruled.length === 1 ? ruled : chain));
+    for (const boundary of chain.length > 1 && ruled.length === 1 ? ruled : chain) folded.push(boundary);
     i = end + 1;
   }
   return folded;
@@ -89,24 +97,29 @@ export function foldGridRowEdges(
   fragments: readonly Fragment[],
 ): TableGrid {
   const rows = grid.rowBoundaries;
-  const left = Math.min(...grid.colBoundaries);
-  const right = Math.max(...grid.colBoundaries);
+  const left = computeMinimum(grid.colBoundaries, (value) => value);
+  const right = computeMaximum(grid.colBoundaries, (value) => value);
   const across = (xMin: number, xMax: number) => xMax > left && xMin < right;
+  // The thin rules and the words across the grid, sorted by height: each boundary looks at a window.
+  const thinRules = lines
+    .flatMap((line) =>
+      line.orientation === "horizontal" &&
+      (line.thickness ?? 0) <= RULE_MAX_THICKNESS_PT &&
+      across(line.xMin, line.xMax)
+        ? [line.y]
+        : [],
+    )
+    .sort((a, b) => a - b);
+  const words = fragments
+    .filter((fragment) => fragment.text.trim() !== "" && across(fragment.x, fragment.x + fragment.width))
+    .sort((a, b) => a.y - b.y);
+  const tallest = computeMaximum(words, (fragment) => fragment.height);
   const onRule = (boundary: number) =>
-    lines.some(
-      (line) =>
-        line.orientation === "horizontal" &&
-        (line.thickness ?? 0) <= RULE_MAX_THICKNESS_PT &&
-        Math.abs(line.y - boundary) <= ON_RULE_PT &&
-        across(line.xMin, line.xMax),
-    );
+    (thinRules[firstIndexAtLeast(thinRules, boundary - ON_RULE_PT, (y) => y)] ?? Number.POSITIVE_INFINITY) <=
+    boundary + ON_RULE_PT;
   const crossed = (boundary: number) =>
-    fragments.some(
-      (fragment) =>
-        fragment.text.trim() !== "" &&
-        across(fragment.x, fragment.x + fragment.width) &&
-        fragment.y < boundary &&
-        boundary < fragment.y + LETTER_SHARE * fragment.height,
+    itemsBetween(words, boundary - LETTER_SHARE * tallest, boundary, (fragment) => fragment.y).some(
+      (fragment) => fragment.y < boundary && boundary < fragment.y + LETTER_SHARE * fragment.height,
     );
   const kept = rows.filter(
     (boundary, at) => at === 0 || at === rows.length - 1 || onRule(boundary) || !crossed(boundary),

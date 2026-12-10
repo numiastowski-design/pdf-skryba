@@ -145,3 +145,21 @@ describe("findBandedTables: a white row holds one row, like the grey ones (doc 0
     expect(findBandedTables(fills, text)).toEqual([]);
   });
 });
+
+describe("findBandedTables: bounded against a hostile page (review 10/12/2026)", () => {
+  it("past MAX_BAND_FILLS fills, the page abstains instead of comparing every pair", async () => {
+    const { MAX_BAND_FILLS } = await import("./banded-table");
+    const specks = Array.from({ length: MAX_BAND_FILLS }, (_, i) => box(600 + (i % 50), 601 + (i % 50), i, i + 0.5));
+    // Failure value: the 16 p5 table, found among the specks.
+    expect(findBandedTables([...fills16, ...specks], text16)).toEqual([]);
+  });
+
+  it("finds the same bands among many fills of distinct heights in a few milliseconds", () => {
+    // 4 900 fills, each of its own height: compared pair by pair, 24 million tests.
+    const specks = Array.from({ length: 4900 }, (_, i) => box(600, 601, 300 + i * 3, 301 + i * 3));
+    const started = performance.now();
+    const tables = findBandedTables([...fills16, ...specks], text16);
+    expect(performance.now() - started).toBeLessThan(100);
+    expect(tables).toHaveLength(1);
+  });
+});

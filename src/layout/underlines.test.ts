@@ -83,3 +83,22 @@ describe("withoutUnderlines", () => {
     expect(withoutUnderlines([horizontal(392.69, 399.89, 420.22, 1.2), border], heading)).toEqual([border]);
   });
 });
+
+describe("withoutUnderlines: bounded against a hostile page (review 10/12/2026)", () => {
+  it("reads 4 000 lines under 4 000 words in a few milliseconds", () => {
+    // Each line is underlined by the word just above it, each at its own height: compared pair by pair, 32 million tests.
+    const lines = Array.from({ length: 4000 }, (_, i) => horizontal(10, 50, 100 + i * 20));
+    const words = Array.from({ length: 4000 }, (_, i) => text("word", 10, 40, 101 + i * 20));
+    const started = performance.now();
+    const kept = withoutUnderlines(lines, words);
+    expect(performance.now() - started).toBeLessThan(150);
+    expect(kept).toEqual([]);
+  });
+
+  it("past MAX_UNDERLINE_LINES lines, the page keeps every line", async () => {
+    const { MAX_UNDERLINE_LINES } = await import("./underlines");
+    const filler = Array.from({ length: MAX_UNDERLINE_LINES }, (_, i) => horizontal(600, 610, 1000 + i * 3));
+    // Failure value: the link's underline dropped.
+    expect(withoutUnderlines([horizontal(154.9, 506.7, 315.1), ...filler], link)).toHaveLength(MAX_UNDERLINE_LINES + 1);
+  });
+});

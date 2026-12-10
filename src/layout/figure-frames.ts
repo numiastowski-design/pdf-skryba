@@ -7,6 +7,7 @@
  * one filled or stroked path is not read here (none seen around a chart). A frame holds a chart only with a chart's ink
  * in it (`holdsChartInk`): a framed table with shaded cells holds none (05a p1). Pure: marks in, boxes out.
  */
+import { computeMaximum, computeMinimum } from "../lib/extent";
 
 /** A painted mark as the frames read it (structurally a `./vector-figures.ts#FigureMark`, declared here so the two files
  *  import nothing from each other). */
@@ -99,10 +100,10 @@ function subpathBoxes(mark: FrameMark): Box[] {
   const shapes = mark.shapes?.filter((shape) => shape.length > 0) ?? [];
   if (shapes.length === 0) return [{ xMin: mark.xMin, xMax: mark.xMax, yMin: mark.yMin, yMax: mark.yMax }];
   return shapes.map((shape) => ({
-    xMin: Math.min(...shape.map((point) => point.x)),
-    xMax: Math.max(...shape.map((point) => point.x)),
-    yMin: Math.min(...shape.map((point) => point.y)),
-    yMax: Math.max(...shape.map((point) => point.y)),
+    xMin: computeMinimum(shape, (point) => point.x),
+    xMax: computeMaximum(shape, (point) => point.x),
+    yMin: computeMinimum(shape, (point) => point.y),
+    yMax: computeMaximum(shape, (point) => point.y),
   }));
 }
 
@@ -122,4 +123,19 @@ export function holdsChartInk(box: Box, marks: readonly FrameMark[], textSize: n
       subpathBoxes(mark).some((fill) => fill.yMax - fill.yMin > CELL_HEIGHT_EM * textSize && inside(fill, box))
     );
   });
+}
+
+/** `holdsChartInk` over fixed marks, asked once per box and text size: a page's runs share few sizes, and each answer
+ *  reads every mark (review of 10/12/2026: thousands of runs each read thousands of marks). */
+export function chartInkOver(marks: readonly FrameMark[]): (box: Box, textSize: number) => boolean {
+  const answers = new Map<Box, Map<number, boolean>>();
+  return (box, textSize) => {
+    const bySize = answers.get(box) ?? new Map<number, boolean>();
+    answers.set(box, bySize);
+    const known = bySize.get(textSize);
+    if (known !== undefined) return known;
+    const answer = holdsChartInk(box, marks, textSize);
+    bySize.set(textSize, answer);
+    return answer;
+  };
 }

@@ -21,7 +21,9 @@
  * Abstentions (today's output stays): a run that is NOT a label inside the box and outside a chart's frame (real
  * content); a rotated run (its
  * angle is not known); a picture (a mixed drawing); a mark whose curve was lost, or a fill too large to keep its shapes
- * (`extractor/pdf-visible-marks.ts`); a box over `BACKGROUND_SHARE` of the page; past `MAX_REGION_MARKS` marks.
+ * (`extractor/pdf-visible-marks.ts`); a box over `BACKGROUND_SHARE` of the page; past `MAX_REGION_MARKS` marks, or
+ * `MAX_PAGE_PAIRS` compared on the page; a picture past `MAX_FIGURE_PATHS` paths or `MAX_FIGURE_POINTS` points; an ink
+ * group past `MAX_ARTIFACT_RUNS` labels.
  *
  * Missed on purpose, a written limit: a diagram drawn on the page without text; the misses of `./figure-labels.ts`; a
  * line chart whose point markers are curves (06 p38, the two lower charts: curves are not drawn again); a horizontal bar
@@ -29,7 +31,8 @@
  * Pure: no PDF, no IR. Drawn by `./figure-svg.ts`.
  */
 
-import { closedFrames, holdsChartInk } from "./figure-frames";
+import { itemsBetween } from "../lib/sorted-window";
+import { chartInkOver, closedFrames } from "./figure-frames";
 
 /** A text run as the figures read it. */
 export interface FigureRun {
@@ -106,9 +109,18 @@ interface Found {
 
 /** Above this share of the page, a box is the page itself. The same value as `pdf-visible-marks.ts#BACKGROUND_SHARE`. */
 const BACKGROUND_SHARE = 0.8;
-/** Bounds against a hostile page: past these, no figure on the page. */
+/** Bounds against a hostile page: past these, no figure on the page. `MAX_ARTIFACT_RUNS` bounds the labels of one ink
+ *  group too: past it, the group is no figure. */
 const MAX_REGION_MARKS = 2_000;
 const MAX_ARTIFACT_RUNS = 500;
+/** The design's caps on one figure's picture (review of 10/12/2026: nothing bounded its SVG): past them, the figure is
+ *  not drawn and its text stays. */
+const MAX_FIGURE_PATHS = 2_000;
+/** The pairs of marks one page may compare while grouping its candidates' ink (`groupsOf` compares every pair of a
+ *  region): one full region. Each candidate groups its region again, and twelve candidates under one band of 1 900 rules
+ *  took a second (review of 10/12/2026). Past it, no figure on the page. */
+const MAX_PAGE_PAIRS = MAX_REGION_MARKS * MAX_REGION_MARKS;
+export const MAX_FIGURE_POINTS = 20_000;
 
 const runBox = (run: FigureRun): Box => ({
   xMin: run.x,
@@ -156,7 +168,12 @@ function groupsOf<T>(items: readonly T[], boxOf: (item: T) => Box, gap: number):
     for (let b = a + 1; b < items.length; b += 1)
       if (near(boxOf(items[a]!), boxOf(items[b]!), gap)) parent[find(a)] = find(b);
   const groups = new Map<number, T[]>();
-  items.forEach((item, index) => groups.set(find(index), [...(groups.get(find(index)) ?? []), item]));
+  items.forEach((item, index) => {
+    const root = find(index);
+    const group = groups.get(root);
+    if (group === undefined) groups.set(root, [item]);
+    else group.push(item);
+  });
   return [...groups.values()];
 }
 
@@ -168,25 +185,58 @@ const isOblique = (mark: FigureMark): boolean =>
   Math.abs(mark.line.y2 - mark.line.y1) > OBLIQUE_PT;
 const wordCount = (run: FigureRun): number => run.text.trim().split(/\s+/u).length;
 
+/** The runs with their boxes, sorted by the boxes' foot, and the tallest box: each label search looks at a window. */
+interface PlacedRuns {
+  placed: { run: FigureRun; box: Box }[];
+  tallest: number;
+}
+
+function placeRuns(runs: readonly FigureRun[]): PlacedRuns {
+  const placed = runs.map((run) => ({ run, box: runBox(run) })).sort((a, b) => a.box.yMin - b.box.yMin);
+  let tallest = 0;
+  for (const { box } of placed) tallest = Math.max(tallest, box.yMax - box.yMin);
+  return { placed, tallest };
+}
+
+/** The labels of an ink group: the first run within `LABEL_PT` of its box, in the runs' order, then every run within
+ *  `GROW_PT` of what they make (a fixed point: the box only grows). `undefined` past `MAX_ARTIFACT_RUNS` labels. */
+function labelsOf(
+  runs: readonly FigureRun[],
+  placed: PlacedRuns,
+  ink: Box,
+): { labels: FigureRun[]; box: Box } | undefined {
+  const first = runs.find((run) => near(runBox(run), ink, LABEL_PT));
+  if (first === undefined) return { labels: [], box: ink };
+  const labels = new Set<FigureRun>([first]);
+  let box = union([ink, runBox(first)]);
+  for (let grown = true; grown;) {
+    grown = false;
+    const window = itemsBetween(
+      placed.placed,
+      box.yMin - GROW_PT - placed.tallest,
+      box.yMax + GROW_PT,
+      (entry) => entry.box.yMin,
+    );
+    for (const { run, box: placedBox } of window) {
+      if (labels.has(run) || !near(placedBox, box, GROW_PT)) continue;
+      labels.add(run);
+      if (labels.size > MAX_ARTIFACT_RUNS) return undefined;
+      box = union([box, placedBox]);
+      grown = true;
+    }
+  }
+  return { labels: [...labels], box };
+}
+
 /** The second reading: the boxes of the ink groups (with their labels) among `marks`. */
-function inkFigures(marks: readonly FigureMark[], runs: readonly FigureRun[]): Box[] {
+function inkFigures(marks: readonly FigureMark[], runs: readonly FigureRun[], placed: PlacedRuns): Box[] {
   const boxes: Box[] = [];
   for (const group of groupsOf(marks, (mark) => mark, TOUCH_PT)) {
     const solids = group.filter(isSolid).length;
     const obliques = group.filter(isOblique).length;
     if (solids < MIN_SOLID && obliques < MIN_OBLIQUE) continue;
-    let box = union(group);
-    const labels = new Set<FigureRun>();
-    for (let grown = true; grown;) {
-      grown = false;
-      for (const run of runs) {
-        if (labels.has(run) || !near(runBox(run), box, labels.size === 0 ? LABEL_PT : GROW_PT)) continue;
-        labels.add(run);
-        box = union([box, runBox(run)]);
-        grown = true;
-      }
-    }
-    if (![...labels].some((run) => wordCount(run) >= PROSE_WORDS)) boxes.push(box);
+    const grown = labelsOf(runs, placed, union(group));
+    if (grown !== undefined && !grown.labels.some((run) => wordCount(run) >= PROSE_WORDS)) boxes.push(grown.box);
   }
   return boxes;
 }
@@ -197,15 +247,14 @@ function refusal(
   runs: readonly FigureRun[],
   marks: readonly FigureMark[],
   page: Box,
+  hasChartInk: (box: Box, textSize: number) => boolean,
 ): string | undefined {
   if (area(box) > BACKGROUND_SHARE * area(page)) return "page";
   for (const run of runs) {
     if (!centreIn(runBox(run), box)) continue;
     // Inside a chart's own frame every text is the chart's (a title of twelve words, the labels of two charts in a table
     // whose gridlines our detector read: 06 p88, p38). A frame without a chart's ink is a table's (05a p1).
-    const isChartText = frames.some(
-      (frame) => centreIn(runBox(run), frame) && holdsChartInk(frame, marks, run.fontSize),
-    );
+    const isChartText = frames.some((frame) => centreIn(runBox(run), frame) && hasChartInk(frame, run.fontSize));
     if (!run.isLabel && !isChartText) return "content";
     if (run.isRotated) return "rotated";
   }
@@ -233,6 +282,8 @@ export function findVectorFigures<R extends FigureRun>(
   const drawable = marks.filter((mark) => mark.kind !== "image" && mark.xMax - mark.xMin <= 0.9 * page.width);
   const found: Found[] = [];
   const frames = closedFrames(drawable);
+  const placed = placeRuns(inked);
+  let pairs = 0;
   for (const group of groupsOf(declared, runBox, ART_GAP_PT)) {
     const text = union(group.map(runBox));
     const ink = drawable.filter((mark) => near(mark, text, INK_NEAR_PT));
@@ -240,7 +291,9 @@ export function findVectorFigures<R extends FigureRun>(
     const candidate = union([text, ...ink]);
     const region = drawable.filter((mark) => near(mark, candidate, TOUCH_PT));
     if (region.length > MAX_REGION_MARKS) continue;
-    const confirmed = inkFigures(region, inked).filter((box) => overlap(box, candidate) > 0);
+    pairs += region.length * region.length;
+    if (pairs > MAX_PAGE_PAIRS) return [];
+    const confirmed = inkFigures(region, inked, placed).filter((box) => overlap(box, candidate) > 0);
     const covered = confirmed.reduce((sum, box) => sum + overlap(box, candidate), 0);
     if (covered < CONCORD_SHARE * area(candidate)) continue;
     // A CLOSED FRAME the ink touches bounds the figure (`./figure-frames.ts`): the labels chained beyond it stay text.
@@ -256,11 +309,21 @@ export function findVectorFigures<R extends FigureRun>(
     box: union(entries.map((entry) => entry.box)),
     frames: entries.flatMap((entry) => entry.frames),
   }));
-  return merged
-    .filter((entry) => refusal(entry, inked, marks, pageBox) === undefined)
-    .map(({ box }) => ({
-      box,
-      runs: inked.filter((run) => centreIn(runBox(run), box)),
-      marks: drawable.filter((mark) => centreIn(mark, box)),
-    }));
+  const hasChartInk = chartInkOver(marks);
+  return merged.flatMap((entry) => {
+    if (refusal(entry, inked, marks, pageBox, hasChartInk) !== undefined) return [];
+    const drawn = drawable.filter((mark) => centreIn(mark, entry.box));
+    if (drawn.length > MAX_FIGURE_PATHS || pointsOf(drawn) > MAX_FIGURE_POINTS) return [];
+    return [{ box: entry.box, runs: inked.filter((run) => centreIn(runBox(run), entry.box)), marks: drawn }];
+  });
+}
+
+/** The points a figure's picture draws: each fill's subpath points, each stroke's two ends. */
+function pointsOf(marks: readonly FigureMark[]): number {
+  let points = 0;
+  for (const mark of marks) {
+    points += mark.line === undefined ? 0 : 2;
+    for (const shape of mark.shapes ?? []) points += shape.length;
+  }
+  return points;
 }

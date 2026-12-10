@@ -246,3 +246,17 @@ describe("walkPage: what a figure needs to be drawn again (08/12/2026)", () => {
     expect(marksOf([path("fill", 10, 20, 100, 50)])[0]?.isCurved).toBeUndefined();
   });
 });
+
+describe("walkPage: a bound on the fill points one page keeps (review 10/12/2026)", () => {
+  it("past MAX_PAGE_SHAPE_POINTS, a fill keeps its box but no shapes, so no figure is drawn from it", async () => {
+    const { MAX_PAGE_SHAPE_POINTS } = await import("./pdf-visible-marks");
+    // Each square holds 5 points: one fill more than the budget allows.
+    const count = Math.floor(MAX_PAGE_SHAPE_POINTS / 5) + 1;
+    const ops = [fillColour("#ff0000"), ...Array.from({ length: count }, (_, i) => path("fill", i % 500, 1, 1, 1))];
+    const visible = walkPage(ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];
+    // Failure value: every fill keeps its shapes (points without bound).
+    expect(visible).toHaveLength(count);
+    expect(visible[0]?.shapes).toBeDefined();
+    expect(visible[count - 1]?.shapes).toBeUndefined();
+  });
+});

@@ -3,6 +3,7 @@
  *  `essai-quadrillage-app`), carried over from the development tool `scripts/grid-to-storage.ts`.
  *  NOT here: which page is read this way (`./pdf-grid-page.ts`), nor the paragraphs of a cell (`./pdf-paragraphs.ts`). */
 
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import { readMarker } from "../layout/list";
 import type { PositionedItem } from "./pdf-model";
 
@@ -65,8 +66,8 @@ const startSquare = (piece: readonly PositionedItem[], square: number): number =
 const ROW_PT = 2;
 
 const extentOf = (line: readonly PositionedItem[]): { left: number; right: number } => ({
-  left: Math.min(...line.map((item) => item.x)),
-  right: Math.max(...line.map((item) => item.x + item.width)),
+  left: computeMinimum(line, (item) => item.x),
+  right: computeMaximum(line, (item) => item.x + item.width),
 });
 
 /** The lines, top first, with a line merged into the row before it when its baseline is within `ROW_PT` of that row's

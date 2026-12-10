@@ -14,6 +14,7 @@
  * Not here: the merges of the new row (`./merged-cells.ts` reads it as unpainted when the table's outer borders are drawn
  * elsewhere), nor the grid itself (`./vector-grid.ts`). Pure: a grid and fragments in, a grid out.
  */
+import { computeMaximum, computeMinimum } from "../lib/extent";
 import { groupFragmentsIntoVisualLines } from "./fragment-cells";
 import type { Fragment, TableGrid } from "./geometry";
 import { SAME_LINE_PT } from "./tolerances";
@@ -77,7 +78,7 @@ export function withHeaderRowAbove(
   );
   // Nearest line first.
   const lines = groupFragmentsIntoVisualLines(above).sort(
-    (a, b) => Math.min(...a.map((f) => f.y)) - Math.min(...b.map((f) => f.y)),
+    (a, b) => computeMinimum(a, (f) => f.y) - computeMinimum(b, (f) => f.y),
   );
   const filled = new Set<number>();
   let reach = top;
@@ -86,8 +87,8 @@ export function withHeaderRowAbove(
   let nextAbove: number | undefined;
   for (const line of lines) {
     const words = line.filter((fragment) => fragment.text.trim().length > 0);
-    const bottom = Math.min(...words.map((fragment) => fragment.y));
-    const height = Math.max(...words.map((fragment) => fragment.height));
+    const bottom = computeMinimum(words, (fragment) => fragment.y);
+    const height = computeMaximum(words, (fragment) => fragment.height);
     const columns = words.map((fragment) => columnHolding(fragment, colBoundaries));
     const isInColumns = columns.every((column) => column !== undefined);
     const isClose = bottom - reach <= (blockTop === undefined ? firstRowHeight : height);
@@ -97,7 +98,7 @@ export function withHeaderRowAbove(
     }
     for (const column of columns) filled.add(column);
     if (blockTop === undefined) blockBottom = bottom;
-    blockTop = Math.max(blockTop ?? bottom, ...words.map(topOf));
+    blockTop = Math.max(blockTop ?? bottom, computeMaximum(words, topOf));
     reach = blockTop;
   }
   if (blockTop === undefined || filled.size < colBoundaries.length - 1) return grid;

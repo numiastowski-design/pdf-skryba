@@ -185,3 +185,38 @@ describe("findVectorFigures", () => {
     expect(findVectorFigures(runs, marks, PAGE)).toHaveLength(1);
   });
 });
+
+describe("findVectorFigures: bounded against a hostile page (review 10/12/2026)", () => {
+  it("refuses a figure past MAX_FIGURE_POINTS points: its picture would weigh megabytes", async () => {
+    const { MAX_FIGURE_POINTS } = await import("./vector-figures");
+    const { runs, marks } = chart();
+    const heavy = (mark: FigureMark): FigureMark => ({
+      ...mark,
+      shapes: [
+        Array.from({ length: MAX_FIGURE_POINTS / 2 + 1 }, (_, i) => ({ x: mark.xMin, y: mark.yMin + i * 1e-4 })),
+      ],
+    });
+    // Failure value: the chart drawn, holding every point.
+    expect(findVectorFigures(runs, [heavy(marks[0]!), heavy(marks[1]!), marks[2]!], PAGE)).toEqual([]);
+  });
+
+  it("grows a chart's labels through 6 000 chained runs in a few milliseconds", () => {
+    const { runs, marks } = chart();
+    // A column of short runs 10 pt apart from the chart's foot down, listed farthest first: one label added per round.
+    const chain = Array.from({ length: 6000 }, (_, i) => run("x", 160, 280 - (6000 - i) * 10, { isLabel: false }));
+    const started = performance.now();
+    findVectorFigures([...runs, ...chain], marks, PAGE);
+    // Failure value: one label added per round over every run, 18 million tests, more than a second.
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
+  it("abstains on a page whose candidates would each group the same 1 900 marks again", () => {
+    // Twelve label groups 40 pt apart under one band of 1 900 rules: each candidate's region holds them all.
+    const labels = Array.from({ length: 12 }, (_, i) => run("v", 20 + i * 40, 290));
+    const rules = Array.from({ length: 1900 }, (_, i) => rule(10, 295 + i * 0.01, 500, 295 + i * 0.01));
+    const started = performance.now();
+    expect(findVectorFigures(labels, rules, PAGE)).toEqual([]);
+    // Failure value: twelve groupings of 1 900 marks, about a second.
+    expect(performance.now() - started).toBeLessThan(300);
+  });
+});
