@@ -7,7 +7,7 @@
   "extractor/pdf-ops-ours.ts": 541,
   "extractor/pdf-paragraphs.ts": 439,
   "extractor/pdf-source.ts": 701,
-  "extractor/pdf-table-detector.ts": 730,
+  "extractor/pdf-table-detector.ts": 703,
   "extractor/pdf.ts": 561,
   "layout/page-furniture.ts": 460
 }
