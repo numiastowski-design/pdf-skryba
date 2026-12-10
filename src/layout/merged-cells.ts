@@ -70,6 +70,22 @@ export function detectColumnSpans(lines: readonly ClassifiedLine[], grid: TableG
       return coveredLength / height >= MIN_BAND_COVERAGE;
     };
 
+    // AN UNPAINTED BAND IS NO EVIDENCE. A merge leaves a gap BETWEEN drawn borders; it never erases the table's outer
+    // border. When BOTH outer borders are drawn in other bands but not in this one, the band is simply not painted: the
+    // white row of a banded table, whose shaded neighbours give a fill edge at every boundary (07-gba p7: « model »,
+    // « GPT4 », « GPT4 », « Llama 3 » read as one cell spanning three). Such a band merges nothing. One missing side
+    // is no proof: a producer may leave the left border out along a column (10-pco p12, rows whose merges are right).
+    // A table with no outer border anywhere keeps reading its inner gaps.
+    const isDrawnElsewhere = (position: number): boolean =>
+      verticals.some(
+        (vertical) =>
+          Math.abs(vertical.x - position) <= SAME_POSITION_TOLERANCE && (vertical.yMax > top || vertical.yMin < bottom),
+      );
+    const outerBorders = [colBoundaries[0]!, colBoundaries[columnCount]!];
+    if (outerBorders.every((position) => isDrawnElsewhere(position) && !isSeparatorDrawn(position))) {
+      spans.push(Array.from({ length: columnCount }, () => 1));
+      continue;
+    }
     const rowSpans: number[] = [];
     let currentSpan = 1;
     for (let separator = 1; separator < columnCount; separator++) {

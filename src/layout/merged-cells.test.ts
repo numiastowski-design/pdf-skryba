@@ -224,3 +224,37 @@ describe("headerRowCount — la hauteur de l'en-tête se LIT dans la fusion", ()
     expect(countHeaderRows(map)).toBe(1);
   });
 });
+
+describe("detectColumnSpans: an unpainted band of a banded table (doc 07-gba p7)", () => {
+  // Word banded rows: the shaded rows give a fill edge at every column boundary, the white row in between gives none.
+  // The one rule of the table (after the first column) runs through all rows.
+  const cols = [72.0, 192.6, 323.6, 453.7, 540.1];
+  const banded: TableGrid = { rowBoundaries: [567.2, 542.0, 516.9, 449.8], colBoundaries: cols };
+  const fillEdges = (top: number, bottom: number): ClassifiedLine[] => cols.map((x) => separator(x, top, bottom));
+  const lines = [...fillEdges(567.2, 542.0), ...fillEdges(516.9, 449.8), separator(192.3, 567.2, 449.8)];
+
+  it("a band whose outer borders are drawn elsewhere but not in it merges nothing", () => {
+    expect(detectColumnSpans(lines, banded)[1]).toEqual([1, 1, 1, 1]);
+  });
+
+  it("a real gap between drawn outer borders is still a merge", () => {
+    const merged = [...fillEdges(567.2, 542.0), ...fillEdges(516.9, 449.8)];
+    merged.push(separator(72.0, 542.0, 516.9), separator(540.1, 542.0, 516.9), separator(192.6, 542.0, 516.9));
+    expect(detectColumnSpans(merged, banded)[1]).toEqual([1, 3]);
+  });
+
+  it("one outer border missing in the band is no proof: the gap still merges (doc 10-pco p12)", () => {
+    const merged = [...fillEdges(567.2, 542.0), ...fillEdges(516.9, 449.8)];
+    merged.push(separator(540.1, 542.0, 516.9), separator(192.6, 542.0, 516.9));
+    expect(detectColumnSpans(merged, banded)[1]).toEqual([1, 3]);
+  });
+
+  it("a table with no outer borders anywhere keeps reading its inner gaps", () => {
+    const open = [
+      ...[192.6, 323.6, 453.7].map((x) => separator(x, 567.2, 542.0)),
+      ...[192.6, 323.6, 453.7].map((x) => separator(x, 516.9, 449.8)),
+      separator(192.6, 542.0, 516.9),
+    ];
+    expect(detectColumnSpans(open, banded)[1]).toEqual([1, 3]);
+  });
+});
