@@ -3,8 +3,8 @@
 import type { Inline, IRBlock } from "doc-ir";
 import { describe, expect, it } from "vitest";
 
-import { recomposeCellText } from "../layout/cell-text";
-import type { Fragment } from "../layout/geometry";
+import { recomposeCellText } from "./cell-text";
+import type { Fragment } from "../../layout/geometry";
 import { cellTextBlocks } from "./pdf-cell-lists";
 
 const SPAN = { left: 148.1, right: 555.2 };

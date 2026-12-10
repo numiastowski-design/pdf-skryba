@@ -9,18 +9,18 @@
  *  table continued on the next page (tables are not joined across pages). */
 
 import type { Inline, IRBlock } from "doc-ir";
-import { measureCellPadding, recomposeCellText } from "../layout/cell-text";
+import { measureCellPadding, recomposeCellText } from "./cell-text";
 import type { Fragment, MergedCell, MergeMap, TableGrid } from "doc-ir/internal";
-import { assignFragmentsToCells } from "../tables/detect/fragment-cells";
-import { findDominantTextSize } from "../layout/text-size";
-import { computeImageFrontier as sharedImageFrontier } from "../layout/image-frontier";
-import { countHeaderRows } from "../tables/detect/merged-cells";
+import { assignFragmentsToCells } from "../detect/fragment-cells";
+import { findDominantTextSize } from "../../layout/text-size";
+import { computeImageFrontier as sharedImageFrontier } from "../../layout/image-frontier";
+import { countHeaderRows } from "../detect/merged-cells";
 import { joinCutUrlRows } from "./pdf-row-url-join";
-import type { GlyphFragment } from "./glyph-positions";
+import type { GlyphFragment } from "../../extractor/glyph-positions";
 import { gatherRotatedWords } from "./pdf-rotated-words";
 import { cellTextBlocks } from "./pdf-cell-lists";
 import { joinCellLines } from "./pdf-cell-paragraphs";
-import { fillBetween } from "./pdf-links";
+import { fillBetween } from "../../extractor/pdf-links";
 
 const SPACE = /\s/u;
 

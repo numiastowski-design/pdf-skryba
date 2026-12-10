@@ -15,7 +15,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { CellLine } from "../layout/cell-text";
+import type { CellLine } from "./cell-text";
 import { cellParagraphs, isNumberAlone, joinCellLines, wouldFabricateNumber } from "./pdf-cell-paragraphs";
 
 /** The cell's drawn right edge, which is the margin a break is judged against. */

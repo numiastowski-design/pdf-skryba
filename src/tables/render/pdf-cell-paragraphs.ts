@@ -36,12 +36,12 @@
  * PURE: no I/O, no clock, no randomness, and its input is never mutated.
  */
 
-import type { CellLine } from "../layout/cell-text";
-import { isCutAcrossLines } from "../layout/cut-word";
+import type { CellLine } from "./cell-text";
+import { isCutAcrossLines } from "../../layout/cut-word";
 import type { Fragment } from "doc-ir/internal";
-import { isDeliberateBreak, startsNewItem } from "./pdf-line-breaks";
-import type { Line } from "./pdf-model";
-import { PARAGRAPH_BREAK_GAP_RATIO } from "./pdf-paragraphs";
+import { isDeliberateBreak, startsNewItem } from "../../extractor/pdf-line-breaks";
+import type { Line } from "../../extractor/pdf-model";
+import { PARAGRAPH_BREAK_GAP_RATIO } from "../../extractor/pdf-paragraphs";
 
 /**
  * A PIECE THAT IS ONLY A NUMBER — a grade, an amount, a percentage, a count.

@@ -12,11 +12,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { extractPdf } from "../extractor/pdf";
+import { extractPdf } from "../../extractor/pdf";
 import type { IRBlock } from "doc-ir";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const FILE = join(here, "../../fixtures/pdf/55-PA-Annual-Report-2022-Word.pdf");
+const FILE = join(here, "../../../fixtures/pdf/55-PA-Annual-Report-2022-Word.pdf");
 
 const textOf = (blocks: readonly IRBlock[]): string => {
   const out: string[] = [];

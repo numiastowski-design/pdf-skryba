@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { recomposeCellText, type CellBounds } from "./cell-text";
-import type { Fragment } from "./geometry";
+import type { Fragment } from "../../layout/geometry";
 
 /** The glyphs of `text` spread evenly from `left` to `right`, on one baseline. */
 const spread = (text: string, left: number, right: number, y: number): Fragment[] => {

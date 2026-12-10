@@ -9,21 +9,21 @@
  * without a PDF.
  */
 
-import { computeMinimum } from "../lib/extent";
-import { WORD_GAP_EM } from "./word-gap";
-import { measureFirstWordWidth } from "./first-word-width";
-import { groupIntoReseatedLines } from "./baseline-lines";
-import { BULLET } from "./list";
+import { computeMinimum } from "../../lib/extent";
+import { WORD_GAP_EM } from "../../layout/word-gap";
+import { measureFirstWordWidth } from "../../layout/first-word-width";
+import { groupIntoReseatedLines } from "../../layout/baseline-lines";
+import { BULLET } from "../../layout/list";
 import type { Fragment } from "doc-ir/internal";
-import { clusterPositions } from "../tables/detect/position-clusters";
-import { findDominantTextSize } from "./text-size";
+import { clusterPositions } from "../detect/position-clusters";
+import { findDominantTextSize } from "../../layout/text-size";
 import {
   findDominantSizeByCharacters,
   SUPERSCRIPT_MAX_RISE_EM,
   SUPERSCRIPT_MAX_SIZE_RATIO,
   SUPERSCRIPT_MIN_RISE_EM,
   TRAILING_CALL_GAP_EM,
-} from "./superscript";
+} from "../../layout/superscript";
 
 /** The column boundaries that delimit the cell, in page space. */
 export interface CellBounds {

@@ -1,6 +1,6 @@
 /** Vertical text read along its own direction (corpus 282 p9, 19/10/2026): the rule on glyphs built by hand. */
 import { describe, expect, it } from "vitest";
-import type { GlyphFragment } from "./glyph-positions";
+import type { GlyphFragment } from "../../extractor/glyph-positions";
 import { gatherRotatedWords } from "./pdf-rotated-words";
 
 const glyph = (text: string, x: number, y: number, up: boolean | undefined, runId = 1): GlyphFragment => ({

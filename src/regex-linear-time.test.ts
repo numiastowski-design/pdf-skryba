@@ -7,11 +7,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { GlyphFragment } from "./extractor/glyph-positions";
-import { joinCellLines } from "./extractor/pdf-cell-paragraphs";
+import { joinCellLines } from "./tables/render/pdf-cell-paragraphs";
 import { computeRespacedText } from "./extractor/pdf-letter-spacing";
 import type { PdfTextRun } from "./extractor/pdf-source";
-import { recomposeCellText } from "./layout/cell-text";
-import type { CellLine } from "./layout/cell-text";
+import { recomposeCellText } from "./tables/render/cell-text";
+import type { CellLine } from "./tables/render/cell-text";
 import type { Fragment } from "./layout/geometry";
 
 /**

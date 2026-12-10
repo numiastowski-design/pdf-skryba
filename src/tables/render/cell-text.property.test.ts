@@ -14,8 +14,8 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { recomposeCellText, type CellBounds } from "./cell-text";
-import { groupFragmentsIntoVisualLines, type Fragment } from "./geometry";
-import { fuzzRuns } from "../lib/pdf-fuzz-runs.test.support";
+import { groupFragmentsIntoVisualLines, type Fragment } from "../../layout/geometry";
+import { fuzzRuns } from "../../lib/pdf-fuzz-runs.test.support";
 
 const stripped = (s: string): string => s.replace(/\s+/gu, "");
 

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { joinGlyphs, recomposeCellText, type CellBounds } from "./cell-text";
-import type { Fragment } from "./geometry";
+import type { Fragment } from "../../layout/geometry";
 
 const here = dirname(fileURLToPath(import.meta.url));
 

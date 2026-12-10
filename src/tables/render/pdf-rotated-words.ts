@@ -2,10 +2,10 @@
  *  Decides: which rotated glyphs form one word (the run rule of `glyph-runs.ts`, on the rotated glyphs only) and the one fragment that stands for it.
  *  NOT here: the runs of the page flow (`extractor/glyph-runs.ts`), the cell lines (`layout/cell-text.ts`), where the table is found. */
 
-import type { GlyphFragment } from "./glyph-positions";
-import { groupGlyphsIntoRuns } from "./glyph-runs";
-import type { PdfTextRun } from "./pdf-source";
-import { isWritingDirectionTurned } from "./text-writing-direction";
+import type { GlyphFragment } from "../../extractor/glyph-positions";
+import { groupGlyphsIntoRuns } from "../../extractor/glyph-runs";
+import type { PdfTextRun } from "../../extractor/pdf-source";
+import { isWritingDirectionTurned } from "../../extractor/text-writing-direction";
 
 /**
  * THE DEFECT. Column headers may be printed turned by a quarter, one glyph above the next. A table cell groups glyphs into lines by

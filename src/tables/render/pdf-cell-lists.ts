@@ -14,10 +14,10 @@
  */
 import type { Inline, IRBlock } from "doc-ir";
 
-import type { CellLine } from "../layout/cell-text";
+import type { CellLine } from "./cell-text";
 import type { Fragment } from "doc-ir/internal";
-import { BULLET_LEAD_CHARS, MIN_ITEMS } from "../layout/list";
-import { SAME_LINE_PT } from "../layout/tolerances";
+import { BULLET_LEAD_CHARS, MIN_ITEMS } from "../../layout/list";
+import { SAME_LINE_PT } from "../../layout/tolerances";
 import { type CellParagraph, cellParagraphs } from "./pdf-cell-paragraphs";
 
 /** A bullet is set apart from its text by more than this share of the text's height: the gap a reader writes as a space
