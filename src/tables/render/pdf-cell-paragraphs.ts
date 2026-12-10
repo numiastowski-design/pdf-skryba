@@ -1,7 +1,8 @@
 /** Where one paragraph ends and the next begins INSIDE a table cell — the ordinary rules applied only where they still
  *  hold, and a line break rather than a paragraph blank everywhere else.
- *  NOT here: the lines themselves and the wraps inside them (`layout/cell-text.ts`), the predicates this file asks
- *  (`extractor/pdf-line-breaks.ts`), nor the paragraphs of the prose AROUND a table (`extractor/pdf-paragraphs.ts`). */
+ *  NOT here: the lines themselves and the wraps inside them (`./cell-text.ts`), the predicates this file asks
+ *  (`extractor/pdf-line-breaks.ts`), nor the paragraphs of the prose AROUND a table (`extractor/pdf-paragraphs.ts`).
+ *  Called by: `./pdf-table-render.ts`, `./pdf-cell-lists.ts`. */
 
 /**
  * A CELL JOINS ITS LINES ONLY IN A TABLE OF ONE CONTENT COLUMN. The caller applies that condition; this file assumes it.
@@ -20,7 +21,7 @@
  *
  * NO THRESHOLD, NO LANGUAGE, NO SHAPE OF WORD. The conditions are structural and the predicates below are the ordinary
  * ones, unchanged:
- *  1. a CHANGE OF SIZE always opens a paragraph — signal 1 of `pdf-paragraphs.ts`, a strict equality;
+ *  1. a CHANGE OF SIZE always opens a paragraph — signal 1 of `extractor/pdf-paragraphs.ts`, a strict equality;
  *  2. a VERTICAL GAP wider than `PARAGRAPH_BREAK_GAP_RATIO` opens one — signal 2 of the same file, the same constant read
  *     from there and not copied;
  *  3. a DELIBERATE BREAK ends it — `isDeliberateBreak`;
@@ -200,7 +201,7 @@ export interface CellParagraph {
  * paper cut a word across the two (`layout/cut-word.ts#isCutAcrossLines`): the upper line ends on a hyphen glued to a
  * LETTER, and the lower line starts on a LETTER. Nothing else.
  *
- * WHY NOT THE WRAP SEPARATOR OF `layout/cell-text.ts#wrapSeparator`. It joins on « - » or « _ », and that is right where
+ * WHY NOT THE WRAP SEPARATOR OF `./cell-text.ts#wrapSeparator`. It joins on « - » or « _ », and that is right where
  * it lives: it is only ever reached for a line that truly WRAPPED, one whose last word did not fit the cell's drawn edge.
  * At a logical junction there is no such precondition, and the wide rule would produce:
  *   « Signature ______ » + « Date »     → « Signature ______Date »
@@ -224,7 +225,7 @@ const continuedWith = (previous: string, line: string): string =>
  * « these are two distinct paragraphs », which we do not know. Nothing is merged and no word moves.
  *
  * THE SIGNAL IS THE ONE THAT ALREADY EXISTS: the vertical gap of `PARAGRAPH_BREAK_GAP_RATIO`, signal 2 of
- * `pdf-paragraphs.ts`, read from there — one value, three readers (page flow, cell join above, and this grouping).
+ * `extractor/pdf-paragraphs.ts`, read from there — one value, three readers (page flow, cell join above, and this grouping).
  *
  * IT RUNS AFTER `joinCellLines`, NEVER INSTEAD OF IT. That rule produces really continuous prose where it is sure — one
  * column, no number, no fabricated figure. This one only decides how what it LEAVES is presented: a line break instead
@@ -233,7 +234,7 @@ const continuedWith = (previous: string, line: string): string =>
  * AN UNMEASURABLE GAP GIVES A LINE BREAK: with no text size (`startFontSize` 0, a line carrying no measurable glyph) the
  * ratio has no meaning, so no paragraph break is PROVED, and the weaker claim is the line break.
  *
- * ONLY TABLE CELLS. The page flow keeps its own paragraphs (`pdf-paragraphs.ts`).
+ * ONLY TABLE CELLS. The page flow keeps its own paragraphs (`extractor/pdf-paragraphs.ts`).
  *
  * PURE: no I/O, no clock, no randomness, and its input is never mutated.
  */

@@ -1,7 +1,7 @@
 /** The vertical extent of a detected grid, and the question « is this height inside a grid? ».
  *  One rule for every caller: the centre of the item (`y + height / 2`), the choice
- *  `./fragment-cells.ts#assignFragmentsToCells` makes; the caller passes the centre, never the baseline.
- *  Not here: which grids exist (`./vector-grid.ts`, `./aligned-grid.ts`). */
+ *  `tables/detect/fragment-cells.ts#assignFragmentsToCells` makes; the caller passes the centre, never the baseline.
+ *  Not here: which grids exist (`tables/detect/vector-grid.ts`, `tables/detect/aligned-grid.ts`). */
 
 /** The vertical extent of a detected grid (PDF y axis, `top` above `bottom`). */
 export interface GridBand {

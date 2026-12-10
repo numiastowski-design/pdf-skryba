@@ -1,6 +1,6 @@
 /**
  * A REGION OF ONE CONTENT COLUMN IS PUBLISHED AS ITS CELLS' PARAGRAPHS, FLAT, NOT AS A TABLE (26/10/2026, on measurement;
- * rule and unit cases at `pdf-table-render.test.ts`) — on a real document.
+ * rule and unit cases at `tables/render/pdf-table-render.test.ts`) — on a real document.
  *
  * `fixtures/docx-reel/02-jvmalin-guide-api-Word.pdf` (Word 365, 16 pages; its .docx declares 40 one-cell tables, one per code box).
  * On its first 15 pages the grid stage renders 38 one-column regions TODAY, measured 26/10/2026 before any change (`extractPdf`, no
@@ -29,7 +29,7 @@ const textOf = (b: IRBlock): string => ("inlines" in b ? b.inlines.map((i) => i.
 const BOXES: Record<number, string[][]> = {
   5: [
     // 27/10/2026, hidden repaints: the box's same-colour line bands no longer cut it into rows, so its cell is ONE paragraph —
-    // \n at the real line ends, a space at the >= 85 % wrap junctions (`layout/cell-text.ts`).
+    // \n at the real line ends, a space at the >= 85 % wrap junctions (`tables/render/cell-text.ts`).
     [
       "Ce guide n’a pas pour rôle de détailler de manière exhaustive les webservices\nexposés. Le swagger reste le document décrivant l’ensemble des attributs, leur format, etc..\nDe plus, les exemples fournis dans le guide d’intégration n’ont pour but que d’aider le lecteur à la compréhension du webservice. Ils ne garantissent pas une réponse valide.",
     ],

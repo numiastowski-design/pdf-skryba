@@ -1,7 +1,8 @@
 /** The grid a page DRAWS: which painted lines are a table's boundaries, how the vote picks a region's extent, and how
  *  many regions one page holds.
  *  Not here: the borderless case, read from aligned columns (`./aligned-grid.ts`), the cells read from real
- *  intersections (`./intersection-cells.ts`), nor what a grid becomes (`extractor/pdf-table-render.ts`). */
+ *  intersections (`./intersection-cells.ts`), nor what a grid becomes (`tables/render/pdf-table-render.ts`).
+ *  Called by: the detector (`extractor/pdf-table-detector.ts`), through `../index.ts`. */
 
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import type { ClassifiedLine, TableGrid } from "doc-ir/internal";
@@ -228,7 +229,7 @@ function buildOneRegion(
   // a standing fill is longer than its thickness by at least 4.46 pt. Remaining risk: a table painted ONLY with lying
   // row backgrounds and no rule loses its grid. None in the corpus; the closest, highlight bands, have their regions
   // found after a failed vote and refused downstream (`isBoxesInVoidsRegion`): no table is published
-  // (`pdf-vector-failed-vote.fixtures.test.ts`).
+  // (`extractor/pdf-vector-failed-vote.fixtures.test.ts`).
   //
   // TRIED AND SET ASIDE, so nobody does it again:
   // 1. **Keeping the search going after a failed region** instead of stopping: 8 false grids. Narrowed instead

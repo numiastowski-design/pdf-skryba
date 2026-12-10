@@ -123,7 +123,7 @@ describe("21 — Matterhorn 15-004: a coloured box declared as a table", () => {
     // 22/09/2026 the box never reached the panel: eight shapes tried on 15/09/2026 all came
     // out as a 1x1 table, and what set the real bulletin apart was not identified. It is
     // now: the borderless box is a LYING FILL of 470 x 78 pt, whose two short sides won
-    // the grid vote. Since they no longer vote (`layout/vector-grid.ts`, step 2), no grid
+    // the grid vote. Since they no longer vote (`tables/detect/vector-grid.ts`, step 2), no grid
     // is found.
     const { pages, tableDetections } = await extractPdf(bytesOf("21-Encadre-Avec-Intitule"));
     expect(tableDetections).toBeUndefined();

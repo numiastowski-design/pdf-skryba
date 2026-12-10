@@ -1,7 +1,7 @@
 /** The text of a run that came out letter-spaced (« L I V R E T ») taken back from the glyphs at the same place, when
  *  both readings agree on the letters.
  *  NOT here: reading the runs or the glyphs (`extractor/pdf-source.ts`, `extractor/glyph-positions.ts`), a table cell's
- *  text, which is already built from the glyphs (`layout/cell-text.ts`), nor the conservation check.
+ *  text, which is already built from the glyphs (`tables/render/cell-text.ts`), nor the conservation check.
  *
  * THE DEFECT. A design tool may write « LIVRET » one glyph per `Tj`, a quarter of an em apart. A reading that takes
  * each gap for a space hands back « L I V R E T », which a search for « livret » does not find. The glyphs, rebuilt

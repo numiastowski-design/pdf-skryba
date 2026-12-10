@@ -1,7 +1,8 @@
 /** Where each fragment of a page lands once a grid is known: its row band, its cell, and whether that placement is
  *  ambiguous; plus the "same y ⇒ same visual line" rule every caller shares.
  *  Not here: how the grid is found (`./vector-grid.ts`, `./aligned-grid.ts`), which cells are merged
- *  (`./merged-cells.ts`), nor the cell text itself (`./cell-text.ts`). */
+ *  (`./merged-cells.ts`), nor the cell text itself (`tables/render/cell-text.ts`).
+ *  Called by: `../refine/header-above-grid.ts`, `../render/pdf-table-render.ts`, and the detector through `../index.ts`. */
 
 import { groupByBaseline } from "../../layout/baseline-lines";
 import type { CellAssignment, Fragment, MergeMap, TableGrid } from "doc-ir/internal";

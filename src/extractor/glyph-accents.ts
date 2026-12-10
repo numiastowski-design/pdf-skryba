@@ -13,7 +13,7 @@
  *  space inside the word (« donn ́ees ») and made every accented word unfindable. Acute, diaeresis, cedilla and macron
  *  decompose that way; grave and circumflex do not.
  *  NOT here: the glyph positions (`./glyph-positions.ts`), the runs and their thresholds (`./glyph-runs.ts`),
- *  the normalisation of the published text (`./pdf-source.ts`), the cells (`layout/cell-text.ts`, which reads these
+ *  the normalisation of the published text (`./pdf-source.ts`), the cells (`tables/render/cell-text.ts`, which reads these
  *  same glyphs and so gets the composed character too). */
 
 import type { GlyphFragment } from "./glyph-positions";

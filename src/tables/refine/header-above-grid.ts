@@ -11,8 +11,9 @@
  * of each other; the block must start within the first row's height of the boundary. Anything else abstains: the
  * header stays a paragraph before the table, all words kept.
  *
- * Not here: the merges of the new row (`./merged-cells.ts` reads it as unpainted when the table's outer borders are drawn
- * elsewhere), nor the grid itself (`./vector-grid.ts`). Pure: a grid and fragments in, a grid out.
+ * Not here: the merges of the new row (`tables/detect/merged-cells.ts` reads it as unpainted when the table's outer borders are drawn
+ * elsewhere), nor the grid itself (`tables/detect/vector-grid.ts`). Pure: a grid and fragments in, a grid out.
+ * Called by: `./grid-refinements.ts`.
  */
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import { groupFragmentsIntoVisualLines } from "../detect/fragment-cells";

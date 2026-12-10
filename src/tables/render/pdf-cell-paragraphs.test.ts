@@ -142,7 +142,7 @@ describe("an ordinary line spacing is a line break, a real blank is a new paragr
  * Two logical lines of one cell paragraph are joined by a `\n`, a line break on the page; when the upper line ends on
  * a hyphen that cut a word, the break splits the word for search.
  *
- * The rule is not J2 (`layout/cell-text.ts#wrapSeparator`), which rejoins on a hyphen or an underscore but is only
+ * The rule is not J2 (`./cell-text.ts#wrapSeparator`), which rejoins on a hyphen or an underscore but is only
  * reached for a line that really wrapped at the cell edge. At the junction of two logical lines none of that holds,
  * and the wide rule glued a form's underscores to the next label, a dash to a title, and a dash to an amount: an
  * invented number. Hence the narrower rule: a letter touches the hyphen and the lower line starts with a letter.

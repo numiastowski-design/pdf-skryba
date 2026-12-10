@@ -39,7 +39,7 @@ describe("02 (jvmalin guide API, Word) page 13 — the WebService URLs wrapped i
     // The stopArea URL wraps with a one-token upper line: junction J1 glues it (layout/cell-text.ts#wrapSeparator).
     // The stopPoint URL's upper line holds several tokens (a bold « GET » then the path), so J1 never fired and its cut was
     // a WRITTEN LIMIT on 27/10, arbitrated against the anti-cascade. The failed-vote SEARCH LICENCE went to 2 on 28/10/2026
-    // (`layout/vector-grid.ts`, measured on 247 PDFs of the corpus: 6 tables published more, all true, 0 false), and the
+    // (`tables/detect/vector-grid.ts`, measured on 247 PDFs of the corpus: 6 tables published more, all true, 0 false), and the
     // cut is gone with it: its box is read whole. Both URLs are now one piece.
     const { pages } = await extractPdf(bytesOf("02-jvmalin-guide-api-Word.pdf"), "en", { pageLimit: Infinity });
     const page = textOf(pages[12]!);

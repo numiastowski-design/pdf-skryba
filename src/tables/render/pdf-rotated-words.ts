@@ -1,6 +1,7 @@
 /** The glyphs of vertical text (a column header turned by a quarter) gathered into the words they spell, read along their own direction.
- *  Decides: which rotated glyphs form one word (the run rule of `glyph-runs.ts`, on the rotated glyphs only) and the one fragment that stands for it.
- *  NOT here: the runs of the page flow (`extractor/glyph-runs.ts`), the cell lines (`layout/cell-text.ts`), where the table is found. */
+ *  Decides: which rotated glyphs form one word (the run rule of `extractor/glyph-runs.ts`, on the rotated glyphs only) and the one fragment that stands for it.
+ *  NOT here: the runs of the page flow (`extractor/glyph-runs.ts`), the cell lines (`./cell-text.ts`), where the table is found.
+ *  Called by: `./pdf-table-render.ts`. */
 
 import type { GlyphFragment } from "../../extractor/glyph-positions";
 import { groupGlyphsIntoRuns } from "../../extractor/glyph-runs";
@@ -11,7 +12,7 @@ import { isWritingDirectionTurned } from "../../extractor/text-writing-direction
  * THE DEFECT. Column headers may be printed turned by a quarter, one glyph above the next. A table cell groups glyphs into lines by
  * their ordinate and reads each line left to right: every letter of « Verfügbarkeit » was a line of its own, listed from the top of
  * the page, which is the END of the word: « t i e k r a b g ü f r e V ».
- * Poppler reads the word in the direction of its rotation. The page flow already does (`glyph-runs.ts` closes a run on a change of
+ * Poppler reads the word in the direction of its rotation. The page flow already does (`extractor/glyph-runs.ts` closes a run on a change of
  * direction and writes the letters in paint order, which IS the reading order along the axis).
  *
  * THE RULE: the rotated glyphs of a table, in paint order, go through the same run rule as the page flow; each run of two glyphs or
@@ -22,7 +23,7 @@ import { isWritingDirectionTurned } from "../../extractor/text-writing-direction
  * Limit written: the fragment is placed by its first glyph, so a rotated word that crosses a cell border is read in the cell it starts in.
  */
 
-/** A glyph lies on a run when it is within this × the run's size across the run's axis (the run rule's own baseline tolerance, `glyph-runs.ts#BASELINE_SHIFT_EM`). */
+/** A glyph lies on a run when it is within this × the run's size across the run's axis (the run rule's own baseline tolerance, `extractor/glyph-runs.ts#BASELINE_SHIFT_EM`). */
 const ACROSS_EM = 0.25;
 /** … and within this many points of the run's extent along it (float noise of composed matrices). */
 const ALONG_SLACK = 0.5;

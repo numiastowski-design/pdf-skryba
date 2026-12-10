@@ -3,11 +3,11 @@
  *  from their titles.
  *  1. A zone with PROSE on both sides of each of its cuts (`./pdf-article-verdict.ts#isProseColumn`: full lines, ten
  *     font sizes long) is read column by column. The fill alone took a column of right-aligned figures for prose.
- *  2. Elsewhere the zone is a TABLE read by the coordinates of its text (`layout/coordinate-table.ts`): its own column
+ *  2. Elsewhere the zone is a TABLE read by the coordinates of its text (`tables/coordinates/coordinate-table.ts`): its own column
  *     separators replace the zone's cuts, and each of its rows is a zone of its own for the reading
  *     (`./pdf-bands.ts`); their one-row tables are then one table. The lines above its first row leave the zone.
  *  3. No table found there, or a contents list (`./pdf-contents-rows.ts` gives each entry its row): the zone stays as
- *     it is. Without table, a cut that only passes between words (`layout/coordinate-table.ts#isWordSpaceCut`) goes;
+ *     it is. Without table, a cut that only passes between words (`tables/coordinates/coordinate-table.ts#isWordSpaceCut`) goes;
  *     with none left, the zone goes and its lines read whole (a booklet's « Digital services | et B&B »).
  *  3 bis. A table ends at its closing rule (`closingRule`): the lowest rule across the zone's whole text, when ONE line
  *     is left under it in the zone, a white of a line or more away (`RULE_CLEARANCE_EM`). That line is the next block's
@@ -15,7 +15,7 @@
  *     table); the zone stops at the rule. More lines under it are the body of a table ruled under its header; a line
  *     right under it is a total under its rule: the zone stays.
  *  3 ter. The rules across the zone's whole text, give or take `RULE_REACH_PT`, go to the table reading with what each
- *     text says (`layout/coordinate-table.ts`, rule 7: a ruled table of figures reads its rows by rules and neighbours).
+ *     text says (`tables/coordinates/coordinate-table.ts`, rule 7: a ruled table of figures reads its rows by rules and neighbours).
  *  4. Nor a table whose columns are all full lines with about one line per row: texts side by side (`isSideBySide`).
  *  4 bis. A row the table says is LONE (a title or a caption alone in the first column between two tables) gets no zone:
  *     its lines read whole, and the rows under it are another table.
@@ -43,7 +43,7 @@
  *  figures table made the zone hold another, and it stayed in columns (an annual report's note, 08/12/2026).
  *  Decides: the zones of a document's pages, the bands of a run grouped into rows, and the merge of their tables. NOT
  *  here: the lines (`layout/page-columns.ts`), the zones (`./pdf-zone-tree.ts`), the table's geometry
- *  (`layout/coordinate-table.ts`), the reading (`./pdf-bands.ts`), the cells (`./pdf-image-anchors.ts`).
+ *  (`tables/coordinates/coordinate-table.ts`), the reading (`./pdf-bands.ts`), the cells (`./pdf-image-anchors.ts`).
  *  PURE: no I/O, no clock, no randomness. */
 
 import type { IRBlock } from "doc-ir";

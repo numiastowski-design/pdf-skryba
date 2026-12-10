@@ -33,7 +33,7 @@ import type { PdfTextRun } from "./pdf-source";
  * turns each readable one into an anchor; an unreadable one leaves nothing.
  *
  * The images of a rendered table are NOT given here: `renderPageTables` puts
- * them in their cell, unscanned (`pdf-table-render.ts#renderTableRegion`).
+ * them in their cell, unscanned (`tables/render/pdf-table-render.ts#renderTableRegion`).
  */
 export function placeImages(candidates: readonly ImageCandidate[]): ImageAnchor[] {
   return candidates.flatMap((candidate) => {
@@ -563,7 +563,7 @@ const measureItemColumnWidths = (items: readonly PdfTextRun[][][]): number[] => 
  * A change of RENDERING only: the bands, their cuts and their order come from `pdf-bands.ts` untouched. What crosses the cut
  * is not a column run and stays outside; a run of ONE band stays flat prose. On purpose this path leaves NO
  * `flattenedGridPages` trace: a single band facing an N-column truth is a reading defect, and the bench must keep
- * counting it `table_missed` — only the one-column REGION of `pdf-table-render.ts` is a decision.
+ * counting it `table_missed` — only the one-column REGION of `tables/render/pdf-table-render.ts` is a decision.
  *
  * Two zones that touch with no full-width line between them arrive as one run: a band whose column does not rise above the
  * previous one's opens the next table, so a table never holds two bands of the same column.

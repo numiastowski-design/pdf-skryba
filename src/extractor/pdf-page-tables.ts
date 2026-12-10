@@ -1,6 +1,6 @@
 /** A page carrying grids, laid out in full: every table it renders, the prose between them, and the images — in the flow,
  *  or in the cell holding their centre.
- *  NOT here: the rendering of one grid (`extractor/pdf-table-render.ts`), the reading order of the regions
+ *  NOT here: the rendering of one grid (`tables/render/pdf-table-render.ts`), the reading order of the regions
  *  (`extractor/pdf-region-order.ts`), nor the fallback when nothing renders (`extractor/pdf-page-stages.ts`). */
 
 import type { ImageRef, IRBlock } from "doc-ir";

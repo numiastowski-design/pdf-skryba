@@ -25,7 +25,7 @@
  * Only the targets the page may publish are kept (`lib/link-schemes.ts#PUBLISHED_LINK_SCHEME_PATTERN`: http, https, mailto); another
  * target — `javascript:`, `file:`, `tel:`, `ftp:`, internal forms — leaves the text plain.
  *
- * A TABLE CELL is built from glyphs, not runs (`pdf-table-render.ts`): it reads the same tie, per glyph
+ * A TABLE CELL is built from glyphs, not runs (`tables/render/pdf-table-render.ts`): it reads the same tie, per glyph
  * (`buildPageLinkTie`), never a second geometry.
  *
  * KNOWN LIMITS, written: a word painted as two runs is judged as two words; a page whose text has no glyph positions
@@ -270,7 +270,7 @@ function buildSpans(linkAt: readonly (number | undefined)[], links: readonly Pdf
 }
 
 /** The tie of one page, read two ways: per run (`spansByRun`, for the page flow) and per glyph (`hrefByGlyph`, for
- *  a table cell, built from glyphs — `pdf-table-render.ts`). One tie, so the two cannot disagree: a glyph takes the
+ *  a table cell, built from glyphs — `tables/render/pdf-table-render.ts`). One tie, so the two cannot disagree: a glyph takes the
  *  link of the characters it paints, and none when they carry different ones. A space glyph is never in it — no run
  *  character is placed on one — and takes a link in its cell by rule 4 (`fillBetween`). */
 export const buildPageLinkTie = <T extends PdfTextRun>(

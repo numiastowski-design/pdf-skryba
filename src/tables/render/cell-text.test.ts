@@ -351,7 +351,7 @@ describe("joinGlyphs — a blank drawn over the letter before it (corpus 219 p2,
 
 describe("recomposeCellText — a raised call is SAID per line, the text stays the document's (corpus pdf/15 « dosis2 », 23/10/2026)", () => {
   // A cell's text is plain; the line tells which of its fragments are raised calls, and the cell's inlines mark them `sup`
-  // (`extractor/pdf-table-render.ts#cellInlines`). Same reading as the page flow: geometry only, never a word.
+  // (`./pdf-table-render.ts#cellInlines`). Same reading as the page flow: geometry only, never a word.
   const bounds: CellBounds = { left: 0, right: 200 };
   const word = (text: string, x0: number, y: number, size: number): Fragment[] =>
     [...text].map((c, i) => ({ text: c, x: x0 + i * 6, y, width: 6, height: size }));

@@ -1,13 +1,13 @@
 /** Whether a page in two bands is a TABLE, real text COLUMNS, or neither: the gutter that cuts it, the vertical rhythm
  *  that betrays a table, and the positive proof of prose that has been wrapped.
  *  Not here: the reading order that follows the cut (`extractor/pdf-bands.ts`, `./gutter.ts`), nor the grids themselves
- *  (`./vector-grid.ts`, `./aligned-grid.ts`). */
+ *  (`tables/detect/vector-grid.ts`, `tables/detect/aligned-grid.ts`). */
 
 import type { Fragment } from "doc-ir/internal";
 import { findMode } from "./mode";
 import { findDominantTextSize } from "./text-size";
 
-// Four stages. Stage 0 is `buildGridFromVectorLines` (`./vector-grid.ts`), which decides alone when the document
+// Four stages. Stage 0 is `buildGridFromVectorLines` (`tables/detect/vector-grid.ts`), which decides alone when the document
 // draws its grid; the other three live here, on geometry only.
 //
 //   stage 0  vector grid                 -> table, decides alone

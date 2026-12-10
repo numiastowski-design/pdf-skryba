@@ -1,5 +1,5 @@
 /** 16/10/2026 (render 96): the PDF reader drops the leading BANDS of a table and lets the header cells « fall »; 24/10/2026 (B replaces A): the whole
- *  header cut into lines folds into ONE row (`lib/table-leading-bands.ts`).
+ *  header cut into lines folds into ONE row (`tables/ir/table-leading-bands.ts`).
  *  Real page: fixtures/pdf/49-GrandSoissons-RPQS-Eau-2021-PDFium.pdf, page 9. Before the change the first table had 13 rows (header cut into 8 rows of one
  *  line each); the second, whose header has no spanning cell (it looks like a cross table), 10 and stays.
  *  Run: npx vitest run --project=main src/extractor/pdf-leading-bands.fixtures.test.ts */

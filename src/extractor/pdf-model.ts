@@ -158,7 +158,7 @@ export interface PdfExtractResult {
   pages: IRBlock[][];
   scannedPageIndices: number[];
   /** ZERO-based pages where at least one one-column grid region was published FLAT
-   *  (`pdf-table-render.ts#flatOneColumnRegion`): sorted, without duplicates, empty when none. A trace for measurement,
+   *  (`tables/render/pdf-table-render.ts#flatOneColumnRegion`): sorted, without duplicates, empty when none. A trace for measurement,
    *  which tells a DECIDED flattening from a missed table: it changes nothing published, neither the page nor the
    *  notices. */
   flattenedGridPages: readonly number[];

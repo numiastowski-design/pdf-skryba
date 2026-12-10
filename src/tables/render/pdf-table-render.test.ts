@@ -169,7 +169,7 @@ describe("the outside and straddle guards look at text, not at spaces", () => {
 });
 
 /**
- * A LINK IN A TABLE CELL (07/10/2026). The glyphs a link is tied to (`pdf-links.ts`) carry its `href`; the
+ * A LINK IN A TABLE CELL (07/10/2026). The glyphs a link is tied to (`extractor/pdf-links.ts`) carry its `href`; the
  * cell's inlines are cut at those glyphs, and a space between two glyphs of the same link takes it (rule 4).
  */
 describe("a glyph tied to a link carries it into its cell", () => {
@@ -377,7 +377,7 @@ describe("a one-row strip of single characters: a tight comb joined, a wide stri
 
 /**
  * A RAISED CALL IN A CELL IS PUBLISHED AS A SUPERSCRIPT (23/10/2026: « garder l'exposant là où on peut »). A cell's text
- * stays the document's; the glyphs its line reads as raised calls (`layout/cell-text.ts`, same reading as the page flow) carry
+ * stays the document's; the glyphs its line reads as raised calls (`./cell-text.ts`, same reading as the page flow) carry
  * `sup` into the cell's inlines, by the same glyph-to-character mapping as links. Spaces and line breaks never take the mark.
  */
 describe("a raised call in a cell becomes a superscript", () => {

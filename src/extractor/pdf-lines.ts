@@ -421,7 +421,7 @@ const SOFT_HYPHENS = new RegExp(SOFT_HYPHEN, "gu");
  * it was, it is the very character that join writes for a cut word (`CUT_MARK`), and the resolution of the document
  * turned it into a visible hyphen in the middle of a line (06/12/2026, `a-quick-guide-to-the-4cs-map.pdf` p1:
  * « 10--‐20 minutes » for the document's « 10-⟨U+00AD⟩‐20 »). Written limit: a table cell's text comes from the glyphs
- * (`layout/cell-text.ts`), not from these lines, and keeps its soft hyphens.
+ * (`tables/render/cell-text.ts`), not from these lines, and keeps its soft hyphens.
  */
 const settleSoftHyphens = (line: Line): Line => {
   if (!line.text.includes(SOFT_HYPHEN)) return line;

@@ -4,9 +4,10 @@
  *  covers several of them passes before the block instead of cutting it. Holds `JOIN_CELL_LINES`, the one switch that
  *  turns cell line joining off. Also cuts a cell's text into links and raised calls (`cellInlines`) and records the
  *  paintings a collapsed table removes (`recordCollapsedPaintings`, for the conservation check).
- *  NOT here: how a grid is found (`layout/geometry.ts`, `extractor/pdf-table-detector.ts`), where a cell's paragraphs
- *  begin and end (`extractor/pdf-cell-paragraphs.ts`), the prose around the table (`extractor/pdf-page-tables.ts`), nor a
- *  table continued on the next page (tables are not joined across pages). */
+ *  NOT here: how a grid is found (`../detect/`, `extractor/pdf-table-detector.ts`), where a cell's paragraphs
+ *  begin and end (`./pdf-cell-paragraphs.ts`), the prose around the table (`extractor/pdf-page-tables.ts`), nor a
+ *  table continued on the next page (tables are not joined across pages).
+ *  Called by: the page tables (`extractor/pdf-page-tables.ts`), through `../index.ts`. */
 
 import type { Inline, IRBlock } from "doc-ir";
 import { measureCellPadding, recomposeCellText } from "./cell-text";
@@ -25,8 +26,8 @@ import { fillBetween } from "../../extractor/pdf-links";
 const SPACE = /\s/u;
 
 /**
- * A cell paragraph's inlines, cut at its links and its raised calls. The links are the ones `pdf-links.ts` tied to the
- * GLYPHS (`hrefOf`), the calls the ones the lines read as raised (`raised`, `layout/cell-text.ts#CellLine.raised`), never
+ * A cell paragraph's inlines, cut at its links and its raised calls. The links are the ones `extractor/pdf-links.ts` tied to the
+ * GLYPHS (`hrefOf`), the calls the ones the lines read as raised (`raised`, `./cell-text.ts#CellLine.raised`), never
  * a second geometry: each non-space character of `text` is led back to the glyph that paints it by ORDER alone —
  * `fragments` are the paragraph's glyphs in reading order, and `text` is their texts joined, whitespace aside
  * (`CellLine.fragments`). A space or punctuation between two characters of the same link takes it (rule 4,
@@ -221,7 +222,7 @@ const JOIN_CELL_LINES = true;
 
 /**
  * AN IMAGE WHOSE CENTRE IS IN A CELL IS PUBLISHED IN THAT CELL, among its text lines by height: before the first line
- * whose middle lies below the image's centre — the median rule of the page flow (`pdf-region-order.ts`). The text keeps
+ * whose middle lies below the image's centre — the median rule of the page flow (`extractor/pdf-region-order.ts`). The text keeps
  * its own order; images meeting at the same place go top to bottom, then left to right. An unreadable image leaves
  * nothing. Mutates `blocks`, whose paragraphs `lines` describes one to one.
  *
@@ -242,7 +243,7 @@ function placeCellImages(blocks: IRBlock[], lines: readonly CellParagraphBox[], 
 }
 
 /** The height a cell paragraph occupies on the page: the middle an image is ordered against
- *  (`layout/cell-text.ts#CellLine`), and the extent its text really covers — its first line's top down to its last
+ *  (`./cell-text.ts#CellLine`), and the extent its text really covers — its first line's top down to its last
  *  line's bottom. */
 interface CellParagraphBox {
   middle: number;
@@ -281,7 +282,7 @@ function imageFrontier(image: CellImage, lines: readonly CellParagraphBox[]): nu
 }
 
 /**
- * A MARK PAINTED k TIMES IS PUBLISHED ONCE: `glyph-positions.ts#collapseOverpaint` keeps one glyph and counts the
+ * A MARK PAINTED k TIMES IS PUBLISHED ONCE: `extractor/glyph-positions.ts#collapseOverpaint` keeps one glyph and counts the
  * paintings. The PDF's text layer still reads the k copies — a header label painted once per column of its colspan — so
  * the k − 1 others are a removal made ON PURPOSE, recorded here for the text-conservation check.
  *
@@ -443,7 +444,7 @@ export function renderTableRegion(
    *  and never when a table block comes out (the comb included). */
   report: { removal?: ((text: string) => void) | undefined; flattened?: (() => void) | undefined } = {},
   /** Is this token written whole in the document? With the table's padding, joins a word a cell cut without a hyphen
-   *  (`layout/cell-text.ts#isCutWord`). Absent, no such word is joined. */
+   *  (`./cell-text.ts#isCutWord`). Absent, no such word is joined. */
   isDocumentWord?: (token: string) => boolean,
 ): IRBlock[] | undefined {
   const top = grid.rowBoundaries[0]!;
@@ -593,7 +594,7 @@ function combTable(comb: string, grid: TableGrid): TableBlock {
   };
 }
 
-/** The glyphs a link is tied to (`pdf-links.ts#buildPageLinkTie`), by identity: the cell's lines keep the same objects. */
+/** The glyphs a link is tied to (`extractor/pdf-links.ts#buildPageLinkTie`), by identity: the cell's lines keep the same objects. */
 function linkTargetsOf(glyphs: readonly GlyphFragment[]): Map<Fragment, string> {
   const hrefOf = new Map<Fragment, string>();
   for (const glyph of glyphs) if (glyph.href !== undefined) hrefOf.set(glyph, glyph.href);

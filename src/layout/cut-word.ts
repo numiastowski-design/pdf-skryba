@@ -4,7 +4,7 @@
  * before the hyphen, a LETTER after it, and no blank at the end of the upper line); that two published paragraphs
  * split inside such a word are one (`joinCutParagraphs`); whether the hyphen of a cut word stays
  * (`resolveCutHyphens`), and in which language's table (`selectHyphenationLanguage`: the document's).
- * Not here: the wrap junction INSIDE a table cell, a different and wider rule (`./cell-text.ts#endsOnJoiningHyphen`:
+ * Not here: the wrap junction INSIDE a table cell, a different and wider rule (`tables/render/cell-text.ts#endsOnJoiningHyphen`:
  * anything ending on `-` or `_` joins, safe only because it is reached for a line whose last word did not fit the
  * cell's drawn edge); nor what a junction without a cut word writes (a space in the page flow, a `\n` in a cell
  * paragraph).

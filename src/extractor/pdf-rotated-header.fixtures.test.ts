@@ -2,7 +2,7 @@
  * Rotated table headers on a real Word PDF (corpus 282, page 9, measured 19/10/2026): the six column headers of the risk matrix are
  * printed turned by a quarter, and were published one letter per line AND backwards (« t i e k r a b g ü f r e V » for
  * « Verfügbarkeit »). Poppler reads them right. This file belongs to the `pdf` batch of `vitest.config.ts` (PDF_HEAVY_TESTS).
- * The place to act: where `extractor/pdf.ts` builds the cell text of rotated runs (`extractor/glyph-runs.ts`, `extractor/pdf-cell-paragraphs.ts`).
+ * The place to act: where `extractor/pdf.ts` builds the cell text of rotated runs (`extractor/glyph-runs.ts`, `tables/render/pdf-cell-paragraphs.ts`).
  */
 import { describe, expect, it } from "vitest";
 

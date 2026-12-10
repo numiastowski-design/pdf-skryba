@@ -1,12 +1,13 @@
 /**
  * The glyphs assigned to one table cell turned back into readable lines: the last link of the analysis chain, after
  * `assignFragmentsToCells` has placed each glyph in exactly one cell. A line's first-word advance comes from the rule it
- * shares with the page reader (`./first-word-width.ts`).
- * Not here: the assignment itself (`./fragment-cells.ts`), nor the document blocks: the caller wraps the lines
- * (`extractor/pdf-table-render.ts`).
+ * shares with the page reader (`layout/first-word-width.ts`).
+ * Not here: the assignment itself (`tables/detect/fragment-cells.ts`), nor the document blocks: the caller wraps the lines
+ * (`./pdf-table-render.ts`).
  *
  * It returns a NEUTRAL structure, not document blocks, so the recomposition is tested with hand-written glyphs,
  * without a PDF.
+ * Called by: `./pdf-table-render.ts`, `./pdf-cell-lists.ts`, `./pdf-cell-paragraphs.ts`.
  */
 
 import { computeMinimum } from "../../lib/extent";
@@ -56,7 +57,7 @@ export interface CellLine {
    * THE GEOMETRY OF THE LINE, CARRIED BUT NOT READ HERE.
    *
    * This module decides where a logical line STARTS and ENDS; whether two logical lines are the two halves of one
-   * sentence is a different question, asked one level up (`extractor/pdf-cell-paragraphs.ts`) because it needs the
+   * sentence is a different question, asked one level up (`./pdf-cell-paragraphs.ts`) because it needs the
    * typographer's rule (`extractor/pdf-line-breaks.ts#isDeliberateBreak`). The measurements it stands on are made here
    * and nowhere else: recomposing the visual lines a second time outside would duplicate the reading, and the two
    * copies would drift.
@@ -77,11 +78,11 @@ export interface CellLine {
    *  « nothing ». */
   firstWordWidth: number;
   /** The fragments whose text makes `text`, in the order their text is read: whitespace aside, `text` is their
-   *  texts joined. What lets the caller tie a character back to its glyph (a link, `extractor/pdf-table-render.ts`).
+   *  texts joined. What lets the caller tie a character back to its glyph (a link, `./pdf-table-render.ts`).
    *  Optional: a line built by hand has none. */
   fragments?: readonly Fragment[];
   /** The fragments of the line that are raised calls (footnote numbers, « m² »), read per VISUAL line with the page flow's
-   *  geometry (`./superscript.ts`). The text keeps them glued as drawn; the renderer marks them `sup`. Absent when none. */
+   *  geometry (`layout/superscript.ts`). The text keeps them glued as drawn; the renderer marks them `sup`. Absent when none. */
   raised?: ReadonlySet<Fragment>;
 }
 
@@ -413,7 +414,7 @@ function joinWrappedLine(previous: BuildingLine, line: VisualLine, opensWrap: bo
  *  NOT REUSABLE OUTSIDE A WRAP. Read by the logical-line junction, this very predicate glued « Total - » to « 12,00 »:
  *  a number nowhere in the document. What makes the rule safe HERE is its caller: `wrapSeparator` is only ever reached
  *  for a line whose last word did not fit the cell's drawn edge. The logical-line junction has its own, narrower rule
- *  (`./cut-word.ts#isCutAcrossLines`: a LETTER before the hyphen, a LETTER after), measured on the same population. */
+ *  (`layout/cut-word.ts#isCutAcrossLines`: a LETTER before the hyphen, a LETTER after), measured on the same population. */
 const endsOnJoiningHyphen = (upperLine: string): boolean =>
   // A blank glyph at the end of the upper line is a real separator the document wrote: nothing was cut.
   upperLine === upperLine.trimEnd() && /[-_]$/u.test(upperLine.trim());
@@ -496,7 +497,7 @@ export function recomposeCellText(
   // tokens in a row is what `joinGlyphs` refuses to cut.
   // A footnote call is raised over the line it belongs to, so it falls in a visual line of its own; in a cell merged
   // across columns the calls of several columns, at the end of their own words, would be read as ONE line and joined
-  // at the end of the line above (« data held by 345 HMCTS »). The page flow's rule (`./superscript.ts`, same two
+  // at the end of the line above (« data held by 345 HMCTS »). The page flow's rule (`layout/superscript.ts`, same two
   // readings, same constants) hangs each back on the line below it.
   const visualLines: VisualLine[] = groupIntoReseatedLines(fragments, (glyph) => glyph.height, TRAILING_CALL_GAP_EM)
     .map((line) => visualLineOf(line, width))
@@ -542,7 +543,7 @@ export function recomposeCellText(
     // that the text continues.
     const isCut = previous !== undefined && isCutWord(previous, line, width, cutWords);
     // A bullet opening the line never continues a sentence: a filled line above it is not its wrap (10-lpc p36,
-    // « our work involves: • carrying out… »). The bullet glyphs only (`./list.ts#BULLET`), never a dash.
+    // « our work involves: • carrying out… »). The bullet glyphs only (`../rules.ts#BULLET`), never a dash.
     const isWrap = previous?.pendingWrap === true && !BULLET.test(line.text);
     if (previous !== undefined && (isWrap || isCut)) {
       joinWrappedLine(previous, line, opensWrap(line), isCut ? "" : wrapSeparator(previous.lastVisualText, line.text));

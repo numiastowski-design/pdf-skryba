@@ -479,7 +479,7 @@ describe("buildGlyphFragments — ligature presentation forms, decomposed unlike
    * `normalizeUnicode()` (~l.720), the NFKC post-processing step
    * `runBidiTransform()` (~l.35856-35859) applied only when building
    * `getTextContent()`'s text. Unfixed, a ligature glyph inside a table cell
-   * (`layout/cell-text.ts` reads glyphs, not runs) publishes "eﬃcace" instead
+   * (`tables/render/cell-text.ts` reads glyphs, not runs) publishes "eﬃcace" instead
    * of "efficace": measured on fixture 37, 73 occurrences in 5 cells (0
    * outside a table).
    *

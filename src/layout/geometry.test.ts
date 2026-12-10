@@ -257,7 +257,7 @@ describe("buildGridsFromVectorLines — a lying fill does not vote", () => {
   });
 
   it("WRITTEN LIMIT: a 0.8-pt underline still wins the tie and stops the search (safedocs 0000713 p2)", () => {
-    // The thin half of the rule was measured and set aside — see `vector-grid.ts`, step 2.
+    // The thin half of the rule was measured and set aside — see `tables/detect/vector-grid.ts`, step 2.
     const underline = fill(51, 300, 780, 780.8);
     const oneColumn: ClassifiedLine[] = [
       v(29.07, 115.38, 634.62),

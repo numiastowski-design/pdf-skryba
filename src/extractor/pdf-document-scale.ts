@@ -364,7 +364,7 @@ export const decideDocumentScale = (
 };
 
 /** The tokens the document writes, read run by run (a run never spans two lines): what a cell asks before joining a
- *  word it cut without a hyphen (`layout/cell-text.ts#isCutWord`). A word a producer splits across two runs is missing,
+ *  word it cut without a hyphen (`tables/render/cell-text.ts#isCutWord`). A word a producer splits across two runs is missing,
  *  so the cell abstains: the safe side. */
 const documentWordsOf = (items: readonly PdfTextRun[][]): ((token: string) => boolean) => {
   const words = new Set(items.flat().flatMap((run) => run.text.split(/\s+/u)));

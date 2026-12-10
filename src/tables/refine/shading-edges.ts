@@ -9,8 +9,9 @@
  * The rule: consecutive gaps of at most `SHADING_SLIVER_MAX_PT` holding no fragment centre form a chain; a chain with
  * EXACTLY ONE boundary on a painted rule folds onto that boundary. A chain with no rule (a table drawn by its shading
  * alone) or with two (an empty spacer column between two rules) abstains. The kept boundary lies on a painted stroke, so
- * `./merged-cells.ts` still recognises it (the cap that holds `./straddled-boundaries.ts` at 4 pt does not apply).
+ * `tables/detect/merged-cells.ts` still recognises it (the cap that holds `./straddled-boundaries.ts` at 4 pt does not apply).
  * Pure: numbers in, numbers out.
+ * Called by: `./grid-refinements.ts`.
  */
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import { firstIndexAtLeast, itemsBetween } from "../../lib/sorted-window";

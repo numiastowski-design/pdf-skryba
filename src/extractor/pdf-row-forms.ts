@@ -1,5 +1,5 @@
 /** THE FORM A TABLE WITHOUT RULES TAKES (owner's decision of 09/12/2026): a table the PDF draws stays a table; a zone
- *  of TWO columns WE cut into rows by the coordinates of its text (`../layout/coordinate-table.ts`, no rule) is
+ *  of TWO columns WE cut into rows by the coordinates of its text (`tables/coordinates/coordinate-table.ts`, no rule) is
  *  published as
  *  - PARAGRAPHS in reading order when it holds PAIRS (a CV's years beside their titles, a label beside its value): each
  *    row's left text, then its right text, under it;
@@ -17,7 +17,7 @@
  *  (symmetry) AND every split falls on a paragraph white or the zone has many rows. The bias, chosen: a short tight list
  *  (3 rows) comes out as layouts, not pairs.
  *  Decides: the form of a zone and, for layouts cut by blocks, the edges of its sections. NOT here: reading the table
- *  (`../layout/coordinate-table.ts`), cutting the zones (`./pdf-row-zones.ts`), forming a rendered row
+ *  (`tables/coordinates/coordinate-table.ts`), cutting the zones (`./pdf-row-zones.ts`), forming a rendered row
  *  (`./pdf-formed-rows.ts`). */
 import type { RowForm } from "./pdf-bands";
 import { ASCENT_EM, DESCENT_EM } from "./pdf-page-columns";

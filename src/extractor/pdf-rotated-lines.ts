@@ -1,6 +1,6 @@
 /** The runs of a rotated text line (a title turned by a quarter or by half a turn, a vertical margin note) gathered into ONE run, read along
  *  the direction they are written in. Decides: which rotated runs share a line (same direction, same baseline across it), their order, the
- *  spaces between them. NOT here: the glyph-level words of a table (`extractor/pdf-rotated-words.ts`), where a run closes (`glyph-runs.ts`). */
+ *  spaces between them. NOT here: the glyph-level words of a table (`tables/render/pdf-rotated-words.ts`), where a run closes (`glyph-runs.ts`). */
 
 import { groupByBaseline } from "../layout/baseline-lines";
 import { separatorBefore } from "./pdf-lines";

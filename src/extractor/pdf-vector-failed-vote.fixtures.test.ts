@@ -1,5 +1,5 @@
 /** The vector-grid search goes on past a failed vote (the two ends of one underline) once a real table is accepted
- *  (`layout/vector-grid.ts#judgeRegion`): the page it must now publish. The pages whose extra regions must stay
+ *  (`tables/detect/vector-grid.ts#judgeRegion`): the page it must now publish. The pages whose extra regions must stay
  *  refused downstream are a document of the measurement corpus the package may not carry: their case lives with the
  *  app (`src/readers/pdf-vector-failed-vote.fixtures.given.test.ts`, 20/11/2026). */
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ const textOf = (block: IRBlock): string =>
     ? block.inlines.map((i) => i.text).join("")
     : block.kind === "table"
       ? block.rows.flatMap((r) => r.cells.flatMap((c) => c.blocks.map(textOf))).join(" ")
-      : // A cell's bulleted lines are a list since 10/12/2026 (`layout/cell-text.ts`, a bullet ends a wrap).
+      : // A cell's bulleted lines are a list since 10/12/2026 (`tables/render/cell-text.ts`, a bullet ends a wrap).
         block.kind === "list"
         ? block.items.flatMap((item) => item.map(textOf)).join(" ")
         : "";

@@ -9,8 +9,9 @@
  * A line right after an item at the item-text x continues that item; one back left of the bullets closes the list; any
  * other position is unreadable and the whole cell abstains (bias: a missed list loses no text, a false one lies).
  *
- * NOT here: the logical lines (`layout/cell-text.ts`), the paragraphs and line breaks between them
+ * NOT here: the logical lines (`./cell-text.ts`), the paragraphs and line breaks between them
  * (`./pdf-cell-paragraphs.ts#cellParagraphs`), the inlines and images (`./pdf-table-render.ts`). Pure.
+ * Called by: `./pdf-table-render.ts`.
  */
 import type { Inline, IRBlock } from "doc-ir";
 
@@ -21,7 +22,7 @@ import { SAME_LINE_PT } from "../rules";
 import { type CellParagraph, cellParagraphs } from "./pdf-cell-paragraphs";
 
 /** A bullet is set apart from its text by more than this share of the text's height: the gap a reader writes as a space
- *  (`layout/cell-text.ts`, 0.1 em). Below it the bullet is glued to its word, and the page flow refuses it too. */
+ *  (`./cell-text.ts`, 0.1 em). Below it the bullet is glued to its word, and the page flow refuses it too. */
 const MARKER_GAP_EM = 0.1;
 
 /** Where a cell's text block sits on the page: what an image in the cell is ordered against. */

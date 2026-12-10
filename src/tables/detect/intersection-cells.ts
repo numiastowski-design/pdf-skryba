@@ -1,7 +1,8 @@
 /** The cells whose four sides are REALLY painted: the reading that elects no extent, so no frame ever absorbs the box it
  *  surrounds. Also the verdict « boxes separated by voids » on a vector region (`isBoxesInVoidsRegion`).
  *  Not here: the grid built by vote from merged collinear lines (`./vector-grid.ts`), nor what a cell becomes
- *  (`extractor/pdf-table-render.ts`). */
+ *  (`tables/render/pdf-table-render.ts`).
+ *  Called by: the detector (`extractor/pdf-table-detector.ts`), through `../index.ts`. */
 
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import type { CellRect, ClassifiedLine, TableGrid } from "doc-ir/internal";

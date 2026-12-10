@@ -1,11 +1,11 @@
 /**
  * The threshold, in em of the font size, that says whether the gap between two GLYPHS is a word break. It is applied
  * at the same granularity by its two users: glyph to glyph in the page flow (`extractor/glyph-runs.ts`) and inside a
- * table cell (`./cell-text.ts`).
+ * table cell (`tables/render/cell-text.ts`).
  *
  * Not here: the gap between two FRAGMENTS of a logical line, a different decision with its own measured populations
  * and its own value (`extractor/pdf-lines.ts`); the gap that closes a run altogether (`RUN_GAP_EM`); the
- * letter-spacing ceiling of a cell (`./cell-text.ts#TRACKING_MAX_EM`); the hyphen junction (`./cut-word.ts`).
+ * letter-spacing ceiling of a cell (`tables/render/cell-text.ts#TRACKING_MAX_EM`); the hyphen junction (`./cut-word.ts`).
  *
  * WHY ONE PLACE. The value was once written twice at this granularity, one copy taken by hand from the other. Two
  * copies of one decision drift. The fragment-level value of `extractor/pdf-lines.ts` is not a third copy: it answers
@@ -22,6 +22,6 @@
  * says the other value is better.
  *
  * IT DOES NOT EXPLAIN BROKEN WORDS such as « op erations: », which survive this threshold at 0.5 em. Their cause is a
- * blank glyph with no horizontal room (`./cell-text.ts#withoutOverdrawnBlanks`).
+ * blank glyph with no horizontal room (`tables/render/cell-text.ts#withoutOverdrawnBlanks`).
  */
 export const WORD_GAP_EM = 0.1;

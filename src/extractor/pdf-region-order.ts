@@ -1,6 +1,6 @@
 /** The order a page's tables, images and prose are read in — which lines come before a region, which after, and which
  *  region a line belongs to.
- *  NOT here: what a region contains (`extractor/pdf-table-render.ts`, `extractor/pdf-image-anchors.ts`), nor the prose
+ *  NOT here: what a region contains (`tables/render/pdf-table-render.ts`, `extractor/pdf-image-anchors.ts`), nor the prose
  *  itself, which the caller passes in as a function. */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
@@ -150,7 +150,7 @@ export function interleaveRegions(
  * then decides nothing.
  *
  * The same rule bites in the cell path, where the case and what the rule refuses to do are written
- * (`pdf-table-render.ts#computeImageFrontier`). It is repeated here because the two paths must not drift: a line an image covers
+ * (`tables/render/pdf-table-render.ts#computeImageFrontier`). It is repeated here because the two paths must not drift: a line an image covers
  * is ordered the same way whether its page renders a grid or not.
  *
  * THE TEST IS AN OVERLAP, NOT A THRESHOLD, and it adds no constant: of the lines this region is ordering, take those

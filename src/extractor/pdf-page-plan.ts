@@ -71,7 +71,7 @@ export interface PicturePlace {
   readonly band: number | undefined;
   /** `true` when `ImageCandidate.read()` gave blocks, `false` when it gave nothing — the place is taken and the
    *  pixels are missing — and `undefined` when nobody read it: its image went into a rendered cell, unscanned
-   *  (`pdf-table-render.ts#renderTableRegion`). */
+   *  (`tables/render/pdf-table-render.ts#renderTableRegion`). */
   readonly isReadable: boolean | undefined;
 }
 

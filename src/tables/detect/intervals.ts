@@ -1,6 +1,7 @@
 /** Interval arithmetic on one axis: merging near or overlapping spans, the length they cover, and the binary search
  *  the grid code uses on sorted lists.
- *  Not here: the tolerance. Each caller passes its own, named and justified where it is used. */
+ *  Not here: the tolerance. Each caller passes its own, named and justified where it is used.
+ *  Called by: `./vector-grid.ts`, `./intersection-cells.ts`, `./merged-cells.ts`. */
 
 export interface Interval {
   low: number;

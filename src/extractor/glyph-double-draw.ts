@@ -1,7 +1,7 @@
 /** The glyphs of a page without the ones drawn twice a hair apart (fake bold, double strike).
  *  Decides: which glyph is a second drawing of an earlier one (same character, same size, shifted by a fraction of an em).
  *  NOT here: the exact same-point merge (`glyph-positions.ts#collapseOverpaint`, which counts the paintings), the runs built after
- *  (`glyph-runs.ts`), the cells (`layout/cell-text.ts`). */
+ *  (`glyph-runs.ts`), the cells (`tables/render/cell-text.ts`). */
 
 import type { GlyphFragment } from "./glyph-positions";
 
@@ -15,7 +15,7 @@ import type { GlyphFragment } from "./glyph-positions";
  * than 0.1 em along the line and 0.6 em across it is a second drawing of that glyph and is kept once. A different
  * character is never removed. Only text that lies along an axis (not turned) is read: the direction of a turned glyph is
  * the run's business. The exact same-point merge keeps its own role and counts the paintings (`paintCount`); this one
- * counts nothing, so the colspan cross-check of `pdf-table-render.ts` (a label painted once per covered column) is not
+ * counts nothing, so the colspan cross-check of `tables/render/pdf-table-render.ts` (a label painted once per covered column) is not
  * disturbed by a thickened label.
  *
  * Starting value to calibrate (across: 0.6 em), between the two populations: double strikes sit from 0.05 to 0.5 em apart,

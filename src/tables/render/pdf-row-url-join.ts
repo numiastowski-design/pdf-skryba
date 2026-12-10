@@ -6,14 +6,15 @@
  *  the candidates that do not end on a URL would glue independent cells. Written weakness: one known case; the rule
  *  repairs it and cannot be shown to generalise.
  *
- *  Its predicate is its own, never shared: a hyphen predicate borrowed from `layout/cell-text.ts` once glued a dash to
+ *  Its predicate is its own, never shared: a hyphen predicate borrowed from `./cell-text.ts` once glued a dash to
  *  an amount, a number the document does not carry. Here the URL is the precondition and the hyphen plays no part.
  *  Chosen bias: a URL a document really writes in two pieces comes out joined. Ugly and visible rather than cut and
  *  not findable.
  *
- *  NOT here: the join of two lines of one cell (`layout/cell-text.ts#wrapSeparator`), that of two lines of a paragraph
- *  (`extractor/pdf-cell-paragraphs.ts#isCutAcrossLines`), nor the repair of cut paragraphs of the published page (the
- *  publisher's application, which never touches a table). */
+ *  NOT here: the join of two lines of one cell (`./cell-text.ts#wrapSeparator`), that of two lines of a paragraph
+ *  (`./pdf-cell-paragraphs.ts#isCutAcrossLines`), nor the repair of cut paragraphs of the published page (the
+ *  publisher's application, which never touches a table).
+ *  Called by: `./pdf-table-render.ts`. */
 
 import type { IRBlock } from "doc-ir";
 

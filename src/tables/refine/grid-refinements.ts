@@ -1,10 +1,11 @@
 /**
- * The vector grids REFINED by the page's text and lines, once `vector-grid.ts` has built them: the doubled edge of a
+ * The vector grids REFINED by the page's text and lines, once `tables/detect/vector-grid.ts` has built them: the doubled edge of a
  * thick rail merged into one boundary, Word's shading edges folded onto their rule, a header row set above the first
  * rule added, the banded tables put in place of their grey rows. Also the one scoping rule « the fragments inside a grid's row extent » these refinements and the
  * detector's second opinion share.
- * Not here: building the grids (`./vector-grid.ts`), the merges (`./merged-cells.ts`), the detector's stages
- * (`../extractor/pdf-table-detector.ts`, its caller). Pure: grids, fragments and lines in, grids out.
+ * Not here: building the grids (`tables/detect/vector-grid.ts`), the merges (`tables/detect/merged-cells.ts`), the detector's stages
+ * (`extractor/pdf-table-detector.ts`, its caller). Pure: grids, fragments and lines in, grids out.
+ * Called by: the detector (`extractor/pdf-table-detector.ts`), through `../index.ts`.
  */
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
@@ -16,10 +17,10 @@ import { mergeDoubledBoundaries } from "./straddled-boundaries";
 import { SAME_LINE_PT } from "../rules";
 
 /** Two column boundaries of a vector grid at most this far apart (pt, inclusive), with no fragment centre between them,
- *  are the doubled edge of ONE thick rail and merge (`layout/straddled-boundaries.ts`). Starting value to calibrate,
+ *  are the doubled edge of ONE thick rail and merge (`./straddled-boundaries.ts`). Starting value to calibrate,
  *  between doubled rails (up to 3.84 pt) and the narrowest real column with text (4.73 pt, kept by the fragment-centre
  *  guard anyway). The value is ALSO capped by geometry: an inner merge lands at the pair's midpoint, and
- *  `merged-cells.ts` only recognises a boundary within `SAME_POSITION_PT` of a painted stroke — past twice that, the
+ *  `tables/detect/merged-cells.ts` only recognises a boundary within `SAME_POSITION_PT` of a painted stroke — past twice that, the
  *  midpoint belongs to no stroke and every row reads a colspan across it, collapsing the table. */
 const DOUBLED_RAIL_MAX_GAP_PT = 4;
 

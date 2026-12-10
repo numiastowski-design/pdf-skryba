@@ -1,7 +1,7 @@
 /**
  * Which cells of a table are merged, read from the gaps in the separators, and how many top rows are the header
  * (`countHeaderRows`, the rows that carry `<th>`).
- * Not here: the grid itself (`./geometry.ts`), the cell text (`./cell-text.ts`), nor the map built from spans that are
+ * Not here: the grid itself (`./vector-grid.ts`, `./aligned-grid.ts`), the cell text (`tables/render/cell-text.ts`), nor the map built from spans that are
  * already known (`buildMergeMap`).
  *
  * THE SIGNAL. A merged cell leaves a GAP in the vertical separators, and nothing else leaves one. Read on a real
@@ -20,6 +20,7 @@
  *
  * Pure: numbers in, a structure out, no I/O, no clock, no randomness, inputs never mutated; the extractor turns the map
  * into cells.
+ * Called by: `../render/pdf-table-render.ts`, and the detector through `../index.ts`.
  */
 
 import type { ClassifiedLine, MergeMap, TableGrid } from "doc-ir/internal";

@@ -14,8 +14,9 @@
  * The rows are the bands and the gaps between them. Anything else abstains. A header row above, or a white row under
  * the last band, is not read here (`./header-above-grid.ts`).
  *
- * Not here: the vector grid (`./vector-grid.ts`), the merges (`./merged-cells.ts`, which reads a white row as unpainted).
+ * Not here: the vector grid (`tables/detect/vector-grid.ts`), the merges (`tables/detect/merged-cells.ts`, which reads a white row as unpainted).
  * Pure: fills and fragments in, grids out.
+ * Called by: `./grid-refinements.ts`.
  */
 import { computeMaximum } from "../../lib/extent";
 import type { Fragment, TableGrid } from "doc-ir/internal";

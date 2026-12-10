@@ -2,13 +2,14 @@
  *  most `delta` apart (inclusive) with no fragment centre in the CLOSED interval [b1, b2] are replaced by their midpoint.
  *  A second gate: a pair the text crosses (a fragment starts before its low boundary and ends after the high one) merges
  *  beyond `delta`, and on its edge rather than its midpoint: the midpoint of a wide pair belongs to no painted rule, and
- *  `./merged-cells.ts` only recognises a boundary close to one. The fragment-centre guard goes first: a column that holds
+ *  `tables/detect/merged-cells.ts` only recognises a boundary close to one. The fragment-centre guard goes first: a column that holds
  *  text never merges.
  *  Qualifying gaps that follow one another form a maximal segment: two gaps (three boundaries) merge at the midpoint of the
  *  EXTREMES; a gap holding a fragment centre cuts the chain (each remaining segment merges on its own); three gaps or more
  *  (four boundaries or more) abstain as a whole. Pure: numbers in, numbers out, inputs never mutated.
- *  Not here: the value of `delta` (declared beside its caller, `DOUBLED_RAIL_MAX_GAP_PT` in `extractor/pdf-table-detector.ts`,
- *  with its populations), the choice of which boundaries to hand in, and any rewrite of cells after the merge. */
+ *  Not here: the value of `delta` (declared beside its caller, `DOUBLED_RAIL_MAX_GAP_PT` in `./grid-refinements.ts`,
+ *  with its populations), the choice of which boundaries to hand in, and any rewrite of cells after the merge.
+ *  Called by: `./grid-refinements.ts`. */
 
 /** The boundaries that replace the segment `first..last` (indices of boundaries, at least one qualifying gap): the segment itself when
  *  it abstains, else ONE boundary. A doubled rail on the hull is one thick rule whose ENVELOPE bounds the table: merging it to the

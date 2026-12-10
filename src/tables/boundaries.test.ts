@@ -65,7 +65,7 @@ function sourceFiles(directory: string): string[] {
 
 const fromSource = (path: string): string => relative(SOURCE_ROOT, path).replaceAll("\\", "/");
 
-/** The file a relative specifier reaches: `x.ts`, or `x/index.ts`, or the specifier itself when it names a file. */
+/** The file a relative specifier reaches: the specifier plus « .ts », or its folder's index, or the specifier itself. */
 function targetOf(file: string, specifier: string): string {
   const base = resolve(dirname(file), specifier);
   const found = [`${base}.ts`, join(base, "index.ts"), base].find(

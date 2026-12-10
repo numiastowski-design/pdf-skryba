@@ -1,7 +1,7 @@
 /** A TABLE READ BY THE COORDINATES OF ITS TEXT (owner's rule, 08/12/2026: ignore the drawn rules, draw our own lines).
  *  No rule is read and no figure is recognised: only where the text stands.
  *  1. A COLUMN SEPARATOR is a stretch of x that no text covers on almost every line (`CROSSING_SHARE`), at least as wide
- *     as a gutter (`./column-whites.ts#MIN_WIDTH_EM`). A text goes to the column it overlaps most.
+ *     as a gutter (`../rules.ts#MIN_WIDTH_EM`). A text goes to the column it overlaps most.
  *  2. A ROW opens on a line with text in two columns or more. A line with text in one column stays in the row above; the
  *     lines above the first row are no part of the table (a title).
  *  3. Where a cell is SEEN to go on alone over several lines, the whites are of two kinds, between lines and between
@@ -50,7 +50,8 @@
  *  Written limits: a header cell across two columns closes the white between them (a caption beside the years of a
  *  figures table); a header on three lines is three rows.
  *  Decides: the cuts, the rows, where the table starts. NOT here: the zones (`extractor/pdf-zone-tree.ts`), the reading.
- *  PURE: no I/O, no clock, no randomness. */
+ *  PURE: no I/O, no clock, no randomness.
+ *  Called by: the row zones (`extractor/pdf-row-zones.ts`), through `../index.ts`. */
 
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import { firstIndexAtLeast } from "../../lib/sorted-window";
@@ -73,7 +74,7 @@ export interface CoordinateTable {
   /** The rows (0 = the first) that are no part of the table (rule 3 ter), in order; absent when none. */
   lone?: number[];
   /** The rows were read by the rules the PDF draws (rule 7): a table the PDF draws, published as a table
-   *  (`../extractor/pdf-row-forms.ts`); absent: rows read by the coordinates of the text alone. */
+   *  (`extractor/pdf-row-forms.ts`); absent: rows read by the coordinates of the text alone. */
   ruled?: true;
 }
 
@@ -102,7 +103,7 @@ const WORD_SPACE_EM = 0.9;
 const PARAGRAPH_WHITE_EM = 0.5;
 const SAME_EDGE_PT = 1;
 /** A piece of a figure: digits, their separators, a sign, a currency or a percent; a dash alone is a nil. Closed, on the
- *  model of `extractor/pdf-cell-paragraphs.ts#NUMBER_ALONE`, but by piece: a PDF draws « 9 885 $ » as three. */
+ *  model of `tables/render/pdf-cell-paragraphs.ts#NUMBER_ALONE`, but by piece: a PDF draws « 9 885 $ » as three. */
 // eslint-disable-next-line sonarjs/super-linear-regex -- judged safe: one character class, anchored
 const FIGURE_PIECE = /^[\s\d.,%$€£¥()+\-−–—]+$/u;
 const FIGURE_MARK = /[\d\-−–—]/u;

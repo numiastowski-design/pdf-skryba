@@ -198,7 +198,7 @@ const withLinkSpans = (
  * once per page, by the caller. `originalOf` leads back to the reader's own run: the bold keys and the conservation check
  * both read that one.
  * Then each run a link covers becomes a copy carrying its link spans (`pdf-links.ts`), led back to the reader's run too;
- * and each glyph of a linked word a copy carrying its `href`, which a table cell reads (`pdf-table-render.ts`).
+ * and each glyph of a linked word a copy carrying its `href`, which a table cell reads (`tables/render/pdf-table-render.ts`).
  * `glyphsByPage` is updated in place with the linked glyphs.
  */
 const enrichRuns = (
@@ -528,7 +528,7 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
   };
 };
 
-/** The tab layout cuts at the page: a header cut into lines folds into ONE row (`lib/table-leading-bands.ts`). */
+/** The tab layout cuts at the page: a header cut into lines folds into ONE row (`tables/ir/table-leading-bands.ts`). */
 const withBandsFallen = (pages: readonly (readonly IRBlock[])[]): IRBlock[][] =>
   pages.map((blocks) => foldLayeredHeaders(blocks));
 

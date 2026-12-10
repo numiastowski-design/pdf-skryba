@@ -13,7 +13,7 @@
  * file is the reference, and we read it.
  *
  * WHY IT IS THE SAME FAMILY AS « sous-utilisés » (29/10, the night before) AND
- * WHY IT NEEDED ITS OWN RULE. The cell rule (`pdf-cell-paragraphs.ts`) only
+ * WHY IT NEEDED ITS OWN RULE. The cell rule (`tables/render/pdf-cell-paragraphs.ts`) only
  * fires on a line truly WRAPPED INSIDE A CELL; this text is prose, and the
  * junction is made elsewhere (`pdf-paragraphs.ts`). The counter-review of that
  * night is the reason this file exists rather than a shared predicate reused on

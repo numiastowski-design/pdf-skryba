@@ -1,8 +1,8 @@
 /** A raised, smaller run belongs to the line below it, a lowered, smaller one to the line above it: the one rule the page
- *  flow (`extractor/pdf-lines.ts`) and the table cells (`./cell-text.ts`) share, so a footnote call or a chemical
+ *  flow (`extractor/pdf-lines.ts`) and the table cells (`tables/render/cell-text.ts`) share, so a footnote call or a chemical
  *  subscript is read the same way in both.
- *  Not here: the line grouping itself (`./fragment-cells.ts`, `extractor/pdf-lines.ts#groupItemsIntoLines`), nor the `sup`
- *  mark of the page flow (`extractor/pdf-lines.ts#isRaisedCall`; a table cell says it through `./cell-text.ts#CellLine.raised`). */
+ *  Not here: the line grouping itself (`tables/detect/fragment-cells.ts`, `extractor/pdf-lines.ts#groupItemsIntoLines`), nor the `sup`
+ *  mark of the page flow (`extractor/pdf-lines.ts#isRaisedCall`; a table cell says it through `tables/render/cell-text.ts#CellLine.raised`). */
 import { BULLET } from "./list";
 import { findMode } from "./mode";
 
@@ -160,7 +160,7 @@ export const reseatListMarkers = <T extends SuperscriptReading>(groups: T[][], s
 
 /** The DOMINANT size of a line's items: the size carrying the most characters, a tie going to the LARGER size (between two halves,
  *  the one that carries the title). The ONE reading of a line's host size, shared by the page flow (`extractor/pdf-lines.ts`) and
- *  the table cells (`./cell-text.ts#raisedCallsOf`). */
+ *  the table cells (`tables/render/cell-text.ts#raisedCallsOf`). */
 export const findDominantSizeByCharacters = <T>(
   items: readonly T[],
   textOf: (item: T) => string,

@@ -4,7 +4,7 @@
  *  image or block (`INLINE_IMAGE_MAX_HEIGHT_RATIO`, PNG encoding of the inline ones), the bounded column cut above the
  *  grids (`boundedCutAboveGrids`), the boxes-in-voids rule, and the second opinion on a grid (`gridHoldsItsContent`).
  *  NOT here: the tolerances and what counts as a grid (`layout/geometry.ts`), nor how a grid becomes a table block
- *  (`extractor/pdf-table-render.ts`).
+ *  (`tables/render/pdf-table-render.ts`).
  *
  *  THIS IS THE COUPLED SIDE OF THE BOUNDARY, and it is deliberate: the pure geometry never sees an operator, only
  *  segments and fragments, so it stays testable without a PDF. The detection itself writes no page; the inline-image PNGs
@@ -665,7 +665,7 @@ export interface PdfPageSignals {
   boldByPage: Map<number, Set<string>>;
   /** The SOLID rectangles of each page, colour included. Absent for a page that carries none.
    *
-   *  ⚠️ **NO RENDERING READS THEM**: colour bars are not published (`extractor/pdf-table-render.ts`). They remain
+   *  ⚠️ **NO RENDERING READS THEM**: colour bars are not published (`tables/render/pdf-table-render.ts`). They remain
    *  measured, and this is a written choice rather than an oversight: the two guards of the fill branch of `walkPage` —
    *  zero opacity, degenerate path — are only observable through them. */
   filledByPage: Map<number, FilledRect[]>;

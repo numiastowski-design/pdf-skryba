@@ -1,7 +1,7 @@
 /** Where every single glyph sits on a PDF page, rebuilt from the operators of the page's content stream (ISO 32000-1
  *  §9.4.4 text space details) — a resolution no run of text gives, and what every geometric decision downstream stands
  *  on. Each glyph's own text is also decomposed here for the six Latin ligature presentation forms (U+FB00-FB06,
- *  `LIGATURE_PRESENTATION_FORMS` below), so that a table cell (`layout/cell-text.ts`), which reads glyphs and never any
+ *  `LIGATURE_PRESENTATION_FORMS` below), so that a table cell (`tables/render/cell-text.ts`), which reads glyphs and never any
  *  other text, sees the same letters as the rest of the pipeline.
  *  Decides: that a glyph whose text is a CONTROL character is not published at all, and that a control inside a glyph's
  *  text is removed (`withoutControls`); and that reading the glyphs (`readGlyphs`) is SEPARATE from leaving the hidden
@@ -213,7 +213,7 @@ interface GlyphLike {
  *
  * WHY DECOMPOSE HERE: a `/ToUnicode` CMap may map a code TO the precomposed
  * ligature, and the runs are normalised later (NFKC) but a table cell reads
- * the glyphs, never the runs (`layout/cell-text.ts`). Without this, a ligature
+ * the glyphs, never the runs (`tables/render/cell-text.ts`). Without this, a ligature
  * word inside a cell would be published with the precomposed character instead
  * of its letters, and would not be found by a search for those letters.
  *

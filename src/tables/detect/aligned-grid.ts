@@ -1,7 +1,8 @@
 /** The grid a page only ALIGNS, with no border painted anywhere: where the columns start, which lines are the table,
  *  and where the boundaries fall between them.
  *  Not here: the grid the page draws (`./vector-grid.ts`), the placement of the fragments in the cells
- *  (`./fragment-cells.ts`), nor the prose-or-columns discriminant (`./column-discriminant.ts`). */
+ *  (`./fragment-cells.ts`), nor the prose-or-columns discriminant (`layout/column-discriminant.ts`).
+ *  Called by: the detector (`extractor/pdf-table-detector.ts`), through `../index.ts`. */
 
 import { computeMaximum } from "../../lib/extent";
 import type { Fragment, TableGrid } from "doc-ir/internal";

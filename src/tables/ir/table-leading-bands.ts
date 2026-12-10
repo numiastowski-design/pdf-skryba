@@ -9,7 +9,8 @@
  *  Tried, then dropped: gluing the one-row text cells into the spanning cell below them while the corner was empty.
  *  Compared on 2 020 tables of 429 PDFs, the fold moved no word and crushed no table of five rows or more; the glue
  *  crushed one (five rows to one), and both came equally close to the rows of the Word source. Known risk of the fold,
- *  tested: a timetable of four rows or more looks like such a header and is folded; no word is lost. */
+ *  tested: a timetable of four rows or more looks like such a header and is folded; no word is lost.
+ *  Called by: the tab layout of the document (`extractor/pdf.ts`), through `../index.ts`. */
 
 import type { IRBlock } from "doc-ir";
 import { mapBlockChildren } from "doc-ir/internal";

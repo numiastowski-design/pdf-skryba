@@ -126,7 +126,7 @@ export interface PageOutcome {
    *  outside these bands only. Its presence marks a page laid out by the table stage. */
   tableBands?: { top: number; bottom: number }[];
   /** Set by `tablePage` ONLY, when at least one one-column region of the page was published FLAT
-   *  (`pdf-table-render.ts#flatOneColumnRegion`): the caller lists the page in `PdfExtractResult.flattenedGridPages`. */
+   *  (`tables/render/pdf-table-render.ts#flatOneColumnRegion`): the caller lists the page in `PdfExtractResult.flattenedGridPages`. */
   hasFlattenedGrid?: boolean;
 }
 
