@@ -48,7 +48,7 @@ import { DELIBERATE_BREAK_SPARE_EM, PARAGRAPH_BREAK_GAP_RATIO, SAME_LINE_PT } fr
  * A PIECE THAT IS ONLY A NUMBER — a grade, an amount, a percentage, a count.
  *
  * The grammar is SHORT AND CLOSED, on the model of
- * `layout/page-furniture.ts#PAGE_NUMBER_ALONE`: an optional sign, digits with
+ * `furniture/page-furniture.ts#PAGE_NUMBER_ALONE`: an optional sign, digits with
  * an optional thousands separator, an optional decimal part behind a comma OR a
  * dot, and an optional percent or currency symbol on either side. Nothing else
  * — no exotic case is invented, and there is no threshold anywhere in it.

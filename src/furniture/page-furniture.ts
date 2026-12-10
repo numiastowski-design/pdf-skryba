@@ -11,8 +11,8 @@
  *  document-wide measures (heading sizes, column cut, body text area).
  *  Not here: those measures (`extractor/pdf-document-scale.ts`). */
 
-import { isInBand, type GridBand } from "./grid-band";
-import { SAME_LINE_PT } from "./tolerances";
+import { isInBand, type GridBand } from "../layout/grid-band";
+import { SAME_LINE_PT } from "./rules";
 
 /**
  * The definition: an element that repeats strictly alike on several pages (content, size and position, page numbers

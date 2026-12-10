@@ -1,6 +1,6 @@
 /** What cannot be decided page by page: which lines are page furniture, which sizes are headings, and where the column
  *  cut falls for the whole document.
- *  NOT here: the rules themselves (`layout/page-furniture.ts`, `headings/heading-sizes.ts`, `columns/gutter.ts`), nor
+ *  NOT here: the rules themselves (`furniture/page-furniture.ts`, `headings/heading-sizes.ts`, `columns/gutter.ts`), nor
  *  the scale of a single page (`headings/page-scale.ts`), nor anything else about a single page (`extractor/pdf.ts`). */
 
 import type { PaintedBox } from "../layout/hidden-repaints";
@@ -10,7 +10,7 @@ import { findGridCuts } from "../columns";
 import { classifySizes, findBodySize, letterCount, pageBodySizesOf, type HeadingLevel } from "../headings";
 import { isInBand, type GridBand } from "../layout/grid-band";
 import { roundToQuarterPoint } from "../layout/mode";
-import { detectPageFurniture, detectRepeatedHeadBlocks } from "../layout/page-furniture";
+import { detectPageFurniture, detectRepeatedHeadBlocks } from "../furniture";
 import { groupItemsIntoLines } from "./pdf-lines";
 import { computeMinimum } from "../lib/extent";
 import { toFragment } from "./pdf-model";

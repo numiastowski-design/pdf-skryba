@@ -11,7 +11,7 @@
 
 export { splitIntoChunks } from "./chunk";
 export { PUBLISHED_LINK_SCHEME_PATTERN } from "./link-schemes";
-export type { TableBand } from "../layout/page-furniture";
+export type { TableBand } from "../furniture";
 export { gluedWordEdits, isGluedRepairNoWorse } from "../pipeline/glued-word-repair";
 export { placeLostPassages } from "../pipeline/lost-text-repair";
 export type { LostTextAbstention } from "../pipeline/lost-text-repair";

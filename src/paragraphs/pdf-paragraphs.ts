@@ -150,7 +150,7 @@ const measureSegment = (lines: readonly Line[], containerRight = 0): SegmentMeas
   // TRIED THEN SET ASIDE: "the margin is the edge that at least TWO lines reach to within 1 pt" (the form of
   // `pdf-bands.ts#columnEdge`). It repairs that case, but it collapses on ragged-right text where no pair of lines shares
   // its right edge, and glues a list item to the next paragraph. The discriminant is not defined, so we do not decide.
-  // The real cause is elsewhere: a footer that `layout/page-furniture.ts` does not recognise.
+  // The real cause is elsewhere: a footer that `furniture/page-furniture.ts` does not recognise.
   // A segment set in a wider container (`SegmentReading.containerRight`) is judged against that container's edge.
   const marginRight = Math.max(containerRight, lines.length > 0 ? computeMaximum(lines, (line) => line.right) : 0);
   return { marginRight, medianGap: medianGapOf(lines), bodyIndent: bodyIndentOf(lines) };

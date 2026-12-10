@@ -255,4 +255,11 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     testExceptions: [],
     publishedRules: ["DEFAULT_HEADING_SIZE_RATIO"],
   },
+  {
+    // 10/12/2026.
+    folder: "furniture",
+    sharedLowLevel: ["layout/grid-band.ts"],
+    packages: [],
+    testExceptions: [],
+  },
 ];

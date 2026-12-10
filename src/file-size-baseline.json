@@ -9,5 +9,5 @@
   "extractor/pdf-source.ts": 701,
   "extractor/pdf-table-detector.ts": 688,
   "extractor/pdf.ts": 561,
-  "layout/page-furniture.ts": 460
+  "furniture/page-furniture.ts": 460
 }
