@@ -6,7 +6,7 @@
  * An underline: thin (`UNDERLINE_MAX_PT`), set under a baseline by at most `UNDERLINE_DROP_SHARE` of the text's height,
  * and covered by the text on that baseline over `UNDERLINE_COVER_SHARE` of its length. A rule wider than the text above it
  * (a row's border under a short heading), set lower, or continued at an end by another line at its height (a row border
- * drawn one piece per cell, 12-orn p20) is kept. Pure: lines and fragments in, lines out.
+ * drawn one piece per cell, 12-orn p20) is kept. The two short ends of a dropped underline go with it. Pure: lines and fragments in, lines out.
  */
 import type { ClassifiedLine, Fragment } from "./geometry";
 
@@ -70,7 +70,27 @@ const isUnderline = (
   return covered(line.xMin, line.xMax, above) >= UNDERLINE_COVER_SHARE * (line.xMax - line.xMin);
 };
 
-/** The lines less the text underlines. */
+/**
+ * An END of an underline: a vertical at one of its ends, no taller than the underline's own band. An underline painted
+ * as a filled rectangle has two short sides; they are the underline as much as its long sides, and four of them out of
+ * two underlined letters outvoted a table's borders (18 p16). A vertical that runs on past the band (a cell border the
+ * underline happens to touch) is kept.
+ */
+const isUnderlineEnd = (line: ClassifiedLine, underlines: readonly Horizontal[]): boolean =>
+  line.orientation === "vertical" &&
+  underlines.some((underline) => {
+    const band = (underline.thickness ?? 0) + CONTINUES_PT;
+    return (
+      (Math.abs(line.x - underline.xMin) <= CONTINUES_PT || Math.abs(line.x - underline.xMax) <= CONTINUES_PT) &&
+      line.yMin >= underline.y - band &&
+      line.yMax <= underline.y + band
+    );
+  });
+
+/** The lines less the text underlines and their ends. */
 export function withoutUnderlines(lines: readonly ClassifiedLine[], fragments: readonly Fragment[]): ClassifiedLine[] {
-  return lines.filter((line) => !isUnderline(line, lines, fragments));
+  const underlines = new Set(lines.filter((line): line is Horizontal => isUnderline(line, lines, fragments)));
+  if (underlines.size === 0) return [...lines];
+  const dropped = [...underlines];
+  return lines.filter((line) => !underlines.has(line as Horizontal) && !isUnderlineEnd(line, dropped));
 }

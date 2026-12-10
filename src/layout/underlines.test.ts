@@ -54,4 +54,32 @@ describe("withoutUnderlines", () => {
     const vertical: ClassifiedLine = { orientation: "vertical", x: 300, yMin: 300, yMax: 330, thickness: 0.5 };
     expect(withoutUnderlines([thick, vertical], link)).toEqual([thick, vertical]);
   });
+
+  // 18 p16 (Word, landscape): the first letters « p » and « d » of a heading row are underlined, each by a filled
+  // rectangle 7.2 pt wide and 1.2 pt tall at y 420.22. Its two long sides are the underline, dropped; its two SHORT sides
+  // are verticals 1.2 pt long, which stayed: four of them agreed in the vote and beat the table's borders (three at most
+  // agree), so the page lost both of its ruled tables. The ends of a dropped underline go with it.
+  it("drops the two short ends of an underline with it", () => {
+    const heading = [text("p", 392.69, 7.33, 422.74), text("apier et", 399.89, 42.72, 422.74)];
+    const end = (x: number): ClassifiedLine => ({
+      orientation: "vertical",
+      x,
+      yMin: 420.22,
+      yMax: 421.42,
+      thickness: 1.2,
+    });
+    const lines = [
+      horizontal(392.69, 399.89, 420.22, 1.2),
+      horizontal(392.69, 399.89, 421.42, 1.2),
+      end(392.69),
+      end(399.89),
+    ];
+    expect(withoutUnderlines(lines, heading)).toEqual([]);
+  });
+
+  it("keeps a vertical that only starts at an underline's end: a cell border runs on", () => {
+    const heading = [text("p", 392.69, 7.33, 422.74)];
+    const border: ClassifiedLine = { orientation: "vertical", x: 392.69, yMin: 365.7, yMax: 421.42, thickness: 0.5 };
+    expect(withoutUnderlines([horizontal(392.69, 399.89, 420.22, 1.2), border], heading)).toEqual([border]);
+  });
 });
