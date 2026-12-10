@@ -1,16 +1,19 @@
 /**
  * The vector grids REFINED by the page's text and lines, once `vector-grid.ts` has built them: the doubled edge of a
  * thick rail merged into one boundary, Word's shading edges folded onto their rule, a header row set above the first
- * rule added. Also the one scoping rule « the fragments inside a grid's row extent » these refinements and the
+ * rule added, the banded tables put in place of their grey rows. Also the one scoping rule « the fragments inside a grid's row extent » these refinements and the
  * detector's second opinion share.
  * Not here: building the grids (`./vector-grid.ts`), the merges (`./merged-cells.ts`), the detector's stages
  * (`../extractor/pdf-table-detector.ts`, its caller). Pure: grids, fragments and lines in, grids out.
  */
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ClassifiedLine, Fragment, TableGrid } from "./geometry";
-import { withHeaderRowAbove } from "./header-above-grid";
+import { findBandedTables } from "./banded-table";
+import { withHeaderRowAbove, withRowBelow } from "./header-above-grid";
+import type { PaintedBox } from "./hidden-repaints";
 import { foldGridRowEdges, foldGridShadingEdges } from "./shading-edges";
 import { mergeDoubledBoundaries } from "./straddled-boundaries";
+import { SAME_LINE_PT } from "./tolerances";
 
 /** Two column boundaries of a vector grid at most this far apart (pt, inclusive), with no fragment centre between them,
  *  are the doubled edge of ONE thick rail and merge (`layout/straddled-boundaries.ts`). Starting value to calibrate,
@@ -39,7 +42,7 @@ export function fragmentsInRowExtent(grid: TableGrid, fragments: readonly Fragme
  *  `fragmentsByLine` (their boxes are false), and only the fragments inside a grid's row extent can veto a merge — prose
  *  elsewhere on the page says nothing about the grid's rails (same scoping as `gridHoldsItsContent`). Centres are built
  *  per grid, only when one exists. */
-export function withMergedDoubledRails(
+function withMergedDoubledRails(
   grids: readonly TableGrid[],
   fragmentsByLine: readonly Fragment[][],
   lines: readonly ClassifiedLine[],
@@ -61,4 +64,57 @@ export function withMergedDoubledRails(
     const merged = mergeDoubledBoundaries(columns, fragmentCenters, DOUBLED_RAIL_MAX_GAP_PT, crosses);
     return { ...grid, colBoundaries: foldGridShadingEdges({ ...grid, colBoundaries: merged }, lines, fragmentCenters) };
   });
+}
+
+/**
+ * The vector grids with the page's BANDED TABLES added (`./banded-table.ts`): each with its header row above and its
+ * white last row below when the text reads as one, in place of the vector grids it covers (each grey row of it, read
+ * alone). Ordered top to bottom.
+ */
+function withBandedTables(
+  grids: readonly TableGrid[],
+  fills: readonly PaintedBox[],
+  fragmentsByLine: readonly Fragment[][],
+): TableGrid[] {
+  const fragments = fragmentsByLine.flat();
+  // A vector grid that touches a banded table must lie inside one of its grey rows (that row, read alone): any other
+  // means the page draws structure across or inside the white rows — a table shaded all over, or bordered tables
+  // stacked between shaded headers (12-orn p101) — and the vector grids keep the page.
+  const top = (grid: TableGrid): number => grid.rowBoundaries[0]!;
+  const bottom = (grid: TableGrid): number => grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
+  const left = (grid: TableGrid): number => grid.colBoundaries[0]!;
+  const right = (grid: TableGrid): number => grid.colBoundaries[grid.colBoundaries.length - 1]!;
+  const overlaps = (a: TableGrid, b: TableGrid): boolean =>
+    top(a) > bottom(b) && bottom(a) < top(b) && left(a) < right(b) && right(a) > left(b);
+  // Each with its header row above and its white last row below, never into another grid of the page.
+  const found = findBandedTables(fills, fragments);
+  const others = [...grids, ...found.map(({ grid }) => grid)];
+  const extended = found
+    .map(({ grid, greyRows }) => ({
+      grid: withRowBelow(withHeaderRowAbove(grid, fragments, others), fragments, others),
+      greyRows,
+    }))
+    .filter(({ grid, greyRows }) =>
+      grids
+        .filter((vector) => overlaps(vector, grid))
+        .every((vector) =>
+          greyRows.some(
+            ([above, below]) => top(vector) <= above + SAME_LINE_PT && bottom(vector) >= below - SAME_LINE_PT,
+          ),
+        ),
+    )
+    .map(({ grid }) => grid);
+  if (extended.length === 0) return [...grids];
+  const kept = grids.filter((grid) => !extended.some((band) => overlaps(grid, band)));
+  return [...kept, ...extended].sort((a, b) => top(b) - top(a));
+}
+
+/** The detector's one entry: the built vector grids, rails merged and shading folded, then the banded tables added. */
+export function refineGrids(
+  built: readonly TableGrid[],
+  fragmentsByLine: readonly Fragment[][],
+  lines: readonly ClassifiedLine[],
+  fills: readonly PaintedBox[],
+): TableGrid[] {
+  return withBandedTables(withMergedDoubledRails(built, fragmentsByLine, lines), fills, fragmentsByLine);
 }

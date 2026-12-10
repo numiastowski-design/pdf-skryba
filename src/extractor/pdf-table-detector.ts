@@ -74,7 +74,7 @@ import {
   type VisibleMark,
 } from "./pdf-visible-marks";
 import { withoutUnderlines } from "../layout/underlines";
-import { fragmentsInRowExtent, withMergedDoubledRails } from "../layout/grid-refinements";
+import { fragmentsInRowExtent, refineGrids } from "../layout/grid-refinements";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
 
@@ -997,7 +997,7 @@ export async function detectPdfPageSignals(
     // fall to the alignment path. Tried and set aside: a page-wide « non-axis edge of a few points » rule, whose populations
     // overlap real tables. Known leftover: a lone box (1x1) stays a one-cell table. A curve gives no edge at all.
     const gridLines = removeImageFrames(withoutUnderlines(classified, allFragments), imageBoxes);
-    const allVectorGrids = withMergedDoubledRails(buildGridsFromVectorLines(gridLines), fragmentsByLine, gridLines);
+    const allVectorGrids = refineGrids(buildGridsFromVectorLines(gridLines), fragmentsByLine, gridLines, filled);
     const vectorGrids = allVectorGrids.filter((grid) => !isBoxesInVoidsRegion(grid, boxes));
     if (allVectorGrids.length > 0 && vectorGrids.length === 0) {
       grids.push({ pageIndex, origin: "no-grid" });

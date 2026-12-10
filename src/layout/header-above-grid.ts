@@ -107,3 +107,24 @@ export function withHeaderRowAbove(
   const room = limit === Infinity ? margin : Math.min(margin, (limit - blockTop) / 2);
   return { rowBoundaries: [blockTop + Math.max(room, 0), ...rowBoundaries], colBoundaries: [...colBoundaries] };
 }
+
+/** The page turned upside down: what lies under the grid lies above it. */
+const flipGrid = (grid: TableGrid): TableGrid => ({
+  rowBoundaries: grid.rowBoundaries.map((boundary) => -boundary).reverse(),
+  colBoundaries: [...grid.colBoundaries],
+});
+const flipFragment = (fragment: Fragment): Fragment => ({ ...fragment, y: -(fragment.y + fragment.height) });
+
+/**
+ * The grid with a LAST ROW under its last boundary, read by the same two readings on the page turned upside down: a
+ * banded table ending on a white row has no border under it (osfi p10, « Astérisque * »). Called for banded tables only
+ * (`./grid-refinements.ts`): elsewhere a table's last rule closes it.
+ */
+export function withRowBelow(
+  grid: TableGrid,
+  fragments: readonly Fragment[],
+  others: readonly TableGrid[] = [],
+): TableGrid {
+  const turned = withHeaderRowAbove(flipGrid(grid), fragments.map(flipFragment), others.map(flipGrid));
+  return turned.rowBoundaries.length === grid.rowBoundaries.length ? grid : flipGrid(turned);
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Fragment, TableGrid } from "./geometry";
-import { withHeaderRowAbove } from "./header-above-grid";
+import { withHeaderRowAbove, withRowBelow } from "./header-above-grid";
 
 const word = (text: string, x: number, width: number, y: number, height = 12): Fragment => ({
   text,
@@ -79,5 +79,40 @@ describe("withHeaderRowAbove (doc 07-gba p7)", () => {
   it("never reaches into another grid above (06 p112: its last row would be published twice)", () => {
     const tableAbove: TableGrid = { rowBoundaries: [620, 600, 576], colBoundaries: grid.colBoundaries };
     expect(withHeaderRowAbove(grid, [...body, ...header], [grid, tableAbove])).toEqual(grid);
+  });
+});
+
+describe("withRowBelow (doc osfi p10: a white row under the last grey band, with no border below)", () => {
+  const cols = [72.0, 153.1, 479.0, 557.9];
+  const banded: TableGrid = { rowBoundaries: [441.3, 385.8, 320.7, 264.4], colBoundaries: cols };
+  const inside = [
+    word("PAS", 78.0, 20, 425.0),
+    word("Permet", 159.1, 200, 425.0),
+    word("Eau PAS MER", 485.0, 60, 425.0),
+    word("Guillemets", 78.0, 66, 368.6),
+    word("Permettent", 159.1, 200, 368.6),
+    word("Objectifs", 485.0, 60, 368.6),
+    word("Parenthèses", 78.0, 63, 304.4),
+    word("Permettent", 159.1, 200, 304.4),
+    word("Qualité ET", 485.0, 60, 304.4),
+  ];
+  const trailing = [
+    word("Astérisque *", 78.0, 61.5, 248.1),
+    word("Permet d'obtenir des résultats", 159.1, 300, 248.1, 10),
+    word("Financ*", 485.0, 40, 248.1),
+    word("mot-clé. Vous pouvez utiliser", 159.1, 300, 236.0, 10),
+    word("seulement quand il est placé", 159.1, 260, 224.0, 10),
+  ];
+  const note = [word("Remarque : Ces mots spéciaux sont sensibles à la casse", 72.0, 430, 152.3)];
+
+  it("takes the lines just under the last rule as a last row when each word sits in one column and all are filled", () => {
+    const extended = withRowBelow(banded, [...inside, ...trailing, ...note]);
+    expect(extended.rowBoundaries.slice(0, -1)).toEqual(banded.rowBoundaries);
+    expect(extended.rowBoundaries.at(-1)).toBeLessThan(224.0);
+    expect(extended.rowBoundaries.at(-1)).toBeGreaterThan(163.3);
+  });
+
+  it("leaves a paragraph under the table outside", () => {
+    expect(withRowBelow(banded, [...inside, ...note])).toEqual(banded);
   });
 });
