@@ -268,11 +268,12 @@ const isRaisedCall = (item: PositionedItem, host: PositionedItem | undefined, si
  * A NOTE NUMBER OPENS ITS NOTE. The small raised digit at the foot of a column is reseated onto the line it opens
  * (`layout/superscript.ts#LEADING_CALL_GAP_EM`); it is then the line's FIRST item, and « follows nothing », so it would be
  * published as a plain number that no paragraph rule could tell from a first word. A leading DIGIT run that ends within
- * that same gap before the host is the note's number, and is marked like a call. Digits only: a leading raised letter
- * still follows nothing (`pdf-lines.sup.test.ts`).
+ * that same gap before the host is the note's number, and is marked like a call. So is ONE lowercase letter (10/12/2026:
+ * the table notes « a », « b », « e » of the SSHRC report read « aAwards data… »); a raised word or capital still
+ * follows nothing (`pdf-lines.sup.test.ts`).
  */
 const opensAsNoteNumber = (item: PositionedItem, host: PositionedItem, size: number): boolean =>
-  /^\d+$/.test(item.text.trim()) &&
+  /^(?:\d+|\p{Ll})$/u.test(item.text.trim()) &&
   item.x + item.width <= host.x &&
   host.x - (item.x + item.width) <= LEADING_CALL_GAP_EM * size;
 

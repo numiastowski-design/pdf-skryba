@@ -35,9 +35,20 @@ describe("linesFromGroups — raised calls", () => {
     ]);
   });
 
-  it("a raised smaller LETTER that opens the line is not a call (nothing to hang on)", () => {
-    const [line] = linesFromGroups([[at("e", 5, 3, 103, 6), at("Money", 10, 30, 100, 10)]]);
-    expect(line!.runs.some((r) => r.isSuperscript === true)).toBe(false);
+  it("🔴 a raised smaller LOWERCASE LETTER that opens the line, just before its first word, is a note letter: a sup run (10/12/2026)", () => {
+    // Table notes of the SSHRC report (06, p19, p37, p44, p58, p126): « a » at 6 pt, raised 2.5 pt, ends 1.3 pt before
+    // « Awards data are drawn… » at 9 pt. Published as plain text, it read « aAwards », a word nobody can search.
+    const [line] = linesFromGroups([[at("a", 5, 3, 103, 6), at("Awards", 9.5, 30, 100, 10)]]);
+    expect(line!.runs.map((r) => [r.text, r.isSuperscript === true])).toEqual([
+      ["a", true],
+      ["Awards", false],
+    ]);
+  });
+
+  it("a raised smaller WORD, or capital, that opens the line is not a call (nothing to hang on)", () => {
+    const [word] = linesFromGroups([[at("es", 3, 5, 103, 6), at("Money", 10, 30, 100, 10)]]);
+    const [capital] = linesFromGroups([[at("E", 5, 3, 103, 6), at("Money", 10, 30, 100, 10)]]);
+    expect([word, capital].map((l) => l!.runs.some((r) => r.isSuperscript === true))).toEqual([false, false]);
   });
 
   it("a raised smaller digit a whole body before the line is not its number", () => {
