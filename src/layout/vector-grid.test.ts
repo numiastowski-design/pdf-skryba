@@ -834,3 +834,70 @@ describe("buildGridsFromVectorLines: stacked line backgrounds against real rules
     expect(buildGridsFromVectorLines([...rows, ...backgrounds]).length).toBe(1);
   });
 });
+
+/**
+ * Doc 10-pco p5 (Word): a framed paragraph whose every text line sits on its own shaded band, 12.2 pt tall, from x 76.6
+ * to 534.2; the bands touch. Their sides chain into two borders and their edges give one row boundary per line: a
+ * one-column table of one line per row, published one line per paragraph. A pile of bands, each row exactly one band and
+ * no rule anywhere, is no table (limit 2 of `buildOneRegion`, now decided). A single band stays (a banner, a title box).
+ */
+describe("buildGridsFromVectorLines: a pile of shaded line bands (doc 10-pco p5)", () => {
+  const BAND_PT = 12.2;
+  const band = (yBottom: number): ClassifiedLine[] => [
+    { orientation: "horizontal", y: yBottom, xMin: 76.6, xMax: 534.2, thickness: BAND_PT },
+    { orientation: "horizontal", y: yBottom + BAND_PT, xMin: 76.6, xMax: 534.2, thickness: BAND_PT },
+    { orientation: "vertical", x: 76.6, yMin: yBottom, yMax: yBottom + BAND_PT, thickness: BAND_PT },
+    { orientation: "vertical", x: 534.2, yMin: yBottom, yMax: yBottom + BAND_PT, thickness: BAND_PT },
+  ];
+  const pile = [252.5, 264.7, 276.9, 289.1].flatMap(band);
+
+  it("a pile of four bands is no table", () => {
+    expect(buildGridsFromVectorLines(pile)).toEqual([]);
+  });
+
+  // 06 p15 (Word): two shaded paragraphs, 15.4 pt bands, 21.5 pt apart; on the page each side reads as ONE chain from the
+  // first band to the last, across the gap (as merged there).
+  it("two piles split by a paragraph gap are no table either", () => {
+    const tops = [218.6, 234.0, 249.4, 264.8, 301.7, 317.1, 332.5, 347.9];
+    const edges = tops.flatMap((y): ClassifiedLine[] => [
+      { orientation: "horizontal", y, xMin: 63.5, xMax: 548.6, thickness: 15.4 },
+      { orientation: "horizontal", y: y + 15.4, xMin: 63.5, xMax: 548.6, thickness: 15.4 },
+    ]);
+    const sides = [63.5, 548.6].map((x): ClassifiedLine => ({
+      orientation: "vertical",
+      x,
+      yMin: 218.6,
+      yMax: 363.3,
+      thickness: 15.4,
+    }));
+    expect(buildGridsFromVectorLines([...edges, ...sides])).toEqual([]);
+  });
+
+  it("the same pile inside thin rules stays a table: the rules vote", () => {
+    const rules: ClassifiedLine[] = [
+      { orientation: "vertical", x: 76.6, yMin: 252.5, yMax: 301.3, thickness: 0.5 },
+      { orientation: "vertical", x: 534.2, yMin: 252.5, yMax: 301.3, thickness: 0.5 },
+      { orientation: "horizontal", y: 252.5, xMin: 76.6, xMax: 534.2, thickness: 0.5 },
+      { orientation: "horizontal", y: 301.3, xMin: 76.6, xMax: 534.2, thickness: 0.5 },
+    ];
+    expect(buildGridsFromVectorLines([...pile, ...rules])).toHaveLength(1);
+  });
+});
+
+describe("buildGridsFromVectorLines: a table of shaded cells is no pile (doc 10-lpc p29)", () => {
+  it("two columns of shaded cells, rows split by gaps, stay a table", () => {
+    const tops = [400, 415.4, 450, 465.4];
+    const edges = tops.flatMap((y): ClassifiedLine[] => [
+      { orientation: "horizontal", y, xMin: 72, xMax: 540, thickness: 15.4 },
+      { orientation: "horizontal", y: y + 15.4, xMin: 72, xMax: 540, thickness: 15.4 },
+    ]);
+    const sides = [72, 250, 540].map((x): ClassifiedLine => ({
+      orientation: "vertical",
+      x,
+      yMin: 400,
+      yMax: 480.8,
+      thickness: 15.4,
+    }));
+    expect(buildGridsFromVectorLines([...edges, ...sides])).toHaveLength(1);
+  });
+});

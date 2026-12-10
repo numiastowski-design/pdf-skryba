@@ -301,6 +301,8 @@ function buildOneRegion(
   );
   const rowBoundaries = clusterPositions(gridHorizontals.map((horizontal) => horizontal.at)).sort((a, b) => b - a);
   if (rowBoundaries.length < MIN_BOUNDARIES) return { grid: undefined, consumed };
+  if (colBoundaries.length === MIN_BOUNDARIES && isPileOfBands(vote.members, gridHorizontals, rowBoundaries))
+    return { grid: undefined, consumed };
   return { grid: { rowBoundaries, colBoundaries }, consumed };
 }
 
@@ -504,6 +506,33 @@ function voteOfRulesOverInnerFills(
   const ruleVote = findLargestAgreeingExtent(voters.filter(isRule));
   if (ruleVote === undefined || ruleVote.members.length < MIN_BOUNDARIES) return vote;
   return spansExtent(ruleVote.extent, vote.extent) ? ruleVote : vote;
+}
+
+/**
+ * A PILE OF SHADED LINE BANDS, no table: ONE column, no rule votes nor bounds a row, at least two rows, and every row is no taller
+ * than the bands that vote (each row IS one band), but for a lone gap between two paragraphs of bands. Word shades a framed paragraph line by line; the bands touch, their
+ * sides chain into two borders and their edges give one row boundary per line, so the paragraph came out one line per
+ * paragraph (10-pco p5, 06 p15 and p77, 08-ontario p13 once a dropped underline's ends no longer stopped the search).
+ * Limit 2 of `buildOneRegion` said a « fills only » veto is not safe; this one is narrower: a fill-only box whose rows
+ * are taller than its bands, a single band (a banner, a title box), and a table of fills with two columns or more
+ * (10-lpc p28-p33: rows of shaded cells with gaps between them) keep their grid. No new threshold.
+ */
+function isPileOfBands(
+  voters: readonly MergedLine[],
+  horizontals: readonly MergedLine[],
+  rowBoundaries: readonly number[],
+): boolean {
+  if (rowBoundaries.length < MIN_BOUNDARIES + 1 || voters.some(isRule) || horizontals.some(isRule)) return false;
+  const bandHeight = Math.max(...voters.map((voter) => voter.thickness));
+  const isBandRow = rowBoundaries
+    .slice(1)
+    .map((boundary, i) => rowBoundaries[i]! - boundary <= bandHeight + CLUSTER_TOLERANCE);
+  // A taller row is the gap between two paragraphs of bands; it never opens or closes the pile, nor follows another.
+  return (
+    isBandRow[0] === true &&
+    isBandRow[isBandRow.length - 1] === true &&
+    isBandRow.every((isBand, i) => isBand || isBandRow[i - 1] === true)
+  );
 }
 
 /** The short side of a lying fill: thicker than a rule, and no longer than its own thickness (see step 2 of
