@@ -13,6 +13,42 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.10.0] - 2026-12-10
+
+### Changed
+
+- The layout reads only the page's geometry, style and grid: nothing a PDF declares (`/Artifact` marks, tags) decides
+  what is published any more. A figure's labels are found by their geometry.
+- A zone of text that is not a column of prose is read as a table from the coordinates of its text, rows and columns,
+  with its rules when it has some; a document read as an article keeps its columns and no rows. A table without rules
+  that we cut into rows is published as paragraphs, in reading order.
+- A vector chart whose labels and ink agree is published as one SVG picture, stopped at its frame; inside a chart's
+  frame every text belongs to the chart.
+
+### Fixed
+
+- Tables drawn by Word: the edges of cell shading are no longer columns nor rows; a text underline no longer cuts a cell
+  into two rows, nor its two ends outvote the borders; rules win over the line backgrounds they frame; nested header
+  borders are one table; an unpainted band merges nothing; a header row set above the first rule, or a row under the
+  last one, joins its table; tables shaded every other row, with no vertical rule, are read as tables. A pile of
+  shaded lines, one column wide, is no table.
+- Lists and paragraphs: aligned lines that each open on a mark of the same kind are two items; a numbered line that
+  stops short goes on in its item; a bullet at the head of a line ends a wrap; a word cut without a hyphen is joined
+  again when geometry and document agree; a gap much wider than the line spacing opens a paragraph.
+- A raised lowercase letter opening a note is a superscript, like a number. White text is sheltered by a fill when the
+  middle of the letter lies on it. A stroke laid on the edge of its clip stays visible.
+- Columns: a line of text above two columns stops their line instead of removing it; two pieces of one word stay in one
+  column; a white piece glues nothing; a side holding only marks is no column; a cut that only passes between two words
+  is none.
+
+### Security
+
+- Bounds against a hostile page, none of which changes the output of 120 real documents: fill points kept per page
+  (40 000) and per document; banded tables (5 000 fills), underlines (10 000 lines), coordinate tables (64 column gaps)
+  abstain past their bounds; a figure's picture holds at most 2 000 paths and 20 000 points, an ink group 500 labels,
+  and a page compares at most one region's pairs of marks; the neighbour searches use sorted windows; no extent is
+  computed by spreading a page-sized list as arguments (a `RangeError` at 200 000 texts).
+
 ## [4.9.1] - 2026-12-07
 
 ### Security
