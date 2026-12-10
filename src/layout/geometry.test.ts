@@ -1,26 +1,28 @@
 import { describe, expect, it } from "vitest";
 import {
-  assignFragmentsToCells,
-  buildGridFromAlignedRows,
-  buildGridFromVectorLines,
-  buildGridsFromVectorLines,
-  removeImageFrames,
   classifyLineSegment,
-  findCellsByIntersection,
-  clusterPositions,
-  detectAlignedColumns,
   detectColumnGutter,
-  groupFragmentsIntoRowBands,
-  groupFragmentsIntoVisualLines,
   hasRepeatedSecondRhythm,
-  hasWeakTabularitySignal,
-  identifyAlignedTableLines,
   looksLikeTextColumns,
   measureVerticalRhythm,
   type ClassifiedLine,
   type Fragment,
   type TableGrid,
 } from "./geometry";
+import {
+  assignFragmentsToCells,
+  buildGridFromAlignedRows,
+  buildGridFromVectorLines,
+  buildGridsFromVectorLines,
+  removeImageFrames,
+  findCellsByIntersection,
+  clusterPositions,
+  detectAlignedColumns,
+  groupFragmentsIntoRowBands,
+  groupFragmentsIntoVisualLines,
+  hasWeakTabularitySignal,
+  identifyAlignedTableLines,
+} from "../tables";
 
 describe("classifyLineSegment", () => {
   it("classifies a horizontal segment", () => {

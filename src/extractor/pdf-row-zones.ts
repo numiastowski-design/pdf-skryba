@@ -60,7 +60,7 @@ import {
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { isContentsColumn } from "./pdf-contents-rows";
 import { isArticleDocument, isProseColumn } from "./pdf-article-verdict";
-import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../tables/coordinates/coordinate-table";
+import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../tables";
 import { BULLET } from "../layout/list";
 import type { ColumnText } from "../layout/page-columns";
 import type { DeclaredZone, RowForm, RowPlace } from "./pdf-bands";
@@ -146,7 +146,7 @@ function isSideBySide(table: CoordinateTable, runs: readonly Run[]): boolean {
 /** The tables one zone may break into at its lone rows, to number their groups apart. */
 const MAX_TABLE_PARTS = 1_000;
 
-/** Two row starts this close are one (rule 5): the `SAME_LINE_PT` of `layout/coordinate-table.ts`. */
+/** Two row starts this close are one (rule 5): the `COORDINATE_SAME_LINE_PT` of `tables/coordinates/coordinate-table.ts`. */
 const ROW_AGREEMENT_PT = 2;
 
 /** Rule 5: does a cut of the zone have, on each side, a table of its own whose rows open at other heights? */

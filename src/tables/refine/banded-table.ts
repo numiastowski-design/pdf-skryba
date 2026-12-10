@@ -21,7 +21,7 @@ import { computeMaximum } from "../../lib/extent";
 import type { Fragment, TableGrid } from "doc-ir/internal";
 import type { PaintedBox } from "../../layout/hidden-repaints";
 import { itemsBetween } from "../../lib/sorted-window";
-import { SAME_LINE_PT, SAME_POSITION_PT } from "../../layout/tolerances";
+import { SAME_LINE_PT, SAME_POSITION_PT } from "../rules";
 
 /** A white row is at most this many times as tall as the tallest grey row of its stack. Starting value to calibrate,
  *  between real white rows (1.0 times on 16 p5, 1.16 on osfi p10: one row each, like the grey ones) and a gap holding a

@@ -14,7 +14,7 @@ import {
 } from "./position-clusters";
 import { lowerBound } from "./intervals";
 import { splitByOrientation } from "doc-ir/internal";
-import { MIN_COVERAGE, SAME_POSITION_PT } from "../../layout/tolerances";
+import { MIN_COVERAGE, SAME_POSITION_PT } from "../rules";
 
 /** A candidate border line must span at least this fraction of the grid's own bounding box on its cross axis to be
  *  part of THIS grid, rather than an unrelated mark elsewhere on the page (a footer rule, a decorative underline) that

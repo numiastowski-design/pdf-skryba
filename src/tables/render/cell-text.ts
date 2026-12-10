@@ -10,20 +10,20 @@
  */
 
 import { computeMinimum } from "../../lib/extent";
-import { WORD_GAP_EM } from "../../layout/word-gap";
 import { measureFirstWordWidth } from "../../layout/first-word-width";
 import { groupIntoReseatedLines } from "../../layout/baseline-lines";
-import { BULLET } from "../../layout/list";
 import type { Fragment } from "doc-ir/internal";
 import { clusterPositions } from "../detect/position-clusters";
 import { findDominantTextSize } from "../../layout/text-size";
+import { findDominantSizeByCharacters } from "../../layout/superscript";
 import {
-  findDominantSizeByCharacters,
+  BULLET,
   SUPERSCRIPT_MAX_RISE_EM,
   SUPERSCRIPT_MAX_SIZE_RATIO,
   SUPERSCRIPT_MIN_RISE_EM,
   TRAILING_CALL_GAP_EM,
-} from "../../layout/superscript";
+  WORD_GAP_EM,
+} from "../rules";
 
 /** The column boundaries that delimit the cell, in page space. */
 export interface CellBounds {

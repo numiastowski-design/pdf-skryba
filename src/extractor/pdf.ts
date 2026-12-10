@@ -22,7 +22,7 @@
  * empty page announced, not a failure.
  */
 
-import { foldLayeredHeaders } from "../tables/ir/table-leading-bands";
+import { foldLayeredHeaders } from "../tables";
 import type { DocumentNotice, PageLanguage } from "doc-ir";
 import type { PdfTableDetection } from "../layout/geometry";
 import type { PdfObjectsDocument } from "./pdf-objects/document";

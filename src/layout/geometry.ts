@@ -1,6 +1,6 @@
 /**
  * The geometric reading of a page, one file per decision, re-exported here so that a caller keeps a single import.
- * This file decides nothing.
+ * This file decides nothing. The table reading is not re-exported here: it has its own entry, `tables/index.ts`.
  *
  * The family is pure: it takes numbers (segments already in page space, fragments already positioned) and returns a
  * structure. PDF decoding stays upstream, in `extractor/`: walking the operators of a content stream, following the
@@ -27,7 +27,6 @@ export type {
   Matrix2D,
   TableGrid,
 } from "doc-ir/internal";
-export { clusterPositions } from "../tables/detect/position-clusters";
 export {
   applyMatrix,
   classifyLineSegment,
@@ -37,19 +36,6 @@ export {
   subpathsToSegments,
   translateMatrix,
 } from "doc-ir/internal";
-export { buildGridFromVectorLines, buildGridsFromVectorLines, removeImageFrames } from "../tables/detect/vector-grid";
-export { findCellsByIntersection, isBoxesInVoidsRegion } from "../tables/detect/intersection-cells";
-export {
-  buildGridFromAlignedRows,
-  detectAlignedColumns,
-  hasWeakTabularitySignal,
-  identifyAlignedTableLines,
-} from "../tables/detect/aligned-grid";
-export {
-  assignFragmentsToCells,
-  groupFragmentsIntoRowBands,
-  groupFragmentsIntoVisualLines,
-} from "../tables/detect/fragment-cells";
 export { findDominantTextSize } from "./text-size";
 export {
   detectColumnGutter,

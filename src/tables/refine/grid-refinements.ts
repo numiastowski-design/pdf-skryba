@@ -13,7 +13,7 @@ import { withHeaderRowAbove, withRowBelow } from "./header-above-grid";
 import type { PaintedBox } from "../../layout/hidden-repaints";
 import { foldGridRowEdges, foldGridShadingEdges } from "./shading-edges";
 import { mergeDoubledBoundaries } from "./straddled-boundaries";
-import { SAME_LINE_PT } from "../../layout/tolerances";
+import { SAME_LINE_PT } from "../rules";
 
 /** Two column boundaries of a vector grid at most this far apart (pt, inclusive), with no fragment centre between them,
  *  are the doubled edge of ONE thick rail and merge (`layout/straddled-boundaries.ts`). Starting value to calibrate,

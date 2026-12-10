@@ -4,14 +4,9 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import {
-  buildGridsFromVectorLines,
-  findCellsByIntersection,
-  isBoxesInVoidsRegion,
-  type CellRect,
-  type ClassifiedLine,
-  type TableGrid,
-} from "../../layout/geometry";
+import { type CellRect, type ClassifiedLine, type TableGrid } from "../../layout/geometry";
+import { buildGridsFromVectorLines } from "./vector-grid";
+import { findCellsByIntersection, isBoxesInVoidsRegion } from "./intersection-cells";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = JSON.parse(readFileSync(join(here, "boxes-in-voids.fixture.json"), "utf8")) as {

@@ -17,7 +17,7 @@
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import { groupFragmentsIntoVisualLines } from "../detect/fragment-cells";
 import type { Fragment, TableGrid } from "doc-ir/internal";
-import { SAME_LINE_PT } from "../../layout/tolerances";
+import { SAME_LINE_PT } from "../rules";
 
 /** The top of a fragment. */
 const topOf = (fragment: Fragment): number => fragment.y + fragment.height;

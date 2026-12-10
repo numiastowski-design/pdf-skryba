@@ -31,20 +31,10 @@ import { encodePng } from "doc-ir/internal";
 
 import type { PdfTableDetection } from "../layout/geometry";
 import {
-  assignFragmentsToCells,
-  buildGridFromAlignedRows,
-  buildGridsFromVectorLines,
-  removeImageFrames,
-  findCellsByIntersection,
-  isBoxesInVoidsRegion,
   classifyLineSegment,
-  detectAlignedColumns,
   findDominantTextSize,
   detectColumnGutter,
-  groupFragmentsIntoVisualLines,
   hasRepeatedSecondRhythm,
-  hasWeakTabularitySignal,
-  identifyAlignedTableLines,
   looksLikeTextColumns,
   applyMatrix,
   positionKey,
@@ -60,8 +50,11 @@ import {
   type LineSegment,
   type TableGrid,
 } from "../layout/geometry";
+import { assignFragmentsToCells, buildGridFromAlignedRows, buildGridsFromVectorLines } from "../tables";
+import { removeImageFrames, findCellsByIntersection, isBoxesInVoidsRegion, detectAlignedColumns } from "../tables";
+import { groupFragmentsIntoVisualLines, hasWeakTabularitySignal, identifyAlignedTableLines } from "../tables";
+import { detectMergedCells, withoutUnderlines, fragmentsInRowExtent, refineGrids } from "../tables";
 import { findHiddenRepaintFills, type PaintedBox } from "../layout/hidden-repaints";
-import { detectMergedCells } from "../tables/detect/merged-cells";
 import {
   imageMark,
   MAX_VISIBLE_MARKS,
@@ -77,8 +70,6 @@ import {
   type MarkBox,
   type VisibleMark,
 } from "./pdf-visible-marks";
-import { withoutUnderlines } from "../tables/detect/underlines";
-import { fragmentsInRowExtent, refineGrids } from "../tables/refine/grid-refinements";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
 

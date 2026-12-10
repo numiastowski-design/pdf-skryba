@@ -51,8 +51,7 @@ import {
 } from "./pdf-line-breaks";
 
 /** Signal 2 of the module doc: a same-size gap wider than this many font sizes opens a paragraph. Starting value to
- *  calibrate. Exported for `pdf-cell-paragraphs.ts`, which asks the same question of the lines of a table cell: one
- *  value, read in both places. */
+ *  calibrate. The table cells ask the same question with their own copy (`tables/rules.ts`). */
 export const PARAGRAPH_BREAK_GAP_RATIO = 2.2;
 
 /** The inline marks a run carries: strong, em, sup. */

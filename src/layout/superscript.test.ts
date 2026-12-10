@@ -2,7 +2,10 @@
  *  past a line's right edge may be the value of the next column of a tight grid not rebuilt; it is left where it is. */
 import { describe, expect, it } from "vitest";
 
-import { reseatSuperscripts, TRAILING_CALL_GAP_EM } from "./superscript";
+import { reseatSuperscripts } from "./superscript";
+
+/** The cells' trailing-call gap (`tables/rules.ts#TRAILING_CALL_GAP_EM`), the value the cell reader passes. */
+const TRAILING_CALL_GAP_EM = 0.3;
 
 type Item = { x: number; y: number; width: number; text: string; size: number };
 const item = (text: string, x: number, y: number, size: number, width = 6): Item => ({ text, x, y, width, size });

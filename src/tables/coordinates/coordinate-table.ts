@@ -54,7 +54,7 @@
 
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import { firstIndexAtLeast } from "../../lib/sorted-window";
-import { MIN_WIDTH_EM } from "../../layout/column-whites";
+import { MIN_WIDTH_EM } from "../rules";
 import type { PlacedText as ColumnText } from "./coordinate-text";
 
 /** A text of a table; `text`, what it says, is only read to tell a figure (rule 7). */
@@ -78,7 +78,8 @@ export interface CoordinateTable {
 }
 
 /** Starting values to calibrate, those of the drawings of 08/12/2026 (an invoice, a register, two pages of figures):
- *   `SAME_LINE_PT`        2    two baselines this close are one line
+ *   `COORDINATE_SAME_LINE_PT` 2  two baselines this close are one line; the coordinate table's own, wider than the
+ *                              tables' `SAME_LINE_PT` (1 pt, `../rules.ts`)
  *   `CROSSING_SHARE`      0.2  the share of the lines that may run over a separator (a caption, a total's label)
  *   `MIN_CROSSED_LINES`   5    under this many lines, none may
  *   `SHARED_LINES`        0.5  measured on 173 zones of 117 documents: the figures tables, an invoice, a register,
@@ -92,7 +93,7 @@ export interface CoordinateTable {
  *                              paragraph whites 1.7
  *   `SAME_EDGE_PT`        1    two edges this close line up: the cells of report 17 p8 and 55 p26 agree to 0.1 pt, their
  *                              indented lines stand 14.3 pt and more aside (09/12/2026) */
-const SAME_LINE_PT = 2;
+const COORDINATE_SAME_LINE_PT = 2;
 const CROSSING_SHARE = 0.2;
 const MIN_CROSSED_LINES = 5;
 const SHARED_LINES = 0.5;
@@ -120,7 +121,7 @@ function linesOf(texts: readonly TableText[]): Line[] {
   const lines: Line[] = [];
   for (const text of [...texts].sort((a, b) => b.baseline - a.baseline)) {
     const last = lines[lines.length - 1];
-    if (last !== undefined && last.baseline - text.baseline <= SAME_LINE_PT) {
+    if (last !== undefined && last.baseline - text.baseline <= COORDINATE_SAME_LINE_PT) {
       last.texts.push(text);
       last.top = Math.max(last.top, text.yMax);
       last.bottom = Math.min(last.bottom, text.yMin);

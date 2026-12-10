@@ -41,12 +41,6 @@ export const SUPERSCRIPT_MAX_SIZE_RATIO = 0.8;
 export const SUPERSCRIPT_MAX_RISE_EM = 0.6;
 /** A raised item is a superscript from this rise (× the host's size). Starting value to calibrate: the six measured superscripts rise 0.272 to 0.370; an item that rises less shares the line's baseline (`SAME_LINE_TOLERANCE`, 1 pt). */
 export const SUPERSCRIPT_MIN_RISE_EM = 0.2;
-/** CELLS ONLY (`./cell-text.ts` passes it to `reseatSuperscripts`): a call that ENDS its host line (« m² », « 4² » alone in
- *  a cell) starts at or just after the host's right edge, not inside it, so it is reseated when it starts within this many em
- *  (x the host's size) past that edge. The page flow keeps 0: there, a small raised value of the next column of a tight grid not
- *  rebuilt would join the line. Starting value to calibrate: the population of calls ending their line (gap past the edge) and
- *  the population of unrelated raised small items just past a line's end are not measured yet. */
-export const TRAILING_CALL_GAP_EM = 0.3;
 /** THE OTHER SIDE: a note NUMBER opens its note at the foot of a column, a small raised digit that ENDS just before the
  *  line's left edge. Measured on 25 numbers of one document: the white between the number's right edge and its note is
  *  0.13 to 0.16 em of the note's size. Such a number is reseated onto the line it opens, in every flow: it is then the

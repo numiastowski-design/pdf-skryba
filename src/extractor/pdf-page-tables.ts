@@ -17,7 +17,7 @@ import { paragraphsFromSegment } from "./pdf-paragraphs";
 import { interleaveRegions } from "./pdf-region-order";
 import { segmentsInDeclaredOrder } from "./pdf-reading-order";
 import type { PdfTextRun } from "./pdf-source";
-import { renderTableRegion } from "../tables/render/pdf-table-render";
+import { renderTableRegion } from "../tables";
 
 /** The top/bottom of the rendered regions that hold a table block (a region published flat carries no band). */
 const tableBandsOf = (

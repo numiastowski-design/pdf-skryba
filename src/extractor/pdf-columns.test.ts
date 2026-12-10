@@ -49,7 +49,8 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "./pdf";
-import { groupFragmentsIntoVisualLines, hasWeakTabularitySignal, type Fragment } from "../layout/geometry";
+import { type Fragment } from "../layout/geometry";
+import { groupFragmentsIntoVisualLines, hasWeakTabularitySignal } from "../tables";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bytes = () => new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/11-Brochure-Deux-Colonnes.pdf")));

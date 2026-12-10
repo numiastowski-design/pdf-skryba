@@ -5,7 +5,7 @@
 
 import { groupByBaseline } from "../../layout/baseline-lines";
 import type { CellAssignment, Fragment, MergeMap, TableGrid } from "doc-ir/internal";
-import { SAME_LINE_PT } from "../../layout/tolerances";
+import { SAME_LINE_PT } from "../rules";
 
 /** The "same y ⇒ same visual line" rule for callers that group fragments per line while keeping each fragment apart,
  *  with its own x and width (what column clustering needs), rather than merging a line into one text string (what
