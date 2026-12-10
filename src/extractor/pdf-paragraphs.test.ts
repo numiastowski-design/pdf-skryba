@@ -213,12 +213,40 @@ describe("paragraphsFromLines: gathering the lines", () => {
     const lines = [
       full(700, "one"),
       full(684, "two"),
-      full(668, "three"),
+      // The paragraph ends a sentence, as on the page (a sentence that goes on in lowercase is never cut by the pitch).
+      line(668, "three goes on to the right edge of the column here."),
       full(642, "four"),
       full(626, "five"),
       full(610, "six"),
     ];
     expect(kinds(paragraphsFromLines(lines)).map((k) => k.split(" ")[0])).toEqual(["paragraph:one", "paragraph:four"]);
+  });
+
+  it("a wide gap inside a sentence (no sentence end above, a lowercase word below) stays inside the paragraph (leeds p35, 10/12/2026)", () => {
+    // A table cell whose PDF opens 1.5 pitches before its last line: « …infrastructure; and » / « business growth. ».
+    const size = { fontSize: 10 };
+    const full = (y: number, text: string) => line(y, `${text} goes on to the right edge of the column`, size);
+    const cell = [
+      full(700, "Seeks partnership to strategically drive"),
+      full(688.5, "economic growth; jobs and skills; inward"),
+      full(677, "investment; infrastructure; and"),
+      line(659.7, "business growth.", size),
+    ];
+    // Failure value: two paragraphs, cut after « and ».
+    expect(kinds(paragraphsFromLines(cell))).toHaveLength(1);
+  });
+
+  it("an address that starts in lowercase is no word going on: a wide gap before it still opens a paragraph (leeds p38, 10/12/2026)", () => {
+    const size = { fontSize: 10 };
+    const full = (y: number, text: string) => line(y, `${text} goes on to the right edge of the column`, size);
+    const lines = [
+      full(734.5, "The projections are described in the two reports"),
+      full(723, "of the programme, read on the sites below this"),
+      line(711.5, "https://icasp.org.uk/resources/uk-climate-projections/", size),
+      line(694.2, "https://www.metoffice.gov.uk/binaries/content/assets/mohippo/pdf/ukcp18/uoe.icasp.v2.pdf", size),
+    ];
+    // Failure value: the two addresses joined into one paragraph.
+    expect(kinds(paragraphsFromLines(lines)).at(-1)).toMatch(/^paragraph:https:\/\/www/u);
   });
 
   it("a gap a little wider than the line pitch, or wide in pitches but narrow in sizes, stays inside the paragraph", () => {

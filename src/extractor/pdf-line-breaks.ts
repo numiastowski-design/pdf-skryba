@@ -68,15 +68,23 @@ export const isDeliberateBreak = (line: Line, next: Line, marginRight: number): 
  * (1.32 sizes), paragraphs 26 pt apart (2.17 sizes, 1.64 pitches), published as one. Both readings are required: the
  * pitch alone would cut a tight text at any loose line, the size alone is the 2.2 rule. Starting values to calibrate;
  * the two populations of that page: line gaps 1.00 to 1.05 pitches, paragraph gaps 1.62 to 1.64. Measured on 120
- * PDFs against the 27 with their Word: 59 joined paragraphs split again, one false split seen (leeds p35, a cell whose
- * PDF opens 1.5 pitches inside a sentence): visible, the bias of this module.
+ * PDFs against the 27 with their Word: 59 joined paragraphs split again. A sentence that goes on is never cut here
+ * (decided 10/12/2026): no sentence end above and a lowercase word below keep the lines together — leeds p35, a cell
+ * whose PDF opens 1.5 pitches before « business growth. », was cut after « …infrastructure; and ».
  */
 const PITCH_BREAK_RATIO = 1.4;
 const PITCH_BREAK_MIN_SIZES = 1.6;
+/** A sentence end: a stop, a colon or semicolon, an ellipsis, then closing quotes or brackets. */
+const SENTENCE_END = /[.!?:;…]["'»”’)\]]*\s*$/u;
+/** A word in lowercase, maybe followed by its punctuation: never an address (« https://… », leeds p38). */
+const LOWERCASE_WORD = /^\p{Ll}[\p{L}'’-]*[,;.:!?]?$/u;
+const goesOnInLowercase = (line: Line, next: Line): boolean =>
+  !SENTENCE_END.test(line.text) && LOWERCASE_WORD.test(next.text.trim().split(/\s+/u)[0] ?? "");
 export const isWideForItsPitch = (line: Line, next: Line, medianGap: number): boolean =>
   medianGap > 0 &&
   line.y - next.y > PITCH_BREAK_RATIO * medianGap &&
-  line.y - next.y > PITCH_BREAK_MIN_SIZES * next.fontSize;
+  line.y - next.y > PITCH_BREAK_MIN_SIZES * next.fontSize &&
+  !goesOnInLowercase(line, next);
 
 /**
  * Two lines centred on each other do not continue a paragraph.
