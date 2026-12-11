@@ -53,7 +53,7 @@ export function interleaveImages(
   items: readonly PdfTextRun[],
   anchors: readonly ImageAnchor[],
   prose: (items: PdfTextRun[]) => IRBlock[],
-  /** Regions the caller already built — the side-by-side tables of `pdf-aside-figures.ts`. They are ordered with
+  /** Regions the caller already built — the side-by-side tables of `page-plan/pdf-aside-figures.ts`. They are ordered with
    *  the images, by the same rule, so a page carrying both keeps one reading order. */
   extra: readonly PageRegion[] = [],
 ): IRBlock[] {

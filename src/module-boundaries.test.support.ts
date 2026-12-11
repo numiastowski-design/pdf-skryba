@@ -318,13 +318,11 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
   },
   {
     // 11/12/2026: the plan and the page read with its images assemble what the other modules decide, so they hold the
-    // most doors; each only goes down.
+    // most doors; each only goes down. The captions, the lines beside a picture and the framed blocks moved in the same
+    // day (their one caller is `page-plan/pdf-image-anchors.ts`): three doors fewer.
     folder: "page-plan",
     sharedLowLevel: [
       "columns/index.ts",
-      "extractor/pdf-aside-figures.ts",
-      "extractor/pdf-captions.ts",
-      "extractor/pdf-framed-blocks.ts",
       "lines/index.ts",
       "extractor/pdf-model.ts",
       "extractor/pdf-source.ts",
@@ -336,10 +334,10 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],
-    // Read in: an option's default, and the drop-cap rule's two values, kept in ONE place (`lines/pdf-lines.ts`).
-    sharedConstants: ["DEFAULT_FRAMED_BLOCKS", "MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO"],
-    // Given out: an option's default.
-    givenConstants: ["DEFAULT_BAND_LAYOUT"],
+    // Read in: the drop-cap rule's two values, kept in ONE place (`lines/pdf-lines.ts`).
+    sharedConstants: ["MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO"],
+    // Given out: two options' defaults, the band layout and the framed blocks (`page-plan/pdf-framed-blocks.ts`).
+    givenConstants: ["DEFAULT_BAND_LAYOUT", "DEFAULT_FRAMED_BLOCKS"],
   },
   {
     // 11/12/2026: the links read the glyphs of the page and the run types; the centre window and the published schemes

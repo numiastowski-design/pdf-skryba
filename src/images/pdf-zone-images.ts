@@ -1,7 +1,7 @@
 /** WHICH CELL AN IMAGE OF A DECLARED COLUMN ZONE GOES TO (04/12/2026): the zone holding the image's vertical centre, the
  *  band holding its horizontal centre. The page columns already say what stands side by side, so inside a zone an
  *  image neither cuts the page by height (`pdf-image-anchors.ts#interleaveImages` on the whole page) nor becomes a
- *  « picture | text » row (`pdf-aside-figures.ts`): it joins the flow of its cell, at its height.
+ *  « picture | text » row (`page-plan/pdf-aside-figures.ts`): it joins the flow of its cell, at its height.
  *  Decides: the zone and band of an image, and of a band of lines, and the cell a picture alone makes. NOT here: reading the bands (`reading/pdf-bands.ts`), placing
  *  the image among the lines of its cell (`pdf-image-anchors.ts`). */
 

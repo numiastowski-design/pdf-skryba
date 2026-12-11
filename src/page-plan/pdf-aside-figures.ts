@@ -1,14 +1,16 @@
 /** The lines that run BESIDE a picture, and the one-row table that publishes the two side by side.
  *  NOT here: where a picture stands among the lines it COVERS (`images/image-frontier.ts`), which picture a line
  *  is ordered against (`images/pdf-region-order.ts`), nor the reading of the picture itself
- *  (`page-plan/pdf-image-anchors.ts`). */
+ *  (`./pdf-image-anchors.ts`).
+ *  In the page plan since 11/12/2026 (moved from `extractor/`): its one caller is `./pdf-image-anchors.ts`, and what a
+ *  picture and the lines beside it become is the page's assembly, which this module owns. */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";
 
-import type { ImageAnchor, PageRegion } from "./pdf-model";
+import type { ImageAnchor, PageRegion } from "../extractor/pdf-model";
 import { groupVisualLines } from "../images";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** A picture, the lines that run beside it, and the table that holds both. */
 export interface AsideFigure {

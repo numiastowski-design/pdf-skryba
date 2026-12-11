@@ -75,7 +75,7 @@ export { isCentredPair, isDeliberateBreak, hangsFromMarker, startsNewItem } from
 export { readPageWithImages } from "../page-plan";
 export { interleaveImages, interleaveRegions, placeImages } from "../images";
 import { DEFAULT_BAND_LAYOUT, type BandLayout } from "../page-plan";
-import { DEFAULT_FRAMED_BLOCKS, type FramedBlocks } from "./pdf-framed-blocks";
+import { DEFAULT_FRAMED_BLOCKS, type FramedBlocks } from "../page-plan";
 export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 
 import { imageLossOf, type ImageLoss } from "./pdf-image-loss";

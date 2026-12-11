@@ -2,10 +2,13 @@
  *  box), and how the reader publishes them: flat in their cell, nested at their place, or below the column table
  *  (`FramedBlocks`). Decides frame membership and the split of a band into framed groups and the lines between them.
  *  NOT here: the rectangles themselves (`tables/detect/pdf-table-detector.ts`, `boxesByPage`), nor what the groups become
- *  (`page-plan/pdf-image-anchors.ts#rowBlocks`). */
+ *  (`./pdf-image-anchors.ts#rowBlocks`).
+ *  In the page plan since 11/12/2026 (moved from `extractor/`): `splitFramed` is read by `./pdf-image-anchors.ts` alone,
+ *  so `MAX_FRAME_OVERHANG_PT` is this module's own; the option's default (`DEFAULT_FRAMED_BLOCKS`) and its type are
+ *  given out through the entry, for the extraction's options (`extractor/pdf.ts`). */
 
 import type { ContainerBox } from "../paragraphs";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /**
  * HOW THE BOXED BLOCKS OF A COLUMN ARE PUBLISHED. A newsletter page carries a masthead, a membership box, practical

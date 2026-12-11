@@ -30,7 +30,7 @@ import type { HeadingLevel } from "../headings";
 import type { GlyphFragment } from "./glyph-positions";
 import type { ColumnCut } from "../columns";
 import type { GridBand } from "./pdf-document-scale";
-import type { FramedBlocks } from "./pdf-framed-blocks";
+import type { FramedBlocks } from "../page-plan";
 import { cutsLeaveGrid, gridPageBlocks } from "./pdf-grid-page";
 import { readPageWithImages, type BandLayout } from "../page-plan";
 import { placeImages } from "../images";
@@ -62,7 +62,7 @@ export interface PageLayout extends PageMarkers {
    *  (`page-plan/pdf-page-plan.ts`): it holds the cuts above, and records the slices the page is read in. */
   planner: PagePlanReader;
   /** The closed rectangles drawn on the page (`tables/detect/pdf-table-detector.ts#boxesByPage`): the candidate frames of the boxed
-   *  blocks of a column (`pdf-framed-blocks.ts`). */
+   *  blocks of a column (`page-plan/pdf-framed-blocks.ts`). */
   frames: readonly ContainerBox[];
   /** Is this token written whole somewhere in the document (`pdf-document-scale.ts#documentWordsOf`)? For the words a
    *  table cell cut without a hyphen. Absent, no such word is joined. */
@@ -89,7 +89,7 @@ export interface PageContext {
   isBold: (item: PositionedItem) => boolean;
   /** The vertical reach of the grids DETECTED on this page — rendered or not. */
   bands: readonly GridBand[];
-  /** How the boxed blocks of a column come out (`pdf-framed-blocks.ts`): flat by default, the two variants in option. */
+  /** How the boxed blocks of a column come out (`page-plan/pdf-framed-blocks.ts`): flat by default, the two variants in option. */
   framed: FramedBlocks;
   /** What a band of N ≥ 2 columns becomes (`pdf-image-anchors.ts#DEFAULT_BAND_LAYOUT`): one table of one row × N
    *  cells, or one row per rank of numbered item (`item-cells`, the default). */

@@ -9,17 +9,17 @@
  *  (`extractor/pdf-embedded-images.ts`, `extractor/pdf-source.ts`), nor where each image stands among the lines
  *  (`images/tagged-images.ts`, the image-anchoring module since 10/12/2026), nor the
  *  ordering rule, which is `images/pdf-region-order.ts`, nor the band reading, which the plan delegates to
- *  `reading/pdf-bands.ts`, nor frame membership (`extractor/pdf-framed-blocks.ts`). */
+ *  `reading/pdf-bands.ts`, nor frame membership (`./pdf-framed-blocks.ts`). */
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
 import { computeMaximum, computeMinimum } from "../lib/extent";
-import { findAsideFigures } from "../extractor/pdf-aside-figures";
-import { findCaptions, mergeCaption } from "../extractor/pdf-captions";
+import { findAsideFigures } from "./pdf-aside-figures";
+import { findCaptions, mergeCaption } from "./pdf-captions";
 import { buildContentsRows } from "../rows";
 import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "../images";
 import type { ReadSegment } from "../reading";
-import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "../extractor/pdf-framed-blocks";
+import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "../paragraphs";
 import { groupItemsIntoLines } from "../lines";
 import type { ImageAnchor, PageRegion } from "../extractor/pdf-model";

@@ -3,7 +3,7 @@ import type { IRBlock } from "doc-ir";
 import { describe, expect, it } from "vitest";
 
 import { findCaption } from "./pdf-captions";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 const toBlocks = (segment: PdfTextRun[][]): IRBlock[] =>
   segment.map((line) => ({ kind: "paragraph", inlines: [{ text: line.map((run) => run.text).join("") }] }));

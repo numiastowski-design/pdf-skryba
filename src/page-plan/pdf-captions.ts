@@ -1,7 +1,8 @@
 /**
  * THE CAPTION OF AN IMAGE (the owner, 06/12/2026; rule rewritten with him on 07/12/2026, drawn on `sd-2479793` p1 and
  * `sd-5832532` p1 first): which lines under an image are its caption. Decides nothing about where the image and its
- * caption go (`pdf-image-anchors.ts#readColumnsWithImages`, its only caller).
+ * caption go (`./pdf-image-anchors.ts#readColumnsWithImages`, its only caller). In the page plan since 11/12/2026
+ * (moved from `extractor/`): its four rules are this module's own, read by no other.
  *
  * The rule, in his words: whatever differs in nothing from the text under it is no caption; a caption always stands a
  * little further from the text that follows. So:
@@ -27,8 +28,8 @@ import type { IRBlock } from "doc-ir";
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { groupItemsIntoLines } from "../lines";
-import type { ImageAnchor } from "./pdf-model";
-import type { PdfTextRun } from "./pdf-source";
+import type { ImageAnchor } from "../extractor/pdf-model";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 type ToBlocks = (segment: PdfTextRun[][]) => IRBlock[];
 

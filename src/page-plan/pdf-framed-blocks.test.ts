@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { splitFramed } from "./pdf-framed-blocks";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 const run = (text: string, x: number, y: number, width = 40): PdfTextRun =>
   ({ text, x, y, width, height: 10, fontSize: 10 }) as unknown as PdfTextRun;
