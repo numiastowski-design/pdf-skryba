@@ -91,6 +91,14 @@ describe("the guard of names and paths", () => {
     ]);
     expect(verdict(`const reseat = { gapEm: 0.3 };`)).toHaveLength(1);
     expect(verdict(`const word = /a+/u;`)).toHaveLength(1);
+    // Counter-review of 11/12/2026: the number itself decides, whatever form wraps it.
+    expect(verdict(`export const gap = Math.max(0.3, 0);`)).toHaveLength(1);
+    expect(verdict(`export const gap = true ? 0.3 : 0;`)).toHaveLength(1);
+    expect(verdict(`export const { gap } = { gap: 0.3 };`)).toEqual([
+      "src/headings/probe.ts: gap holds a decision under a name that is not a rule's",
+    ]);
+    // A threshold inside a function is how a function decides, not a constant.
+    expect(verdict(`export const f = (x: number): boolean => x > 0.3;`)).toEqual([]);
     expect(verdict(`export const DROP_CAP_RATIO = 2;`)).toEqual([]);
     expect(
       verdict(`const origin = { x: 0, y: 0 };\nconst label = "x";\nconst f = (x: number): number => x * 2;`),

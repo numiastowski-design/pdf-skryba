@@ -11,6 +11,7 @@
  *  ratchet (`MODULE_DOORS`, each door named by `doorsOf`) lets the doors only go down. */
 import {
   byCodePoint,
+  type ExportKind,
   fromSource,
   isTest,
   parsedReader,
@@ -114,6 +115,55 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
 export function staleDoors(boundary: ModuleBoundary): string[] {
   const all = new Set(sourceFiles(SOURCE_ROOT).map(fromSource));
   return [...boundary.sharedLowLevel, ...boundary.testExceptions].filter((file) => !all.has(file));
+}
+
+/** What a module's entry hands out, each name with its kind, re-exports followed through the files they name. A
+ *  namespace re-export (`export * as`) is its own kind: it hands out a whole file at once. */
+export function handedOut(
+  boundary: ModuleBoundary,
+  files: readonly string[],
+  read?: SourceReader,
+): Map<string, ExportKind | "namespace"> {
+  const parse = parsedReader(files, read);
+  const pathOf = new Map(files.map((path) => [fromSource(path), path]));
+  const resolving = new Set<string>();
+  const exportsOf = (file: string): Map<string, ExportKind | "namespace"> => {
+    const path = pathOf.get(file);
+    const out = new Map<string, ExportKind | "namespace">();
+    if (path === undefined || resolving.has(file)) return out;
+    resolving.add(file);
+    const parsed = parse(path);
+    for (const [name, kind] of parsed.ownExports) out.set(name, kind);
+    for (const { exported, original, target, typeOnly } of parsed.reexports) {
+      const from = target === undefined ? new Map<string, ExportKind | "namespace">() : exportsOf(target);
+      if (original === "* as") out.set(exported, typeOnly ? "type" : "namespace");
+      else if (original === "*") for (const [name, kind] of from) out.set(name, typeOnly ? "type" : kind);
+      else out.set(exported, typeOnly ? "type" : (from.get(original) ?? "value"));
+    }
+    resolving.delete(file);
+    return out;
+  };
+  return exportsOf(`${boundary.folder}/index.ts`);
+}
+
+/** The names an entry hands out that are neither a function, nor a type, nor one of its declared doors
+ *  (`givenConstants`, `publishedRules`): the entry hands out what APPLIES the module's rules, never a value that holds
+ *  one (counter-review of 11/12/2026: every guard that chased the forms a rule could take, an alias, an object, a
+ *  class static, an enum, a namespace, was bypassed by the next form). */
+export function handedOutValueViolations(
+  boundary: ModuleBoundary,
+  files: readonly string[],
+  read?: SourceReader,
+): string[] {
+  const doors = new Set([...(boundary.givenConstants ?? []), ...(boundary.publishedRules ?? [])]);
+  return [...handedOut(boundary, files, read)]
+    .filter(([name, kind]) => kind !== "function" && kind !== "type" && !doors.has(name))
+    .map(([name, kind]) =>
+      kind === "namespace"
+        ? `${boundary.folder}/index.ts: hands out ${name}, a whole file at once (export * as)`
+        : `${boundary.folder}/index.ts: hands out the value ${name}; an entry hands out functions, types and its declared doors`,
+    )
+    .sort(byCodePoint);
 }
 
 /** The values a module's entry hands out that carry a rule under another name (global review of 11/12/2026: an alias, a
@@ -298,7 +348,9 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     testExceptions: [],
     // Given out: the paper share, read by the page assembly (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`) to hand it to the
     // table detector's page walk, which collects the visible marks for the columns (seal review of 11/12/2026).
-    givenConstants: ["PAPER_SHARE"],
+    // And the prose-column verdict, an object of the columns' functions (no value in it), handed to the table detector
+    // through the same assembly (counter-review of 11/12/2026: an entry hands out functions, types and declared doors).
+    givenConstants: ["PAPER_SHARE", "proseColumnRules"],
     typeOnlyDoors: ["reading/index.ts", "tables/index.ts"],
   },
   {

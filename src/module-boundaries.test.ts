@@ -16,6 +16,7 @@ import {
   doorsOf,
   MODULE_BOUNDARIES,
   type ModuleBoundary,
+  handedOutValueViolations,
   ruleCarrierViolations,
   staleDoors,
   unusedDoors,
@@ -59,6 +60,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
   superscript: ["file:layout/line-moves.ts"],
   columns: [
     "constant-out:PAPER_SHARE",
+    "constant-out:proseColumnRules",
     "file:extractor/pdf-source.ts",
     "file:layout/mode.ts",
     "file:layout/text-size.ts",
@@ -206,6 +208,7 @@ describe("the boundaries of the reader's modules", () => {
       expect(staleDoors(boundary)).toEqual([]);
       expect(unusedDoors(boundary, files)).toEqual([]);
       expect(ruleCarrierViolations(boundary, files)).toEqual([]);
+      expect(handedOutValueViolations(boundary, files)).toEqual([]);
     });
   }
 
@@ -296,6 +299,48 @@ describe("the boundaries of the reader's modules", () => {
   });
   // Seal review of 11/12/2026: a door left open after its last use (the drop-cap values handed as a function) failed
   // nothing; a door is used, or it closes.
+  // Counter-review of 11/12/2026: each guard that chased a form was bypassed by the next one (a namespace re-export, a
+  // two-step alias, a map, an enum, a `let`). The entry now hands out functions, types and its declared doors, nothing
+  // else.
+  it("🔴 an entry hands out functions, types and its declared doors only", () => {
+    const superscript = {
+      ...MODULE_BOUNDARIES.find((boundary) => boundary.folder === "superscript")!,
+      givenConstants: ["DOOR_RULE"],
+    };
+    const entry = join(SOURCE_ROOT, "superscript", "index.ts");
+    const inner = join(SOURCE_ROOT, "superscript", "probe.ts");
+    const verdict = (source: string, entrySource = `export * from "./probe";`): string[] => {
+      const sources: Record<string, string> = { [entry]: entrySource, [inner]: source };
+      return handedOutValueViolations(superscript, [entry, inner], (path) => sources[path] ?? "");
+    };
+    expect(verdict(``, `export * as limits from "./probe";`)).toEqual([
+      "superscript/index.ts: hands out limits, a whole file at once (export * as)",
+    ]);
+    expect(verdict(`const raised = MAX_RISE_EM;\nexport const raisedSize = raised;`)).toEqual([
+      "superscript/index.ts: hands out the value raisedSize; an entry hands out functions, types and its declared doors",
+    ]);
+    expect(
+      verdict(`const table = new Map([["rise", MAX_RISE_EM]]);\nexport const rise = table.get("rise");`),
+    ).toHaveLength(1);
+    expect(verdict(`export enum Limits { Gap = 3 }`)).toHaveLength(1);
+    expect(verdict(`export let gap = 0;`)).toHaveLength(1);
+    expect(verdict(`export class Limits {}`)).toHaveLength(1);
+    expect(verdict(`export const { gap } = RULES;`)).toHaveLength(1);
+    expect(verdict(`const gap = 0.3;\nexport { gap as size };`)).toHaveLength(1);
+    expect(verdict(`export const gap = 0.3;`, `export { gap as size } from "./probe";`)).toHaveLength(1);
+    // What applies a rule, the types, and a declared door.
+    expect(
+      verdict(
+        `export function f(): number { return 1; }\nexport const g = (x: number): number => x;\n` +
+          `export interface Shape { a: number }\nexport type Size = number;\nexport const DOOR_RULE = 2;`,
+      ),
+    ).toEqual([]);
+    expect(
+      verdict(`export const gap = 0.3;\nexport const f = (): number => 1;`, `export { f } from "./probe";`),
+    ).toEqual([]);
+    expect(verdict(`export const gap = 0.3;`, `export type { Size } from "./probe";`)).toEqual([]);
+  });
+
   // Global review of 11/12/2026: four forms took a superscript rule out under another name, and no guard bit.
   it("🔴 an entry hands out no value that carries a rule under another name", () => {
     const superscript = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "superscript")!;
@@ -311,6 +356,8 @@ describe("the boundaries of the reader's modules", () => {
     expect(verdict(`export const limits = { ...{ rise: MIN_RISE_EM } };`)).toHaveLength(1);
     expect(verdict(`export class Limits { static readonly gap = GAP_EM; }`)).toHaveLength(1);
     expect(verdict(`export function ratioFor(ratio = MAX_SIZE_RATIO): number { return ratio; }`)).toHaveLength(1);
+    // Counter-review of 11/12/2026: a default inside a destructured parameter.
+    expect(verdict(`export const f = ({ r = MAX_RISE_EM } = {}): number => r;`)).toHaveLength(1);
     expect(verdict(``, `export const raisedSize = MAX_RISE_EM;`)).toEqual([
       "superscript/index.ts: raisedSize carries a rule and leaves the module by its entry",
     ]);

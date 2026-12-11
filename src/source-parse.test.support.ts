@@ -22,6 +22,18 @@ export interface Import {
   typeOnly: boolean;
 }
 
+/** The kind of a name a file exports: what an entry may hand out is decided on it. */
+export type ExportKind = "function" | "type" | "value";
+
+/** A name a file hands on from another file: `export { original as exported } from`, `export *` (both « * ») or
+ *  `export * as exported` (original « * as »). */
+export interface Reexport {
+  readonly exported: string;
+  readonly original: string;
+  readonly target: string | undefined;
+  readonly typeOnly: boolean;
+}
+
 export interface ParsedSource {
   readonly imports: readonly Import[];
   /** The loads no guard can follow: an `import(...)` of anything but a plain string, and every `require(...)`. */
@@ -40,6 +52,10 @@ export interface ParsedSource {
   readonly unnamedRules: readonly string[];
   /** Exported values under a name that is not a rule's which carry a rule (`ruleCarriers`). */
   readonly ruleCarriers: readonly string[];
+  /** The names the file itself declares and exports, with their kind. */
+  readonly ownExports: ReadonlyMap<string, ExportKind>;
+  /** The names the file hands on from other files. */
+  readonly reexports: readonly Reexport[];
 }
 
 /** A file's text, for a guard's own tests. */
@@ -149,28 +165,25 @@ function declaredRules(file: ts.SourceFile): string[] {
     .map((declaration) => (declaration.name as ts.Identifier).text);
 }
 
-/** Whether a value holds a number other than 0 and 1, or a regular expression, anywhere inside it. */
+/** Whether a value holds a number other than 0 and 1, or a regular expression, anywhere inside it but in a nested
+ *  function (a threshold inside a function is how that function decides). */
 function holdsDecisionLiteral(node: ts.Node): boolean {
   if (ts.isRegularExpressionLiteral(node)) return true;
   if (ts.isNumericLiteral(node)) return Number(node.text) !== 0 && Number(node.text) !== 1;
+  if (ts.isFunctionLike(node) || ts.isTypeNode(node)) return false;
   return ts.forEachChild(node, (child) => (holdsDecisionLiteral(child) ? true : undefined)) ?? false;
 }
 
 /** The top-level constants holding a decision under a name that is not SCREAMING_CASE (review of 11/12/2026: the
- *  guards know a rule by its name, so `dropCapRatio = 2` crossed modules unseen). A rule is named as one. */
+ *  guards know a rule by its name, so `dropCapRatio = 2` crossed modules unseen). The number itself decides, whatever
+ *  form wraps it, a call, a condition or a destructuring (counter-review of 11/12/2026). A rule is named as one. */
 function unnamedRules(file: ts.SourceFile): string[] {
   return file.statements
     .filter(ts.isVariableStatement)
     .flatMap((statement) => [...statement.declarationList.declarations])
-    .filter(
-      (declaration) =>
-        ts.isIdentifier(declaration.name) &&
-        !RULE_NAME.test(declaration.name.text) &&
-        declaration.initializer !== undefined &&
-        isDecisionValue(declaration.initializer) &&
-        holdsDecisionLiteral(declaration.initializer),
-    )
-    .map((declaration) => (declaration.name as ts.Identifier).text);
+    .filter((declaration) => declaration.initializer !== undefined && holdsDecisionLiteral(declaration.initializer))
+    .flatMap((declaration) => boundNames(declaration.name))
+    .filter((name) => !RULE_NAME.test(name));
 }
 
 /** Whether a node names a rule (a SCREAMING_CASE identifier) where a value is read: not as a property's name, not in
@@ -178,9 +191,8 @@ function unnamedRules(file: ts.SourceFile): string[] {
 function mentionsRule(node: ts.Node): boolean {
   if (ts.isTypeNode(node)) return false;
   if (ts.isFunctionLike(node) && "body" in node && node.body !== undefined)
-    return node.parameters.some(
-      (parameter) => parameter.initializer !== undefined && mentionsRule(parameter.initializer),
-    );
+    // The parameter's default and the defaults inside a destructured parameter; its type is skipped below.
+    return node.parameters.some((parameter) => mentionsRule(parameter));
   if (ts.isIdentifier(node)) {
     const parent = node.parent;
     const isName =
@@ -238,12 +250,94 @@ function ruleCarriers(file: ts.SourceFile): string[] {
   return carriers;
 }
 
+/** Whether an expression is a function (arrow or function expression), through parentheses and casts. */
+function isFunctionValue(node: ts.Expression | undefined): boolean {
+  if (node === undefined) return false;
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node))
+    return isFunctionValue(node.expression);
+  return ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+}
+
+/** Every name a binding declares, a destructuring pattern included. */
+function boundNames(name: ts.BindingName): string[] {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((element) => (ts.isOmittedExpression(element) ? [] : boundNames(element.name)));
+}
+
+/** The kind of each name the file declares at top level: a function (declaration, or a `const` holding a function), a
+ *  type (interface, type alias), or a value (anything else: a constant, a `let`, a class, an enum, a namespace). */
+function declaredKinds(file: ts.SourceFile): Map<string, ExportKind> {
+  const kinds = new Map<string, ExportKind>();
+  for (const statement of file.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) kinds.set(statement.name.text, "function");
+    else if ((ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) && statement.name)
+      kinds.set(statement.name.text, "type");
+    else if (
+      (ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement) || ts.isModuleDeclaration(statement)) &&
+      statement.name !== undefined &&
+      ts.isIdentifier(statement.name)
+    )
+      kinds.set(statement.name.text, "value");
+    else if (ts.isVariableStatement(statement)) {
+      const isConst = (statement.declarationList.flags & ts.NodeFlags.Const) !== 0;
+      for (const declaration of statement.declarationList.declarations)
+        for (const name of boundNames(declaration.name))
+          kinds.set(
+            name,
+            isConst && ts.isIdentifier(declaration.name) && isFunctionValue(declaration.initializer)
+              ? "function"
+              : "value",
+          );
+    }
+  }
+  return kinds;
+}
+
+/** The names the file itself exports, with their kind: `export` on the declaration, or a local `export { a as b }`. */
+function ownExportsOf(file: ts.SourceFile): Map<string, ExportKind> {
+  const kinds = declaredKinds(file);
+  const exported = new Map<string, ExportKind>();
+  const isExported = (node: ts.Node): boolean =>
+    ts.canHaveModifiers(node) &&
+    (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+  for (const statement of file.statements) {
+    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined) {
+      if (statement.exportClause !== undefined && ts.isNamedExports(statement.exportClause))
+        for (const element of statement.exportClause.elements)
+          exported.set(
+            element.name.text,
+            statement.isTypeOnly || element.isTypeOnly
+              ? "type"
+              : (kinds.get((element.propertyName ?? element.name).text) ?? "value"),
+          );
+      continue;
+    }
+    if (!isExported(statement)) continue;
+    if (ts.isVariableStatement(statement))
+      for (const declaration of statement.declarationList.declarations)
+        for (const name of boundNames(declaration.name)) exported.set(name, kinds.get(name) ?? "value");
+    else if (
+      (ts.isFunctionDeclaration(statement) ||
+        ts.isClassDeclaration(statement) ||
+        ts.isEnumDeclaration(statement) ||
+        ts.isInterfaceDeclaration(statement) ||
+        ts.isTypeAliasDeclaration(statement) ||
+        ts.isModuleDeclaration(statement)) &&
+      statement.name !== undefined &&
+      ts.isIdentifier(statement.name)
+    )
+      exported.set(statement.name.text, kinds.get(statement.name.text) ?? "value");
+  }
+  return exported;
+}
+
 /** The imports, re-exports, loose loads and rules of a source. */
 export function parseSource(path: string, source: string, known: ReadonlySet<string> = new Set()): ParsedSource {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const imports: Import[] = [];
   const looseLoads: string[] = [];
   const renames: string[] = [];
+  const reexports: Reexport[] = [];
   const numbers = new Set<string>();
   let defaultExport = false;
   const noteNumber = (node: ts.Node): void => {
@@ -288,6 +382,22 @@ export function parseSource(path: string, source: string, known: ReadonlySet<str
       const { names, typeOnly } = importedNames(node);
       add(node.moduleSpecifier, names, typeOnly);
     } else if (ts.isExportDeclaration(node)) {
+      if (node.moduleSpecifier !== undefined && ts.isStringLiteral(node.moduleSpecifier)) {
+        const specifier = node.moduleSpecifier.text;
+        const target = specifier.startsWith(".") ? targetOf(path, specifier, known) : undefined;
+        const clause = node.exportClause;
+        if (clause === undefined) reexports.push({ exported: "*", original: "*", target, typeOnly: node.isTypeOnly });
+        else if (ts.isNamespaceExport(clause))
+          reexports.push({ exported: clause.name.text, original: "* as", target, typeOnly: node.isTypeOnly });
+        else
+          for (const element of clause.elements)
+            reexports.push({
+              exported: element.name.text,
+              original: (element.propertyName ?? element.name).text,
+              target,
+              typeOnly: node.isTypeOnly || element.isTypeOnly,
+            });
+      }
       const names =
         node.exportClause !== undefined && ts.isNamedExports(node.exportClause)
           ? node.exportClause.elements.map((element) => (element.propertyName ?? element.name).text)
@@ -312,6 +422,8 @@ export function parseSource(path: string, source: string, known: ReadonlySet<str
     rules: declaredRules(file),
     unnamedRules: unnamedRules(file),
     ruleCarriers: ruleCarriers(file),
+    ownExports: ownExportsOf(file),
+    reexports,
     renames,
     defaultExport,
     numbers: [...numbers],
@@ -327,6 +439,8 @@ const NOTHING: ParsedSource = {
   numbers: [],
   unnamedRules: [],
   ruleCarriers: [],
+  ownExports: new Map(),
+  reexports: [],
 };
 
 /** Each file parsed once for all the guards (review of 11/12/2026: nine parses of ~490 files, about 25 s, run beside
