@@ -1,5 +1,5 @@
 /** Which run of a line is a raised note call or ordinal suffix, published as a `sup` inline by the page flow
- *  (`extractor/pdf-lines.ts`); and a note NUMBER that opens its note. Moved here from `extractor/pdf-lines.ts` on
+ *  (`lines/pdf-lines.ts`); and a note NUMBER that opens its note. Moved here from `lines/pdf-lines.ts` on
  *  10/12/2026 with the thresholds it reads.
  *  Not here: hanging the run back on its line (`./reseat.ts`), the table cells' calls (`tables/render/cell-text.ts`). */
 import {

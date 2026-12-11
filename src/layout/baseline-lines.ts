@@ -2,7 +2,7 @@
  *  item (anchored, so a chain of near-equal baselines cannot drift into one line). It decides nothing: each family passes
  *  its own tolerance (11/12/2026, the seal audit: a default here moved every family at once), and the reseating of
  *  superscripts and list markers is composed by the caller with its own rules.
- *  Not here: what a line means (`extractor/pdf-lines.ts`), any threshold. Imports nothing. */
+ *  Not here: what a line means (`lines/pdf-lines.ts`), any threshold. Imports nothing. */
 
 /** Groups items into visual lines: sorted by y descending then x, each group anchored on its first item. The groups come
  *  top to bottom, each sorted by x. A single strict sort then a pass, never a tolerant comparator (not transitive). */

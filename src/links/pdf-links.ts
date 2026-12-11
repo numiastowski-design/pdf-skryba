@@ -2,7 +2,7 @@
  *  covers.
  *  NOT here: reading the annotations (`extractor/pdf-links-ours.ts`, through `extractor/pdf-source.ts`), rewriting a
  *  target into an internal form (the publisher's application), nor writing the link into the text
- *  (`extractor/pdf-lines.ts`, `paragraphs/pdf-paragraphs.ts`). */
+ *  (`lines/pdf-lines.ts`, `paragraphs/pdf-paragraphs.ts`). */
 
 /**
  * WHAT THE DOCUMENT DECLARES. A `/Link` annotation (ISO 32000-1 §12.5.6.5) is a rectangle (`/Rect`, §12.5.2) with

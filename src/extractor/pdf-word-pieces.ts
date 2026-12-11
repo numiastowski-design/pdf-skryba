@@ -8,7 +8,7 @@
  *  PURE: no I/O, no clock, no randomness. */
 
 import type { PositionedItem } from "./pdf-model";
-import { groupItemsIntoLines } from "./pdf-lines";
+import { groupItemsIntoLines } from "../lines";
 
 /** Starting value to calibrate: measured on 117 documents (08/12/2026), among the texts that run over a table's cut,
  *  the white on their left: pieces of one word 0.01 font size (three captions), two cells 0.43 and more (headers). */

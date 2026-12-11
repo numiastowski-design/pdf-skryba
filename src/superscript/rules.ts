@@ -30,7 +30,7 @@
  * consecutive lines and join into one paragraph, because the raised « e » no longer sits between them. That page is a
  * known two-column interleaving; no letter is lost.
  *
- * THE MARK: in the page flow the raised item is a `sup` inline (`extractor/pdf-lines.ts#isRaisedCall`),
+ * THE MARK: in the page flow the raised item is a `sup` inline (`lines/pdf-lines.ts#isRaisedCall`),
  * « 18<sup>th</sup> », so that « Money2. » reads « Money 2. » for a search. In a table cell the text keeps the call on
  * the baseline, « 18th », and `CellLine.raised` tells the renderer which glyphs are calls.
  */

@@ -241,7 +241,7 @@ const ownerByLine = (
  * centre: a space item of height 0 has its centre below its word's, and keyed on centres a line loses its spaces to
  * another line. Space items are kept (no empty-text filter, no superscript reseating).
  */
-/** The images' own copy, value unchanged, of the page's line tolerance (`extractor/pdf-lines.ts#SAME_LINE_TOLERANCE`,
+/** The images' own copy, value unchanged, of the page's line tolerance (`lines/pdf-lines.ts#SAME_LINE_TOLERANCE`,
  *  11/12/2026: the seal audit; a default in `layout/baseline-lines.ts` moved every family at once). */
 const SAME_LINE_PT = 1;
 export const groupVisualLines = (items: readonly PdfTextRun[]): PdfTextRun[][] => groupByBaseline(items, SAME_LINE_PT);

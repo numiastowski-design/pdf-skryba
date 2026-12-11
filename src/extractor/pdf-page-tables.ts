@@ -11,7 +11,7 @@ import { holdsPoint, RECT_RULES, rawFromEdges } from "doc-ir/internal";
 import type { GlyphFragment } from "./glyph-positions";
 import { bandedSplit } from "../reading";
 import { createImageRegion, placeImages } from "../images";
-import { groupItemsIntoLines } from "./pdf-lines";
+import { groupItemsIntoLines } from "../lines";
 import type { ImageCandidate, Line, PositionedItem } from "./pdf-model";
 import { paragraphsFromSegment } from "../paragraphs";
 import { interleaveRegions } from "../images";

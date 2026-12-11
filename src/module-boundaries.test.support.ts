@@ -266,7 +266,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     folder: "paragraphs",
     sharedLowLevel: [
       "extractor/glyph-positions.ts",
-      "extractor/pdf-lines.ts",
+      "lines/index.ts",
       "extractor/pdf-model.ts",
       "extractor/pdf-side-blocks.ts",
       "cut-words/index.ts",
@@ -314,7 +314,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     folder: "reading",
     sharedLowLevel: [
       "columns/index.ts",
-      "extractor/pdf-lines.ts",
+      "lines/index.ts",
       "extractor/pdf-model.ts",
       "extractor/pdf-source.ts",
       "extractor/pdf-word-pieces.ts",
@@ -323,6 +323,26 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: [],
     testExceptions: [],
+  },
+  {
+    // 11/12/2026: the page's lines read the glyph runs (types), the writing direction, the baseline mechanism and the
+    // reseatings of the superscripts and the lists, with the page flow's rules.
+    folder: "lines",
+    sharedLowLevel: [
+      "extractor/pdf-model.ts",
+      "extractor/pdf-source.ts",
+      "extractor/text-writing-direction.ts",
+      "layout/baseline-lines.ts",
+      "layout/dominant-size.ts",
+      "lib/extent.ts",
+      "lists/index.ts",
+      "superscript/index.ts",
+    ],
+    typeOnlyDoors: ["extractor/pdf-model.ts", "extractor/pdf-source.ts"],
+    packages: ["doc-ir"],
+    testExceptions: [],
+    // The drop-cap rule's two values, read by the page plan: the rule lives in ONE place.
+    givenConstants: ["MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO"],
   },
   {
     // 11/12/2026: the plan and the page read with its images assemble what the other modules decide, so they hold the
@@ -334,7 +354,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "extractor/pdf-captions.ts",
       "extractor/pdf-contents-rows.ts",
       "extractor/pdf-framed-blocks.ts",
-      "extractor/pdf-lines.ts",
+      "lines/index.ts",
       "extractor/pdf-model.ts",
       "extractor/pdf-row-zones.ts",
       "extractor/pdf-source.ts",
@@ -345,7 +365,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],
-    // Read in: an option's default, and the drop-cap rule's two values, kept in ONE place (`extractor/pdf-lines.ts`).
+    // Read in: an option's default, and the drop-cap rule's two values, kept in ONE place (`lines/pdf-lines.ts`).
     sharedConstants: ["DEFAULT_FRAMED_BLOCKS", "MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO"],
     // Given out: an option's default.
     givenConstants: ["DEFAULT_BAND_LAYOUT"],

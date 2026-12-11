@@ -36,7 +36,7 @@ import {
   type ListCandidate,
   type Marker,
 } from "../lists";
-import { linesFromGroups } from "../extractor/pdf-lines";
+import { linesFromGroups } from "../lines";
 import type { ImageCandidate, Line, PositionedItem, TextRun } from "../extractor/pdf-model";
 import {
   continuesCentredLine,

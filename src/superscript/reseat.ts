@@ -1,5 +1,5 @@
 /** A raised, smaller run belongs to the line below it, a lowered, smaller one to the line above it. The page flow reads
- *  it here (`extractor/pdf-lines.ts`, through `./index.ts`); the table cells keep their own reading and thresholds
+ *  it here (`lines/pdf-lines.ts`, through `./index.ts`); the table cells keep their own reading and thresholds
  *  (`tables/`).
  *  Not here: the thresholds (`./rules.ts`), the `sup` mark of a line (`./raised-call.ts`), the line grouping itself
  *  (`layout/baseline-lines.ts`), the lone list marker (`lists/list-marker-reseat.ts`). */

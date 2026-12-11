@@ -15,7 +15,7 @@ export { detectLanguageFromSample } from "doc-ir/internal";
 export { extractPdf as extractPdfPages } from "../extractor/pdf";
 export { MAX_EMBEDDED_IMAGE_PIXELS, openEmbeddedImages } from "../extractor/pdf-embedded-images";
 export { PRODUCER_MAX_CHARS } from "../extractor/pdf-facts";
-export { separatorBefore } from "../extractor/pdf-lines";
+export { separatorBefore } from "../lines";
 export { openPdfObjects } from "../extractor/pdf-objects/document";
 export { PdfObjectsRefusal } from "../extractor/pdf-objects/refusal";
 export { pdfPageTabs } from "../extractor/pdf-page-tabs";

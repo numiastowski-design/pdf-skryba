@@ -36,6 +36,7 @@ const MODULE_DOORS: Readonly<Record<string, number>> = {
   "cut-words": 1,
   links: 7,
   "page-plan": 17,
+  lines: 10,
 };
 
 describe("the boundaries of the reader's modules", () => {
@@ -94,8 +95,8 @@ describe("the boundaries of the reader's modules", () => {
     const links = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "links")!;
     const inside = join(SOURCE_ROOT, "page-plan", "probe.ts");
     const outside = join(SOURCE_ROOT, "extractor", "probe.ts");
-    expect(boundaryViolations(plan, [inside], () => `import * as L from "../extractor/pdf-lines";`)).toHaveLength(1);
-    expect(boundaryViolations(plan, [inside], () => `import type * as L from "../extractor/pdf-lines";`)).toEqual([]);
+    expect(boundaryViolations(plan, [inside], () => `import * as L from "../lines";`)).toHaveLength(1);
+    expect(boundaryViolations(plan, [inside], () => `import type * as L from "../lines";`)).toEqual([]);
     expect(boundaryViolations(links, [outside], () => `import { CENTRE_WINDOW } from "../links";`)).toHaveLength(1);
   });
   // A move leaves a mock aimed at the old path: it then mocks nothing, silently (10/12/2026, the lists move: a mock of

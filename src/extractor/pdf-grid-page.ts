@@ -7,7 +7,7 @@
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";
 import { gridSections } from "./pdf-grid-rows";
-import { groupItemsIntoLines } from "./pdf-lines";
+import { groupItemsIntoLines } from "../lines";
 import type { PositionedItem } from "./pdf-model";
 
 /** A cut this far into the page's text, or less (a share of its width, from its left edge), parts a column of labels from

@@ -82,7 +82,7 @@ export interface PageContext {
   /**
    * Whether the page carries readable text, computed once by `readPdfSource` on the raw runs. Respacing and link marking
    * change neither a run's non-blank characters nor the line-grouping geometry, so it equals
-   * `hasReadableText(linesFromItems(rawItems))`.
+   * `extractor/readable-text.ts#hasReadableRuns(rawItems)`.
    */
   hasText: boolean;
   glyphs: readonly GlyphFragment[];

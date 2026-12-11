@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { extractPdf } from "./pdf";
-import { groupItemsIntoLines } from "./pdf-lines";
+import { groupItemsIntoLines } from "../lines";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bytesOf = (name: string): Uint8Array => new Uint8Array(readFileSync(join(here, "../../fixtures/pdf", name)));

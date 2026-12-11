@@ -14,7 +14,7 @@ import {
   MAX_DROP_CAP_CANDIDATES,
   MIN_DROP_CAP_RATIO,
   type LineInk,
-} from "../extractor/pdf-lines";
+} from "../lines";
 import { pagePlanOf, seatDropCaps, type DropCapPlace } from "./pdf-page-plan";
 import type { PdfTextRun } from "../extractor/pdf-source";
 

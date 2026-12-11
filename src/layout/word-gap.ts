@@ -4,11 +4,11 @@
  * table cell (`tables/render/cell-text.ts`).
  *
  * Not here: the gap between two FRAGMENTS of a logical line, a different decision with its own measured populations
- * and its own value (`extractor/pdf-lines.ts`); the gap that closes a run altogether (`RUN_GAP_EM`); the
+ * and its own value (`lines/pdf-lines.ts`); the gap that closes a run altogether (`RUN_GAP_EM`); the
  * letter-spacing ceiling of a cell (`tables/render/cell-text.ts#TRACKING_MAX_EM`); the hyphen junction (`./cut-word.ts`).
  *
  * WHY ONE PLACE. The value was once written twice at this granularity, one copy taken by hand from the other. Two
- * copies of one decision drift. The fragment-level value of `extractor/pdf-lines.ts` is not a third copy: it answers
+ * copies of one decision drift. The fragment-level value of `lines/pdf-lines.ts` is not a third copy: it answers
  * another question.
  *
  * WHERE 0.1 COMES FROM. It is the word-break value of Poppler, which `extractor/glyph-runs.test.ts` cites. Poppler is

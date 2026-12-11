@@ -21,7 +21,7 @@ import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictu
 import type { ReadSegment } from "../reading";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "../extractor/pdf-framed-blocks";
 import type { ContainerBox } from "../paragraphs";
-import { groupItemsIntoLines } from "../extractor/pdf-lines";
+import { groupItemsIntoLines } from "../lines";
 import type { ImageAnchor, PageRegion } from "../extractor/pdf-model";
 import type { PagePlanReader } from "./pdf-page-plan";
 import { chunksBreakDeclaredOrder, computeLineRanks, interleaveImages, measureExtent, readTaggedPage } from "../images";

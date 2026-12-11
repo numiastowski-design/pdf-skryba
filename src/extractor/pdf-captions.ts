@@ -26,7 +26,7 @@
 import type { IRBlock } from "doc-ir";
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
-import { groupItemsIntoLines } from "./pdf-lines";
+import { groupItemsIntoLines } from "../lines";
 import type { ImageAnchor } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
 

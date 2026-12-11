@@ -35,7 +35,7 @@ import {
 } from "./glyph-positions";
 import { groupGlyphsIntoRuns } from "./glyph-runs";
 import { shouldDropModeHidden } from "./pdf-hidden-text";
-import { hasReadableText, linesFromItems } from "./pdf-lines";
+import { hasReadableRuns } from "./readable-text";
 import { openGlyphSource, type GlyphMemo } from "./pdf-glyph-source";
 import { readPageFontFacts } from "./pdf-symbol-page";
 import { isDeclaredSymbolFont, type FontFacts } from "./pdf-symbol-verdict";
@@ -118,7 +118,7 @@ export interface PdfSourcePage {
   /** The y of the view's bottom edge in user space (`view[1]`, the CropBox may start above 0): runs and bands are in user space. */
   bottom?: number;
   runs: PdfTextRun[];
-  /** Whether `runs` hold one printable character (`hasReadableText(linesFromItems(runs))`), read once per page. */
+  /** Whether `runs` hold one printable character (`./readable-text.ts#hasReadableRuns`), read once per page. */
   hasText: boolean;
   /** The page's operations, named. Empty when `shouldKeepOperators` did not keep the page: a cost choice the caller makes. */
   operators: PdfOperator[];
@@ -1005,7 +1005,7 @@ export function readPageSource(text: PageText, pageIndex: number, wants: PageWan
   return {
     ...readPageBox(entry),
     runs,
-    hasText: hasReadableText(linesFromItems(runs)),
+    hasText: hasReadableRuns(runs),
     operators: wantsOps ? ops : [],
     ...(hide !== undefined ? { isLayerVisible: hide.isLayerVisible } : {}),
     readImage: (name: string) => readImageObject(store, name, IMAGE_KIND),
@@ -1077,7 +1077,7 @@ export async function readPdfSource(bytes: Uint8Array, options: ReadPdfSourceOpt
     texts.push(readPageText(ctx, pageIndex));
 
   const allRuns = texts.map((text) => text.runs);
-  const allHasText = allRuns.map((runs) => hasReadableText(linesFromItems(runs)));
+  const allHasText = allRuns.map((runs) => hasReadableRuns(runs));
   const wants: PageWants = { shouldKeepOperators, shouldKeepGlyphs, allRuns, allHasText };
   const pages: PdfSourcePage[] = texts.map((text, pageIndex) => {
     const page = readPageSource(text, pageIndex, wants, ctx);

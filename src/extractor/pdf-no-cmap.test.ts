@@ -25,7 +25,7 @@
  *  - `lib/xml.ts` removes the characters forbidden at serialisation. The
  *    serialiser is responsible for never producing an invalid document,
  *    whatever the origin of the string (tests in `xml.test.ts`).
- *  - `pdf.ts#hasReadableText` replaces `lines.length === 0`. The predicate
+ *  - `readable-text.ts#hasReadableRuns` replaces `lines.length === 0`. The predicate
  *    conflated "no text" and "no usable text"; a page without
  *    a single printable character has no text. It is a DEFINITION, not
  *    a threshold.
@@ -71,7 +71,7 @@ describe("PDF without /ToUnicode — the page goes to OCR instead of publishing 
 
 describe("the predicate triggers ONLY on the total absence of readable text", () => {
   it("an ordinary digital PDF is never flagged scanned", async () => {
-    // Non-regression safeguard: `hasReadableText` must not switch a healthy
+    // Non-regression safeguard: `hasReadableRuns` must not switch a healthy
     // document to a page-by-page reading elsewhere, at a cost per page.
     const digital = new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/05a-Rapport-Annuel-Digital.pdf")));
     const { scannedPageIndices } = await extractPdf(digital);

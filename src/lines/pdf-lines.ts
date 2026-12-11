@@ -6,16 +6,15 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef } from "doc-ir";
 import { groupByBaseline } from "../layout/baseline-lines";
 import { findDominantSizeByCharacters } from "../layout/dominant-size";
-import { SAME_LINE_PT } from "../layout/tolerances";
 import { reseatListMarkers } from "../lists";
 import { isRaisedCall, reseatSuperscripts } from "../superscript";
-import type { Line, PositionedItem, TextRun } from "./pdf-model";
+import type { Line, PositionedItem, TextRun } from "../extractor/pdf-model";
 
 /** Two items of the page are on the same visual line when their baselines are less than this many points apart.
  *
  *  Written limit: a price set 1.2 pt under its line in a price list becomes a line of its own. No text is lost, and
  *  one document is not enough to move the tolerance. */
-export const SAME_LINE_TOLERANCE = SAME_LINE_PT;
+export const SAME_LINE_TOLERANCE = 1;
 
 /** The page's lines: items of empty text dropped, grouped by baseline, each raised smaller item reseated onto the line
  *  below it (`superscript/`) and each lone list marker onto its item (`lists/`), with the page flow's rules; every line
@@ -447,16 +446,3 @@ export const linesFromItems = (
   isBold?: (item: PositionedItem) => boolean,
   firstWordWidthAt?: (y: number, left?: number) => number,
 ): Line[] => linesFromGroups(groupItemsIntoLines(pageItems), isBold, firstWordWidthAt);
-
-// eslint-disable-next-line sonarjs/duplicates-in-character-class -- the C0 and C1 control ranges are listed whole on purpose; they overlap \s
-const READABLE = /[^\s\u0000-\u001F\u007F-\u009F]/;
-
-/**
- * Does a page carry USABLE text — not just lines? "No text" and "no usable text" differ: a font embedded as a subset
- * WITHOUT a `/ToUnicode` CMap (ISO 32000-1 §9.10.2) may give its raw codes as control characters. Such a page has lines,
- * yet its text is unreadable, while its visual rendering is perfect.
- *
- * The criterion is a DEFINITION, not a threshold: a page without a single printable character has no text. The partial
- * case — real text MIXED with noise — would require a threshold, and stays open.
- */
-export const hasReadableText = (lines: readonly Line[]): boolean => lines.some((line) => READABLE.test(line.text));

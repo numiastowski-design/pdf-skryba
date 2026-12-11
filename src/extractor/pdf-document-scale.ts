@@ -11,7 +11,7 @@ import { classifySizes, findBodySize, letterCount, pageBodySizesOf, type Heading
 import { isInBand, type GridBand } from "../layout/grid-band";
 import { roundToQuarterPoint } from "../layout/mode";
 import { detectPageFurniture, detectRepeatedHeadBlocks } from "../furniture";
-import { groupItemsIntoLines } from "./pdf-lines";
+import { groupItemsIntoLines } from "../lines";
 import { computeMinimum } from "../lib/extent";
 import { toFragment } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";

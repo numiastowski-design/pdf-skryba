@@ -43,8 +43,8 @@ import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./
 import { scaleOfPage } from "../headings";
 import { createImageStore, type ImageStore } from "./pdf-image-store";
 import { createEncodeBudget, type EncodeBudget } from "./pdf-image-window";
-import { linesFromItems } from "./pdf-lines";
-import { gatherRotatedLines } from "./pdf-rotated-lines";
+import { linesFromItems } from "../lines";
+import { gatherRotatedLines } from "../lines";
 import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../cut-words";
 import { respaceLetterSpacedRuns } from "./pdf-letter-spacing";
 import { buildPageLinkTie } from "../links";

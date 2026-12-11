@@ -7,7 +7,7 @@ import { cutAt } from "../columns";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findMode } from "../layout/mode";
 import type { PositionedItem } from "../extractor/pdf-model";
-import { groupItemsIntoLines } from "../extractor/pdf-lines";
+import { groupItemsIntoLines } from "../lines";
 import { wordHeads } from "../extractor/pdf-word-pieces";
 import { SAME_LINE_PT } from "./rules";
 
@@ -551,7 +551,7 @@ const bandIn =
     }).length;
 
 /** The lines of some items, top first: a line stands at its highest baseline, so a drop cap moved to its head
- *  (`extractor/pdf-lines.ts#liftDropCaps`, on the baseline of the last line it spans) does not send it below the next one. */
+ *  (`lines/pdf-lines.ts#liftDropCaps`, on the baseline of the last line it spans) does not send it below the next one. */
 const linesOf = <T extends PositionedItem>(items: readonly T[]): T[][] =>
   groupItemsIntoLines(items)
     .map((line) => sideWithoutBlankEnds(line, () => true))

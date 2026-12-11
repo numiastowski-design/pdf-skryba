@@ -23,7 +23,7 @@ import {
   MAX_DROP_CAP_CANDIDATES,
   MIN_DROP_CAP_RATIO,
   type LineInk,
-} from "../extractor/pdf-lines";
+} from "../lines";
 import type { ImageCandidate } from "../extractor/pdf-model";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "../extractor/pdf-source";

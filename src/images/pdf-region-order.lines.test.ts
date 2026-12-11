@@ -5,7 +5,7 @@
  * were one line for the region order and two for the paragraphs. One rule for both.
  */
 import { describe, expect, it } from "vitest";
-import { groupItemsIntoLines } from "../extractor/pdf-lines";
+import { groupItemsIntoLines } from "../lines";
 import { groupVisualLines } from "./pdf-region-order";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
