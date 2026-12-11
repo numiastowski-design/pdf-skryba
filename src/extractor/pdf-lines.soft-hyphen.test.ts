@@ -1,5 +1,5 @@
 /** A SOFT HYPHEN THE DOCUMENT WRITES (U+00AD) is not the mark a page-flow join writes for a cut word
- *  (`layout/cut-word.ts#CUT_MARK`, the same character). Inside a line it is invisible and goes; at the end of a line it
+ *  (`cut-words/cut-word.ts#CUT_MARK`, the same character). Inside a line it is invisible and goes; at the end of a line it
  *  is the hyphen of a cut word (06/12/2026: `a-quick-guide-to-the-4cs-map.pdf` p1 published « 10--‐20 minutes » for the
  *  document's « 10-⟨U+00AD⟩‐20 »). */
 import { describe, expect, it } from "vitest";

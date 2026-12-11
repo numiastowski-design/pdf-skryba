@@ -45,7 +45,7 @@ import { createImageStore, type ImageStore } from "./pdf-image-store";
 import { createEncodeBudget, type EncodeBudget } from "./pdf-image-window";
 import { linesFromItems } from "./pdf-lines";
 import { gatherRotatedLines } from "./pdf-rotated-lines";
-import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../layout/cut-word";
+import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../cut-words";
 import { respaceLetterSpacedRuns } from "./pdf-letter-spacing";
 import { buildPageLinkTie } from "./pdf-links";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
@@ -632,8 +632,8 @@ const assembleResult = (
   const textRuns = readItems.map((pageRuns) => pageRuns.map(toTextSourceRun));
   // Tabs cut a table at the page, as printed: nothing is joined, nothing is dropped between pages.
   // The hyphens of words the paper cut are resolved against the whole document's vocabulary and the hyphenation table of
-  // the DOCUMENT's language (`layout/cut-word.ts`). A word cut between two published paragraphs joins them first
-  // (`layout/cut-word.ts#joinCutParagraphs`).
+  // the DOCUMENT's language (`cut-words/cut-word.ts`). A word cut between two published paragraphs joins them first
+  // (`cut-words/cut-word.ts#joinCutParagraphs`).
   const fallen = withBandsFallen(pages).map((page) => joinCutParagraphs(page));
   const merged = resolveCutHyphens(fallen, selectHyphenationLanguage(fallen, pageLanguage));
   // `deliberateRemovalsByPage` is indexed like `merged`: it relies on no pass above changing the page count (they keep
@@ -678,7 +678,7 @@ const assembleResult = (
 };
 
 /** The PDF read into one block list per page. `pageLanguage` picks the hyphenation table only when the document's own
- *  language cannot be told (`layout/cut-word.ts#selectHyphenationLanguage`). */
+ *  language cannot be told (`cut-words/cut-word.ts#selectHyphenationLanguage`). */
 export const extractPdf = async (
   bytes: Uint8Array,
   pageLanguage: PageLanguage = "en",

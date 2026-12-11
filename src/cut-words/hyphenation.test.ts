@@ -1,7 +1,7 @@
 /** THE LIANG TABLES SAY WHERE A CUT IS LEGAL IN A LANGUAGE (05/11/2026: typography rules help spot a hyphenation,
  *  hence remove it when the word no longer ends a line). The tables
  *  are the hyph-utf8 patterns of TeX, the same data Firefox and LibreOffice hyphenate with — deterministic, frozen
- *  in the repository, no service called. Run: npx vitest run --project=main src/layout/hyphenation.test.ts */
+ *  in the repository, no service called. Run: npx vitest run --project=main src/cut-words/hyphenation.test.ts */
 import { describe, expect, it } from "vitest";
 
 import { buildLegalCutTest } from "./hyphenation";

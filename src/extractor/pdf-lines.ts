@@ -375,7 +375,7 @@ const SOFT_HYPHENS = new RegExp(SOFT_HYPHEN, "gu");
 
 /**
  * A SOFT HYPHEN THE DOCUMENT WRITES is invisible inside a line and goes; at the end of the line it is the hyphen of a cut
- * word and becomes « - », which the page-flow join reads as any other (`layout/cut-word.ts#isCutAcrossLines`). Left as
+ * word and becomes « - », which the page-flow join reads as any other (`cut-words/cut-word.ts#isCutAcrossLines`). Left as
  * it was, it is the very character that join writes for a cut word (`CUT_MARK`), and the resolution of the document
  * turned it into a visible hyphen in the middle of a line (06/12/2026, `a-quick-guide-to-the-4cs-map.pdf` p1:
  * « 10--‐20 minutes » for the document's « 10-⟨U+00AD⟩‐20 »). Written limit: a table cell's text comes from the glyphs

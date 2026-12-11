@@ -178,6 +178,7 @@ export function boundaryViolations(
           for (const name of names.filter(
             (imported) =>
               RULE_NAME.test(imported) &&
+              !(boundary.sharedConstants ?? []).includes(imported) &&
               !(file === FIRST_PARTY_ENTRY && (boundary.publishedRules ?? []).includes(imported)),
           ))
             violations.push(`${file}: takes the rule ${name} from ${entry}; a module's rules are its own`);
@@ -205,7 +206,7 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "extractor/pdf-source.ts",
   "extractor/text-writing-direction.ts",
   "layout/baseline-lines.ts",
-  "layout/cut-word.ts",
+  "cut-words/index.ts",
   "layout/dominant-size.ts",
   "layout/first-word-width.ts",
   "layout/hidden-repaints.ts",
@@ -262,7 +263,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "extractor/pdf-lines.ts",
       "extractor/pdf-model.ts",
       "extractor/pdf-side-blocks.ts",
-      "layout/cut-word.ts",
+      "cut-words/index.ts",
       "layout/first-word-width.ts",
       "headings/index.ts",
       "layout/mode.ts",
@@ -271,7 +272,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir"],
     testExceptions: [],
-    // The soft hyphen a join writes in place of a cut word's hyphen, read again by `layout/cut-word.ts#resolveCutHyphens`.
+    // The soft hyphen a join writes in place of a cut word's hyphen, read again by `cut-words/cut-word.ts#resolveCutHyphens`.
     sharedConstants: ["CUT_MARK"],
   },
   {
@@ -316,6 +317,15 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: [],
     testExceptions: [],
+  },
+  {
+    // 11/12/2026: the cut words read only their packages.
+    folder: "cut-words",
+    sharedLowLevel: [],
+    packages: ["doc-ir", "doc-ir/internal", "doc-ir/language"],
+    testExceptions: [],
+    // The soft hyphen a join writes in place of a cut word's hyphen, written by the paragraphs, read again here.
+    sharedConstants: ["CUT_MARK"],
   },
   {
     // 11/12/2026: the figures read the page's tables for their lines, the runs and marks for types only.

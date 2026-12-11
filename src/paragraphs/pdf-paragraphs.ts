@@ -21,7 +21,7 @@ import { formsHeadingBlock, type HeadingLevel } from "../headings";
 import { sideBlocksBelowTheirNeighbours } from "../extractor/pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
-import { CUT_MARK, isCutAcrossLines } from "../layout/cut-word";
+import { CUT_MARK, isCutAcrossLines } from "../cut-words";
 import { findMode } from "../layout/mode";
 import { SAME_LINE_PT } from "./rules";
 import { induceMarkers, readLeadingMarkerToken } from "../lists";
@@ -226,7 +226,7 @@ const isSameStyle = (first: TextRun, second: TextRun): boolean =>
 
 /** Whether the junction between two visual lines of a paragraph writes a space.
  *  🔴 A WORD THE PAPER CUT TAKES NO JUNCTION SPACE: « data manage- ment » with the hyphen AND the space leaves neither
- *  « management » nor « manage-ment » findable, and a word must stay findable. The rule is `layout/cut-word.ts`, NARROW
+ *  « management » nor « manage-ment » findable, and a word must stay findable. The rule is `cut-words/cut-word.ts`, NARROW
  *  on purpose: a digit after the hyphen keeps its space, because gluing « Total - » to « 12,00 » fabricates a figure the
  *  document never held. */
 const junctionWritesSpace = (previous: TextRun | undefined, next: TextRun | undefined, separator: boolean): boolean =>
@@ -243,7 +243,7 @@ const copyOfRun = (run: TextRun): TextRun => ({
 });
 
 /** A WORD THE PAPER CUT: the junction replaces its hyphen by the cut mark, resolved once the whole document is read
- *  (`layout/cut-word.ts#resolveCutHyphens`). */
+ *  (`cut-words/cut-word.ts#resolveCutHyphens`). */
 const markCutJunction = (previous: TextRun | undefined, next: TextRun | undefined, separator: boolean): void => {
   if (separator && previous !== undefined && isCutAcrossLines(previous.text, next?.text ?? ""))
     previous.text = `${previous.text.slice(0, -1)}${CUT_MARK}`;

@@ -34,7 +34,7 @@ export function publishedWords(pages: readonly (readonly IRBlock[])[]): string[]
     .filter((word) => word.length > 0);
 }
 
-/** The hyphens a cut word may lose when the layout joins it (`layout/cut-word.ts`). */
+/** The hyphens a cut word may lose when the layout joins it (`cut-words/cut-word.ts`). */
 const HYPHENS = /[-­‐‑]/gu;
 
 /**
@@ -42,7 +42,7 @@ const HYPHENS = /[-­‐‑]/gu;
  * every blank removed (and, as a second chance, every hyphen, for a cut word joined across a line).
  * What it can see: a letter the layout made up, a word put together from runs that are not adjacent. What it cannot
  * see: a join of two ADJACENT runs that should have stayed apart (« Total - » and « 12,00 »); that one has its own tests
- * (`layout/cut-word.ts`). Measured on 24/11/2026 over the 66 fixtures under 700 KB: zero such token on 59 of them; the
+ * (`cut-words/cut-word.ts`). Measured on 24/11/2026 over the 66 fixtures under 700 KB: zero such token on 59 of them; the
  * seven others hold typography the layout rebuilds on purpose (`…` from leader dots, `m³` from a raised `3`), and none of
  * them is a seed here.
  */

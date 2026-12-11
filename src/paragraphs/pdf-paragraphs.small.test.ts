@@ -2,7 +2,7 @@
  *  body of 10). The verdict comes from the page; here it is a given function. */
 import { describe, expect, it } from "vitest";
 
-import { CUT_MARK } from "../layout/cut-word";
+import { CUT_MARK } from "../cut-words";
 import { paragraphsFromSegment, type SegmentReading } from "./pdf-paragraphs";
 
 const item = (text: string, y: number, fontSize: number) => ({ text, x: 0, y, width: 100, fontSize });
@@ -79,7 +79,7 @@ describe("paragraphsFromSegment — small text", () => {
 });
 
 describe("paragraphsFromSegment — a word cut across two lines carries the cut mark (05/11/2026)", () => {
-  // The mark is resolved for the whole document after extraction (`layout/cut-word.ts#resolveCutHyphens`).
+  // The mark is resolved for the whole document after extraction (`cut-words/cut-word.ts#resolveCutHyphens`).
   it("🔴 « jour- » + « nal » joins with the mark in place of the hyphen", () => {
     const blocks = paragraphsFromSegment(
       [

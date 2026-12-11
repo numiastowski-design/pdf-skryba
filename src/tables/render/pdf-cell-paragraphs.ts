@@ -38,7 +38,7 @@
  */
 
 import type { CellLine } from "./cell-text";
-import { isCutAcrossLines } from "../../layout/cut-word";
+import { isCutAcrossLines } from "../../cut-words";
 import type { Fragment } from "doc-ir/internal";
 import { readMarker } from "../../lists";
 import type { Line } from "../../extractor/pdf-model";
@@ -212,7 +212,7 @@ export interface CellParagraph {
 
 /**
  * One more logical line added to the paragraph being gathered: a `\n`, which a renderer writes as a line break, unless the
- * paper cut a word across the two (`layout/cut-word.ts#isCutAcrossLines`): the upper line ends on a hyphen glued to a
+ * paper cut a word across the two (`cut-words/cut-word.ts#isCutAcrossLines`): the upper line ends on a hyphen glued to a
  * LETTER, and the lower line starts on a LETTER. Nothing else.
  *
  * WHY NOT THE WRAP SEPARATOR OF `./cell-text.ts#wrapSeparator`. It joins on « - » or « _ », and that is right where

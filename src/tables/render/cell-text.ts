@@ -414,7 +414,7 @@ function joinWrappedLine(previous: BuildingLine, line: VisualLine, opensWrap: bo
  *  NOT REUSABLE OUTSIDE A WRAP. Read by the logical-line junction, this very predicate glued « Total - » to « 12,00 »:
  *  a number nowhere in the document. What makes the rule safe HERE is its caller: `wrapSeparator` is only ever reached
  *  for a line whose last word did not fit the cell's drawn edge. The logical-line junction has its own, narrower rule
- *  (`layout/cut-word.ts#isCutAcrossLines`: a LETTER before the hyphen, a LETTER after), measured on the same population. */
+ *  (`cut-words/cut-word.ts#isCutAcrossLines`: a LETTER before the hyphen, a LETTER after), measured on the same population. */
 const endsOnJoiningHyphen = (upperLine: string): boolean =>
   // A blank glyph at the end of the upper line is a real separator the document wrote: nothing was cut.
   upperLine === upperLine.trimEnd() && /[-_]$/u.test(upperLine.trim());
