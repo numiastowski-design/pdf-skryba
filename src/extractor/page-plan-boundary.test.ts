@@ -61,7 +61,7 @@ describe("la frontière du plan de page", () => {
     // `pdf-page-plan.ts` is the intended boundary. `pdf-page-tables.ts` is the named exception: `bandedSplit` cuts the
     // prose around a grid into four named parts, which the plan (slices and segments) has no shape for yet.
     // `reading/index.ts` is the module's entry: it re-exports the readers and calls none.
-    expect(callers).toEqual(["extractor/pdf-page-plan.ts", "extractor/pdf-page-tables.ts", "reading/index.ts"]);
+    expect(callers).toEqual(["extractor/pdf-page-tables.ts", "page-plan/pdf-page-plan.ts", "reading/index.ts"]);
   });
 
   it("le motif distingue un APPEL d'une mention en commentaire", () => {

@@ -145,7 +145,7 @@ const isTitleWord = (cap: PositionedItem, line: readonly PositionedItem[]): bool
   TWO_LETTERS_SHAPE.test(cap.text.trim()) &&
   line.some((item) => item !== cap && item.text.trim() !== "" && item.fontSize * MIN_DROP_CAP_RATIO > cap.fontSize);
 
-/** 🔴 THE DROP-CAP RULE, IN ONE PLACE. `extractor/pdf-page-plan.ts` applies the same one to say which line a drop cap
+/** 🔴 THE DROP-CAP RULE, IN ONE PLACE. `page-plan/pdf-page-plan.ts` applies the same one to say which line a drop cap
  *  opens inside its own column; a rule written twice diverges, so the three pieces below are exported rather than
  *  copied. */
 export const isDropCap = (cap: PositionedItem, line: readonly PositionedItem[]): boolean =>

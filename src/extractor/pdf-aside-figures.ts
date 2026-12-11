@@ -1,7 +1,7 @@
 /** The lines that run BESIDE a picture, and the one-row table that publishes the two side by side.
  *  NOT here: where a picture stands among the lines it COVERS (`images/image-frontier.ts`), which picture a line
  *  is ordered against (`images/pdf-region-order.ts`), nor the reading of the picture itself
- *  (`extractor/pdf-image-anchors.ts`). */
+ *  (`page-plan/pdf-image-anchors.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";

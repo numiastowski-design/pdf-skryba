@@ -3,7 +3,7 @@
  *  a declared column zone goes to (`./pdf-zone-images.ts`), and the frontier rule the three reading orders share
  *  (`./image-frontier.ts`, one rule so that they cannot drift apart). No rule is shared between its files: each stays
  *  beside its code, so there is no `rules.ts`. Held by `../module-boundaries.test.ts`.
- *  NOT here: what the bands of a page become (`extractor/pdf-image-anchors.ts`). */
+ *  NOT here: what the bands of a page become (`page-plan/pdf-image-anchors.ts`). */
 export { computeImageFrontier } from "./image-frontier";
 export { groupVisualLines, interleaveRegions } from "./pdf-region-order";
 export { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "./pdf-zone-images";

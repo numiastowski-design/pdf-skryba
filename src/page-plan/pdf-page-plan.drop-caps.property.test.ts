@@ -14,9 +14,9 @@ import {
   MAX_DROP_CAP_CANDIDATES,
   MIN_DROP_CAP_RATIO,
   type LineInk,
-} from "./pdf-lines";
+} from "../extractor/pdf-lines";
 import { pagePlanOf, seatDropCaps, type DropCapPlace } from "./pdf-page-plan";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** The seating as it stood before the bound. */
 const oracle = (

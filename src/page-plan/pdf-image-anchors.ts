@@ -3,7 +3,7 @@
  *  keeps its chunked reading).
  *  Decides what the bands of a page BECOME (`rowBlocks`): a band of N >= 2 columns is one table of one row x N
  *  cells, a band of one column stays prose; the boxed blocks of a cell follow the `framed` option (`BandRendering`).
- *  It asks the PAGE PLAN for every reading (`extractor/pdf-page-plan.ts`) instead of calling the band reader itself: the
+ *  It asks the PAGE PLAN for every reading (`page-plan/pdf-page-plan.ts`) instead of calling the band reader itself: the
  *  plan holds the cuts and records the slices the page is read in.
  *  NOT here: the reading of the bytes themselves
  *  (`extractor/pdf-embedded-images.ts`, `extractor/pdf-source.ts`), nor where each image stands among the lines
@@ -14,19 +14,19 @@
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
 import { computeMaximum, computeMinimum } from "../lib/extent";
-import { findAsideFigures } from "./pdf-aside-figures";
-import { findCaptions, mergeCaption } from "./pdf-captions";
-import { buildContentsRows } from "./pdf-contents-rows";
+import { findAsideFigures } from "../extractor/pdf-aside-figures";
+import { findCaptions, mergeCaption } from "../extractor/pdf-captions";
+import { buildContentsRows } from "../extractor/pdf-contents-rows";
 import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "../images";
 import type { ReadSegment } from "../reading";
-import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
+import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "../extractor/pdf-framed-blocks";
 import type { ContainerBox } from "../paragraphs";
-import { groupItemsIntoLines } from "./pdf-lines";
-import type { ImageAnchor, PageRegion } from "./pdf-model";
+import { groupItemsIntoLines } from "../extractor/pdf-lines";
+import type { ImageAnchor, PageRegion } from "../extractor/pdf-model";
 import type { PagePlanReader } from "./pdf-page-plan";
 import { chunksBreakDeclaredOrder, computeLineRanks, interleaveImages, measureExtent, readTaggedPage } from "../images";
-import { groupIntoRows, mergeRowTables, rowPlaceOf } from "./pdf-row-zones";
-import type { PdfTextRun } from "./pdf-source";
+import { groupIntoRows, mergeRowTables, rowPlaceOf } from "../extractor/pdf-row-zones";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** What the bands of a page become. `rows`: a band of N >= 2 columns is one table of one row x N cells (`rowBlocks`).
  *  `flow` is the older rendering, used by the scanned page and the tests that pin it: one column, then the next below.
@@ -686,7 +686,7 @@ function readColumnsWithImages(
 export function readPageWithImages(
   items: readonly PdfTextRun[],
   anchors: readonly ImageAnchor[],
-  /** 🔴 THE PAGE'S PLAN (`extractor/pdf-page-plan.ts`), built once per page. Every reading of this page goes
+  /** 🔴 THE PAGE'S PLAN (`page-plan/pdf-page-plan.ts`), built once per page. Every reading of this page goes
    *  through it — it holds the column cuts and the bound of a painted cell, and it records each slice the page is
    *  read in. Nothing here asks `reading/pdf-bands.ts` directly. */
   plan: PagePlanReader,

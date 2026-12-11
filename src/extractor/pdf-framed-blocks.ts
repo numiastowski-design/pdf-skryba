@@ -2,7 +2,7 @@
  *  box), and how the reader publishes them: flat in their cell, nested at their place, or below the column table
  *  (`FramedBlocks`). Decides frame membership and the split of a band into framed groups and the lines between them.
  *  NOT here: the rectangles themselves (`extractor/pdf-table-detector.ts`, `boxesByPage`), nor what the groups become
- *  (`extractor/pdf-image-anchors.ts#rowBlocks`). */
+ *  (`page-plan/pdf-image-anchors.ts#rowBlocks`). */
 
 import type { ContainerBox } from "../paragraphs";
 import type { PdfTextRun } from "./pdf-source";

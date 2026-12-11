@@ -2,7 +2,7 @@
  *  as the picture it is, like any image: QR codes are not decoded, and no shape or colour pre-filter tells a QR code
  *  from the many pictures that are black and white too. Nothing is added after the picture.
  *  Also walks the IR tree (every container block) to register the images placed inside containers.
- *  NOT here: where an image sits in the reading order (`extractor/pdf-image-anchors.ts`), nor which images are page
+ *  NOT here: where an image sits in the reading order (`page-plan/pdf-image-anchors.ts`), nor which images are page
  *  furniture, which the caller decides. */
 
 import { sha256Hex } from "doc-ir/internal";

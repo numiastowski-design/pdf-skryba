@@ -32,11 +32,11 @@ import type { ColumnCut } from "../columns";
 import type { GridBand } from "./pdf-document-scale";
 import type { FramedBlocks } from "./pdf-framed-blocks";
 import { cutsLeaveGrid, gridPageBlocks } from "./pdf-grid-page";
-import { readPageWithImages, type BandLayout } from "./pdf-image-anchors";
+import { readPageWithImages, type BandLayout } from "../page-plan";
 import { placeImages } from "../images";
 import type { ContainerBox } from "../paragraphs";
 import type { ImageCandidate, Line, PositionedItem } from "./pdf-model";
-import type { PagePlanReader } from "./pdf-page-plan";
+import type { PagePlanReader } from "../page-plan";
 import { renderPageTables } from "./pdf-page-tables";
 import type { PageMarkers } from "./pdf-page-markers";
 import { asidePictureReader, paragraphsFromSegment } from "../paragraphs";
@@ -59,7 +59,7 @@ export interface PageLayout extends PageMarkers {
   /** A painted bullet stands before the line (`lists/pdf-drawn-bullets.ts`). */
   drawnBulletBefore: (line: Line) => boolean;
   /** 🔴 THE PAGE'S PLAN, built once here and asked for every reading of this page
-   *  (`extractor/pdf-page-plan.ts`): it holds the cuts above, and records the slices the page is read in. */
+   *  (`page-plan/pdf-page-plan.ts`): it holds the cuts above, and records the slices the page is read in. */
   planner: PagePlanReader;
   /** The closed rectangles drawn on the page (`pdf-table-detector.ts#boxesByPage`): the candidate frames of the boxed
    *  blocks of a column (`pdf-framed-blocks.ts`). */

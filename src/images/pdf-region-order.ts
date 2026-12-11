@@ -1,6 +1,6 @@
 /** The order a page's tables, images and prose are read in — which lines come before a region, which after, and which
  *  region a line belongs to.
- *  NOT here: what a region contains (`tables/render/pdf-table-render.ts`, `extractor/pdf-image-anchors.ts`), nor the prose
+ *  NOT here: what a region contains (`tables/render/pdf-table-render.ts`, `page-plan/pdf-image-anchors.ts`), nor the prose
  *  itself, which the caller passes in as a function. */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";

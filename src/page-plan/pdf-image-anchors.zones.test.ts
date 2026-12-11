@@ -3,7 +3,7 @@
 import type { IRBlock } from "doc-ir";
 import { describe, expect, it } from "vitest";
 
-import { readPageWithImages } from "./pdf";
+import { readPageWithImages } from "../extractor/pdf";
 import { createPagePlanReader } from "./pdf-page-plan";
 
 const run = (text: string, x: number, y: number, width: number) =>

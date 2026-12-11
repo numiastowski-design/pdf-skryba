@@ -17,7 +17,7 @@ import {
   type ImageCandidate,
   type PageRegion,
 } from "./pdf";
-import { createPagePlanReader } from "./pdf-page-plan";
+import { createPagePlanReader } from "../page-plan";
 import { encryptedPdf } from "./pdf-password-protected.test.support";
 
 /** The plan of a test page, which carries the cuts. A new plan per call, as in production (one per page). */

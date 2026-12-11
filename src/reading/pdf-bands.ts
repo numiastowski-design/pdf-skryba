@@ -1,6 +1,6 @@
 /** Whether a page is read as two or more bands rather than one column, and where that zone begins and ends.
  *  NOT here: where the cut itself falls (`columns/gutter.ts` for a gutter, `layout/geometry.ts` for a painted edge), nor
- *  what each band becomes (`extractor/pdf-image-anchors.ts` for the container, `paragraphs/pdf-paragraphs.ts` for the
+ *  what each band becomes (`page-plan/pdf-image-anchors.ts` for the container, `paragraphs/pdf-paragraphs.ts` for the
  *  paragraphs). */
 
 import { cutAt } from "../columns";

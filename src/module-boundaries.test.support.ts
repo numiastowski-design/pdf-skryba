@@ -319,6 +319,30 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     testExceptions: [],
   },
   {
+    // 11/12/2026: the plan and the page read with its images assemble what the other modules decide, so they hold the
+    // most doors; each only goes down.
+    folder: "page-plan",
+    sharedLowLevel: [
+      "columns/index.ts",
+      "extractor/pdf-aside-figures.ts",
+      "extractor/pdf-captions.ts",
+      "extractor/pdf-contents-rows.ts",
+      "extractor/pdf-framed-blocks.ts",
+      "extractor/pdf-lines.ts",
+      "extractor/pdf-model.ts",
+      "extractor/pdf-row-zones.ts",
+      "extractor/pdf-source.ts",
+      "images/index.ts",
+      "lib/extent.ts",
+      "paragraphs/index.ts",
+      "reading/index.ts",
+    ],
+    packages: ["doc-ir", "doc-ir/internal"],
+    testExceptions: [],
+    // The defaults of two options, not thresholds.
+    sharedConstants: ["DEFAULT_BAND_LAYOUT", "DEFAULT_FRAMED_BLOCKS"],
+  },
+  {
     // 11/12/2026: the links read the glyphs of the page and the run types; the centre window and the published schemes
     // are shared with the page flow and the IR.
     folder: "links",

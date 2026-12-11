@@ -61,7 +61,7 @@ import {
 } from "../paragraphs";
 import { pageMarkers } from "./pdf-page-markers";
 import { findPageFigures } from "./pdf-page-figures";
-import { createPagePlanReader, type PagePlan } from "./pdf-page-plan";
+import { createPagePlanReader, type PagePlan } from "../page-plan";
 import type { DeclaredZone } from "../reading";
 import { pageColumnCut, type ColumnCut } from "../columns";
 import { drawnBulletCandidates, drawnBulletReader } from "../lists";
@@ -72,9 +72,9 @@ import { layoutPage, type PageLayout } from "./pdf-page-stages";
  *  names from it, and each now lives in the file of the stage that decides it. */
 export type { ImageAnchor, ImageCandidate, Line, PageRegion, PdfExtractResult, TextRun } from "./pdf-model";
 export { isCentredPair, isDeliberateBreak, hangsFromMarker, startsNewItem } from "../paragraphs";
-export { readPageWithImages } from "./pdf-image-anchors";
+export { readPageWithImages } from "../page-plan";
 export { interleaveImages, interleaveRegions, placeImages } from "../images";
-import { DEFAULT_BAND_LAYOUT, type BandLayout } from "./pdf-image-anchors";
+import { DEFAULT_BAND_LAYOUT, type BandLayout } from "../page-plan";
 import { DEFAULT_FRAMED_BLOCKS, type FramedBlocks } from "./pdf-framed-blocks";
 export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 

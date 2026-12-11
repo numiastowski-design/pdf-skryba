@@ -3,9 +3,9 @@
  *  (`interleaveImages`); on a TAGGED page, the text is read once in the declared order and each image slides to the
  *  nearest block boundary (`readTaggedPage`), unless the chunked reading keeps the declared order
  *  (`chunksBreakDeclaredOrder`).
- *  NOT here: what the bands of a page become and the banded reading (`extractor/pdf-image-anchors.ts`), the ordering
+ *  NOT here: what the bands of a page become and the banded reading (`page-plan/pdf-image-anchors.ts`), the ordering
  *  rule (`./pdf-region-order.ts`). Out of `pdf-image-anchors.ts` on 10/12/2026, when image anchoring became a module.
- *  Called by: `extractor/pdf-image-anchors.ts`, `extractor/pdf.ts`. */
+ *  Called by: `page-plan/pdf-image-anchors.ts`, `extractor/pdf.ts`. */
 import type { IRBlock } from "doc-ir";
 import { computeImageFrontier as sharedImageFrontier } from "./image-frontier";
 import type { ImageAnchor, ImageCandidate, PageRegion } from "../extractor/pdf-model";
