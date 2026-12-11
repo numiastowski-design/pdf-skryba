@@ -7,6 +7,7 @@ import type { GlyphFragment } from "../../extractor/glyph-positions";
 import { groupGlyphsIntoRuns } from "../../extractor/glyph-runs";
 import type { PdfTextRun } from "../../extractor/pdf-source";
 import { isWritingDirectionTurned } from "../../extractor/text-writing-direction";
+import { WORD_GAP_EM } from "../rules";
 
 /**
  * THE DEFECT. Column headers may be printed turned by a quarter, one glyph above the next. A table cell groups glyphs into lines by
@@ -109,7 +110,7 @@ export function gatherRotatedWords(glyphs: readonly GlyphFragment[]): readonly G
   const grid = bucketByGridCell(rotated);
   const words = new Map<GlyphFragment, GlyphFragment>();
   const swallowed = new Set<GlyphFragment>();
-  for (const run of groupGlyphsIntoRuns(rotated)) {
+  for (const run of groupGlyphsIntoRuns(rotated, { wordGapEm: WORD_GAP_EM })) {
     const first = byStart.get(coordinateKeyOf(run.x, run.y));
     if (first === undefined || run.text.length <= first.text.length) continue;
     words.set(first, { ...first, text: run.text });

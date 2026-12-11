@@ -1,15 +1,15 @@
 /**
- * The threshold, in em of the font size, that says whether the gap between two GLYPHS is a word break. It is applied
- * at the same granularity by its two users: glyph to glyph in the page flow (`extractor/glyph-runs.ts`) and inside a
- * table cell (`tables/render/cell-text.ts`).
+ * The threshold, in em of the font size, that says whether the gap between two GLYPHS is a word break, in the page flow
+ * (`extractor/glyph-runs.ts`, its only reader). The cells use their own copy since 10/12/2026, same value
+ * (`tables/rules.ts#WORD_GAP_EM`, passed to `groupGlyphsIntoRuns` for their turned words since 11/12/2026).
  *
  * Not here: the gap between two FRAGMENTS of a logical line, a different decision with its own measured populations
  * and its own value (`lines/pdf-lines.ts`); the gap that closes a run altogether (`RUN_GAP_EM`); the
  * letter-spacing ceiling of a cell (`tables/render/cell-text.ts#TRACKING_MAX_EM`); the hyphen junction (`./cut-word.ts`).
  *
- * WHY ONE PLACE. The value was once written twice at this granularity, one copy taken by hand from the other. Two
- * copies of one decision drift. The fragment-level value of `lines/pdf-lines.ts` is not a third copy: it answers
- * another question.
+ * TWO COPIES, WRITTEN. One decision copied drifts; the cells' copy of 10/12/2026 is the price of the module seal (each
+ * family tunes its own), and each copy names the other. The fragment-level value of `lines/pdf-lines.ts` is not a
+ * third copy: it answers another question.
  *
  * WHERE 0.1 COMES FROM. It is the word-break value of Poppler, which `extractor/glyph-runs.test.ts` cites. Poppler is
  * not part of this reader: that is the value's history, not a second reading that still agrees today. The test builds

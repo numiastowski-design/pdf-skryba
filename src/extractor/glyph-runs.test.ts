@@ -107,6 +107,11 @@ describe("glyphRuns — where a run gets a space", () => {
     expect(textsOf([font("f1"), at(100, 700), show("ab"), at(110.5, 700), show("cd")])).toEqual(["abcd"]);
   });
 
+  it("a caller passes its own word gap: 0.15 em is no space under a 0.2 em gap", () => {
+    const ops = [BT, font("f1"), at(100, 700), show("ab"), at(111.5, 700), show("cd"), ET];
+    expect(readRunsFromOperators(ops, { wordGapEm: 0.2 }).map((r) => r.text)).toEqual(["abcd"]);
+  });
+
   // Bench of 14/10/2026: a blank dropped where a run closes glued « Version 4Page 3 of 9 » (doc 38, its footer no longer
   // seen as repeated) and « 3.Indicateurs » (doc 49). pdf.js emitted that blank as an item of its own; so do we, ONE per cut.
   it("blanks between two runs that a cut separates become one blank run, as pdf.js emitted", () => {

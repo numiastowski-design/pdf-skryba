@@ -67,6 +67,10 @@ export interface GlyphRunOptions {
   /** Do two `Tf` keys name the SAME font object? A producer may declare one font under many resource names; a font is
    *  identified by its object, so `/F1` then `/F2` of one object is no change of font and must not cut a run. Without it, two different keys are two fonts. */
   sameFont?: ((a: string | undefined, b: string | undefined) => boolean) | undefined;
+  /** The gap, in em of the size, between two letters that is a word break. Without it, the page flow's
+   *  (`layout/word-gap.ts#WORD_GAP_EM`); a family that groups glyphs itself passes its own (the cells' turned words,
+   *  `tables/render/pdf-rotated-words.ts`, 11/12/2026). */
+  wordGapEm?: number | undefined;
 }
 
 /** A blank glyph is one whose TEXT is blank. Not `isSpace`: it is set from the character CODE (32), and a subset font can
@@ -196,10 +200,16 @@ function sharesBaseline(before: OpenRun, after: OpenRun): boolean {
 }
 
 /** Adds a glyph that stays in the run. */
-function extendRun(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: number }, gap: number): void {
+function extendRun(
+  run: OpenRun,
+  glyph: GlyphFragment,
+  base: { x: number; y: number },
+  gap: number,
+  wordGapEm: number,
+): void {
   if (isBlank(glyph)) extendBlanks(run, glyph);
   else if (!run.hasInk) startLetters(run, glyph, base);
-  else appendLetter(run, glyph, base, gap);
+  else appendLetter(run, glyph, base, gap > wordGapEm * run.size);
   run.previous = glyph;
 }
 
@@ -221,8 +231,8 @@ function startLetters(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: 
 }
 
 /** One more letter: ONE space before it when blanks or a word gap separate it from the last letter. */
-function appendLetter(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: number }, gap: number): void {
-  if (run.trailingBlanks !== undefined || gap > WORD_GAP_EM * run.size) run.text += " ";
+function appendLetter(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: number }, isWordGap: boolean): void {
+  if (run.trailingBlanks !== undefined || isWordGap) run.text += " ";
   run.text += glyph.text;
   run.trailingBlanks = undefined;
   run.lastInk = glyph;
@@ -283,6 +293,7 @@ export function groupGlyphsIntoRuns(glyphs: readonly GlyphFragment[], options: G
 
   const { view } = options;
   const sameFont = options.sameFont ?? ((a, b) => a === b);
+  const wordGapEm = options.wordGapEm ?? WORD_GAP_EM;
   for (const glyph of glyphs) {
     if (isOutsideView(glyph, view)) continue;
 
@@ -301,7 +312,7 @@ export function groupGlyphsIntoRuns(glyphs: readonly GlyphFragment[], options: G
       continue;
     }
     if (isOverlappingBlank) continue;
-    extendRun(open, glyph, base, gap);
+    extendRun(open, glyph, base, gap, wordGapEm);
   }
   closeOpenRun(false);
   return runs;
