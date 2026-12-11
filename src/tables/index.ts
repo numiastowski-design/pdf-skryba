@@ -38,6 +38,7 @@ export {
 } from "./detect/pdf-table-detector";
 export type { ProseColumnRules } from "./detect/prose-column-cut";
 export { fragmentsInRowExtent, refineGrids } from "./refine/grid-refinements";
+export { claimingRegions } from "./render/image-claims";
 export { renderTableRegion } from "./render/pdf-table-render";
 export { coordinateTable, isWordSpaceCut, type CoordinateTable } from "./coordinates/coordinate-table";
 export { foldLayeredHeaders } from "./ir/table-leading-bands";

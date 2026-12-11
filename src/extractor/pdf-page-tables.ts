@@ -1,13 +1,16 @@
 /** A page carrying grids, laid out in full: every table it renders, the prose between them, and the images — in the flow,
  *  or in the cell holding their centre.
  *  NOT here: the rendering of one grid (`tables/render/pdf-table-render.ts`), the reading order of the regions
- *  (`images/pdf-region-order.ts`), nor the fallback when nothing renders (`extractor/pdf-page-stages.ts`). */
+ *  (`images/pdf-region-order.ts`), which grid claims an image (`tables/render/image-claims.ts`, split from here on
+ *  11/12/2026 with its read of `RECT_RULES["grid-claim"]`), nor the fallback when nothing renders
+ *  (`extractor/pdf-page-stages.ts`).
+ *  Stays outside the modules on purpose: pure page assembly. It hands each module what it decides (the tables, the
+ *  reading in bands, the paragraphs, the images) and holds no threshold of its own. */
 
 import type { ImageRef, IRBlock } from "doc-ir";
 import type { MergeMap, TableGrid } from "../layout/geometry";
 import { computeGridBand, type GridBand } from "../layout/grid-band";
 import type { HeadingLevel } from "../headings";
-import { holdsPoint, RECT_RULES, rawFromEdges } from "doc-ir/internal";
 import type { GlyphFragment } from "./glyph-positions";
 import { bandedSplit } from "../reading";
 import { createImageRegion, placeImages } from "../images";
@@ -17,7 +20,7 @@ import { paragraphsFromSegment } from "../paragraphs";
 import { interleaveRegions } from "../images";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "./pdf-source";
-import { renderTableRegion } from "../tables";
+import { claimingRegions, renderTableRegion } from "../tables";
 
 /** The top/bottom of the rendered regions that hold a table block (a region published flat carries no band). */
 const tableBandsOf = (
@@ -26,21 +29,6 @@ const tableBandsOf = (
   rendered
     .filter((region) => region.blocks.some((block) => block.kind === "table"))
     .map((region) => ({ top: region.top, bottom: region.bottom }));
-
-/** For each image, the index of the first region whose box holds its centre, or -1. */
-const claimingRegions = (
-  imageCandidates: readonly ImageCandidate[],
-  boxes: readonly { xMin: number; xMax: number; bottom: number; top: number }[],
-): number[] => {
-  const boxRects = boxes.map((box) =>
-    rawFromEdges({ left: box.xMin, right: box.xMax, bottom: box.bottom, top: box.top }),
-  );
-  return imageCandidates.map((candidate) => {
-    const x = (candidate.xMin + candidate.xMax) / 2;
-    const y = (candidate.top + candidate.bottom) / 2;
-    return boxRects.findIndex((rect) => holdsPoint(RECT_RULES["grid-claim"], rect, x, y));
-  });
-};
 
 /**
  * A page may carry several tables: the prose is rebuilt between the regions, going down the page.

@@ -27,7 +27,7 @@ import {
 } from "../../extractor/pdf-ops";
 import { formWindow } from "../../extractor/pdf-form-window";
 import type { PdfTableOrigin, PictureRefusal } from "doc-ir";
-import { createEncodeBudget, encodeWindow, pictureCrop } from "../../extractor/pdf-image-window";
+import { createEncodeBudget, encodeWindow } from "../../extractor/pdf-image-window";
 import type { EncodeBudget, PictureCrop } from "../../extractor/pdf-image-window";
 import type { PdfSource, PdfSourcePage } from "../../extractor/pdf-source";
 import {
@@ -58,6 +58,7 @@ import {
 import { assignFragmentsToCells, groupFragmentsIntoVisualLines } from "./fragment-cells";
 import { findCellsByIntersection, isBoxesInVoidsRegion } from "./intersection-cells";
 import { detectMergedCells } from "./merged-cells";
+import { pictureWindow } from "./picture-crop";
 import { withoutUnderlines } from "./underlines";
 import { buildGridsFromVectorLines, removeImageFrames } from "./vector-grid";
 import { fragmentsInRowExtent, refineGrids } from "../refine/grid-refinements";
@@ -108,7 +109,7 @@ interface ImageBox {
   drawnWidth: number;
   /** Painted inside an `/Artifact` marked-content sequence — see `walkPage`. */
   isArtifact: boolean;
-  /** The window its clip cuts in it, when it cuts one (`pdf-image-window.ts`): the box above is already that window. */
+  /** The window its clip cuts in it, when it cuts one (`./picture-crop.ts`): the box above is already that window. */
   crop?: PictureCrop;
 }
 
@@ -399,7 +400,7 @@ function countShownText(walker: PageWalker): void {
 
 /** An image is painted in the unit square (ISO 32000-1 §8.9.4): the determinant of the CTM IS its area in points, and
  *  its box is the unit square's two opposite corners through the CTM, cut to the clip: the page shows that much of it
- *  (07/12/2026, `pdf-image-window.ts`; `31-Guide` p1, a transparent sheet 172.5 pt wide around a logo its clip keeps
+ *  (07/12/2026, `./picture-crop.ts`; `31-Guide` p1, a transparent sheet 172.5 pt wide around a logo its clip keeps
  *  71.3 pt of, whose foot reached into the title). A clip that keeps nothing leaves the box whole. The resource name is
  *  what will later fetch its pixels — here we only note where it is, never what it is worth. */
 function recordImage(walker: PageWalker, args: unknown): void {
@@ -414,16 +415,7 @@ function recordImage(walker: PageWalker, args: unknown): void {
   }
   const name = (args as unknown[])[0];
   if (typeof name === "string") {
-    const origin = applyMatrix(state.matrix, 0, 0);
-    const corner = applyMatrix(state.matrix, 1, 1);
-    const sheet = {
-      xMin: Math.min(origin.x, corner.x),
-      xMax: Math.max(origin.x, corner.x),
-      yMin: Math.min(origin.y, corner.y),
-      yMax: Math.max(origin.y, corner.y),
-    };
-    const shown = cutToClip(sheet, state.clip) ?? sheet;
-    const crop = pictureCrop(state.matrix, shown);
+    const { shown, crop } = pictureWindow(state.matrix, state.clip);
     walker.imageBoxes.push({
       name,
       ...shown,
