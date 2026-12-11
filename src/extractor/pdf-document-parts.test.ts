@@ -21,7 +21,7 @@ import { MAX_NESTING_DEPTH } from "./pdf-objects/bounds";
 import { openPdfObjects } from "./pdf-objects/document";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { decodePdfTextString } from "./pdf-text-string";
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (path: string): Uint8Array => new Uint8Array(readFileSync(join(here, "../../fixtures", path)));

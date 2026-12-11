@@ -11,7 +11,8 @@ import { proseColumnRules } from "../columns";
 import { detectPdfPageSignals, type PageTableGrid, type PdfPageSignals } from "../tables";
 import type { ExtractionCost } from "./extraction-cost";
 import type { GlyphFragment } from "./glyph-positions";
-import { readPdfSource, type PdfSource, type PdfTextRun } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
+import type { PdfSource, PdfTextRun } from "./pdf-source";
 
 /** The open document and its text, or a NAMED error. */
 export const openPdfSource = async (
@@ -102,22 +103,24 @@ export const createGlyphReader =
  *  which make the PDF a scan, so a crash here refuses the document: « nothing found » would read an OCR-layer scan as
  *  digital and publish the layer. The crash's own text is dropped. */
 
-export const readPageSignals = async (
-  bytes: Uint8Array,
-  source: PdfSource,
-  cost: ExtractionCost,
-): Promise<PdfPageSignals> => {
+export const readPageSignals = async (source: PdfSource, cost: ExtractionCost): Promise<PdfPageSignals> => {
   try {
     // The detector shares this reading: without it, it reopened the document and re-extracted all its text.
     // The visible marks are kept: the page columns read them (`pdf-page-columns.ts`).
-    return await detectPdfPageSignals(bytes, proseColumnRules, source, cost, true);
+    return await detectPdfPageSignals(proseColumnRules, source, cost, true);
   } catch (error) {
     if (error instanceof ReaderError) throw error;
     throw new ReaderError("EXTRACT_FAILED", "PDF page signals could not be read");
   }
 };
 
+/** The reading the table detector takes when its caller holds bytes only: the operators of the pages that carry text.
+ *  It read it itself until 11/12/2026; a reading now takes the page reading's rules (`./pdf-read.ts`), which no module
+ *  holds. For tools and tests. */
+export const readDetectorSource = (bytes: Uint8Array, cost?: ExtractionCost): Promise<PdfSource> =>
+  readPdfSource(bytes, { cost, shouldKeepOperators: (_pageIndex, runs) => runs.length > 0 });
+
 /** Table detection alone, from the bytes, with the columns' prose verdict wired in: the first-party entry's
  *  (`lib/pdf-first-party-reader.ts`), for tools and tests that have no use for the other signals. */
 export const detectPdfTableGrids = async (bytes: Uint8Array): Promise<PageTableGrid[]> =>
-  (await detectPdfPageSignals(bytes, proseColumnRules)).grids;
+  (await detectPdfPageSignals(proseColumnRules, await readDetectorSource(bytes))).grids;

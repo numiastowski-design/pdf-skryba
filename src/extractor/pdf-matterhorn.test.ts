@@ -20,7 +20,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "./pdf";
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bytesOf = (name: string): Uint8Array =>

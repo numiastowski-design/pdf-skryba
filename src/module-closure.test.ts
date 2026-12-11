@@ -92,7 +92,7 @@ describe("the guard of the modules' run-time reach", () => {
     expect(verdict(`export const f = (x: number): number => x + 1 - 0;`)).toEqual([]);
     expect(verdict(`const MAX_THING = 3;`, { typeOnly: true })).toEqual([]);
     expect(verdict(`const MAX_THING = 3;`, { allowed: ["extractor/probe-rule.ts"] })).toEqual([]);
-    expect(verdict(`const MAX_THING = 3;`, { file: "layout/word-gap.ts" })).toEqual([]);
+    expect(verdict(`const MAX_THING = 3;`, { file: "extractor/pdf-ops.ts" })).toEqual([]);
   });
 });
 

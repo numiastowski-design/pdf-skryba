@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { placeNotesAfterText, type PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
+import { placeNotesAfterText } from "./declared-order";
 
 const run = (id: string, y: number, text = "words"): PdfTextRun =>
   ({ markedContentId: id, y, height: 10, text, isRotated: false, isArtifact: false }) as unknown as PdfTextRun;

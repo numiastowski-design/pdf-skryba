@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import { openGlyphSource } from "./pdf-glyph-source";
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 import { MAX_FONT_TABLE_ENTRIES_PER_DOCUMENT } from "./pdf-fonts/bounds";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 

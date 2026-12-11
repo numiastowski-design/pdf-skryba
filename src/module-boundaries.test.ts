@@ -103,6 +103,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
   lines: [
     "constant-out:MAX_DROP_CAP_CANDIDATES",
     "constant-out:MIN_DROP_CAP_RATIO",
+    "constant-out:PAGE_RUN_RULES",
     "file:extractor/pdf-model.ts",
     "file:extractor/pdf-source.ts",
     "file:extractor/text-writing-direction.ts",

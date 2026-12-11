@@ -19,6 +19,7 @@ vi.mock("./glyph-positions", async (importActual) => {
   };
 });
 
+import { PAGE_READING_RULES } from "./pdf-read";
 import { readPageText } from "./pdf-source";
 
 function pdfWithContent(content: string): Uint8Array {
@@ -56,6 +57,7 @@ const walksFor = (content: string): number => {
     readLayerConfig: () => undefined,
     keepOps: false,
     keepGlyphs: false,
+    rules: PAGE_READING_RULES,
   } as never;
   walks.count = 0;
   walks.builds = 0;

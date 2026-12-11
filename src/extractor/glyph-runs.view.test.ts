@@ -7,7 +7,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { NamedOperator } from "./glyph-positions";
-import { readRunsFromOperators } from "./glyph-runs";
+import { readRunsFromOperators as readRunsWith } from "./glyph-runs";
+import { PAGE_READING_RULES } from "./pdf-read";
+
+/** The runs of the operators under the page flow's rules (`PAGE_READING_RULES.runs`), or the options' own. */
+const readRunsFromOperators = (
+  ops: Parameters<typeof readRunsWith>[0],
+  options: Partial<Parameters<typeof readRunsWith>[1]> = {},
+): ReturnType<typeof readRunsWith> => readRunsWith(ops, { rules: PAGE_READING_RULES.runs, ...options });
 
 const glyph = (unicode: string): Record<string, unknown> => ({ unicode, width: 500, isSpace: unicode === " " });
 const page = (x: number, y: number, text: string): NamedOperator[] => [

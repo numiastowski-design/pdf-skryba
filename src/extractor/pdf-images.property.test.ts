@@ -35,7 +35,8 @@ import { appendObjects, asBuilt, type WrittenObject } from "./pdf-objects/pdf-re
 import { Choices, drawsArb, modelOf, writeValue } from "./pdf-objects/pdf-syntax-writer.test.support";
 import { chainDict, encodeChain, STREAM_FILTERS, type FilterStep } from "./pdf-objects/stream-encoders.test.support";
 import { readXref } from "./pdf-objects/xref";
-import { readPdfSource, type PdfSource } from "./pdf-source";
+import { type PdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 import { fuzzRuns, fuzzTestTimeout } from "../lib/pdf-fuzz-runs.test.support";
 
 vi.setConfig({ testTimeout: fuzzTestTimeout(60000, process.env) });

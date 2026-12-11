@@ -30,7 +30,8 @@ vi.mock("./pdf-ops-ours", async (importOriginal) => {
 
 import { MAX_CONTENT_OPERATORS } from "./pdf-objects/bounds";
 import { readPageOperators } from "./pdf-ops-ours";
-import { PDF_MAX_OPERATORS_PER_PAGE, readPdfSource } from "./pdf-source";
+import { PDF_MAX_OPERATORS_PER_PAGE } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Any ordinary document does: the ceiling is judged on the fake list, and the witness (c) on a page that keeps its operators

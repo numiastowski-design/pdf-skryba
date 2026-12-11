@@ -49,7 +49,7 @@ vi.mock("./glyph-positions", async (importOriginal) => {
 });
 
 import { createExtractionCost } from "./extraction-cost";
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 const HIDDEN = "uniqhiddenword";
 

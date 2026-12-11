@@ -33,7 +33,8 @@ import type { IRBlock, Inline } from "doc-ir";
 import { buildGlyphFragments, type GlyphFragment } from "./glyph-positions";
 import { extractPdf } from "./pdf";
 import type { PdfPathOperand } from "./pdf-ops";
-import { readPdfSource, type PdfTextRun } from "./pdf-source";
+import { type PdfTextRun } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = "30-Bulletin-Fusion-Et-Couleur";

@@ -7,7 +7,14 @@
 import { describe, expect, it } from "vitest";
 
 import type { NamedOperator } from "./glyph-positions";
-import { readRunsFromOperators } from "./glyph-runs";
+import { readRunsFromOperators as readRunsWith } from "./glyph-runs";
+import { PAGE_READING_RULES } from "./pdf-read";
+
+/** The runs of the operators under the page flow's rules (`PAGE_READING_RULES.runs`), or the options' own. */
+const readRunsFromOperators = (
+  ops: Parameters<typeof readRunsWith>[0],
+  options: Partial<Parameters<typeof readRunsWith>[1]> = {},
+): ReturnType<typeof readRunsWith> => readRunsWith(ops, { rules: PAGE_READING_RULES.runs, ...options });
 
 const glyph = (unicode: string, width: number, isSpace = false): Record<string, unknown> => ({
   originalCharCode: unicode.charCodeAt(0),
@@ -109,7 +116,9 @@ describe("glyphRuns — where a run gets a space", () => {
 
   it("a caller passes its own word gap: 0.15 em is no space under a 0.2 em gap", () => {
     const ops = [BT, font("f1"), at(100, 700), show("ab"), at(111.5, 700), show("cd"), ET];
-    expect(readRunsFromOperators(ops, { wordGapEm: 0.2 }).map((r) => r.text)).toEqual(["abcd"]);
+    expect(
+      readRunsFromOperators(ops, { rules: { ...PAGE_READING_RULES.runs, wordGapEm: 0.2 } }).map((r) => r.text),
+    ).toEqual(["abcd"]);
   });
 
   // Bench of 14/10/2026: a blank dropped where a run closes glued « Version 4Page 3 of 9 » (doc 38, its footer no longer

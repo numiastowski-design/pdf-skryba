@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { openGlyphSource } from "./pdf-glyph-source";
+import { PAGE_READING_RULES } from "./pdf-read";
 import { readPageText } from "./pdf-source";
 
 function pdfWithText(): Uint8Array {
@@ -40,6 +41,7 @@ const contextOf = (bytes: Uint8Array, keepOps: boolean, keepGlyphs: boolean) => 
     readLayerConfig: () => undefined,
     keepOps,
     keepGlyphs,
+    rules: PAGE_READING_RULES,
   } as never;
 };
 
@@ -86,6 +88,7 @@ describe("readPageText : le contenu d'une page est décodé une fois (revue de p
       readLayerConfig: () => undefined,
       keepOps: false,
       keepGlyphs: false,
+      rules: PAGE_READING_RULES,
     } as never;
     readPageText(ctx, 0);
     expect(decodes, "un flux de contenu, un décodage").toBe(1);

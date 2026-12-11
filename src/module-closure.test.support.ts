@@ -33,13 +33,15 @@ export const BESIDE_DECODER: readonly string[] = [
 ];
 
 /** The decoder stage, relative to `src/` (an entry ending in « / » is a whole folder). It is exactly the run-time
- *  closure of `DECODER_ENTRY` without `BESIDE_DECODER`, as measured on 11/12/2026 (64 files) and held by
- *  `decoderStageDrift`: object and stream parsing (`pdf-objects/`, `codecs/`, decryption), fonts and their maps
- *  (`pdf-fonts/`, the font bridge), the content operators and graphics state (`pdf-ops*`, forms, paths, colour), the
- *  glyphs and their runs (`glyph-*`, hidden and circular text, the writing direction, the word gap that splits a run),
- *  the images' pixels, and the document's own declarations (outline, structure, links, layers). A file enters by
- *  being imported by the decoder. One decision lives here: the word gap that splits a run (`layout/word-gap.ts`), the
- *  decoder's own; a family that groups glyphs itself passes its own (`GlyphRunOptions.wordGapEm`). */
+ *  closure of `DECODER_ENTRY` without `BESIDE_DECODER`, held by `decoderStageDrift` (64 files on 11/12/2026, 62 once
+ *  the circular text and the word gap left it the same day): object and stream parsing (`pdf-objects/`, `codecs/`,
+ *  decryption), fonts and their maps (`pdf-fonts/`, the font bridge), the content operators and graphics state
+ *  (`pdf-ops*`, forms, paths, colour), the glyphs and the run mechanism (`glyph-*`, hidden text, the writing
+ *  direction), the images' pixels, and the document's own declarations (outline, structure, links, layers). A file
+ *  enters by being imported by the decoder. It holds NO layout decision: the run cuts, the ring of letters and the
+ *  hoist against the tree are the families' (`lines/`, `reading/`), handed down as data
+ *  (`extractor/pdf-source.ts#PageReadingRules`); every rule and number it may hold is listed, with its reason, in
+ *  `./decoder-stage.test.support.ts`. */
 export const DECODER_STAGE: readonly string[] = [
   "extractor/codecs/",
   "extractor/pdf-fonts/",
@@ -53,7 +55,6 @@ export const DECODER_STAGE: readonly string[] = [
   "extractor/glyph-positions.ts",
   "extractor/glyph-runs.ts",
   "extractor/pdf-ccitt-images.ts",
-  "extractor/pdf-circular-text.ts",
   "extractor/pdf-colour-ours.ts",
   "extractor/pdf-decrypt.ts",
   "extractor/pdf-document-info.ts",
@@ -86,7 +87,6 @@ export const DECODER_STAGE: readonly string[] = [
   "extractor/pdf-visible-marks.ts",
   "extractor/readable-text.ts",
   "extractor/text-writing-direction.ts",
-  "layout/word-gap.ts",
 ];
 
 /** Files of no module, outside the decoder, that hold decisions and are reached by two modules or more, each for a

@@ -240,8 +240,8 @@ interface DocumentSignals {
 }
 
 /** The document's second reading, indexed by page. */
-const readSignals = async (bytes: Uint8Array, source: PdfSource, cost: ExtractionCost): Promise<DocumentSignals> => {
-  const signals = await readPageSignals(bytes, source, cost);
+const readSignals = async (source: PdfSource, cost: ExtractionCost): Promise<DocumentSignals> => {
+  const signals = await readPageSignals(source, cost);
   const gridByPage = new Map(signals.grids.map((grid) => [grid.pageIndex, grid]));
   const cutByPage = new Map(signals.columnCuts.map((cut) => [cut.pageIndex, cut]));
   const tableDetections: PdfTableDetection[] = signals.grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
@@ -708,7 +708,7 @@ export const extractPdf = async (
   const enriched = enrichRuns(source, readItems, glyphsByPage);
   const { originalOf } = enriched;
   const sourceRun: DocumentRead["sourceRun"] = (run) => originalOf.get(run) ?? run;
-  const detected = await readSignals(bytes, source, cost);
+  const detected = await readSignals(source, cost);
   // Text wholly outside the finished page its crop marks draw is dropped before the layout reads it (`pdf-trim-marks.ts`).
   const { items, removedByPage: trimmedByPage } = dropOutsideTrim(enriched.items, detected.trimByPage);
 

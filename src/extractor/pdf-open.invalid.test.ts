@@ -2,7 +2,7 @@
  * A PDF that cannot be opened (formerly pdf.js's `InvalidPDFException`) is a plain EXTRACT_FAILED: a failure, never published automatically (the user may
  * then choose « Attachment only »). A refusal already named passes intact.
  *
- * `vi.mock` of `./pdf-source` (the seam `openPdfSource` reads through) lets a test make the read throw an error of a given class; the
+ * `vi.mock` of `./pdf-read` (the seam `openPdfSource` reads through) lets a test make the read throw an error of a given class; the
  * real read is kept by default. This file stays out of the shared-module `pdf` batch of `vitest.config.ts`.
  */
 import { PDFDocument } from "@cantoo/pdf-lib";
@@ -15,8 +15,8 @@ import { DOCUMENT_PAGE_LIMIT } from "./pdf-page-caps.test.support";
 
 const state = vi.hoisted(() => ({ failure: undefined as Error | undefined }));
 
-vi.mock("./pdf-source", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./pdf-source")>();
+vi.mock("./pdf-read", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./pdf-read")>();
   return {
     ...actual,
     readPdfSource: (...args: Parameters<typeof actual.readPdfSource>) => {

@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 
 import { extractPdf } from "./pdf";
 import { declaredRanks } from "../reading";
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 const fixturesDir = join(dirname(fileURLToPath(import.meta.url)), "../../fixtures/pdf");
 const bytesOf = (relative: string): Uint8Array => new Uint8Array(readFileSync(join(fixturesDir, relative)));

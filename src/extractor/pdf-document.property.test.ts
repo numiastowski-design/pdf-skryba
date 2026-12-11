@@ -39,7 +39,8 @@ import {
 import { OutcomeTally, PDF_FUZZ_SEED } from "./pdf-fuzz-outcome.test.support";
 import { isSecurityRefusal, PdfObjectsRefusal } from "./pdf-objects/refusal";
 import type { PdfExtractResult } from "./pdf-model";
-import { readPdfSource, type PdfSource } from "./pdf-source";
+import { type PdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 import { fuzzRuns, fuzzTestTimeout } from "../lib/pdf-fuzz-runs.test.support";
 
 vi.setConfig({ testTimeout: fuzzTestTimeout(60000, process.env) });

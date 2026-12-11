@@ -1,7 +1,7 @@
 import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 /** A 2-page PDF whose outline is: A > (A1, A2), B. Built with the low-level objects: /First /Last /Next /Parent. */
 const pdfWithOutline = async (): Promise<Uint8Array> => {

@@ -10,10 +10,13 @@
  *
  *  Decides: which runs form such a chain, the sentence they spell (with its spaces), and where the line stands — at
  *  the top of the circle, centred, so that it reads before what the ring surrounds.
- *  NOT here: the line grouping that follows (`groupGlyphsIntoRuns` built the runs; the bands read them).
- *  Called by: `pdf-source.ts#readPageText`. */
+ *  A LINE decision, so this module's (moved from the decoder stage on 11/12/2026, unchanged): the decoder receives it
+ *  as data, in the page reading's rules the page assembly builds (`extractor/pdf-read.ts`), and calls it on each page's
+ *  runs at the same place as before.
+ *  NOT here: the line grouping that follows (`extractor/glyph-runs.ts` built the runs; the bands read them).
+ *  Called by: `extractor/pdf-source.ts#readPageText`, through `PageReadingRules.joinRuns`. */
 
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /**
  * Starting values to calibrate, each with what the badge measured (one positive witness, no negative one yet):

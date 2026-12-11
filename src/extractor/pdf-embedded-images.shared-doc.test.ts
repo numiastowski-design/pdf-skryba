@@ -15,7 +15,7 @@ vi.mock("./pdf-objects/document", async (importActual) => {
 });
 
 import { openEmbeddedImages } from "./pdf-embedded-images";
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 /** A one-page PDF with a classic cross-reference table. */
 function onePagePdf(): Uint8Array {

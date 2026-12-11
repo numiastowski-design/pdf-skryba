@@ -11,6 +11,7 @@
  *  booklet carries the same signals). Known price: a cell that wraps shifts the facing values; a narrow screen stacks
  *  the cells. Tried then dropped: a contents-list zone (a line ending in a page number, three in a row), one rule less. */
 import { readFileSync } from "node:fs";
+import { readDetectorSource } from "../extractor/pdf-open";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,7 +20,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_COLUMN_WORK } from "./page-columns";
 import { declaredZones, tableBoxes } from "./pdf-page-columns";
 import { detectPdfPageColumns } from "./pdf-page-columns.test.support";
-import { readPdfSource } from "../extractor/pdf-source";
+import { readPdfSource } from "../extractor/pdf-read";
 import { detectPdfTableGrids } from "../extractor/pdf-open";
 import { detectPdfPageSignals } from "../tables";
 import { proseColumnRules } from "./column-discriminant";
@@ -33,7 +34,7 @@ describe("table regions as opaque blocks, on a real page", () => {
   it("the region of a bordered table sits on the table, out to its right border (`55` p30, « 6.1 »)", async () => {
     const bytes = new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/55-PA-Annual-Report-2022-Word.pdf")));
     const source = await readPdfSource(bytes, { shouldKeepOperators: (_pageIndex, runs) => runs.length > 0 });
-    const signals = await detectPdfPageSignals(bytes, proseColumnRules, source);
+    const signals = await detectPdfPageSignals(proseColumnRules, source);
     const page = source.pages[29]!;
     const heading = page.runs.find((run) => run.text.startsWith("6.1 Reasons for extensions"))!;
     // The block right under the heading: the one that holds the table's first line of text.
@@ -156,9 +157,10 @@ describe("production keeps no visible marks (code review, 04/12/2026)", () => {
   it("page signals asked without the option hold no mark; asked with it, they do", async () => {
     const bytes = new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/55-PA-Annual-Report-2022-Word.pdf")));
     // Failure value: marks kept for every page of every document, read by nothing in production.
-    expect((await detectPdfPageSignals(bytes, proseColumnRules)).visibleByPage.size).toBe(0);
+    expect((await detectPdfPageSignals(proseColumnRules, await readDetectorSource(bytes))).visibleByPage.size).toBe(0);
     expect(
-      (await detectPdfPageSignals(bytes, proseColumnRules, undefined, undefined, true)).visibleByPage.size,
+      (await detectPdfPageSignals(proseColumnRules, await readDetectorSource(bytes), undefined, true)).visibleByPage
+        .size,
     ).toBeGreaterThan(0);
   });
 });

@@ -1,6 +1,8 @@
 /** The text runs (`PdfTextRun`) of a PDF page, built from OUR glyphs.
- *  Decides: where a run closes (font, size, baseline, step back, gap, marked content, form XObject) and where it gets a
- *  space (a blank glyph, or a gap over 0.1 em), and what a run carries (origin, width, size, font name, marked content).
+ *  Decides: how a run closes (font, size, baseline, step back, gap, marked content, form XObject) and gets a space (a
+ *  blank glyph, or a gap over the word gap), and what a run carries (origin, width, size, font name, marked content).
+ *  The distances, in em, are the CALLER's (`RunCutRules`, seal of the decoder stage of 11/12/2026): the page flow's are
+ *  `lines/rules.ts#PAGE_RUN_RULES`, where they are reasoned; this file holds no layout threshold.
  *  NOT here: reading the operators (`extractor/glyph-positions.ts`), which glyphs a viewer shows (`readGlyphs`,
  *  `pdf-hidden-text.ts`), the weight of the font (`pdf-source.ts#resolveRunWeights`), nor what a line or a paragraph
  *  is (`pdf-lines.ts` and after). A page whose glyphs cannot be read keeps no run: `pdf-source.ts` reports it as unreadable.
@@ -10,12 +12,10 @@
  * writes « é lectrique ». Our glyphs carry the right positions already.
  *
  * THE RULE.
- *  - A run closes on a change of `Tf` font, a change of size, a baseline shift (the text rise REMOVED) of more than
- *    0.25 × the size (an absolute 0.5 pt would make a same-size superscript a run of its own, which
- *    `superscript/reseat.ts` does not hang back), a step back of more than 0.2 em, a gap of more than 0.6 em, a change of
- *    direction, and every marked-content or form XObject boundary (`GlyphFragment.section`).
- *  - Inside a run, ONE space is written for one or several blank glyphs, or for a gap of more than 0.1 em (Poppler's
- *    `minWordBreakSpace`).
+ *  - A run closes on a change of `Tf` font, a change of size, a baseline shift (the text rise REMOVED), a step back or a
+ *    gap past the caller's rules, a change of direction, and every marked-content or form XObject boundary
+ *    (`GlyphFragment.section`).
+ *  - Inside a run, ONE space is written for one or several blank glyphs, or for a gap past the caller's word gap.
  *  - A glyph outside the page's view box (the crop box within the media box, ISO 32000-1 §14.11.2) makes no run: a word
  *    that crosses the edge keeps its visible letters. The glyphs themselves are not cut.
  *  - A LETTER run neither starts nor ends with a blank (its origin is the first letter, its width ends with the last):
@@ -25,9 +25,6 @@
  *    own, text one space, at the first blank glyph. Dropped, they glued « Version 4Page 3 of 9 ». Never at the end of a
  *    line or of the page (nothing after them to separate), never two in a row, never inside a run.
  *  - The text goes through `normalize`, given by the caller (NFKC in `pdf-source.ts`).
- *
- * The thresholds are starting values to calibrate: 0.25, 0.2 and 0.6 em are those of common PDF text extractors, 0.1 em
- * is Poppler's.
  */
 
 import {
@@ -40,19 +37,25 @@ import {
   type SymbolFontOf,
 } from "./glyph-positions";
 import { shouldDropModeHidden } from "./pdf-hidden-text";
-import { WORD_GAP_EM } from "../layout/word-gap";
 import type { PdfTextRun } from "./pdf-source";
 import { isWritingDirectionTurned } from "./text-writing-direction";
 
-/** A baseline shift (text rise removed) above this × the size closes the run. */
-const BASELINE_SHIFT_EM = 0.25;
-/** A step back above this × the size closes the run. */
-const STEP_BACK_EM = 0.2;
-/** A gap above this × the size closes the run. */
-const RUN_GAP_EM = 0.6;
-/** A blank starting this × the size or more before the end of the previous letter is drawn over it (less is kerning or float
- *  noise: a blank that merely touches the letter is a space). Starting value to calibrate: a blank drawn back over a ligature started 0.2 em before its end. */
-const OVERLAP_EM = 0.05;
+/** Where a run closes and where it gets a space, each in em of the size: a LAYOUT decision, the caller's (seal of the
+ *  decoder stage, 11/12/2026: the page flow's values are `lines/rules.ts#PAGE_RUN_RULES`, the cells' turned words
+ *  `tables/render/rules.ts#TURNED_WORD_RUN_RULES`); this file holds the mechanism only. */
+export interface RunCutRules {
+  /** A baseline shift (text rise removed) above this × the size closes the run. */
+  readonly baselineShiftEm: number;
+  /** A step back above this × the size closes the run. */
+  readonly stepBackEm: number;
+  /** A gap above this × the size closes the run. */
+  readonly runGapEm: number;
+  /** A blank starting this × the size or more before the end of the previous letter is drawn over it (less is kerning
+   *  or float noise: a blank that merely touches the letter is a space). */
+  readonly overlapEm: number;
+  /** A gap above this × the size, between two letters of a run, is a word break: one space is written. */
+  readonly wordGapEm: number;
+}
 /** Two sizes, or two directions, closer than this are the same (float noise of composed matrices). */
 const SAME_RELATIVE = 1e-3;
 
@@ -67,10 +70,8 @@ export interface GlyphRunOptions {
   /** Do two `Tf` keys name the SAME font object? A producer may declare one font under many resource names; a font is
    *  identified by its object, so `/F1` then `/F2` of one object is no change of font and must not cut a run. Without it, two different keys are two fonts. */
   sameFont?: ((a: string | undefined, b: string | undefined) => boolean) | undefined;
-  /** The gap, in em of the size, between two letters that is a word break. Required by `groupGlyphsIntoRuns` (the
-   *  cells' turned words pass their own, `tables/render/pdf-rotated-words.ts`); `groupPageGlyphsIntoRuns` and the
-   *  operator path for tests, `readRunsFromOperators`, take the page flow's (`layout/word-gap.ts`), 11/12/2026. */
-  wordGapEm?: number | undefined;
+  /** Where a run closes and where it gets a space: the caller's rules, required (`RunCutRules`). */
+  rules: RunCutRules;
 }
 
 /** A blank glyph is one whose TEXT is blank. Not `isSpace`: it is set from the character CODE (32), and a subset font can
@@ -142,6 +143,7 @@ function findCutBefore(
   glyph: GlyphFragment,
   base: { x: number; y: number },
   sameFont: NonNullable<GlyphRunOptions["sameFont"]>,
+  rules: RunCutRules,
 ): { cut: Cut; gap: number } {
   const { previous } = run;
   if (isOffRunAxis(run, glyph)) return { cut: "cut", gap: 0 };
@@ -158,18 +160,23 @@ function findCutBefore(
     return { cut: "cut", gap: 0 };
   if (Math.abs(glyph.height - run.size) > SAME_RELATIVE * Math.max(run.size, glyph.height) + 1e-9)
     return { cut: "cut", gap: 0 };
-  if (Math.abs(across) > BASELINE_SHIFT_EM * run.size) return { cut: "new-line", gap };
-  if (gap < -STEP_BACK_EM * run.size || gap > RUN_GAP_EM * run.size) return { cut: "cut", gap };
+  if (Math.abs(across) > rules.baselineShiftEm * run.size) return { cut: "new-line", gap };
+  if (gap < -rules.stepBackEm * run.size || gap > rules.runGapEm * run.size) return { cut: "cut", gap };
   return { cut: "same-run", gap };
 }
 
 /** Is the blank `glyph` drawn back over the last letter of the run (it starts before that letter ends, on its baseline)? Then it
  *  is no space: a producer may draw a blank over the « fi » ligature before « cheur », and a viewer shows « afficheur ». */
-function overlapsLastInk(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: number }): boolean {
+function overlapsLastInk(
+  run: OpenRun,
+  glyph: GlyphFragment,
+  base: { x: number; y: number },
+  rules: RunCutRules,
+): boolean {
   if (!run.hasInk) return false;
   if (isOffRunAxis(run, glyph)) return false;
-  if (Math.abs(acrossFromLastInk(run, base)) > BASELINE_SHIFT_EM * run.size) return false;
-  return alongFromLastInk(run, base) < run.lastInk.width - OVERLAP_EM * run.size;
+  if (Math.abs(acrossFromLastInk(run, base)) > rules.baselineShiftEm * run.size) return false;
+  return alongFromLastInk(run, base) < run.lastInk.width - rules.overlapEm * run.size;
 }
 
 /** Does `glyph` write in another direction than the run, beyond float noise? */
@@ -194,9 +201,9 @@ function acrossFromLastInk(run: OpenRun, base: { x: number; y: number }): number
 
 /** Two letter runs on one baseline: the next run's first letter lies within the baseline-shift tolerance of the previous
  *  run's last letter, across the previous run's axis. */
-function sharesBaseline(before: OpenRun, after: OpenRun): boolean {
+function sharesBaseline(before: OpenRun, after: OpenRun, baselineShiftEm: number): boolean {
   const across = acrossFromLastInk(before, baselineOriginOf(after.first));
-  return Math.abs(across) <= BASELINE_SHIFT_EM * Math.max(before.size, after.size);
+  return Math.abs(across) <= baselineShiftEm * Math.max(before.size, after.size);
 }
 
 /** Adds a glyph that stays in the run. */
@@ -251,18 +258,9 @@ const isOutsideView = (glyph: GlyphFragment, view: GlyphRunOptions["view"]): boo
   view !== undefined &&
   (glyph.x + glyph.width < view[0] || glyph.x > view[2] || glyph.y < view[1] || glyph.y > view[3]);
 
-/** The page flow's runs: `groupGlyphsIntoRuns` with the page's word gap (`layout/word-gap.ts#WORD_GAP_EM`). */
-export const groupPageGlyphsIntoRuns = (
-  glyphs: readonly GlyphFragment[],
-  options: Omit<GlyphRunOptions, "wordGapEm">,
-): PdfTextRun[] => groupGlyphsIntoRuns(glyphs, { ...options, wordGapEm: WORD_GAP_EM });
-
 /** The glyphs in paint order → text runs. `glyphs` must be what a viewer shows (hidden ones already left out) and
  *  already merged for overpaint (`buildGlyphFragments`): an header painted four times is one run. */
-export function groupGlyphsIntoRuns(
-  glyphs: readonly GlyphFragment[],
-  options: GlyphRunOptions & { wordGapEm: number },
-): PdfTextRun[] {
+export function groupGlyphsIntoRuns(glyphs: readonly GlyphFragment[], options: GlyphRunOptions): PdfTextRun[] {
   const runs: PdfTextRun[] = [];
   let open: OpenRun | undefined;
   // The blanks seen since the last letter run, to be written if a letter run follows on the same line.
@@ -276,7 +274,7 @@ export function groupGlyphsIntoRuns(
   const closeLetterRun = (run: OpenRun, hasEOL: boolean): void => {
     // No blank across a line change that a font or size change hid from `findCutBefore` (« ab »
     // then a bold « cd » on the next line gave « ab  cd »): the two letter runs must share a baseline.
-    const isOnSameLine = lastLetter !== undefined && sharesBaseline(lastLetter, run);
+    const isOnSameLine = lastLetter !== undefined && sharesBaseline(lastLetter, run, rules.baselineShiftEm);
     const between = isAtLineStart || !isOnSameLine ? undefined : joinBlankSpans(pendingBlank, run.leadingBlanks);
     if (between !== undefined) runs.push(buildBlankRun(between, options));
     runs.push(buildTextRun(run, hasEOL, options));
@@ -302,7 +300,7 @@ export function groupGlyphsIntoRuns(
 
   const { view } = options;
   const sameFont = options.sameFont ?? ((a, b) => a === b);
-  const { wordGapEm } = options;
+  const { rules } = options;
   for (const glyph of glyphs) {
     if (isOutsideView(glyph, view)) continue;
 
@@ -311,8 +309,8 @@ export function groupGlyphsIntoRuns(
       open = startRun(glyph, base);
       continue;
     }
-    const isOverlappingBlank = isBlank(glyph) && overlapsLastInk(open, glyph, base);
-    const { cut, gap } = findCutBefore(open, glyph, base, sameFont);
+    const isOverlappingBlank = isBlank(glyph) && overlapsLastInk(open, glyph, base, rules);
+    const { cut, gap } = findCutBefore(open, glyph, base, sameFont, rules);
     if (cut !== "same-run") {
       closeOpenRun(cut === "new-line");
       open = startRun(glyph, base);
@@ -321,7 +319,7 @@ export function groupGlyphsIntoRuns(
       continue;
     }
     if (isOverlappingBlank) continue;
-    extendRun(open, glyph, base, gap, wordGapEm);
+    extendRun(open, glyph, base, gap, rules.wordGapEm);
   }
   closeOpenRun(false);
   return runs;
@@ -383,18 +381,15 @@ function buildTextRun(
 }
 
 /** The runs of ONE page's operators, hidden glyphs left out (a layer switched off is shown: no configuration here).
- *  What `pdf-source.ts` does with glyphs it already built is `groupPageGlyphsIntoRuns`; this is the whole path from operators, for
+ *  What `pdf-source.ts` does with glyphs it already built is `groupGlyphsIntoRuns`; this is the whole path from operators, for
  *  tests and probes. */
 export function readRunsFromOperators(
   ops: readonly NamedOperator[],
-  options: GlyphRunOptions & { hide?: HidePolicy; fontScaleOf?: FontScaleOf; symbolFontOf?: SymbolFontOf } = {},
+  options: GlyphRunOptions & { hide?: HidePolicy; fontScaleOf?: FontScaleOf; symbolFontOf?: SymbolFontOf },
 ): PdfTextRun[] {
   const hide: HidePolicy = options.hide ?? {
     isLayerVisible: () => true,
     shouldDropModeHidden: shouldDropModeHidden(readGlyphs(ops, () => true, options.fontScaleOf, options.symbolFontOf)),
   };
-  return groupGlyphsIntoRuns(buildGlyphFragments(ops, hide, options.fontScaleOf, options.symbolFontOf), {
-    ...options,
-    wordGapEm: options.wordGapEm ?? WORD_GAP_EM,
-  });
+  return groupGlyphsIntoRuns(buildGlyphFragments(ops, hide, options.fontScaleOf, options.symbolFontOf), options);
 }

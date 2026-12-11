@@ -294,8 +294,10 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     typeOnlyDoors: ["extractor/pdf-model.ts", "extractor/pdf-source.ts"],
     packages: ["doc-ir"],
     testExceptions: [],
-    // The drop-cap rule's two values, read by the page plan: the rule lives in ONE place.
-    givenConstants: ["MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO"],
+    // The drop-cap rule's two values, read by the page plan: the rule lives in ONE place. The page flow's run rules,
+    // read by the page assembly (`extractor/pdf-read.ts`) to hand them to the decoder, which imports no module (seal of
+    // the decoder stage, 11/12/2026): the rules are this module's, the decoder only applies them.
+    givenConstants: ["MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO", "PAGE_RUN_RULES"],
   },
   {
     // 11/12/2026: the row zones read the columns' verdicts, the tables' coordinate reading, the reading's zone types and

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { readDetectorSource } from "../../extractor/pdf-open";
 import { fileURLToPath } from "node:url";
 
 import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
@@ -18,7 +19,10 @@ import { decodePathSubpaths } from "../../extractor/pdf-ops";
 /** The table origin of each candidate page, the render-time `grid`/`lineRange` left out: a projection of the signals,
  *  kept here since 11/12/2026 (no production caller). */
 const detectPdfTableOrigins = async (bytes: Uint8Array, rules: ProseColumnRules): Promise<PdfTableDetection[]> =>
-  (await detectPdfPageSignals(bytes, rules)).grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
+  (await detectPdfPageSignals(rules, await readDetectorSource(bytes))).grids.map(({ pageIndex, origin }) => ({
+    pageIndex,
+    origin,
+  }));
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -330,7 +334,10 @@ describe("géométrie d'un bulletin réel (fixture de non-régression du 11/09/2
 
 describe("la bande haute se relit en deux blocs (11/09/2026)", () => {
   it("le détecteur rend une coupe BORNÉE au haut de la grille, tirée du bord peint de l'encadré", async () => {
-    const signals = await detectPdfPageSignals(await makePdfWithFramedHeaderBlock(), proseColumnRules);
+    const signals = await detectPdfPageSignals(
+      proseColumnRules,
+      await readDetectorSource(await makePdfWithFramedHeaderBlock()),
+    );
     const cut = signals.columnCuts.find((c) => c.pageIndex === 0);
     expect(cut).toBeDefined();
     // The frame's right edge, not an inferred gutter.
@@ -407,13 +414,13 @@ describe("la conservation décide AVANT la détection, pas au rendu (14/09/2026)
    *  grids measured hold either no ambiguous cycle or about half of them. */
   it("15-Facture : aucune grille n'est produite — les cycles ne tiennent pas dedans", async () => {
     const bytes = new Uint8Array(readFileSync(join(here, "../../../fixtures/pdf/15-Facture-Libelle-Valeur.pdf")));
-    const signals = await detectPdfPageSignals(bytes, proseColumnRules);
+    const signals = await detectPdfPageSignals(proseColumnRules, await readDetectorSource(bytes));
     for (const g of signals.grids) expect(g.grid, `page ${g.pageIndex}`).toBeUndefined();
   });
 
   it("05a-Rapport : la grille bordée est conservée — ses cycles tiennent", async () => {
     const bytes = new Uint8Array(readFileSync(join(here, "../../../fixtures/pdf/05a-Rapport-Annuel-Digital.pdf")));
-    const signals = await detectPdfPageSignals(bytes, proseColumnRules);
+    const signals = await detectPdfPageSignals(proseColumnRules, await readDetectorSource(bytes));
     const avecGrille = signals.grids.filter((g) => g.grid !== undefined);
     expect(avecGrille).toHaveLength(1);
     expect(avecGrille[0]!.grid!.rowBoundaries.length - 1).toBe(4);
@@ -523,7 +530,10 @@ async function makePdfWithTwoColumnProseAndTwoBoxes(): Promise<Uint8Array> {
 
 describe("a page whose vector regions are all rejected still gets its column cut", () => {
   it("cuts a dense two-column page that holds a diagram of two separate boxes", async () => {
-    const signals = await detectPdfPageSignals(await makePdfWithTwoColumnProseAndTwoBoxes(), proseColumnRules);
+    const signals = await detectPdfPageSignals(
+      proseColumnRules,
+      await readDetectorSource(await makePdfWithTwoColumnProseAndTwoBoxes()),
+    );
     expect(signals.grids.find((g) => g.pageIndex === 0)?.origin).toBe("no-grid");
     const cut = signals.columnCuts.find((c) => c.pageIndex === 0);
     expect(cut).toBeDefined();

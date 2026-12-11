@@ -29,7 +29,7 @@ import { formWindow } from "../../extractor/pdf-form-window";
 import type { PdfTableOrigin, PictureRefusal } from "doc-ir";
 import { createEncodeBudget, encodeWindow, pictureCrop } from "../../extractor/pdf-image-window";
 import type { EncodeBudget, PictureCrop } from "../../extractor/pdf-image-window";
-import { readPdfSource, type PdfSource, type PdfSourcePage } from "../../extractor/pdf-source";
+import type { PdfSource, PdfSourcePage } from "../../extractor/pdf-source";
 import {
   applyMatrix,
   classifyLineSegment,
@@ -48,6 +48,7 @@ import {
 } from "doc-ir/internal";
 import { findDominantTextSize } from "../../layout/text-size";
 import { SIZE_STEP_PT } from "../rules";
+import { PAPER_SHARE } from "./rules";
 import {
   buildGridFromAlignedRows,
   detectAlignedColumns,
@@ -479,7 +480,7 @@ function recordPath(walker: PageWalker, args: unknown): void {
   const state = walker.stack.current;
   // The painting shows under the OLD clip; a `W` before it narrows the clip only after it (§8.5.4).
   if (walker.visible !== undefined && paint !== undefined && PAINT_OPS.has(paint) && !walker.layers.isHidden)
-    addMarks(walker, paintedPathMarks(path, state, walker.pageArea, MAX_VISIBLE_MARKS - walker.visible.length + 1));
+    addMarks(walker, paintedPathMarks(path, state, walker.paperArea, MAX_VISIBLE_MARKS - walker.visible.length + 1));
   const { clip } = state;
   if (path.clip === true) state.clip = narrowClip(path, state);
   if (paint === undefined || !PAINT_OPS.has(paint)) return;
@@ -573,6 +574,7 @@ export function walkPage(
     artifactDepth: 0,
     layers: new HiddenLayerStack(),
     pageArea: Math.abs(pageWidth * pageHeight),
+    paperArea: PAPER_SHARE * Math.abs(pageWidth * pageHeight),
     pageWidth: Math.abs(pageWidth),
     pageHeight: Math.abs(pageHeight),
     segments: [],
@@ -611,7 +613,7 @@ export function walkPage(
         break;
       case "paintShading":
         if (walker.visible !== undefined && !walker.layers.isHidden) {
-          const mark = shadingMark(walker.stack.current, walker.pageArea);
+          const mark = shadingMark(walker.stack.current, walker.paperArea);
           if (mark !== undefined) addMarks(walker, [mark]);
         }
         break;
@@ -860,13 +862,13 @@ function classifyImages(
  *  lines exists. Table detection alone, from the bytes, is the first-party `detectPdfTableGrids`
  *  (`extractor/pdf-open.ts`), which wires the column rules. */
 export async function detectPdfPageSignals(
-  bytes: Uint8Array,
   /** The column module's prose-column verdict, handed in (`ProseColumnRules`). */
   proseColumns: ProseColumnRules,
   /** The caller's single read of the boundary: document already opened, runs already read, so a PDF is not analysed
-   *  twice. Optional on purpose: `detectPdfTableGrids` (`extractor/pdf-open.ts`) stays an entry for tools and tests
-   *  with bytes only, and then opens the document itself. */
-  sharedSource?: PdfSource,
+   *  twice. Required since 11/12/2026, and the bytes no longer asked: the detector reads no document itself, since a
+   *  reading takes the page reading's rules, which the page assembly hands the decoder (`extractor/pdf-read.ts`);
+   *  `extractor/pdf-open.ts#readDetectorSource` reads it for the tools and tests that have bytes only. */
+  source: PdfSource,
   /** Work counter, fed at the call sites — see `extraction-cost`. */
   cost?: ExtractionCost,
   /** Keep each page's visible marks, for the page columns. Off by default: nothing in production reads them yet. */
@@ -874,9 +876,6 @@ export async function detectPdfPageSignals(
 ): Promise<PdfPageSignals> {
   // THE BOUNDARY IS THE ONLY READING: runs that already carry their weight and their rotation, and operators that are
   // already decoded.
-  const source =
-    sharedSource ?? (await readPdfSource(bytes, { cost, shouldKeepOperators: (_pageIndex, runs) => runs.length > 0 }));
-
   const grids: PageTableGrid[] = [];
   const ocrLayerPages: number[] = [];
   const columnCuts: { pageIndex: number; cut: number; above?: number }[] = [];

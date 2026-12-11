@@ -13,7 +13,8 @@ import { describe, expect, it } from "vitest";
 import { findDocumentColumnCuts } from "../columns";
 import { readingBands, type ReadSegment } from "../reading";
 import { pagePlanOf, createPagePlanReader, type PagePlan } from "./pdf-page-plan";
-import { readPdfSource, type PdfTextRun } from "../extractor/pdf-source";
+import { type PdfTextRun } from "../extractor/pdf-source";
+import { readPdfSource } from "../extractor/pdf-read";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(here, `../../fixtures/pdf/${name}`)));

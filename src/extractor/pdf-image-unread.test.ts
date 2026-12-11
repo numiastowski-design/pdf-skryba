@@ -19,7 +19,8 @@ import { createExtractionCost } from "./extraction-cost";
 import { createImageStore } from "./pdf-image-store";
 import { extractPdf, pdfImageUnreadNotices } from "./pdf";
 import { findPageFigures } from "./pdf-page-figures";
-import { readPdfSource, type PdfSource, type PdfSourcePage, type PdfTextRun } from "./pdf-source";
+import { type PdfSource, type PdfSourcePage, type PdfTextRun } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 import type { EmbeddedImageReader } from "./pdf-embedded-images";
 import { proseColumnRules } from "../columns";
 import { detectPdfPageSignals, type BlockImage } from "../tables";
@@ -402,7 +403,6 @@ describe("detectPdfPageSignals on a page with no text", () => {
 
   it("its tall picture is a block image, keyed by its PDF object", async () => {
     const signals = await detectPdfPageSignals(
-      new Uint8Array(),
       proseColumnRules,
       sourceOf(textPage, page([], picture("img_1", 300), { img_1: "40R" })),
     );
@@ -414,7 +414,6 @@ describe("detectPdfPageSignals on a page with no text", () => {
 
   it("a picture our reader gave no object for is counted dropped, by cause, AND named by its order on the page, never by its resource name (client content)", async () => {
     const signals = await detectPdfPageSignals(
-      new Uint8Array(),
       proseColumnRules,
       sourceOf(
         textPage,
@@ -438,7 +437,6 @@ describe("detectPdfPageSignals on a page with no text", () => {
   // a page without text is a block, however small (07/10/2026).
   it("a picture no taller than twice the document's body size is still a block, never a marker", async () => {
     const signals = await detectPdfPageSignals(
-      new Uint8Array(),
       proseColumnRules,
       sourceOf(textPage, page([], picture("rule", 1), { rule: "41R" })),
     );
@@ -451,7 +449,6 @@ describe("detectPdfPageSignals on a page with no text", () => {
   // space (common from Word) has no body size, and its pictures used to be skipped uncounted.
   it("a page whose only text is a space is a page without text: its picture is a block", async () => {
     const signals = await detectPdfPageSignals(
-      new Uint8Array(),
       proseColumnRules,
       sourceOf(textPage, page([run(" ", 11)], picture("img_1", 300), { img_1: "40R" })),
     );
@@ -459,11 +456,7 @@ describe("detectPdfPageSignals on a page with no text", () => {
   });
 
   it("a page whose operators were not named (a scan) gives nothing and counts nothing", async () => {
-    const signals = await detectPdfPageSignals(
-      new Uint8Array(),
-      proseColumnRules,
-      sourceOf(page([], [], {}), page([], [], {})),
-    );
+    const signals = await detectPdfPageSignals(proseColumnRules, sourceOf(page([], [], {}), page([], [], {})));
     expect([...signals.blockImagesByPage.keys(), ...signals.droppedImagesByPage.keys()]).toEqual([]);
   });
 });

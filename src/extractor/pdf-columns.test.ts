@@ -129,7 +129,7 @@ const verdictTabularite = async (pageIndex: number): Promise<boolean> => {
   // `getDocumentProxy` adds (`disableFontFace`, `standardFontDataUrl`,
   // `cMapUrl`, `cMapPacked`). It measured a configuration that production
   // does not use.
-  const { readPdfSource } = await import("./pdf-source");
+  const { readPdfSource } = await import("./pdf-read");
   const source = await readPdfSource(bytes());
   const frags: Fragment[] = (source.pages[pageIndex]?.runs ?? []).map((r) => ({
     text: r.text,

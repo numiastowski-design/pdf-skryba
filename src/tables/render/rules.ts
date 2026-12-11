@@ -2,9 +2,20 @@
  *  breaks, the reseating of calls and list markers inside a cell. Read by `./` alone (`../rules-stages.test.ts`), so
  *  tuning a cell never moves the grid detection. Imports nothing. */
 
-/** The gap, in em of the font size, between two glyphs of a cell that is a word break. Taken from
- *  `layout/word-gap.ts#WORD_GAP_EM`; now the tables' own. */
+/** The gap, in em of the font size, between two glyphs of a cell that is a word break. Taken from the page flow's
+ *  word gap (now `lines/rules.ts#PAGE_RUN_RULES`); now the tables' own. */
 export const WORD_GAP_EM = 0.1;
+
+/** Where a run of the cells' turned glyphs closes and where it gets a space (`./pdf-rotated-words.ts`, handed to the
+ *  decoder's run builder). Taken, values unchanged, from the page flow's run rules (`lines/rules.ts#PAGE_RUN_RULES`)
+ *  on 11/12/2026, when the decoder stage stopped holding them; now the tables' own, each copy naming the other. */
+export const TURNED_WORD_RUN_RULES = {
+  baselineShiftEm: 0.25,
+  stepBackEm: 0.2,
+  runGapEm: 0.6,
+  overlapEm: 0.05,
+  wordGapEm: WORD_GAP_EM,
+} as const;
 
 /** The bullet characters a cell line may open on. Taken from `lists/list.ts#BULLET_CHARS`; now the tables' own. */
 const BULLET_CHARS = "•▪◦‣·●⁃→";

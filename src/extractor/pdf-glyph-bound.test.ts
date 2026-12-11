@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { MAX_FILTERED_GLYPHS } from "./pdf-hidden-text";
 import { extractPdf } from "./pdf";
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 /** `lineCount` lines of 100 characters each, every line distinct (its number, then letters), one text object per line. */
 const linesOf = (lineCount: number): string[] =>

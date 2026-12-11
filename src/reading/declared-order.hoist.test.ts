@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { hoistAgainstTree, type PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
+import { hoistAgainstTree } from "./declared-order";
 
 /** A run in content-stream order (its index in the array), its box (y = bottom, y + height = top), its marked-content id. */
 const run = (

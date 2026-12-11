@@ -4,7 +4,7 @@
  *  NOT here: the read of the structure tree (`extractor/pdf-source.ts`), where the geometric segments come from
  *  (`reading/pdf-bands.ts`), nor any use of the tree's structure TYPES, which never cross the boundary — one exception,
  *  `Note` content drawn below the rest of the page is ranked at the end (`declaredRanks`, through
- *  `extractor/pdf-source.ts#placeNotesAfterText`). */
+ *  `./declared-order.ts#placeNotesAfterText`). */
 
 /**
  * The tags are taken for the order, never for the type.
@@ -45,7 +45,8 @@
  */
 
 import type { PositionedItem } from "../extractor/pdf-model";
-import { placeNotesAfterText, type PdfSourcePage } from "../extractor/pdf-source";
+import type { PdfSourcePage } from "../extractor/pdf-source";
+import { placeNotesAfterText } from "./declared-order";
 
 /**
  * The declared rank of each of a page's text cycles, by cycle index — or

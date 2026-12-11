@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { joinCircularText } from "./pdf-circular-text";
-import type { PdfTextRun } from "./pdf-source";
+import { joinCircularText } from "./circular-text";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** A run as the reader builds it; only text, place, size and matrix matter here. */
 const run = (text: string, x: number, y: number, width: number, tilt: number, size = 8): PdfTextRun => ({

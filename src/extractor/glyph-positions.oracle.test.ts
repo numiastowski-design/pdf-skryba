@@ -41,7 +41,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { buildGlyphFragments, type GlyphFragment, type NamedOperator } from "./glyph-positions";
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 interface TextItem {
   str: string;

@@ -4,7 +4,7 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 /** A document of `pages` pages that each paint the same RGB Flate picture, which has a gray soft mask, both `side` x `side`. */
 function pdfOfPagesWithLogo(pages: number, side: number): Uint8Array {

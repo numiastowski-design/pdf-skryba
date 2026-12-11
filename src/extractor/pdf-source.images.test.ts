@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { extractPdf } from "./pdf";
-import { readPdfSource } from "./pdf-source";
+import { readPdfSource } from "./pdf-read";
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** A public scan: 11 pages, each painting two JPXDecode images (plus a JBIG2 stream per page, never painted on its own). */

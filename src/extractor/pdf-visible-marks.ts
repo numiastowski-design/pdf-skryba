@@ -1,15 +1,16 @@
 /** WHAT THE EYE SEES PAINTED on a page: one box per visible mark (a fill, one side of a stroke, an image), cut to the
  *  clip in force, in default user space. The page columns read them (`columns/page-columns.ts`): a column is a white
  *  that nothing visible crosses.
- *  Decides: which painting is visible (not white, not at opacity 0, not the paper, inside its clip) and which box it
- *  shows. A stroke shows its sides, never the area it encloses.
+ *  Decides: which painting is visible (not white, not at opacity 0, inside its clip) and which box it shows. What is the
+ *  paper is the caller's (`paperArea`, from `tables/detect/rules.ts#PAPER_SHARE`, seal of the decoder stage of
+ *  11/12/2026): a layout judgement this file receives. A stroke shows its sides, never the area it encloses.
  *  NOT here: the walk over the operators, the graphics state and the layers (`tables/detect/pdf-table-detector.ts#walkPage`, the one
  *  walker of a page, which calls these functions); what the boxes mean (`columns/page-columns.ts`).
  *  Written limits: the stroke COLOUR is not read by our operator decoding (only the fill colour is), so a white stroke
  *  counts as visible; a stroke's width is not added to its box; a diagonal stroke side counts as its whole box; a
  *  stroked curve stops at its first curve (`decodePathSubpaths`), so a rounded frame is partly absent; a white fill
  *  hides nothing under it; a clip (a clipping path, a form XObject's /BBox) is approximated by its bounding box; a
- *  background (over `BACKGROUND_SHARE`) filled AND stroked loses its outline too; an IMAGE over the whole page (a
+ *  background (over the walker's paper area) filled AND stroked loses its outline too; an IMAGE over the whole page (a
  *  background photo) stays a mark, so such a page has no column. */
 
 import { applyMatrix, type LineSegment, type Matrix2D } from "../layout/geometry";
@@ -50,16 +51,14 @@ export const MAX_PAGE_SHAPE_POINTS = 40_000;
  *  in a producer's `minMax`. Starting value to calibrate. */
 const CURVE_LOST_PT = 0.5;
 
-/** Above this share of the page, a fill is the paper (a page background), not a mark. Starting value to calibrate: the
- *  page backgrounds seen cover the whole page (1.0); the largest real panel seen, a half page. */
-const BACKGROUND_SHARE = 0.8;
-
 /** Bound against a hostile page: past this many marks, a page's marks are dropped and the page flagged (`walkPage`). The
  *  same bound as `columns/page-columns.ts#MAX_COLUMN_OBSTACLES`: past it the page has no column anyway. */
 export const MAX_VISIBLE_MARKS = 20_000;
 
 /** The marks a page walk collects. `marks` is undefined when not collected or past the cap (`overflow`). */
 export interface MarkCollector {
+  /** Above this area a fill or a shading is the paper, no mark: the walker's (`tables/detect/rules.ts#PAPER_SHARE`). */
+  paperArea: number;
   visible: VisibleMark[] | undefined;
   visibleOverflow: boolean;
   shapePoints: number;
@@ -244,11 +243,11 @@ function strokeMarks(path: PdfPathOperand, state: MarkState, limit: number): Vis
 }
 
 /** The visible marks of one painted path. A fill shows its box; a stroke its sides; a path both filled and stroked shows
- *  its fill box (which holds its sides). */
+ *  its fill box (which holds its sides). A fill over `paperArea` (the caller's paper) is no mark. */
 export function paintedPathMarks(
   path: PdfPathOperand,
   state: MarkState,
-  pageArea: number,
+  paperArea: number,
   limit: number,
 ): VisibleMark[] {
   const paint = path.paint ?? "";
@@ -260,7 +259,7 @@ export function paintedPathMarks(
     const visible = box === undefined ? undefined : cutToClip(box, state.clip);
     if (visible === undefined) return [];
     const area = (visible.xMax - visible.xMin) * (visible.yMax - visible.yMin);
-    if (pageArea > 0 && area > BACKGROUND_SHARE * pageArea) return [];
+    if (paperArea > 0 && area > paperArea) return [];
     return [{ ...visible, kind: "fill", color: state.fillColor, ...fillDrawing(path, state.matrix, box!) }];
   }
   const strokes = seenStroke ? strokeMarks(path, state, limit) : [];
@@ -297,11 +296,11 @@ function fillDrawing(
 }
 
 /** A shading (`sh`, §8.7.4.2) paints its whole clip: with a clip, that box; with none, the page, which is the paper. */
-export function shadingMark(state: MarkState, pageArea: number): VisibleMark | undefined {
+export function shadingMark(state: MarkState, paperArea: number): VisibleMark | undefined {
   if (state.clip === undefined || state.fillAlpha <= 0) return undefined;
   const { xMin, xMax, yMin, yMax } = state.clip;
   if (xMax < xMin || yMax < yMin) return undefined;
-  if (pageArea > 0 && (xMax - xMin) * (yMax - yMin) > BACKGROUND_SHARE * pageArea) return undefined;
+  if (paperArea > 0 && (xMax - xMin) * (yMax - yMin) > paperArea) return undefined;
   return { xMin, xMax, yMin, yMax, kind: "fill" };
 }
 

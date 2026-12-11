@@ -19,7 +19,7 @@ export { separatorBefore } from "../lines";
 export { openPdfObjects } from "../extractor/pdf-objects/document";
 export { PdfObjectsRefusal } from "../extractor/pdf-objects/refusal";
 export { pdfPageTabs } from "../extractor/pdf-page-tabs";
-export { readPdfSource } from "../extractor/pdf-source";
+export { readPdfSource } from "../extractor/pdf-read";
 export { detectPdfTableGrids } from "../extractor/pdf-open";
 export { walkPage } from "../tables";
 export { DEFAULT_HEADING_SIZE_RATIO } from "../headings";

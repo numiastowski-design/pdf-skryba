@@ -4,12 +4,12 @@
  *  Called by: `./pdf-page-columns.fixtures.test.ts`. */
 import { detectPdfPageSignals } from "../tables";
 import { proseColumnRules } from "./column-discriminant";
-import { readPdfSource } from "../extractor/pdf-source";
+import { readPdfSource } from "../extractor/pdf-read";
 import type { PageColumns } from "./page-columns";
 import { pageColumnsOf } from "./pdf-page-columns";
 
 export async function detectPdfPageColumns(bytes: Uint8Array): Promise<PageColumns[]> {
   const source = await readPdfSource(bytes, { shouldKeepOperators: (_pageIndex, runs) => runs.length > 0 });
-  const signals = await detectPdfPageSignals(bytes, proseColumnRules, source, undefined, true);
+  const signals = await detectPdfPageSignals(proseColumnRules, source, undefined, true);
   return source.pages.map((page, pageIndex) => pageColumnsOf(page, pageIndex, signals));
 }
