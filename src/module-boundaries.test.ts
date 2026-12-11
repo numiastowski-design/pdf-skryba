@@ -18,6 +18,9 @@ import {
   staleDoors,
 } from "./module-boundaries.test.support";
 
+/** A relative path a test mocks, in single or double quotes, bare or in `import(...)` (review of 11/12/2026). */
+const MOCKED_PATH = /vi\.(?:do)?[mM]ock\(\s*(?:import\(\s*)?["'](\.[^"']*)["']/g;
+
 /** The doors of each module. Each count only goes down. */
 const MODULE_DOORS: Readonly<Record<string, number>> = {
   tables: 17,
@@ -67,13 +70,25 @@ describe("the boundaries of the reader's modules", () => {
       );
     });
   }
+  // Review of 11/12/2026: a namespace import, `export *` or a dynamic import of an entry records no names, so the rule
+  // check never ran: `H.DEFAULT_HEADING_SIZE_RATIO` reached any file. An entry is taken by name, or for types only.
+  it("🔴 outside a module, its entry is taken by name: a namespace, `export *` or dynamic import is refused", () => {
+    const headings = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "headings")!;
+    const probe = join(SOURCE_ROOT, "extractor", "probe.ts");
+    const verdict = (source: string): string[] => boundaryViolations(headings, [probe], () => source);
+    expect(verdict(`import * as H from "../headings";`)).toHaveLength(1);
+    expect(verdict(`export * from "../headings";`)).toHaveLength(1);
+    expect(verdict(`const H = await import("../headings");`)).toHaveLength(1);
+    expect(verdict(`import type * as H from "../headings";`)).toEqual([]);
+    expect(verdict(`import { formsHeadingBlock } from "../headings";`)).toEqual([]);
+  });
   // A move leaves a mock aimed at the old path: it then mocks nothing, silently (10/12/2026, the lists move: a mock of
   // `../layout/list` survived, caught only because the test called `mockClear`).
   it("🔴 every vi.mock of a relative path reaches a file", () => {
     const stale = sourceFiles(SOURCE_ROOT)
       .filter((path) => path.endsWith(".test.ts"))
       .flatMap((path) =>
-        [...readFileSync(path, "utf8").matchAll(/vi\.(?:do)?[mM]ock\(\s*"(\.[^"]*)"/g)]
+        [...readFileSync(path, "utf8").matchAll(MOCKED_PATH)]
           .map((match) => match[1]!)
           .filter((specifier) => {
             const base = resolve(dirname(path), specifier);

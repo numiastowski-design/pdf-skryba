@@ -1,4 +1,4 @@
-/** The column zones as a tree (`./pdf-zone-tree.ts`) and their reading (`./pdf-bands.ts#readingZones`). The column lines
+/** The column zones as a tree (`./pdf-zone-tree.ts`) and their reading (`reading/pdf-bands.ts#readingZones`). The column lines
  *  of the newspaper `sd-2479793` p1 (06/12/2026, measured): the sidebar's line x = 199 from 69 to 834; in the article, two
  *  gutters that step under the photo's caption, 315 (207-482) then 359 (74-226), and 552 (217-482) then 511 (74-236).
  *  The owner's drawing: the sidebar read whole, then the article's title, then its three columns. */

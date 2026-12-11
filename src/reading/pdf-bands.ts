@@ -459,9 +459,9 @@ export interface DeclaredZone {
   top: number;
   bottom: number;
   cuts: readonly number[];
-  /** Per cut, its pieces top to bottom when it steps (`./pdf-zone-tree.ts`); absent: every cut is straight. */
+  /** Per cut, its pieces top to bottom when it steps (`columns/pdf-zone-tree.ts`); absent: every cut is straight. */
   steps?: readonly (readonly CutStep[] | undefined)[];
-  /** Per band, the zones inside it (`./pdf-zone-tree.ts`); absent: no band holds zones. */
+  /** Per band, the zones inside it (`columns/pdf-zone-tree.ts`); absent: no band holds zones. */
   inner?: readonly (readonly DeclaredZone[] | undefined)[];
   /** The zone is one row of a zone of rows (`extractor/pdf-row-zones.ts`): the group its rows share. */
   rows?: number;
@@ -518,7 +518,7 @@ export const readingZones = <T extends PositionedItem>(
     fullWidth = [];
     const inside = groups.filter((line) => zoneOf(line) === zone);
     const order = zone.cuts.map((_, index) => index).sort((a, b) => zone.cuts[a]! - zone.cuts[b]!);
-    // A cut that steps stands where its piece at the item's height stands (`./pdf-zone-tree.ts`).
+    // A cut that steps stands where its piece at the item's height stands (`columns/pdf-zone-tree.ts`).
     const cutOf = (index: number, y: number): number => {
       const steps = zone.steps?.[index];
       return steps === undefined ? zone.cuts[index]! : cutAt(steps, y);
@@ -541,7 +541,7 @@ export const readingZones = <T extends PositionedItem>(
 };
 
 /** The band of an item in a zone: how many cuts stand left of its centre, a cut that steps standing where its piece at
- *  the item's height stands (`./pdf-zone-tree.ts`). */
+ *  the item's height stands (`columns/pdf-zone-tree.ts`). */
 const bandIn =
   (zone: DeclaredZone) =>
   (item: PositionedItem): number =>
@@ -562,7 +562,7 @@ const linesOf = <T extends PositionedItem>(items: readonly T[]): T[][] =>
     .map(({ line }) => line);
 
 /**
- * THE PAGE READ ON A ZONE TREE (`./pdf-zone-tree.ts`, 06/12/2026). Each item goes to its zone and band BEFORE the lines
+ * THE PAGE READ ON A ZONE TREE (`columns/pdf-zone-tree.ts`, 06/12/2026). Each item goes to its zone and band BEFORE the lines
  * are grouped: grouped across the whole page, the newspaper's masthead (a 100 pt « Alouette ») took the sidebar's lines
  * at its height for its superscripts, and a drop cap pulled the first lines of two columns below the second. The items
  * outside every zone are read full width, in their place above, between and below the zones; a band that holds zones is

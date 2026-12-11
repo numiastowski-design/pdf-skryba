@@ -74,9 +74,8 @@ function targetOf(file: string, specifier: string): string {
   return fromSource(found ?? base);
 }
 
-/** The imports and re-exports of a source, `\r\n` folded at the read. */
-function importsOf(path: string): Import[] {
-  const source = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
+/** The imports and re-exports of a source. */
+function importsOf(path: string, source: string): Import[] {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
   const found: Import[] = [];
   const add = (literal: ts.Expression | undefined, names: string[], typeOnly = false): void => {
@@ -97,6 +96,7 @@ function importsOf(path: string): Import[] {
       const bindings = clause?.namedBindings;
       if (bindings !== undefined && ts.isNamedImports(bindings))
         for (const element of bindings.elements) names.push((element.propertyName ?? element.name).text);
+      if (bindings !== undefined && ts.isNamespaceImport(bindings)) names.push("*");
       const allTypes =
         clause !== undefined &&
         (clause.phaseModifier === ts.SyntaxKind.TypeKeyword ||
@@ -121,8 +121,24 @@ function importsOf(path: string): Import[] {
   return found;
 }
 
-/** What breaks a module's boundary in the given files: one line per offending import. */
-export function boundaryViolations(boundary: ModuleBoundary, files: readonly string[]): string[] {
+/** Each file's imports, parsed once for all the modules (review of 11/12/2026: nine parses of ~490 files, about 25 s,
+ *  run beside the suite's timing tests). */
+const parsed = new Map<string, Import[]>();
+const importsOnDisk = (path: string): Import[] => {
+  const known = parsed.get(path);
+  if (known !== undefined) return known;
+  const found = importsOf(path, readFileSync(path, "utf8").replaceAll("\r\n", "\n"));
+  parsed.set(path, found);
+  return found;
+};
+
+/** What breaks a module's boundary in the given files: one line per offending import. `read`: a file's text, for the
+ *  guard's own tests; by default the file on disk. */
+export function boundaryViolations(
+  boundary: ModuleBoundary,
+  files: readonly string[],
+  read?: (path: string) => string,
+): string[] {
   const prefix = `${boundary.folder}/`;
   const entry = `${prefix}index.ts`;
   const inModule = (fileFromSource: string): boolean => fileFromSource.startsWith(prefix);
@@ -130,7 +146,8 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
   for (const path of files) {
     const file = fromSource(path);
     const test = isTest(path);
-    for (const { specifier, target, names, typeOnly } of importsOf(path)) {
+    const imports = read === undefined ? importsOnDisk(path) : importsOf(path, read(path));
+    for (const { specifier, target, names, typeOnly } of imports) {
       if (inModule(file)) {
         if (test) continue;
         if (target === undefined) {
@@ -155,6 +172,8 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
       }
       if (target === undefined || !inModule(target)) continue;
       if (target === entry) {
+        if (!test && !typeOnly && names.includes("*"))
+          violations.push(`${file}: takes every name of ${entry} at once; name what it takes`);
         if (!test)
           for (const name of names.filter(
             (imported) =>

@@ -36,7 +36,7 @@ const walk = (dir: string): string[] =>
  *  the three readers, whatever the path; a namespace or dynamic import counts when it reaches the reader's file or the
  *  module's entry. */
 const BAND_READER_NAMES = /\b(?:readingBands|readingSegments|bandedSplit)\b/;
-const BAND_READER_PATH = /(?:pdf-bands|\/reading)$/;
+const BAND_READER_PATH = /(?:pdf-bands|\/reading(?:\/index)?)(?:\.ts)?$/;
 const IMPORTS_AND_EXPORTS =
   /(?:\bimport(?!\s+type\b)\s([^;]*?)\bfrom|\bexport\s([^;]*?)\bfrom|\bimport\s*\()\s*["']([^"']*)["']/g;
 const callsTheBandReader = (source: string): boolean =>
@@ -82,5 +82,8 @@ describe("la frontière du plan de page", () => {
     // Through the entry, a name that is not the band reader is not a call (10/12/2026).
     expect(callsTheBandReader(`import { declaredRanks, type DeclaredZone } from "../reading";`)).toBe(false);
     expect(callsTheBandReader(`import { bandedSplit, type ReadSegment } from "../../reading";`)).toBe(true);
+    // Review of 11/12/2026: the entry spelled out (`reading/index`) went unseen by both guards.
+    expect(callsTheBandReader(`import * as bands from "../reading/index";`)).toBe(true);
+    expect(callsTheBandReader(`const bands = await import("../reading/index.ts");`)).toBe(true);
   });
 });

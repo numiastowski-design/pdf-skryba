@@ -1,7 +1,7 @@
 /** Where one paragraph ends and the next begins INSIDE a table cell — the ordinary rules applied only where they still
  *  hold, and a line break rather than a paragraph blank everywhere else.
- *  NOT here: the lines themselves and the wraps inside them (`./cell-text.ts`), the predicates this file asks
- *  (`paragraphs/pdf-line-breaks.ts`), nor the paragraphs of the prose AROUND a table (`paragraphs/pdf-paragraphs.ts`).
+ *  NOT here: the lines themselves and the wraps inside them (`./cell-text.ts`), the page flow's own predicates
+ *  (`paragraphs/pdf-line-breaks.ts`, copied here on 10/12/2026), nor the paragraphs of the prose AROUND a table (`paragraphs/pdf-paragraphs.ts`).
  *  Called by: `./pdf-table-render.ts`, `./pdf-cell-lists.ts`. */
 
 /**
@@ -19,11 +19,11 @@
  *
  * A THIRD, THE GRAVEST: THE JOIN MUST NOT FABRICATE A NUMBER — see `wouldFabricateNumber`.
  *
- * NO THRESHOLD, NO LANGUAGE, NO SHAPE OF WORD. The conditions are structural and the predicates below are the ordinary
- * ones, unchanged:
+ * NO THRESHOLD, NO LANGUAGE, NO SHAPE OF WORD. The conditions are structural and the predicates below are copies of the
+ * ordinary ones, at equal value (10/12/2026: tuning paragraphs never moves a cell):
  *  1. a CHANGE OF SIZE always opens a paragraph — signal 1 of `paragraphs/pdf-paragraphs.ts`, a strict equality;
- *  2. a VERTICAL GAP wider than `PARAGRAPH_BREAK_GAP_RATIO` opens one — signal 2 of the same file, the same constant read
- *     from there and not copied;
+ *  2. a VERTICAL GAP wider than `PARAGRAPH_BREAK_GAP_RATIO` opens one — signal 2 of the same file, its value copied into
+ *     `tables/rules.ts`;
  *  3. a DELIBERATE BREAK ends it — `isDeliberateBreak`;
  *  4. a MARKER on a line that steps back opens an item — `startsNewItem`.
  * Joins only: this file never ADDS a boundary `recomposeCellText` did not draw.
@@ -239,7 +239,7 @@ const continuedWith = (previous: string, line: string): string =>
  * « these are two distinct paragraphs », which we do not know. Nothing is merged and no word moves.
  *
  * THE SIGNAL IS THE ONE THAT ALREADY EXISTS: the vertical gap of `PARAGRAPH_BREAK_GAP_RATIO`, signal 2 of
- * `paragraphs/pdf-paragraphs.ts`, read from there — one value, three readers (page flow, cell join above, and this grouping).
+ * `paragraphs/pdf-paragraphs.ts`, its value copied into `tables/rules.ts` — one value, the page flow's and the cells' own.
  *
  * IT RUNS AFTER `joinCellLines`, NEVER INSTEAD OF IT. That rule produces really continuous prose where it is sure — one
  * column, no number, no fabricated figure. This one only decides how what it LEAVES is presented: a line break instead
