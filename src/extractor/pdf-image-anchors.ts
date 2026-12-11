@@ -1,12 +1,13 @@
-/** Where each large image outside a table sits in the reading order (`readPageWithImages`, banded reading in the
- *  declared order), and the WHOLE-PAGE reading of a tagged page whose chunks break its declared order (`readTaggedPage`, guarded:
- *  a page that reads as one segment keeps its chunked reading).
- *  Also decides what the bands of a page BECOME (`rowBlocks`): a band of N >= 2 columns is one table of one row x N
+/** A page read with its large images (`readPageWithImages`): banded reading in the declared order, and on a tagged page
+ *  whose chunks break its declared order, the choice of the WHOLE-PAGE reading (guarded: a page that reads as one segment
+ *  keeps its chunked reading).
+ *  Decides what the bands of a page BECOME (`rowBlocks`): a band of N >= 2 columns is one table of one row x N
  *  cells, a band of one column stays prose; the boxed blocks of a cell follow the `framed` option (`BandRendering`).
  *  It asks the PAGE PLAN for every reading (`extractor/pdf-page-plan.ts`) instead of calling the band reader itself: the
  *  plan holds the cuts and records the slices the page is read in.
  *  NOT here: the reading of the bytes themselves
- *  (`extractor/pdf-embedded-images.ts`, `extractor/pdf-source.ts`), nor the
+ *  (`extractor/pdf-embedded-images.ts`, `extractor/pdf-source.ts`), nor where each image stands among the lines
+ *  (`images/tagged-images.ts`, the image-anchoring module since 10/12/2026), nor the
  *  ordering rule, which is `images/pdf-region-order.ts`, nor the band reading, which the plan delegates to
  *  `reading/pdf-bands.ts`, nor frame membership (`extractor/pdf-framed-blocks.ts`). */
 
