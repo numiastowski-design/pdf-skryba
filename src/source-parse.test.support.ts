@@ -93,13 +93,21 @@ function mockingCall(node: ts.CallExpression): boolean {
 }
 
 /** Whether a constant's value is a decision: a number, a regular expression, arithmetic over numbers and names, or such
- *  values bundled in an object, an array, a `Set` or a `Map` (review of 11/12/2026: the reseating rules travel as one
+ *  values bundled in an object (frozen or not), an array, a `Set` or a `Map` (review of 11/12/2026: the reseating rules travel as one
  *  object). Written limit: a string is never one (a label and a character class look alike to the parser). */
 function isDecisionValue(node: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node))
     return isDecisionValue(node.expression);
   if (ts.isNumericLiteral(node) || ts.isRegularExpressionLiteral(node)) return true;
   if (ts.isPrefixUnaryExpression(node)) return isDecisionValue(node.operand);
+  if (
+    ts.isCallExpression(node) &&
+    ts.isPropertyAccessExpression(node.expression) &&
+    ts.isIdentifier(node.expression.expression) &&
+    node.expression.expression.text === "Object" &&
+    node.expression.name.text === "freeze"
+  )
+    return node.arguments.some((argument) => isDecisionValue(argument));
   if (ts.isArrayLiteralExpression(node))
     return node.elements.some((element) => !ts.isSpreadElement(element) && isDecisionValue(element));
   if (ts.isObjectLiteralExpression(node))

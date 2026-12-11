@@ -13,7 +13,7 @@ const item = (text: string, x: number, y: number, size: number, width = 6): Item
 const groups = (): Item[][] => [[item("2", 30, 104, 7)], [item("Total", 0, 100, 12, 30)]];
 
 describe("reseatSuperscripts — a call that starts at its host line's right edge", () => {
-  it("🔴 by default (the page flow) it is left where it is", () => {
+  it("🔴 under the page flow's rules it is left where it is", () => {
     // FAILS WITH: [["Total", "2"]] (the trailing bound reached the page flow).
     expect(reseatSuperscripts(groups(), (it) => it.size, PAGE_FLOW_RESEAT).map((g) => g.map((it) => it.text))).toEqual([
       ["2"],

@@ -16,24 +16,23 @@ const sourcesUnder = (dir: string): string[] =>
     return entry.name.endsWith(".ts") && !entry.name.includes(".test") ? [path] : [];
   });
 
-/** Each import and `export … from` of `file`: the module path and the names it takes, by their exported name (an alias
- *  hides nothing). */
-const importsOf = (file: string): { from: string; names: string[] }[] => {
+/** Each import of `file`: the module path, the names it takes by their exported name (an alias hides nothing), and
+ *  whether it takes them WHOLE (a namespace, a default import, `export *`), which hides the names. A re-export reads
+ *  nothing: it is not counted. */
+const importsOf = (file: string): { from: string; names: string[]; whole: boolean }[] => {
   const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
-  const exportedName = (element: ts.ImportSpecifier | ts.ExportSpecifier): string =>
-    (element.propertyName ?? element.name).text;
+  const exportedName = (element: ts.ImportSpecifier): string => (element.propertyName ?? element.name).text;
   return source.statements.flatMap((statement) => {
-    if (ts.isImportDeclaration(statement)) {
-      const bindings = statement.importClause?.namedBindings;
-      const names = bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements.map(exportedName) : [];
-      return [{ from: (statement.moduleSpecifier as ts.StringLiteral).text, names }];
-    }
-    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined) {
-      const clause = statement.exportClause;
-      const names = clause !== undefined && ts.isNamedExports(clause) ? clause.elements.map(exportedName) : [];
-      return [{ from: (statement.moduleSpecifier as ts.StringLiteral).text, names }];
-    }
-    return [];
+    const from =
+      ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) ? statement.moduleSpecifier : undefined;
+    if (from === undefined || !ts.isStringLiteral(from)) return [];
+    if (ts.isExportDeclaration(statement))
+      return [{ from: from.text, names: [], whole: statement.exportClause === undefined }];
+    const clause = (statement as ts.ImportDeclaration).importClause;
+    const bindings = clause?.namedBindings;
+    const names = bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements.map(exportedName) : [];
+    const whole = clause?.name !== undefined || (bindings !== undefined && ts.isNamespaceImport(bindings));
+    return [{ from: from.text, names, whole }];
   });
 };
 
@@ -48,10 +47,22 @@ const sharedRuleNames = (): string[] => {
     readFileSync(join(TABLES, "rules.ts"), "utf8"),
     ts.ScriptTarget.Latest,
   );
-  return source.statements
-    .filter(ts.isVariableStatement)
-    .filter((statement) => statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) === true)
-    .flatMap((statement) => statement.declarationList.declarations.map((d) => (d.name as ts.Identifier).text));
+  const isExported = (statement: ts.Statement): boolean =>
+    ts.canHaveModifiers(statement) &&
+    ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) === true;
+  return source.statements.flatMap((statement) => {
+    if (ts.isVariableStatement(statement) && isExported(statement))
+      return statement.declarationList.declarations.map((d) => (d.name as ts.Identifier).text);
+    if (ts.isFunctionDeclaration(statement) && isExported(statement) && statement.name !== undefined)
+      return [statement.name.text];
+    if (
+      ts.isExportDeclaration(statement) &&
+      statement.exportClause !== undefined &&
+      ts.isNamedExports(statement.exportClause)
+    )
+      return statement.exportClause.elements.map((element) => element.name.text);
+    return [];
+  });
 };
 const files = sourcesUnder(TABLES);
 
@@ -69,6 +80,15 @@ describe("the tables' rules, split by stage", () => {
       .filter(([, stages]) => stages.size < 2)
       .map(([name, stages]) => `${name}: ${[...stages].join()}`);
     expect(lonely).toEqual([]);
+  });
+
+  it("the rules are taken by name: no namespace, default import or `export *` of a rules file", () => {
+    const wholes = files.flatMap((file) =>
+      importsOf(file)
+        .filter(({ from, whole }) => whole && /(^|\/)rules$/.test(from))
+        .map(({ from }) => `${relative(TABLES, file).replace(/\\/g, "/")} takes ${from} whole`),
+    );
+    expect(wholes).toEqual([]);
   });
 
   it("a stage's own rules are read by that stage alone", () => {

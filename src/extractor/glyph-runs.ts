@@ -252,8 +252,10 @@ const isOutsideView = (glyph: GlyphFragment, view: GlyphRunOptions["view"]): boo
   (glyph.x + glyph.width < view[0] || glyph.x > view[2] || glyph.y < view[1] || glyph.y > view[3]);
 
 /** The page flow's runs: `groupGlyphsIntoRuns` with the page's word gap (`layout/word-gap.ts#WORD_GAP_EM`). */
-export const groupPageGlyphsIntoRuns = (glyphs: readonly GlyphFragment[], options: GlyphRunOptions): PdfTextRun[] =>
-  groupGlyphsIntoRuns(glyphs, { ...options, wordGapEm: WORD_GAP_EM });
+export const groupPageGlyphsIntoRuns = (
+  glyphs: readonly GlyphFragment[],
+  options: Omit<GlyphRunOptions, "wordGapEm">,
+): PdfTextRun[] => groupGlyphsIntoRuns(glyphs, { ...options, wordGapEm: WORD_GAP_EM });
 
 /** The glyphs in paint order → text runs. `glyphs` must be what a viewer shows (hidden ones already left out) and
  *  already merged for overpaint (`buildGlyphFragments`): an header painted four times is one run. */
@@ -381,7 +383,7 @@ function buildTextRun(
 }
 
 /** The runs of ONE page's operators, hidden glyphs left out (a layer switched off is shown: no configuration here).
- *  What `pdf-source.ts` does with glyphs it already built is `groupGlyphsIntoRuns`; this is the whole path from operators, for
+ *  What `pdf-source.ts` does with glyphs it already built is `groupPageGlyphsIntoRuns`; this is the whole path from operators, for
  *  tests and probes. */
 export function readRunsFromOperators(
   ops: readonly NamedOperator[],
