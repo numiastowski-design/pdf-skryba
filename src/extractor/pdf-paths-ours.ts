@@ -5,7 +5,7 @@
  *  and `b*` close before they paint (§8.5.3.1, Table 60); coordinates are Float32 values. These rules and the packed
  *  form reproduce the reference reader this one replaced, kept for identical output.
  *  A clipping operator (`W`, `W*`) only FLAGS the painting that follows (`clip: true`, §8.5.4): the clipped area itself is
- *  computed by whoever reads it (`tables/detect/pdf-table-detector.ts#walkPage`, for the visible boxes of a page).
+ *  computed by whoever reads it (`tables/detect/page-walk.ts#walkPage`, for the visible boxes of a page).
  *  NOT here: the colour and the transformation of the path (`tables/detect/pdf-table-detector.ts`, `glyph-positions.ts`). */
 
 import type { PdfValue } from "./pdf-objects/objects";

@@ -1,4 +1,4 @@
-/** The shape of the other families' verdicts the table detector's page walk applies (`./pdf-table-detector.ts`), filled
+/** The shape of the other families' verdicts the table detector applies (`./pdf-table-detector.ts`, `./page-walk.ts`), filled
  *  by the page assembly (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`). Types only: the values are the families'. */
 import type { Fragment } from "doc-ir/internal";
 

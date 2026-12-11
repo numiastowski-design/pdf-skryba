@@ -8,7 +8,8 @@ import { describe, expect, it } from "vitest";
 
 import type { PdfTableDetection } from "doc-ir";
 
-import { detectPdfPageSignals, walkPage } from "./pdf-table-detector";
+import { detectPdfPageSignals } from "./pdf-table-detector";
+import { walkPage } from "./page-walk";
 import { detectPdfTableGrids } from "../../extractor/pdf-open";
 import { extractPdf } from "../../extractor/pdf";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX, subpathsToSegments } from "doc-ir/internal";

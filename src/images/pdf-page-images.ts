@@ -4,7 +4,7 @@
  *  Moved out of `tables/detect/pdf-table-detector.ts` on 11/12/2026 (lot 5 of the settings made data): the detector
  *  measures, the images decide, with their own thresholds (`./rules.ts`). Called at the same place, in the same order:
  *  pages ascending, pictures in the order of the walk, so the encoding budget is spent as before.
- *  NOT here: the walk over the operators (`tables/detect/pdf-table-detector.ts#walkPage`), the page's body size (the
+ *  NOT here: the walk over the operators (`tables/detect/page-walk.ts#walkPage`), the page's body size (the
  *  detector's measure), where a picture goes on the page (`./tagged-images.ts`, `page-plan/`). */
 import type { PictureRefusal } from "doc-ir";
 import { encodePng } from "doc-ir/internal";
@@ -15,7 +15,7 @@ import { encodeWindow, type EncodeBudget, type PictureCrop, createEncodeBudget }
 import { FULL_PAGE_IMAGE_COVERAGE, INLINE_IMAGE_MAX_HEIGHT_RATIO } from "./rules";
 
 /** A painted image, identified by its resource name and its footprint in page coordinates, as the page walk
- *  finds it (`tables/detect/pdf-table-detector.ts#walkPage`). */
+ *  finds it (`tables/detect/page-walk.ts#walkPage`). */
 export interface PlacedImage {
   name: string;
   xMin: number;
@@ -26,7 +26,7 @@ export interface PlacedImage {
    *  `hypot(a, b)` (an image is painted in the unit square, ISO 32000-1 §8.9.4). Equals `xMax - xMin` for an upright
    *  image; for a quarter-turned one the box width is its drawn HEIGHT, while the published bytes are never rotated. */
   drawnWidth: number;
-  /** Painted inside an `/Artifact` marked-content sequence — see `tables/detect/pdf-table-detector.ts#walkPage`. */
+  /** Painted inside an `/Artifact` marked-content sequence — see `tables/detect/page-walk.ts#walkPage`. */
   isArtifact: boolean;
   /** The window its clip cuts in it, when it cuts one (`tables/detect/picture-crop.ts`): the box above is already that window. */
   crop?: PictureCrop;

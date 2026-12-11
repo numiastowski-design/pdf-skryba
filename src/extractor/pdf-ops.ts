@@ -1,7 +1,7 @@
 /** The only file that knows how an operator's arguments are encoded in the named operator list our reader produces
  *  (`pdf-ops-ours.ts`): the operator stream decoded once, into names and plain values, and the two stacks every walk
  *  of it keeps (the graphics state, §8.4.2, and optional content, §8.11.3.2).
- *  NOT here: what the operators mean geometrically (`extractor/glyph-positions.ts`, `tables/detect/pdf-table-detector.ts`),
+ *  NOT here: what the operators mean geometrically (`extractor/glyph-positions.ts`, `tables/detect/page-walk.ts`),
  *  nor the object store (`extractor/pdf-images.ts`).
  *
  * WHY ONE FILE KNOWS THE ENCODING: spread across the walkers, mixed with the geometric reconstruction, the encoding of

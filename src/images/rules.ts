@@ -1,7 +1,7 @@
-/** The images' own page verdicts, decided on the page walk of the table detector (`tables/detect/pdf-table-detector.ts`),
- *  which receives them as data through the page assembly (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`). Moved, values
- *  unchanged, from the detector on 11/12/2026 (seal review): whether an image is a scan of the page, and whether it sits
- *  in a line or stands as a block, are the images' calls, not the tables'.
+/** The images' own page verdicts, read by `./pdf-page-images.ts` on what the page walk measured
+ *  (`tables/detect/page-walk.ts`). Moved, values unchanged, from the table detector on 11/12/2026 (seal review), and
+ *  no longer handed to it since lot 5 of the same day: whether an image is a scan of the page, and whether it sits in a
+ *  line or stands as a block, are the images' calls, not the tables'.
  *  Imports nothing. */
 
 /**

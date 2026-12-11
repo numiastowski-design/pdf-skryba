@@ -5,7 +5,7 @@
  *  marks a page and a document keep at most (`marksLeft`, `keepsPageMarks`), caps against hostile input. What is the
  *  paper is the caller's (`paperArea`, from `columns/column-discriminant.ts#paperAreaOf`, seal of the decoder stage of
  *  11/12/2026): a layout judgement this file receives. A stroke shows its sides, never the area it encloses.
- *  NOT here: the walk over the operators, the graphics state and the layers (`tables/detect/pdf-table-detector.ts#walkPage`, the one
+ *  NOT here: the walk over the operators, the graphics state and the layers (`tables/detect/page-walk.ts#walkPage`, the one
  *  walker of a page, which calls these functions); what the boxes mean (`columns/page-columns.ts`).
  *  Written limits: the stroke COLOUR is not read by our operator decoding (only the fill colour is), so a white stroke
  *  counts as visible; a stroke's width is not added to its box; a diagonal stroke side counts as its whole box; a

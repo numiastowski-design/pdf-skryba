@@ -1,5 +1,5 @@
 /** The columns of each page of a PDF, from our reader's output: the text runs, the visible marks of the page's one walk
- *  (`tables/detect/pdf-table-detector.ts#walkPage`) and the table regions it found, handed to the geometry (`columns/page-columns.ts`).
+ *  (`tables/detect/page-walk.ts#walkPage`) and the table regions it found, handed to the geometry (`columns/page-columns.ts`).
  *  Decides: what a text run's box is for the columns, and which box a table region is (its outer boundaries, as the
  *  detector gives them: no growth, no correction).
  *  Written limit: the page starts at x = 0 (`PdfSourcePage` carries no left edge), so a CropBox shifted in x cuts the

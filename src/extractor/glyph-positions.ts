@@ -278,7 +278,7 @@ interface TextState {
 
 /** Text operators with no effect on the GEOMETRY — ignored knowingly.
  *  `setTextRenderingMode` decides visibility, not position (the invisible OCR layer is detected by
- *  `tables/detect/pdf-table-detector.ts#walkPage`). */
+ *  `tables/detect/page-walk.ts#walkPage`). */
 const IGNORED_TEXT_OPERATORS = new Set(["setTextRenderingMode", "beginText", "endText"]);
 
 /**

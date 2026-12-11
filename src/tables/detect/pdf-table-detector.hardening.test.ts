@@ -5,7 +5,7 @@ import { PAGE_SIGNAL_RULES } from "../../extractor/pdf-open";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GRAPHICS_STATE_MAX_DEPTH } from "../../extractor/pdf-ops";
-import { walkPage } from "./pdf-table-detector";
+import { walkPage } from "./page-walk";
 
 const rect = (x: number, y: number, w = 80, h = 27) => ({
   operator: "constructPath",

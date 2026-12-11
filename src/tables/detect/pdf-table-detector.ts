@@ -1,11 +1,12 @@
-/** The adapter of table detection to our reader: turns the decoded operators and text runs of a page into the segments
- *  and fragments the pure geometry accepts (`layout/geometry.ts`), combines the detection stages into page grids, and
- *  applies a few page-level verdicts that need those operators, with the thresholds of their families handed in
- *  (`PageSignalRules`): the OCR text layer, inline image or block (PNG encoding of the inline ones), the paper under the
- *  visible marks; and takes its own: the bounded column cut above the
- *  grids (`boundedCutAboveGrids`), the boxes-in-voids rule, and the second opinion on a grid (`gridHoldsItsContent`).
- *  NOT here: the tolerances and what counts as a grid (`layout/geometry.ts`), nor how a grid becomes a table block
- *  (`tables/render/pdf-table-render.ts`).
+/** The cascade of table detection over a document: per page, the text runs become fragments and visual lines, the page
+ *  walk (`./page-walk.ts`) gives its segments, fills and images, and the stages turn them into page grids — vector grid
+ *  first, aligned text as the fallback, then the boxes-in-voids rule and the second opinion on a grid
+ *  (`gridHoldsItsContent`). Also gathers the page signals other stages read: the bounded column cut above the grids
+ *  (`boundedCutAboveGrids`, the columns' cut handed in), bold positions, closed boxes, visible marks under their
+ *  document budget; and hands the page's pictures to the images' verdicts (`images/pdf-page-images.ts`: OCR layer,
+ *  marker or block), which keep their own thresholds.
+ *  NOT here: the walk over the operators (`./page-walk.ts`), the tolerances and what counts as a grid
+ *  (`layout/geometry.ts`), how a grid becomes a table block (`tables/render/pdf-table-render.ts`).
  *
  *  THIS IS THE COUPLED SIDE OF THE BOUNDARY, and it is deliberate: the pure geometry never sees an operator, only
  *  segments and fragments, so it stays testable without a PDF. The detection itself writes no page; the inline-image PNGs
@@ -17,19 +18,7 @@
 
 import { computeMaximum } from "../../util";
 import { type ExtractionCost } from "../../extractor/extraction-cost";
-import { NOT_PAINTED_MODES } from "../../extractor/glyph-positions";
 import { toFragment, type LostPlace } from "../../model";
-
-type ImageBox = PlacedImage;
-import {
-  GraphicsStateStack,
-  HiddenLayerStack,
-  readFormBBox,
-  readFormMatrix,
-  type PdfOperator,
-  type PdfPathOperand,
-} from "../../extractor/pdf-ops";
-import { formWindow } from "../../extractor/pdf-form-window";
 import type { PdfTableOrigin } from "doc-ir";
 import {
   createImageSignals,
@@ -38,22 +27,14 @@ import {
   sortTextPageImages,
   type BlockImage,
   type InlineImage,
-  type PageScanMeasures,
-  type PlacedImage,
 } from "../../images";
 import type { PdfSource } from "../../extractor/pdf-source";
 import {
-  applyMatrix,
   classifyLineSegment,
-  composeMatrix,
-  IDENTITY_MATRIX,
   positionKey,
-  subpathsToSegments,
   type CellRect,
   type ClassifiedLine,
   type Fragment,
-  type LineSegment,
-  type Matrix2D,
   type MergeMap,
   type TableGrid,
 } from "doc-ir/internal";
@@ -68,488 +49,12 @@ import {
 import { assignFragmentsToCells, groupFragmentsIntoVisualLines } from "./fragment-cells";
 import { findCellsByIntersection, isBoxesInVoidsRegion } from "./intersection-cells";
 import { detectMergedCells } from "./merged-cells";
-import { pictureWindow } from "./picture-crop";
 import { withoutUnderlines } from "./underlines";
 import { buildGridsFromVectorLines, removeImageFrames } from "./vector-grid";
 import { fragmentsInRowExtent, refineGrids } from "../refine/grid-refinements";
-import { findHiddenRepaintFills, type PaintedBox } from "./hidden-repaints";
-import {
-  imageMark,
-  cutToClip,
-  narrowClip,
-  paintedPathMarks,
-  addMarks,
-  createDocumentMarkBudget,
-  keepsPageMarks,
-  marksLeft,
-  type MarkCollector,
-  segmentInClip,
-  shadingMark,
-  type MarkBox,
-  type VisibleMark,
-} from "../../extractor/pdf-visible-marks";
-import type { PageSignalRules, WalkRules } from "./page-signal-rules";
-
-/** A filled rectangle inside a strictly larger one of the SAME colour, within this many pt on each edge, is an invisible
- *  repaint: its edges are not row boundaries (`./hidden-repaints.ts`). Starting value to calibrate, between the
- *  overshoot of a band past its container (0.12 pt) and the inset of a band in its frame (2.88 pt). */
-const REPAINT_CONTAINMENT_LIMIT_PT = 0.3;
-
-/** A hidden repaint SPANS its container: the container is at most twice this wider (left plus right insets). Starting
- *  value to calibrate, between the insets of real repaints (up to 5.4 pt per side) and a same-colour nested cell shading,
- *  far narrower than its frame, whose edges may be a form's only row structure. */
-const REPAINT_MAX_INSET_PT = 8;
-
-/** A hidden repaint is also at least this fraction of its container's width. Starting value to calibrate, in the middle
- *  of the gap between the tick mark of a small swatch (0.25) and the narrowest real repaint (0.83). */
-const REPAINT_WIDTH_RATIO_LIMIT = 0.5;
-
-/** A FILLED rectangle with its colour. Data bars are nothing but a run of these, and nothing in the text signals them.
- *  The colour arrives as a hex STRING (`"#f80a0a"`), never as three numbers. */
-type FilledRect = PaintedBox;
-
-/** What one walk over a page's operators returns. */
-interface PageWalk {
-  segments: LineSegment[];
-  /** ALL the solid rectangles of the page, colour included.
-   *
-   *  ⚠️ **WHITE CANNOT BE DISCARDED**: a legend may name white "not assessed", so a white fill IS data. What distinguishes
-   *  a cell background from a data fill is therefore not its colour but its GEOMETRY — a background hugs the boundaries
-   *  of its cell, a data fill lives strictly inside. The sorting is done where the grid is known, never here. */
-  filled: FilledRect[];
-  /** The painted images of the page, with their footprint and object name.
-   *  None is read yet: only their POSITION is known here. */
-  imageBoxes: ImageBox[];
-  /** What says « scan »: the text operators shown and not shown, the largest share of the page one image covers. The
-   *  verdict is the images' (`images/pdf-page-images.ts#isOcrLayerPage`). */
-  scan: PageScanMeasures;
-  /** What the eye sees painted, cut to its clip: fills, stroke sides, images, shadings (`./pdf-visible-marks`). Nothing
-   *  of a switched-off layer. Only when asked (`collectVisible`): undefined otherwise, and undefined past
-   *  `MAX_VISIBLE_MARKS` (then `visibleOverflow`), never a truncated list. */
-  visible?: VisibleMark[];
-  visibleOverflow: boolean;
-}
-
-/** What a caller asks of `walkPage` beyond what every caller gets. */
-export interface WalkOptions {
-  /** Collect the visible marks (the page columns need them; table detection does not). */
-  collectVisible?: boolean;
-}
-
-/** The path-painting operators (ISO 32000-1 §8.5.3), BY the names our operator decoding gives them: `S`, `s`, `f`/`F`,
- *  `f*`, `B`, `B*`, `b`, `b*`. A path ended by `n` alone is not painted. */
-const PAINT_OPS = new Set([
-  "stroke",
-  "closeStroke",
-  "fill",
-  "eoFill",
-  "fillStroke",
-  "eoFillStroke",
-  "closeFillStroke",
-  "closeEOFillStroke",
-]);
-const FILL_OPS = new Set(["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
-const STROKE_OPS = new Set([
-  "stroke",
-  "closeStroke",
-  "fillStroke",
-  "eoFillStroke",
-  "closeFillStroke",
-  "closeEOFillStroke",
-]);
-
-/** Bounding box of every point of the subpaths under `matrix`, by a loop (no argument-count limit, unlike
- *  `Math.max(...xs)`); `undefined` when there is no point. */
-function boundingBox(
-  subpaths: readonly (readonly { x: number; y: number }[])[],
-  matrix: Matrix2D,
-): { xMin: number; xMax: number; yMin: number; yMax: number } | undefined {
-  let xMin = Infinity;
-  let xMax = -Infinity;
-  let yMin = Infinity;
-  let yMax = -Infinity;
-  let hasPoint = false;
-  for (const subpath of subpaths) {
-    for (const point of subpath) {
-      const mapped = applyMatrix(matrix, point.x, point.y);
-      xMin = Math.min(xMin, mapped.x);
-      xMax = Math.max(xMax, mapped.x);
-      yMin = Math.min(yMin, mapped.y);
-      yMax = Math.max(yMax, mapped.y);
-      hasPoint = true;
-    }
-  }
-  return hasPoint ? { xMin, xMax, yMin, yMax } : undefined;
-}
-
-/** The part of the graphics state `walkPage` reads. The line width AND THE FILL COLOUR are part of the graphics state
- *  just like the CTM (ISO 32000-1 §8.4.1, table 52): saved and restored with it by `q`/`Q`, never tracked on the side —
- *  a colour set inside a `q`…`Q` must not paint a later fill. So is the text rendering mode (§9.3.6). `fillAlpha` is the
- *  constant alpha `ca` an ExtGState sets (`gs`, §8.4.5), saved and restored with the rest. */
-interface WalkState {
-  matrix: Matrix2D;
-  textMode: number;
-  lineWidth: number;
-  fillColor: string;
-  fillAlpha: number;
-  /** The stroke constant alpha `CA` (§8.4.5), and the clip in force (§8.5.4, as a box): both part of the graphics
-   *  state, saved and restored with it. Read for the visible marks only (`./pdf-visible-marks`). */
-  strokeAlpha: number;
-  clip: MarkBox | undefined;
-  /** The fill colour is in a space we do not convert (`setFillColourUnknown`). Read for the visible marks only: the fill
-   *  colour of `filled` keeps its old meaning. */
-  isFillUnknown: boolean;
-}
-
-/** What one walk over a page's operators carries from one operator to the next, and what it collects. */
-interface PageWalker extends MarkCollector {
-  stack: GraphicsStateStack<WalkState>;
-  /** ⚠️ MARKED CONTENT HAS ITS OWN STACK, which is NOT the graphics state: `BDC`/`BMC`…`EMC` (ISO 32000-1 §14.6) nest
-   *  independently of `q`/`Q`. So we push on the side, one boolean per level — "is this level an /Artifact?".
-   *
-   *  WHY WE TRACK IT (§14.8.2.2.2, table 330). Running headers and footers "shall be identified as Pagination
-   *  artifacts": an artifact is not author content and leaves the reading order. The document itself declares it — no
-   *  threshold, no geometry, no repetition. Nothing is removed on this basis: the images the document declares as
-   *  artifacts are published like the others. */
-  markedIsArtifact: boolean[];
-  /** Number of open Artifact levels, kept beside the stack so an image test is O(1). */
-  artifactDepth: number;
-  /** Optional-content levels (§8.11), beside the artifact stack (same independence from `q`/`Q`). */
-  layers: HiddenLayerStack;
-  pageArea: number;
-  pageWidth: number;
-  pageHeight: number;
-  segments: LineSegment[];
-  filled: FilledRect[];
-  /** For each pure fill (no stroke), the range of `segments` its four edges produced, so the edges of a hidden repaint can be
-   *  dropped at the end of the page, once every fill is known. */
-  fillEdges: { fill: FilledRect; from: number; to: number }[];
-  imageBoxes: ImageBox[];
-  visibleTextOps: number;
-  invisibleTextOps: number;
-  maxImageCoverage: number;
-}
-
-/** An opacity an ExtGState sets (`ca` fill, `CA` stroke): it arrives as `[[key, value], …]`; the last one wins.
- *  `current` when it sets none. */
-function alphaOf(args: unknown, current: number, key: "ca" | "CA"): number {
-  let alpha = current;
-  const entries = (args as unknown[] | null)?.[0];
-  if (Array.isArray(entries)) {
-    for (const entry of entries) {
-      if (Array.isArray(entry) && entry[0] === key && typeof entry[1] === "number") alpha = entry[1];
-    }
-  }
-  return alpha;
-}
-
-/** The operators that change the graphics state: `q`/`Q`, form XObjects, `cm`, `w`, the fill colour, `gs`, `Tr`. */
-function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
-  const { stack } = walker;
-  const state = stack.current;
-  switch (op) {
-    case "save":
-      stack.save();
-      return;
-    case "restore":
-    case "paintFormXObjectEnd":
-      stack.restore();
-      return;
-    case "paintFormXObjectBegin": {
-      // A form XObject runs in its own graphics state, and its /Matrix is concatenated to the CTM before its content
-      // (ISO 32000-1 §8.10.1). 🔴 Past the depth cap the form is not isolated; its End is paired the same way.
-      // Its /BBox clips what it draws (same section): read through the new CTM, it narrows the clip in force.
-      const formMatrix = readFormMatrix(args);
-      stack.form((current) => {
-        const matrix = formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix);
-        return { ...current, matrix, clip: formWindow(readFormBBox(args), matrix, current.clip) };
-      });
-      return;
-    }
-    case "transform":
-      // `cm` (§8.4.4): the operand matrix is concatenated to the CTM, already decoded into one shape.
-      state.matrix = composeMatrix(args as Matrix2D, state.matrix);
-      return;
-    case "setLineWidth":
-      state.lineWidth = (args as number[])[0] ?? state.lineWidth;
-      return;
-    case "setFillRGBColor":
-      // The colour arrives as a hexadecimal STRING (`"#f80a0a"`), never as three numbers.
-      state.fillColor = String((args as string[])[0] ?? state.fillColor);
-      state.isFillUnknown = false;
-      return;
-    case "setFillColourUnknown":
-      state.isFillUnknown = true;
-      return;
-    case "setGState":
-      state.fillAlpha = alphaOf(args, state.fillAlpha, "ca");
-      state.strokeAlpha = alphaOf(args, state.strokeAlpha, "CA");
-      return;
-    case "setTextRenderingMode":
-      state.textMode = (args as number[])[0] ?? 0;
-      return;
-    default:
-      // Any other operator leaves the part of the graphics state the walk reads unchanged.
-      return;
-  }
-}
-
-/** `BDC`/`BMC` and `EMC` (§14.6): the artifact stack and the optional-content stack move together. */
-function applyMarkedContentOp(
-  op: string,
-  args: unknown,
-  walker: PageWalker,
-  isLayerVisible: ((group: unknown) => boolean) | undefined,
-): void {
-  if (op === "endMarkedContent") {
-    if (walker.markedIsArtifact.pop() === true) walker.artifactDepth -= 1;
-    walker.layers.leave();
-    return;
-  }
-  const isArtifact = Array.isArray(args) && args[0] === "Artifact";
-  walker.markedIsArtifact.push(isArtifact);
-  if (isArtifact) walker.artifactDepth += 1;
-  walker.layers.enter(op, args, isLayerVisible);
-}
-
-/** A text-showing operator counts as visible or invisible text (by its text rendering mode), unless it sits in an
- *  optional-content group that is switched off. */
-function countShownText(walker: PageWalker): void {
-  if (walker.layers.isHidden) return;
-  if (NOT_PAINTED_MODES.has(walker.stack.current.textMode)) walker.invisibleTextOps += 1;
-  else walker.visibleTextOps += 1;
-}
-
-/** An image is painted in the unit square (ISO 32000-1 §8.9.4): the determinant of the CTM IS its area in points, and
- *  its box is the unit square's two opposite corners through the CTM, cut to the clip: the page shows that much of it
- *  (07/12/2026, `./picture-crop.ts`; `31-Guide` p1, a transparent sheet 172.5 pt wide around a logo its clip keeps
- *  71.3 pt of, whose foot reached into the title). A clip that keeps nothing leaves the box whole. The resource name is
- *  what will later fetch its pixels — here we only note where it is, never what it is worth. */
-function recordImage(walker: PageWalker, args: unknown): void {
-  const state = walker.stack.current;
-  const { a, b, c, d } = state.matrix;
-  const area = Math.abs(a * d - b * c);
-  if (walker.pageArea > 0) walker.maxImageCoverage = Math.max(walker.maxImageCoverage, area / walker.pageArea);
-
-  if (walker.visible !== undefined && !walker.layers.isHidden) {
-    const mark = imageMark(state);
-    if (mark !== undefined) addMarks(walker, [mark]);
-  }
-  const name = (args as unknown[])[0];
-  if (typeof name === "string") {
-    const { shown, crop } = pictureWindow(state.matrix, state.clip);
-    walker.imageBoxes.push({
-      name,
-      ...shown,
-      drawnWidth: Math.hypot(a, b) * (crop === undefined ? 1 : crop.right - crop.left),
-      isArtifact: walker.artifactDepth > 0,
-      ...(crop === undefined ? {} : { crop }),
-    });
-  }
-}
-
-/** The thickness of a painted path. THE THICKNESS CANNOT BE READ ON THE SEGMENT, it only lives in the path it comes from:
- *  `subpathsToSegments` reduces a filled rectangle to its four edges, so a cell background reaches the detector as TWO
- *  thin horizontals, indistinguishable from a rule. It is here, and only here, that the distinction still exists.
- *
- *  A STROKED path carries the thickness of its stroke (the line width through the CTM), whatever its shape — the outline
- *  of a rectangle is made of four rules. A FILLED path carries the smallest dimension of its box: its flat-fill
- *  thickness, lying or standing. */
-function pathThickness(strokes: boolean, subpaths: PdfPathOperand["subpaths"], state: WalkState): number {
-  const { a, b, c, d } = state.matrix;
-  const scale = Math.sqrt(Math.abs(a * d - b * c));
-  const thickness = state.lineWidth * scale;
-  if (strokes) return thickness;
-  const box = boundingBox(subpaths, state.matrix);
-  return box === undefined ? 0 : Math.min(box.xMax - box.xMin, box.yMax - box.yMin);
-}
-
-/** How far inside the sheet's edges a fill may stop and still be the page's background. Starting value to calibrate: the
- *  page backgrounds seen (Canva booklet, fixture 26) cover the sheet exactly; the closest real panel measured, a coloured
- *  cover page (NSERC plan p5), leaves margins of tens of points. */
-const PAGE_EDGE_TOLERANCE_PT = 2;
-
-/** Is this fill box the page's background — the whole sheet, edge to edge? Its sides are then no table lines (decided
- *  06/12/2026): a Canva booklet paints a white rectangle the size of each page, whose four sides made one table of the
- *  whole page and swallowed its titles and the column beside a picture. Only a FILL: a stroked page border is drawn,
- *  visible. Judged on size alone, so the page's origin does not matter. */
-function isPageBackground(
-  box: { xMin: number; xMax: number; yMin: number; yMax: number } | undefined,
-  walker: PageWalker,
-) {
-  return (
-    box !== undefined &&
-    walker.pageWidth > 0 &&
-    walker.pageHeight > 0 &&
-    box.xMax - box.xMin >= walker.pageWidth - PAGE_EDGE_TOLERANCE_PT &&
-    box.yMax - box.yMin >= walker.pageHeight - PAGE_EDGE_TOLERANCE_PT
-  );
-}
-
-/** A painted path gives its segments, and, when it is filled, the fill itself. A path whose painting operator is not a
- *  known one (a clipping path ended by `n`) is not painted, so no segments come from it. */
-function recordPath(walker: PageWalker, args: unknown): void {
-  const path = args as PdfPathOperand;
-  const { paint, subpaths } = path;
-  const state = walker.stack.current;
-  // The painting shows under the OLD clip; a `W` before it narrows the clip only after it (§8.5.4).
-  if (walker.visible !== undefined && paint !== undefined && PAINT_OPS.has(paint) && !walker.layers.isHidden)
-    addMarks(walker, paintedPathMarks(path, state, walker.paperArea, marksLeft(walker.visible)));
-  const { clip } = state;
-  if (path.clip === true) state.clip = narrowClip(path, state);
-  if (paint === undefined || !PAINT_OPS.has(paint)) return;
-  // NOTHING THE READER DOES NOT SEE REACHES THE GRID (decided 05/12/2026: clean everything invisible): a
-  // stroke at stroke opacity 0 or a fill at fill opacity 0 leaves no ink (`=== 0` is an exact value, not a threshold; a
-  // PARTIAL opacity is deliberately NOT decided: nothing to calibrate on), and only the part inside the clip in force (a
-  // clipping path, a form's /BBox: §8.5.4, §8.10.1) shows. Real case: a datasheet places a whole CAD sheet and shows one
-  // window of it (sd-4979761 p5): its hidden strokes drew a false table over the page.
-  // Still counted, decided apart: colour on colour (a white fill on the bare paper took the shaded cells of real Word
-  // tables, 22 x 2, report 16, and glued words, « approach.This », 05/12/2026).
-  const strokes = STROKE_OPS.has(paint) && state.strokeAlpha !== 0;
-  const fills = FILL_OPS.has(paint) && state.fillAlpha !== 0;
-  if (!strokes && !fills) return;
-  const edgesFrom = walker.segments.length;
-  const whole = boundingBox(subpaths, state.matrix);
-  // A loop, not a spread: a spread of a huge path overflows the argument limit.
-  if (strokes || !isPageBackground(whole, walker))
-    for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(strokes, subpaths, state))) {
-      const shown = segmentInClip(segment, clip);
-      if (shown !== undefined) walker.segments.push(shown);
-    }
-
-  // THE FLAT FILL ITSELF, kept in addition to its edges. A flat fill carries a datum that the text does not carry — the
-  // bars of a chart table, the legend dots — and its colour survives nowhere else. A fill at zero opacity is none: a
-  // producer may end each page with invisible rectangles (`ca 0`, initial colour black) that would come out as black
-  // panels.
-  if (fills) {
-    const box = whole === undefined ? undefined : cutToClip(whole, clip);
-    // A DEGENERATE FILL CARRIES NO INK, and documents produce many: a bar encodes ALL its levels, including those whose
-    // share is nil, and a curve read as one point leaves a dot of no area.
-    if (box !== undefined && box.xMax - box.xMin > 0 && box.yMax - box.yMin > 0) {
-      const fill = { color: state.fillColor, ...box };
-      walker.filled.push(fill);
-      if (!strokes) walker.fillEdges.push({ fill, from: edgesFrom, to: walker.segments.length });
-    }
-  }
-}
-
-/** The page's segments, less the HORIZONTAL edges of every fill hidden under a larger one of the same colour (invisible
- *  repaints). Done at the end of the page, because only then is the container known. The hidden repaint's verticals still
- *  OUTLINE the painted region (the container's own short sides are lying-fill ends, out of the vote); only its
- *  horizontals cut cells, and only their removal was checked against the declared rows of the source documents. The
- *  container and fills of another colour keep all their edges. */
-function withoutHiddenRepaintHorizontals(walker: PageWalker): LineSegment[] {
-  const hidden = findHiddenRepaintFills(
-    walker.filled,
-    REPAINT_CONTAINMENT_LIMIT_PT,
-    REPAINT_MAX_INSET_PT,
-    REPAINT_WIDTH_RATIO_LIMIT,
-  );
-  const dropped = new Set<number>();
-  for (const { fill, from, to } of walker.fillEdges) {
-    if (!hidden.has(fill)) continue;
-    for (let index = from; index < to; index += 1)
-      if (walker.segments[index]!.y1 === walker.segments[index]!.y2) dropped.add(index);
-  }
-  return dropped.size === 0 ? walker.segments : walker.segments.filter((_, index) => !dropped.has(index));
-}
-
-/** Walks ONE page's decoded operators, tracking the graphics state stack (`q`/`Q`/`cm`, ISO 32000-1 §8.4), and returns
- *  every straight segment from a path that was actually PAINTED (stroked or filled — a clipping path, never painted,
- *  leaves no visible mark and is excluded), already in default user space, the space of the text runs.
- *
- *  Our operator decoding fuses a path's construction and its painting operator into ONE `constructPath` entry that
- *  names the painting operator (`PdfPathOperand.paint`); a path whose operator is not a painting one is not painted.
- *
- *  One pass serves both needs, table geometry and OCR-layer detection, the second almost free. The text rendering mode
- *  (`Tr`) is part of the graphics state, so it is saved and restored with the CTM, not tracked aside.
- *
- *  `isLayerVisible` is the optional-content verdict of the document (`HidePolicy.isLayerVisible`): text inside a group
- *  that is switched off is invisible, so it counts as neither visible nor invisible text here. */
-export function walkPage(
-  { paperAreaOf }: WalkRules,
-  ops: readonly PdfOperator[],
-  pageWidth: number,
-  pageHeight: number,
-  isLayerVisible?: (group: unknown) => boolean,
-  options: WalkOptions = {},
-): PageWalk {
-  const walker: PageWalker = {
-    stack: new GraphicsStateStack<WalkState>({
-      matrix: IDENTITY_MATRIX,
-      textMode: 0,
-      lineWidth: 1,
-      fillColor: "#000000",
-      fillAlpha: 1,
-      strokeAlpha: 1,
-      clip: undefined,
-      isFillUnknown: false,
-    }),
-    markedIsArtifact: [],
-    artifactDepth: 0,
-    layers: new HiddenLayerStack(),
-    pageArea: Math.abs(pageWidth * pageHeight),
-    paperArea: paperAreaOf(pageWidth, pageHeight),
-    pageWidth: Math.abs(pageWidth),
-    pageHeight: Math.abs(pageHeight),
-    segments: [],
-    filled: [],
-    fillEdges: [],
-    imageBoxes: [],
-    visible: options.collectVisible === true ? [] : undefined,
-    visibleOverflow: false,
-    shapePoints: 0,
-    visibleTextOps: 0,
-    invisibleTextOps: 0,
-    maxImageCoverage: 0,
-  };
-
-  for (const { operator, operands } of ops) {
-    switch (operator) {
-      case "constructPath":
-        recordPath(walker, operands);
-        break;
-      case "showText":
-      case "showSpacedText":
-        countShownText(walker);
-        break;
-      // A STENCIL MASK IS AN IMAGE TOO, for the box and for the count. `/ImageMask true` (ISO 32000-1 §8.9.6.2) is a
-      // 1-bit picture painted with the fill colour — a monochrome logo, a stamp, a rule. Ignored, it would leave the page
-      // with nothing counted; recorded here, it goes through the ordinary road and comes out counted and named.
-      case "paintImageXObject":
-      case "paintInlineImageXObject":
-      case "paintImageMaskXObject":
-        recordImage(walker, operands);
-        break;
-      case "beginMarkedContent":
-      case "beginMarkedContentProps":
-      case "endMarkedContent":
-        applyMarkedContentOp(operator, operands, walker, isLayerVisible);
-        break;
-      case "paintShading":
-        if (walker.visible !== undefined && !walker.layers.isHidden) {
-          const mark = shadingMark(walker.stack.current, walker.paperArea);
-          if (mark !== undefined) addMarks(walker, [mark]);
-        }
-        break;
-      default:
-        applyStateOp(operator, operands, walker);
-    }
-  }
-
-  return {
-    segments: withoutHiddenRepaintHorizontals(walker),
-    filled: walker.filled,
-    imageBoxes: walker.imageBoxes,
-    ...(walker.visible === undefined ? {} : { visible: walker.visible }),
-    visibleOverflow: walker.visibleOverflow,
-    scan: {
-      visibleTextOps: walker.visibleTextOps,
-      invisibleTextOps: walker.invisibleTextOps,
-      maxImageCoverage: walker.maxImageCoverage,
-    },
-  };
-}
+import { createDocumentMarkBudget, keepsPageMarks, type VisibleMark } from "../../extractor/pdf-visible-marks";
+import type { PageSignalRules } from "./page-signal-rules";
+import { walkPage } from "./page-walk";
 
 /** The table candidate of one page. */
 export interface PageTableGrid {
@@ -760,8 +265,8 @@ export async function detectPdfPageSignals(
     if (visibleOverflow) visibleOverflowPages.add(pageIndex);
 
     // IMAGES THE SIZE OF A CHARACTER: badges on a legend line, right before their labels. They are neither paths nor
-    // text: nothing but their PIXELS describes them, so we copy them. The threshold is relative to the page's body text
-    // (`PageSignalRules.inlineImageMaxHeightRatio`). Large images do not go through this encoder: they are blocks, read from the PDF
+    // text: nothing but their PIXELS describes them, so we copy them. The threshold is the images', relative to the
+    // page's body text (`images/pdf-page-images.ts#sortTextPageImages`). Large images do not go through this encoder: they are blocks, read from the PDF
     // structure.
     const body = findDominantTextSize(allFragments, SIZE_STEP_PT);
     sortTextPageImages(images, pageIndex, page, imageBoxes, body);

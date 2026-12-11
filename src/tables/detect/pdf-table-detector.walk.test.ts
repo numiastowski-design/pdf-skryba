@@ -7,7 +7,7 @@ import { isOcrLayerPage } from "../../images";
 import { PAGE_SIGNAL_RULES } from "../../extractor/pdf-open";
 import { describe, expect, it } from "vitest";
 
-import { walkPage } from "./pdf-table-detector";
+import { walkPage } from "./page-walk";
 
 type Op = { operator: string; operands: unknown };
 const path = (paint: string | undefined, subpaths: { x: number; y: number }[][]): Op => ({

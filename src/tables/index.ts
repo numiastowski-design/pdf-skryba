@@ -1,6 +1,6 @@
 /** THE TABLE READING OF A PDF PAGE, as one module: the only door the rest of the library uses to reach it.
  *  Decides nothing itself: it names what the module offers. Inside, one folder per stage:
- *   - `detect/`: the page walk over the operators and the page signals (`detect/pdf-table-detector.ts`); the grid
+ *   - `detect/`: the page walk over the operators (`detect/page-walk.ts`) and the page signals (`detect/pdf-table-detector.ts`); the grid
  *     from painted lines, from cell intersections, from aligned columns; merged cells, underlines, and the assignment
  *     of glyphs to cells;
  *   - `refine/`: the retouches of a found grid (shaded bands, a header above it, doubled rules, shading edges);
@@ -14,7 +14,8 @@
 
 export { hasWeakTabularitySignal } from "./detect/aligned-grid";
 export { groupFragmentsIntoVisualLines } from "./detect/fragment-cells";
-export { detectPdfPageSignals, walkPage, type PageTableGrid, type PdfPageSignals } from "./detect/pdf-table-detector";
+export { detectPdfPageSignals, type PageTableGrid, type PdfPageSignals } from "./detect/pdf-table-detector";
+export { walkPage } from "./detect/page-walk";
 export type { PageSignalRules, ProseColumnReading } from "./detect/page-signal-rules";
 export { documentWordsOf } from "./render/document-words";
 export { claimingRegions } from "./render/image-claims";
