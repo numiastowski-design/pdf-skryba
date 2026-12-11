@@ -42,7 +42,10 @@ import { isWritingDirectionTurned } from "./text-writing-direction";
 
 /** Where a run closes and where it gets a space, each in em of the size: a LAYOUT decision, the caller's (seal of the
  *  decoder stage, 11/12/2026: the page flow's values are `lines/rules.ts#PAGE_RUN_RULES`, the cells' turned words
- *  `tables/render/rules.ts#TURNED_WORD_RUN_RULES`); this file holds the mechanism only. */
+ *  `tables/render/rules.ts#TURNED_WORD_RUN_RULES`); this file holds the mechanism only.
+ *  Values handed in rather than a result handed back, on purpose (settings-as-data design, 11/12/2026): forming runs
+ *  outside the decoder would keep each page's glyphs alive, which the decoder frees right after (`./pdf-source.ts`);
+ *  a cut strategy called per glyph gives the same output at one call per glyph on the hot path. */
 export interface RunCutRules {
   /** A baseline shift (text rise removed) above this × the size closes the run. */
   readonly baselineShiftEm: number;
