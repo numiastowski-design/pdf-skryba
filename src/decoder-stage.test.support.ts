@@ -273,9 +273,14 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["MIN_VISIBLE_HEIGHT", "0.25"],
   },
   {
-    file: "extractor/glyph-positions.ts",
-    reason: "cap against hostile input: shelter boxes per page",
-    items: ["MAX_SHELTER_BOXES_PER_PAGE", "20000"],
+    file: "extractor/glyph-shelters.ts",
+    reason: "caps against hostile input: shelter boxes per page, and the box tests its white glyphs spend",
+    items: ["MAX_SHELTER_BOXES_PER_PAGE", "20000", "MAX_SHELTER_TESTS_PER_PAGE", "2000000"],
+  },
+  {
+    file: "extractor/glyph-shelters.ts",
+    reason: "geometry: the middle of a glyph's box, the point a shelter must hold",
+    items: ["2"],
   },
   {
     file: "extractor/glyph-positions.ts",

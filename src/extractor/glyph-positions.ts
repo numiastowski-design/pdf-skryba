@@ -62,7 +62,6 @@
  */
 
 import { ReaderError } from "doc-ir";
-import { computeMaximum, computeMinimum } from "../util";
 import { symbolFontText } from "doc-ir/internal";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX, translateMatrix, type Matrix2D } from "doc-ir/internal";
 import {
@@ -78,6 +77,13 @@ import { formWindow, isOutsideWindow, type PageBox } from "./pdf-form-window";
 import { narrowClip } from "./pdf-visible-marks";
 import { dropDoubleDraws } from "./glyph-double-draw";
 import { composeAccents } from "./glyph-accents";
+import {
+  createShelterList,
+  isOnBarePage,
+  rememberShelterBox,
+  shelterWholePage,
+  type ShelterList,
+} from "./glyph-shelters";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
 
@@ -457,15 +463,9 @@ interface GlyphWalk {
   section: number;
   /** The open marked-content levels. */
   readonly markedContent: MarkedContentStack;
-  /** The boxes of every NON-white fill and every image painted so far, in page space: what shelters a white glyph drawn over them. */
-  readonly shelterBoxes: {
-    readonly xMin: number;
-    readonly xMax: number;
-    readonly yMin: number;
-    readonly yMax: number;
-  }[];
-  /** Set once `shelterBoxes` holds `MAX_SHELTER_BOXES_PER_PAGE`: from then on no white glyph is dropped. */
-  isShelterListFull: boolean;
+  /** The boxes of every NON-white fill and every image painted so far, in page space: what shelters a white glyph drawn
+   *  over them (`./glyph-shelters.ts`). */
+  readonly shelters: ShelterList;
   readonly fontScaleOf: FontScaleOf | undefined;
   /** `fontScaleOf` answers, by font name. */
   readonly fontScales: Map<string, number | undefined>;
@@ -533,10 +533,6 @@ const WHITE = "#ffffff";
  *  says nothing about what is painted: such a glyph is never called white on the bare page. */
 const STROKING_MODES: ReadonlySet<number> = new Set([1, 2, 5, 6]);
 
-/** HOW MANY SHELTER BOXES A PAGE KEEPS. Each white glyph is tested against every box, so a page of
- *  B boxes and G white glyphs costs B x G. Past the cap no box is kept and no white glyph of the page is dropped: the
- *  bias is « we publish ». Starting value to calibrate. */
-export const MAX_SHELTER_BOXES_PER_PAGE = 20_000;
 const FILL_PAINTS = new Set(["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
 /** The paints that show ink without filling: mode 7 is judged on them too (a title clipped, then stroked). */
 const STROKE_PAINTS = new Set(["stroke", "closeStroke"]);
@@ -571,7 +567,7 @@ function applyShelterOperator(op: string, args: unknown, walk: GlyphWalk): boole
   const isDark = fillColour !== WHITE;
   if (op === "paintShading") {
     // `sh` paints the whole clip, which we do not track: its box is unknown, so it shelters the whole page from here on.
-    walk.shelterBoxes.push({ xMin: -Infinity, xMax: Infinity, yMin: -Infinity, yMax: Infinity });
+    shelterWholePage(walk.shelters);
     walk.paintsSoFar += 1;
     return true;
   }
@@ -584,7 +580,7 @@ function applyShelterOperator(op: string, args: unknown, walk: GlyphWalk): boole
   if (IMAGE_PAINTS.has(op) || (op === "paintImageMaskXObject" && isDark)) {
     walk.paintsSoFar += 1;
     // An image is drawn in the unit square under the CTM (§8.9.4); a stencil is painted with the fill colour.
-    rememberShelterBox(UNIT_SQUARE, walk);
+    rememberShelterBox(walk.shelters, walk.stack.current.ctm, UNIT_SQUARE);
     return true;
   }
   return false;
@@ -598,35 +594,15 @@ function rememberFilledPath(args: unknown, walk: GlyphWalk): void {
   if (path === null || typeof path !== "object" || path.paint === undefined || !FILL_PAINTS.has(path.paint)) return;
   const box = path.minMax;
   if (box !== undefined && box.length === 4) {
-    rememberShelterBox(
-      [
-        { x: box[0]!, y: box[1]! },
-        { x: box[2]!, y: box[1]! },
-        { x: box[2]!, y: box[3]! },
-        { x: box[0]!, y: box[3]! },
-      ],
-      walk,
-    );
+    rememberShelterBox(walk.shelters, walk.stack.current.ctm, [
+      { x: box[0]!, y: box[1]! },
+      { x: box[2]!, y: box[1]! },
+      { x: box[2]!, y: box[3]! },
+      { x: box[0]!, y: box[3]! },
+    ]);
     return;
   }
-  if (Array.isArray(path.subpaths)) rememberShelterBox(path.subpaths.flat(), walk);
-}
-
-/** The box of these points, under the CTM, joins what shelters white text drawn after it. */
-function rememberShelterBox(points: readonly { x: number; y: number }[], walk: GlyphWalk): void {
-  if (points.length === 0) return;
-  if (walk.shelterBoxes.length >= MAX_SHELTER_BOXES_PER_PAGE) {
-    walk.isShelterListFull = true;
-    return;
-  }
-  const { ctm } = walk.stack.current;
-  const placed = points.map((point) => applyMatrix(ctm, point.x, point.y));
-  walk.shelterBoxes.push({
-    xMin: computeMinimum(placed, (point) => point.x),
-    xMax: computeMaximum(placed, (point) => point.x),
-    yMin: computeMinimum(placed, (point) => point.y),
-    yMax: computeMaximum(placed, (point) => point.y),
-  });
+  if (Array.isArray(path.subpaths)) rememberShelterBox(walk.shelters, walk.stack.current.ctm, path.subpaths.flat());
 }
 
 /** The box a glyph covers on the page: from its origin to the next, and up by its height along the text's vertical
@@ -642,11 +618,8 @@ function glyphBox(origin: { x: number; y: number }, next: { x: number; y: number
  *  a rounding error outside it, and its first letter was dropped. */
 const isWhiteOnBarePageAt = (walk: GlyphWalk, glyph: PageBox): boolean =>
   walk.stack.current.fillColour === WHITE &&
-  !walk.isShelterListFull &&
   !STROKING_MODES.has(walk.stack.current.textRenderMode) &&
-  !walk.shelterBoxes.some((box) => isPointInBox((glyph.xMin + glyph.xMax) / 2, (glyph.yMin + glyph.yMax) / 2, box));
-const isPointInBox = (x: number, y: number, box: PageBox): boolean =>
-  x >= box.xMin && x <= box.xMax && y >= box.yMin && y <= box.yMax;
+  isOnBarePage(walk.shelters, glyph);
 
 /** The begin and end of a form XObject. Returns false for any other operator. */
 function applyFormOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
@@ -1033,8 +1006,7 @@ function createGlyphWalk(fontScaleOf: FontScaleOf | undefined, symbolFontOf: Sym
     glyphs: [],
     section: 0,
     markedContent: new MarkedContentStack(),
-    shelterBoxes: [],
-    isShelterListFull: false,
+    shelters: createShelterList(),
     depth: 0,
     paintsSoFar: 0,
     clipGlyphs: [],

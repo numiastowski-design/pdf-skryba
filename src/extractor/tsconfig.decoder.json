@@ -21,6 +21,7 @@
     "glyph-double-draw.ts",
     "glyph-positions.ts",
     "glyph-runs.ts",
+    "glyph-shelters.ts",
     "pdf-ccitt-images.ts",
     "pdf-colour-ours.ts",
     "pdf-decrypt.ts",

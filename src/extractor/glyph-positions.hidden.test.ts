@@ -7,7 +7,8 @@
 import { describe, expect, it } from "vitest";
 
 import { ReaderError } from "doc-ir";
-import { MAX_SHELTER_BOXES_PER_PAGE, readGlyphs, type NamedOperator } from "./glyph-positions";
+import { readGlyphs, type NamedOperator } from "./glyph-positions";
+import { MAX_SHELTER_BOXES_PER_PAGE, MAX_SHELTER_TESTS_PER_PAGE } from "./glyph-shelters";
 
 const glyph = (unicode: string, width = 500): Record<string, unknown> => ({ unicode, width, isSpace: false });
 const matrix = (e: number, f: number) => ({ a: 1, b: 0, c: 0, d: 1, e, f });
@@ -414,6 +415,19 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
     expect(marks([fill("#003366"), ...boxes, fill("#ffffff"), ...show("a")])).toEqual(["a:-"]);
     const few = Array.from({ length: 5 }, (_, i) => far(i));
     expect(marks([fill("#003366"), ...few, fill("#ffffff"), ...show("a")])).toEqual(["a:paint"]);
+  });
+
+  it("🔴 past the box tests a page may spend, its next white glyphs are NOT dropped: bounded work, bias « we publish » (counter-review of 11/12/2026)", () => {
+    // Hostile page: B boxes under the box cap, then G white glyphs; each glyph tests every box (B × G before the cap).
+    const boxCount = 10_000;
+    const far = (i: number): NamedOperator => box(1000 + i, 5000, 1001 + i, 5001);
+    const boxes = Array.from({ length: boxCount }, (_, i) => far(i));
+    const tested = MAX_SHELTER_TESTS_PER_PAGE / boxCount;
+    const glyphs = Array.from({ length: tested + 10 }, () => show("a")).flat();
+    const seen = marks([fill("#003366"), ...boxes, fill("#ffffff"), ...glyphs]);
+    // Failure value: every glyph "a:paint", all G tested against all B.
+    expect(seen.filter((mark) => mark === "a:paint")).toHaveLength(tested);
+    expect(seen.slice(tested)).toEqual(Array<string>(10).fill("a:-"));
   });
 
   it("🔴 white OUTLINE text (render mode 1 or 5) is shown, the stroke being visible (review 06/11/2026, point 2)", () => {

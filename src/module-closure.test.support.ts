@@ -54,6 +54,7 @@ export const DECODER_STAGE: readonly string[] = [
   "extractor/glyph-double-draw.ts",
   "extractor/glyph-positions.ts",
   "extractor/glyph-runs.ts",
+  "extractor/glyph-shelters.ts",
   "extractor/pdf-ccitt-images.ts",
   "extractor/pdf-colour-ours.ts",
   "extractor/pdf-decrypt.ts",
