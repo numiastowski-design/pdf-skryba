@@ -27,7 +27,8 @@
 import { readFileSync } from "node:fs";
 
 import { type GlyphFragment } from "../src/extractor/glyph-positions";
-import { readPdfSource, type PdfTextRun } from "../src/extractor/pdf-source";
+import { type PdfTextRun } from "../src/extractor/pdf-source";
+import { readPdfSource } from "../src/extractor/pdf-read";
 
 /** One visual line, reduced to what the signals read. */
 interface Ligne {

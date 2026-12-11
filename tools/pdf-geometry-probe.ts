@@ -29,7 +29,7 @@ import { readFileSync } from "node:fs";
 
 import { buildGlyphFragments, type GlyphFragment } from "../src/extractor/glyph-positions";
 import { type PdfOperator, type PdfPathOperand } from "../src/extractor/pdf-ops";
-import { readPdfSource } from "../src/extractor/pdf-source";
+import { readPdfSource } from "../src/extractor/pdf-read";
 import {
   applyMatrix,
   classifyLineSegment,

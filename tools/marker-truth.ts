@@ -47,7 +47,7 @@ async function scoreFile(file: string): Promise<{ tagged: boolean; pages: PageSc
   const bytes = new Uint8Array(readFileSync(file));
   const cost = createExtractionCost();
   const { source } = await openPdfSource(bytes, cost);
-  const signals = await readPageSignals(bytes, source, cost);
+  const signals = await readPageSignals(source, cost);
   const tagged = source.pages.some((page) => page.runs.some((run) => run.isArtifact));
   const pages: PageScore[] = [];
   source.pages.forEach((page, index) => {

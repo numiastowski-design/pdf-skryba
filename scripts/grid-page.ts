@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 
 import type { GlyphFragment } from "../src/extractor/glyph-positions";
-import { readPdfSource } from "../src/extractor/pdf-source";
+import { readPdfSource } from "../src/extractor/pdf-read";
 
 /** A Rhodia pad's square: 5 mm, in PDF points. */
 export const RHODIA_SQUARE_PT = (5 * 72) / 25.4;

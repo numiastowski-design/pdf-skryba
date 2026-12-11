@@ -23,7 +23,8 @@
 
 import { readFileSync } from "node:fs";
 
-import { readPdfSource, type PdfTextRun } from "../src/extractor/pdf-source";
+import { type PdfTextRun } from "../src/extractor/pdf-source";
+import { readPdfSource } from "../src/extractor/pdf-read";
 
 interface Ligne {
   left: number;
