@@ -331,6 +331,13 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     testExceptions: [],
   },
   {
+    // 11/12/2026: the one sentence end, read by the paragraphs and by the join of cut paragraphs (light entry).
+    folder: "sentences",
+    sharedLowLevel: [],
+    packages: [],
+    testExceptions: [],
+  },
+  {
     // 10/12/2026. The reading order is reached through its entry, for its types only (a run-time import would close a
     // cycle: the reading calls `cutAt`). The tables too, since 11/12/2026, for the detector's page signals
     // (`PdfPageSignals`, a type): the detector is handed the columns' prose verdict by its caller
@@ -359,6 +366,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     // same day (`paragraphs/body-text-area.ts`, from `extractor/pdf-document-scale.ts`): it leaves the grid bands out.
     folder: "paragraphs",
     sharedLowLevel: [
+      "sentences/index.ts",
       "extractor/glyph-positions.ts",
       "lines/index.ts",
       "model/pdf-model.ts",

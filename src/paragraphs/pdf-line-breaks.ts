@@ -4,6 +4,7 @@
  *  on (`extractor/glyph-positions.ts`). */
 
 import type { GlyphFragment } from "../extractor/glyph-positions";
+import { endsSentence } from "../sentences";
 import { measureFirstWordWidth } from "../layout/first-word-width";
 import { itemsBetween } from "../util/sorted-window";
 import { readMarker } from "../lists";
@@ -90,19 +91,12 @@ export const isDeliberateBreak = (line: Line, next: Line, marginRight: number): 
 const PITCH_BREAK_RATIO = 1.4;
 const PITCH_BREAK_MIN_SIZES = 1.6;
 /**
- * A sentence end: a stop, a colon or semicolon, an ellipsis, then closing quotes or brackets and a note call
- * (« growth.¹ », « growth.12 », « growth.[3] »). Tested on the line's last `SENTENCE_TAIL` characters only: a hostile
- * line may be any length.
- */
-const SENTENCE_END = /[.!?:;…]["'»”’)\]\d\p{No}[]*\s*$/u;
-const SENTENCE_TAIL = 32;
-/**
  * The first word of a line, read without copying the line, and only when it is a word in lowercase, maybe followed
  * by its punctuation: never an address (« https://… », leeds p38).
  */
 const LOWERCASE_FIRST_WORD = /^\s*\p{Ll}[\p{L}'’-]*[,;.:!?]?(?:\s|$)/u;
 const goesOnInLowercase = (line: Line, next: Line): boolean =>
-  !SENTENCE_END.test(line.text.slice(-SENTENCE_TAIL)) && LOWERCASE_FIRST_WORD.test(next.text);
+  !endsSentence(line.text) && LOWERCASE_FIRST_WORD.test(next.text);
 export const isWideForItsPitch = (line: Line, next: Line, medianGap: number): boolean =>
   medianGap > 0 &&
   line.y - next.y > PITCH_BREAK_RATIO * medianGap &&

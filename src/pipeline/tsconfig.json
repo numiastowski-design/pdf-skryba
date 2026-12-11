@@ -14,6 +14,9 @@
   "references": [
     {
       "path": "../lists/tsconfig.json"
+    },
+    {
+      "path": "../sentences/tsconfig.json"
     }
   ]
 }

@@ -56,6 +56,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "type-only:extractor/extraction-cost.ts",
   ],
   superscript: ["file:layout/line-moves.ts"],
+  sentences: [],
   columns: [
     "constant-out:PAPER_SHARE",
     "constant-out:proseColumnRules",
@@ -79,6 +80,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:lines/index.ts",
     "file:lists/index.ts",
     "file:model/pdf-model.ts",
+    "file:sentences/index.ts",
     "file:util/extent.ts",
     "file:util/sorted-window.ts",
   ],

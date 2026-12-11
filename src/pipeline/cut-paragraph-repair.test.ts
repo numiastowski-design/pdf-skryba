@@ -130,6 +130,30 @@ describe("joinCutParagraphs — the shape must say « cut »", () => {
     expect(r.joined).toBe(0);
   });
 
+  it("a first paragraph ending on a note call after its stop (« gamma.¹ ») is a real end — the paragraphs' sentence end", () => {
+    // Failure value: one paragraph, the note call read as the sentence going on.
+    const page = pageOf(p("Alpha beta gamma.¹"), p("delta epsilon."));
+    expect(joined(lines("Alpha beta gamma.¹", "delta epsilon."), page).joined).toBe(0);
+  });
+
+  it("a closing bracket with no stop before it (« (gamma) ») does not end the sentence — the paragraphs' sentence end", () => {
+    // Failure value: the page unchanged, the bracket read as a stop.
+    const r = joined(
+      lines("Alpha beta (gamma)", "delta epsilon."),
+      pageOf(p("Alpha beta (gamma)"), p("delta epsilon.")),
+    );
+    expect(r.blocks).toEqual(["Alpha beta (gamma) delta epsilon."]);
+  });
+
+  it("a first paragraph ending on a closing guillemet (« compte » ») is a real end — two steps of a list item stay apart", () => {
+    // 31-Guide-Demarche-AAP p1: « cliquez sur « J'ai déjà un compte » » then « saisissez votre e-mail… ».
+    // Failure value: one paragraph, the two steps glued.
+    const page = pageOf(p("cliquez sur « J'ai déjà un compte »"), p("saisissez votre e-mail et votre mot de passe"));
+    expect(
+      joined(lines("cliquez sur « J'ai déjà un compte »", "saisissez votre e-mail et votre mot de passe"), page).joined,
+    ).toBe(0);
+  });
+
   it("a second paragraph starting with a capital is a new sentence", () => {
     const page = pageOf(p("Alpha beta gamma"), p("Delta epsilon."));
     expect(joined(lines("Alpha beta gamma", "Delta epsilon."), page).joined).toBe(0);

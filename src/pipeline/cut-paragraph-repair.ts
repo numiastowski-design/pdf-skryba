@@ -34,6 +34,7 @@
 
 import { collapseBlanks } from "doc-ir/internal";
 import { readMarker } from "../lists";
+import { endsSentence } from "../sentences";
 import {
   conservationKey,
   type ConservationVerdict,
@@ -46,7 +47,6 @@ import {
  *  Simulated on 39 French and English PDFs: 41 joins with three words, 48 with one; the stricter window is kept. */
 const EDGE_WORD_COUNT = 3;
 
-const SENTENCE_END = /[.:;!?»"…)]$/u;
 /** « suite de la phrase » yes, « iPhone » no. */
 const startsLowercaseWord = (text: string): boolean => /^\p{Ll}+(?![\p{L}\p{N}])/u.test(text);
 
@@ -77,7 +77,7 @@ const isReadInARow = (tail: readonly (SourceWordLink | null)[], head: readonly (
 /** Whether the published text reads as one sentence cut in two: the first unit does not end it and the second carries
  *  it on, opening neither on a list marker nor on a token of one letter. */
 const hasContinuationShape = (firstText: string, secondText: string): boolean => {
-  if (firstText.length === 0 || SENTENCE_END.test(firstText)) return false;
+  if (firstText.length === 0 || endsSentence(firstText)) return false;
   if (!startsLowercaseWord(secondText)) return false;
   if (readMarker(secondText) !== undefined) return false;
   return !startsWithSingleLetterToken(secondText);

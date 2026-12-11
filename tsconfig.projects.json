@@ -2,13 +2,13 @@
   "files": [],
   "references": [
     {
-      "path": "src/extractor/tsconfig.assembly.json"
-    },
-    {
       "path": "src/columns/tsconfig.json"
     },
     {
       "path": "src/cut-words/tsconfig.json"
+    },
+    {
+      "path": "src/extractor/tsconfig.assembly.json"
     },
     {
       "path": "src/extractor/tsconfig.decoder.json"
@@ -63,6 +63,9 @@
     },
     {
       "path": "src/rows/tsconfig.json"
+    },
+    {
+      "path": "src/sentences/tsconfig.json"
     },
     {
       "path": "src/superscript/tsconfig.json"
