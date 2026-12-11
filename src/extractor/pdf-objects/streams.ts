@@ -158,6 +158,14 @@ function decodeRunLength(raw: Uint8Array): Uint8Array {
   return out.bytes();
 }
 
+/** `previous` with one byte more, copied without a JavaScript array in between (global review of 11/12/2026). */
+function extendedBy(previous: Uint8Array, byte: number): Uint8Array {
+  const entry = new Uint8Array(previous.length + 1);
+  entry.set(previous);
+  entry[previous.length] = byte;
+  return entry;
+}
+
 /** §7.4.4.2: the entry one code stands for, the table grown by one when the code was already known. The code
  *  just past the table is the one the encoder emitted before we could learn it (`previous` plus its own first
  *  byte), the classic LZW special case; anything beyond that is not this stream. */
@@ -168,11 +176,11 @@ function readLzwEntry(table: Uint8Array[], code: number, previous: Uint8Array | 
   const isTableFull = table.length >= 4096;
   if (code < table.length) {
     const known = table[code] as Uint8Array;
-    if (previous !== undefined && !isTableFull) table.push(Uint8Array.from([...previous, known[0] as number]));
+    if (previous !== undefined && !isTableFull) table.push(extendedBy(previous, known[0] as number));
     return known;
   }
   if (previous === undefined || code !== table.length) throw new PdfObjectsRefusal("stream-decode");
-  const entry = Uint8Array.from([...previous, previous[0] as number]);
+  const entry = extendedBy(previous, previous[0] as number);
   if (!isTableFull) table.push(entry);
   return entry;
 }
