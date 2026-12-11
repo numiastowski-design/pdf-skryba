@@ -89,17 +89,19 @@ export const DECODER_STAGE: readonly string[] = [
   "extractor/text-writing-direction.ts",
 ];
 
-/** Files of no module, outside the decoder, that hold decisions and are reached by two modules or more, each for a
- *  stated reason (a number that decides nothing). A new entry is a decision, not a fix. */
-export const SHARED_DECISION_FILES: readonly string[] = [
+/** Files of no module, outside the decoder, that hold decisions and are reached by two modules or more: each names
+ *  the numbers it may hold, for a stated reason (a number that decides nothing). Any other number or rule in the file
+ *  fails (seal review of 11/12/2026: an allowance of the whole file let a threshold back in). A new entry is a
+ *  decision, not a fix. */
+export const SHARED_DECISION_FILES: Readonly<Record<string, readonly string[]>> = {
   // `/ 2`: the centre of a glyph, geometry, no threshold. Reached by the links and the letter-spaced runs, each naming
   // its own window and baseline reach since 11/12/2026.
-  "extractor/glyph-window.ts",
+  "extractor/glyph-window.ts": ["2"],
   // `/ 2`: the centre of a box, geometry, no threshold.
-  "layout/grid-band.ts",
+  "layout/grid-band.ts": ["2"],
   // `/\s/g`: the blanks a character count leaves out, no threshold.
-  "layout/text-size.ts",
-];
+  "layout/text-size.ts": ["a regular expression"],
+};
 
 export const isDecoder = (file: string): boolean =>
   DECODER_STAGE.some((entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry));
@@ -195,17 +197,18 @@ export function sharedDecisionViolations(
   boundaries: readonly ModuleBoundary[],
   files: readonly string[],
   read?: SourceReader,
-  allowed: readonly string[] = SHARED_DECISION_FILES,
+  allowed: Readonly<Record<string, readonly string[]>> = SHARED_DECISION_FILES,
 ): string[] {
   const parse = parsedReader(files, read);
   const reachedBy = new Map<string, string[]>();
   for (const [folder, reach] of reachOfEach(boundaries, files, parse))
     for (const file of reach.outside) reachedBy.set(file, [...(reachedBy.get(file) ?? []), folder]);
   return [...reachedBy]
-    .filter(([file, by]) => by.length >= 2 && !allowed.includes(file))
+    .filter(([, by]) => by.length >= 2)
     .map(([file, by]) => {
       const { rules, numbers } = parse(join(SOURCE_ROOT, file));
-      return { file, by, rules: rules.length > 0 ? rules : numbers };
+      const allowedHere = new Set(allowed[file] ?? []);
+      return { file, by, rules: [...numbers, ...rules].filter((item) => !allowedHere.has(item)).sort(byCodePoint) };
     })
     .filter(({ rules }) => rules.length > 0)
     .map(

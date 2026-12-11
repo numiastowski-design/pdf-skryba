@@ -13,7 +13,7 @@
  *  numbers, not their places); a string (a character class) is not read. */
 import { join } from "node:path";
 
-import { isDecoder } from "./module-closure.test.support";
+import { BESIDE_DECODER, isDecoder } from "./module-closure.test.support";
 import {
   byCodePoint,
   fromSource,
@@ -35,6 +35,12 @@ export interface DecoderDecision {
 
 /** The decoder stage's rules and numbers, by file, each group under its reason (152 names, 667 numbers on 11/12/2026). */
 export const DECODER_DECISIONS: readonly DecoderDecision[] = [
+  {
+    // Beside the decoder (`BESIDE_DECODER`), read like it since the seal review of 11/12/2026.
+    file: "layout/text-size.ts",
+    reason: "`/\\s/g`: the blanks a character count leaves out, no threshold",
+    items: ["a regular expression"],
+  },
   {
     file: "extractor/clamped-byte.ts",
     reason: "a byte's range (0-255) and round-half-to-even at 0.5: arithmetic, no threshold",
@@ -1033,7 +1039,11 @@ export function decoderDecisionDrift(
   decisions: readonly DecoderDecision[] = DECODER_DECISIONS,
 ): string[] {
   const parse = parsedReader(files, read);
-  const decoderFiles = files.filter((path) => !isTest(path) && isDecoder(fromSource(path)));
+  // The shared files the decoder imports are read like its own (seal review of 11/12/2026): a run cut written there
+  // would come back into the decoder unseen.
+  const decoderFiles = files.filter(
+    (path) => !isTest(path) && (isDecoder(fromSource(path)) || BESIDE_DECODER.includes(fromSource(path))),
+  );
   const drift: string[] = [];
   const listedBy = new Map<string, string[]>();
   for (const { file, items } of decisions) listedBy.set(file, [...(listedBy.get(file) ?? []), ...items]);

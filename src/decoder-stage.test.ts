@@ -51,6 +51,15 @@ describe("the guard of the decoder stage's decisions", () => {
     ]);
   });
 
+  // Seal review of 11/12/2026: the shared files the decoder imports are read too, or a run cut comes back through them.
+  it("🔴 a threshold put in a shared file the decoder imports is refused like one in the decoder", () => {
+    const { files, read } = inMemory({ "layout/geometry.ts": `export const PROBE_RUN_GAP_EM = 0.6;` });
+    expect(decoderDecisionDrift(files, read, [])).toEqual([
+      "layout/geometry.ts: holds 0.6, not listed: a layout decision belongs to its family",
+      "layout/geometry.ts: holds PROBE_RUN_GAP_EM, not listed: a layout decision belongs to its family",
+    ]);
+  });
+
   it("every entry carries a reason", () => {
     expect(DECODER_DECISIONS.filter((decision) => decision.reason.trim().length < 12)).toEqual([]);
   });

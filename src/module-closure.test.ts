@@ -59,7 +59,11 @@ describe("the guard of the modules' run-time reach", () => {
   it("🔴 (2) a file of no module that holds decisions is reached by one module at most", () => {
     const verdict = (
       declarations: string,
-      { file = "extractor/probe-rule.ts", typeOnly = false, allowed = [] as string[] } = {},
+      {
+        file = "extractor/probe-rule.ts",
+        typeOnly = false,
+        allowed = {} as Readonly<Record<string, readonly string[]>>,
+      } = {},
     ): string[] => {
       const specifier = `../${file.replace(/\.ts$/, "")}`;
       const { files, read } = inMemory({
@@ -70,7 +74,7 @@ describe("the guard of the modules' run-time reach", () => {
       return sharedDecisionViolations([tables, reading], files, read, allowed);
     };
     expect(verdict(`const MAX_THING = 3;\nexport const f = 1;`)).toEqual([
-      "extractor/probe-rule.ts: holds MAX_THING and is reached by reading, tables",
+      "extractor/probe-rule.ts: holds 3, MAX_THING and is reached by reading, tables",
     ]);
     expect(verdict(`const WORD = /a+/u;\nexport const f = 1;`)).toHaveLength(1);
     expect(verdict(`const HALF = 1 / 2;\nexport const f = 1;`)).toHaveLength(1);
@@ -91,7 +95,12 @@ describe("the guard of the modules' run-time reach", () => {
     expect(verdict(`export const f = (x: number): number => x * 2 + 1 - 0;`)).toHaveLength(1);
     expect(verdict(`export const f = (x: number): number => x + 1 - 0;`)).toEqual([]);
     expect(verdict(`const MAX_THING = 3;`, { typeOnly: true })).toEqual([]);
-    expect(verdict(`const MAX_THING = 3;`, { allowed: ["extractor/probe-rule.ts"] })).toEqual([]);
+    // Seal review of 11/12/2026: an allowance names the numbers it lets through, never the whole file.
+    const allowed = { "extractor/probe-rule.ts": ["2"] };
+    expect(verdict(`export const f = (x: number): number => x / 2;`, { allowed })).toEqual([]);
+    expect(verdict(`const BASELINE_EM = 0.3;\nexport const f = (x: number): number => x / 2;`, { allowed })).toEqual([
+      "extractor/probe-rule.ts: holds 0.3, BASELINE_EM and is reached by reading, tables",
+    ]);
     expect(verdict(`const MAX_THING = 3;`, { file: "extractor/pdf-ops.ts" })).toEqual([]);
   });
 });
@@ -103,9 +112,9 @@ describe("the run-time reach of the reader's modules", () => {
   });
   it("🔴 (2) no file of no module, outside the decoder, shares its decisions between modules", () => {
     expect(sharedDecisionViolations(MODULE_BOUNDARIES, files)).toEqual([]);
-    const stillShared = sharedDecisionViolations(MODULE_BOUNDARIES, files, undefined, []);
+    const stillShared = sharedDecisionViolations(MODULE_BOUNDARIES, files, undefined, {});
     expect(
-      SHARED_DECISION_FILES.filter((file) => !stillShared.some((line) => line.startsWith(`${file}:`))),
+      Object.keys(SHARED_DECISION_FILES).filter((file) => !stillShared.some((line) => line.startsWith(`${file}:`))),
       "this file is no longer shared: take it out of SHARED_DECISION_FILES",
     ).toEqual([]);
   });

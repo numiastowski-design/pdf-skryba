@@ -3,7 +3,8 @@
  *   - `src/` holds TypeScript sources and the listed data files only: a `.js`, `.mts`, `.cts`, `.tsx` or `.d.ts` file
  *     is read by no guard;
  *   - a production file imports no test file nor test support;
- *   - the development tools (`tools/`, `scripts/`) reach a module through its entry, as `src/` does. */
+ *   - the development tools (`tools/`, `scripts/`) reach a module through its entry, as `src/` does;
+ *   - a constant holding a decision is named as a rule (SCREAMING_CASE), the only name the guards recognise. */
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
@@ -103,6 +104,17 @@ export function renameViolations(files: readonly string[], read?: SourceReader):
     const lines = renames.map((rename) => `${fromRepository(path)}: renames the rule ${rename}`);
     return defaultExport ? [...lines, `${fromRepository(path)}: a default export`] : lines;
   });
+}
+
+/** The constants holding a decision under a name that is not a rule's: the guards know a rule by its SCREAMING_CASE
+ *  name, so a `dropCapRatio = 2` would cross modules unseen (seal review of 11/12/2026). */
+export function unnamedRuleViolations(files: readonly string[], read?: SourceReader): string[] {
+  const parse = parsedReader(files, read);
+  return files.flatMap((path) =>
+    parse(path).unnamedRules.map(
+      (name) => `${fromRepository(path)}: ${name} holds a decision under a name that is not a rule's`,
+    ),
+  );
 }
 
 const EXTENSION = /\.(?:[cm]?[jt]sx?|json)$/;

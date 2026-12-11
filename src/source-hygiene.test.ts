@@ -15,11 +15,12 @@ import {
   REPOSITORY_ROOT,
   renameViolations,
   specifierViolations,
+  unnamedRuleViolations,
   testImportViolations,
   TOOL_EXCEPTIONS,
   toolViolations,
 } from "./source-hygiene.test.support";
-import { SOURCE_ROOT, sourceFiles } from "./source-parse.test.support";
+import { isTest, SOURCE_ROOT, sourceFiles } from "./source-parse.test.support";
 
 const probe = join(SOURCE_ROOT, "extractor", "probe.ts");
 
@@ -83,6 +84,18 @@ describe("the guard of names and paths", () => {
     expect(verdict(`import { EXCEPTIONS as EN_EXCEPTIONS } from "./hyphenation-en";`)).toEqual([]);
     expect(verdict(`export { reseat as reseatCells } from "./x";`)).toEqual([]);
   });
+  it("🔴 (11) a constant holding a decision is named as a rule (SCREAMING_CASE)", () => {
+    const verdict = (source: string): string[] => unnamedRuleViolations([probe], () => source);
+    expect(verdict(`export const dropCapRatio = 2;`)).toEqual([
+      "src/headings/probe.ts: dropCapRatio holds a decision under a name that is not a rule's",
+    ]);
+    expect(verdict(`const reseat = { gapEm: 0.3 };`)).toHaveLength(1);
+    expect(verdict(`const word = /a+/u;`)).toHaveLength(1);
+    expect(verdict(`export const DROP_CAP_RATIO = 2;`)).toEqual([]);
+    expect(
+      verdict(`const origin = { x: 0, y: 0 };\nconst label = "x";\nconst f = (x: number): number => x * 2;`),
+    ).toEqual([]);
+  });
   it("🔴 (10) a relative path is written without extension and reaches a file with its exact case", () => {
     const verdict = (source: string): string[] => specifierViolations([probe], () => source);
     expect(verdict(`import { f } from "./heading-sizes.js";`)).toEqual([
@@ -126,6 +139,9 @@ describe("the sources of the package", () => {
   ];
   it("🔴 (9) no rule renamed, no default export, in src/, tools/ and scripts/", () => {
     expect(renameViolations(withTools)).toEqual([]);
+  });
+  it("🔴 (11) every constant holding a decision in src/ is named as a rule", () => {
+    expect(unnamedRuleViolations(sources.filter((path) => !isTest(path)))).toEqual([]);
   });
   it("🔴 (10) every relative path is written without extension, with its exact case, in src/, tools/ and scripts/", () => {
     expect(specifierViolations(withTools)).toEqual([]);

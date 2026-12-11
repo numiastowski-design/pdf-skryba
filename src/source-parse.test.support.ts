@@ -36,6 +36,8 @@ export interface ParsedSource {
    *  a decision in whatever form it is written (seal review of 11/12/2026: class fields, enums, values built by a call,
    *  a threshold inside a function). Written limit: a string (a character class) is not read. */
   readonly numbers: readonly string[];
+  /** Top-level constants holding a decision under a name that is not SCREAMING_CASE. */
+  readonly unnamedRules: readonly string[];
 }
 
 /** A file's text, for a guard's own tests. */
@@ -145,6 +147,30 @@ function declaredRules(file: ts.SourceFile): string[] {
     .map((declaration) => (declaration.name as ts.Identifier).text);
 }
 
+/** Whether a value holds a number other than 0 and 1, or a regular expression, anywhere inside it. */
+function holdsDecisionLiteral(node: ts.Node): boolean {
+  if (ts.isRegularExpressionLiteral(node)) return true;
+  if (ts.isNumericLiteral(node)) return Number(node.text) !== 0 && Number(node.text) !== 1;
+  return ts.forEachChild(node, (child) => (holdsDecisionLiteral(child) ? true : undefined)) ?? false;
+}
+
+/** The top-level constants holding a decision under a name that is not SCREAMING_CASE (review of 11/12/2026: the
+ *  guards know a rule by its name, so `dropCapRatio = 2` crossed modules unseen). A rule is named as one. */
+function unnamedRules(file: ts.SourceFile): string[] {
+  return file.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .filter(
+      (declaration) =>
+        ts.isIdentifier(declaration.name) &&
+        !RULE_NAME.test(declaration.name.text) &&
+        declaration.initializer !== undefined &&
+        isDecisionValue(declaration.initializer) &&
+        holdsDecisionLiteral(declaration.initializer),
+    )
+    .map((declaration) => (declaration.name as ts.Identifier).text);
+}
+
 /** The imports, re-exports, loose loads and rules of a source. */
 export function parseSource(path: string, source: string, known: ReadonlySet<string> = new Set()): ParsedSource {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -213,7 +239,15 @@ export function parseSource(path: string, source: string, known: ReadonlySet<str
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return { imports, looseLoads, rules: declaredRules(file), renames, defaultExport, numbers: [...numbers] };
+  return {
+    imports,
+    looseLoads,
+    rules: declaredRules(file),
+    unnamedRules: unnamedRules(file),
+    renames,
+    defaultExport,
+    numbers: [...numbers],
+  };
 }
 
 const NOTHING: ParsedSource = {
@@ -223,6 +257,7 @@ const NOTHING: ParsedSource = {
   renames: [],
   defaultExport: false,
   numbers: [],
+  unnamedRules: [],
 };
 
 /** Each file parsed once for all the guards (review of 11/12/2026: nine parses of ~490 files, about 25 s, run beside
