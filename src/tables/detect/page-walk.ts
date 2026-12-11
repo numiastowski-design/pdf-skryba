@@ -37,6 +37,7 @@ import {
   paintedPathMarks,
   addMarks,
   marksLeft,
+  readAlpha,
   type MarkCollector,
   segmentInClip,
   shadingMark,
@@ -185,19 +186,6 @@ interface PageWalker extends MarkCollector {
   maxImageCoverage: number;
 }
 
-/** An opacity an ExtGState sets (`ca` fill, `CA` stroke): it arrives as `[[key, value], …]`; the last one wins.
- *  `current` when it sets none. */
-function alphaOf(args: unknown, current: number, key: "ca" | "CA"): number {
-  let alpha = current;
-  const entries = (args as unknown[] | null)?.[0];
-  if (Array.isArray(entries)) {
-    for (const entry of entries) {
-      if (Array.isArray(entry) && entry[0] === key && typeof entry[1] === "number") alpha = entry[1];
-    }
-  }
-  return alpha;
-}
-
 /** The operators that change the graphics state: `q`/`Q`, form XObjects, `cm`, `w`, the fill colour, `gs`, `Tr`. */
 function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
   const { stack } = walker;
@@ -237,8 +225,8 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
       state.isFillUnknown = true;
       return;
     case "setGState":
-      state.fillAlpha = alphaOf(args, state.fillAlpha, "ca");
-      state.strokeAlpha = alphaOf(args, state.strokeAlpha, "CA");
+      state.fillAlpha = readAlpha(args, state.fillAlpha, "ca");
+      state.strokeAlpha = readAlpha(args, state.strokeAlpha, "CA");
       return;
     case "setTextRenderingMode":
       state.textMode = (args as number[])[0] ?? 0;

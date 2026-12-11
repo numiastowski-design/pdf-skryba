@@ -129,6 +129,25 @@ const FILLS = /fill|Fill/u;
 const STROKES = /stroke|Stroke/u;
 const WHITE = "#ffffff";
 
+/** THE ONE JUDGEMENT of a painted fill, read by the visible marks and by the shelter of white text
+ *  (`./glyph-positions.ts`, global split finding 7, 12/12/2026): seen unless at opacity 0 or white. A colour set in a
+ *  space we do not convert (`undefined`) counts as seen: the bias is « we publish ». */
+export const isSeenFill = (colour: string | undefined, alpha: number): boolean =>
+  alpha > 0 && (colour === undefined || colour.toLowerCase() !== WHITE);
+
+/** The opacity an `ExtGState` (`gs`) sets, `ca` for fills and `CA` for strokes (ISO 32000-1 §11.6.4.4); `current` when it
+ *  sets none. */
+export function readAlpha(args: unknown, current: number, key: "ca" | "CA"): number {
+  let alpha = current;
+  const entries = (args as unknown[] | null)?.[0];
+  if (Array.isArray(entries)) {
+    for (const entry of entries) {
+      if (Array.isArray(entry) && entry[0] === key && typeof entry[1] === "number") alpha = entry[1];
+    }
+  }
+  return alpha;
+}
+
 /** What a painting needs from the graphics state. `clip` is undefined when nothing clips. */
 export interface MarkState {
   matrix: Matrix2D;
@@ -276,8 +295,7 @@ export function paintedPathMarks(
   limit: number,
 ): VisibleMark[] {
   const paint = path.paint ?? "";
-  const seenFill =
-    FILLS.test(paint) && state.fillAlpha > 0 && (state.isFillUnknown || state.fillColor.toLowerCase() !== WHITE);
+  const seenFill = FILLS.test(paint) && isSeenFill(state.isFillUnknown ? undefined : state.fillColor, state.fillAlpha);
   const seenStroke = STROKES.test(paint) && state.strokeAlpha > 0;
   if (seenFill) {
     const box = pathBox(path, state.matrix);

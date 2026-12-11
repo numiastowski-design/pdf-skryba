@@ -283,10 +283,14 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["2"],
   },
   {
+    file: "extractor/glyph-shelters.ts",
+    reason: "ISO 32000-1 §8.9.4 and §8.5.3: an image is painted in the unit square, a path box is four numbers",
+    items: ["UNIT_SQUARE", "4"],
+  },
+  {
     file: "extractor/glyph-positions.ts",
-    reason:
-      "ISO 32000-1 §9.4.4 text space: Tz in percent, glyph widths in thousandths, the unit square, a four-number box, no rise",
-    items: ["UNIT_SQUARE", "NO_RISE", "4", "100", "1000"],
+    reason: "ISO 32000-1 §9.4.4 text space: Tz in percent, glyph widths in thousandths, no rise",
+    items: ["NO_RISE", "100", "1000"],
   },
   {
     file: "extractor/glyph-positions.ts",

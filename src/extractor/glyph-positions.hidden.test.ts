@@ -409,6 +409,64 @@ describe("readGlyphs — a glyph painted in the colour of the page is hidden by 
     ]);
   });
 
+  describe("what shelters white text is judged as the visible marks judge it (global split, finding 7, 12/12/2026)", () => {
+    // One judgement of « painted » for the white-text shelter and the page's visible marks (`./pdf-visible-marks.ts`):
+    // a fill or an image at opacity 0 shows nothing, and a painting shows only inside its clip. The page background
+    // stays a shelter here (white text on a dark full-page background is seen), unlike a mark, which is no column.
+    const save: NamedOperator = { operator: "save", operands: null };
+    const restore: NamedOperator = { operator: "restore", operands: null };
+    const opacity = (ca: number): NamedOperator => ({ operator: "setGState", operands: [[["ca", ca]]] });
+    const clipTo = (x0: number, y0: number, x1: number, y1: number): NamedOperator => ({
+      operator: "constructPath",
+      operands: {
+        paint: "endPath",
+        clip: true,
+        subpaths: [
+          [
+            { x: x0, y: y0 },
+            { x: x1, y: y0 },
+            { x: x1, y: y1 },
+            { x: x0, y: y1 },
+          ],
+        ],
+      },
+    });
+    const darkBox = [fill("#003366"), box(50, 650, 400, 750)];
+    const shading: NamedOperator = { operator: "paintShading", operands: ["Sh1"] };
+    const image: NamedOperator[] = [
+      { operator: "transform", operands: { a: 400, b: 0, c: 0, d: 300, e: 50, f: 600 } },
+      { operator: "paintImageXObject", operands: ["Im1", undefined] },
+    ];
+
+    it("🔴 a dark box or an image at opacity 0 shelters nothing; at 0.5 it does; `Q` restores the opacity", () => {
+      // Failure value: « a:- », the white text published over a box nobody sees (the shelter's judgement until 12/12).
+      expect(marks([save, opacity(0), ...darkBox, restore, fill("#ffffff"), ...show("a")])).toEqual(["a:paint"]);
+      expect(marks([save, opacity(0), ...image, restore, fill("#ffffff"), ...show("a")])).toEqual(["a:paint"]);
+      expect(marks([save, opacity(0), shading, restore, fill("#ffffff"), ...show("a")])).toEqual(["a:paint"]);
+      expect(marks([save, opacity(0.5), ...darkBox, restore, fill("#ffffff"), ...show("a")])).toEqual(["a:-"]);
+      expect(marks([save, opacity(0), restore, ...darkBox, fill("#ffffff"), ...show("a")])).toEqual(["a:-"]);
+    });
+
+    it("🔴 a dark box, an image or a shading shelters only inside its clip", () => {
+      // Failure value: « a:- », the box's part cut away by its clip still sheltering the white text.
+      expect(marks([save, clipTo(300, 300, 400, 400), ...darkBox, restore, fill("#ffffff"), ...show("a")])).toEqual([
+        "a:paint",
+      ]);
+      expect(marks([save, clipTo(300, 300, 400, 400), ...image, restore, fill("#ffffff"), ...show("a")])).toEqual([
+        "a:paint",
+      ]);
+      expect(marks([save, clipTo(300, 300, 400, 400), shading, restore, fill("#ffffff"), ...show("a")])).toEqual([
+        "a:paint",
+      ]);
+      expect(marks([save, clipTo(90, 690, 200, 800), ...darkBox, restore, fill("#ffffff"), ...show("a")])).toEqual([
+        "a:-",
+      ]);
+      expect(marks([save, clipTo(90, 690, 200, 800), shading, restore, fill("#ffffff"), ...show("a")])).toEqual([
+        "a:-",
+      ]);
+    });
+  });
+
   it("🔴 past the cap of shelter boxes, white text is NOT dropped: the bias is « we publish » (review 06/11/2026, point 13)", () => {
     const far = (i: number): NamedOperator => box(1000 + i, 5000, 1001 + i, 5001);
     const boxes = Array.from({ length: MAX_SHELTER_BOXES_PER_PAGE + 5 }, (_, i) => far(i));

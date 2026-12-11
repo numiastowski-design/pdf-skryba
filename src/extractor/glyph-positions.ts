@@ -74,16 +74,10 @@ import {
   type PdfPathOperand,
 } from "./pdf-ops";
 import { formWindow, isOutsideWindow, type PageBox } from "./pdf-form-window";
-import { narrowClip } from "./pdf-visible-marks";
+import { narrowClip, readAlpha } from "./pdf-visible-marks";
 import { dropDoubleDraws } from "./glyph-double-draw";
 import { composeAccents } from "./glyph-accents";
-import {
-  createShelterList,
-  isOnBarePage,
-  rememberShelterBox,
-  shelterWholePage,
-  type ShelterList,
-} from "./glyph-shelters";
+import { createShelterList, isOnBarePage, rememberPainting, type ShelterList } from "./glyph-shelters";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
 
@@ -266,6 +260,8 @@ interface TextState {
   /** The non-stroking colour in force, `#rrggbb` lower-case; black on a fresh page (§8.6.8), `undefined` after a colour
    *  set in a space we do not convert (`setFillColourUnknown`). Saved and restored with the graphics state. */
   fillColour: string | undefined;
+  /** The fill opacity (`ca` of a `gs`, §11.6.4.4), 1 on a fresh page; saved and restored with the graphics state. */
+  fillAlpha: number;
   /** `TL`. Moves nothing by itself: read by `T*` and set by `TD`. */
   leading: number;
   /** `Tz` / 100 (Th). */
@@ -502,7 +498,7 @@ const moveLine = (walk: GlyphWalk, tx: number, ty: number): void => {
   walk.textMatrix = walk.lineMatrix;
 };
 
-/** `q`, `Q`, `cm`, `Tr`: the graphics-state operators. Returns false for any other operator. */
+/** `q`, `Q`, `cm`, `gs` (its fill opacity), `Tr`: the graphics-state operators. Returns false for any other operator. */
 function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
   const { stack } = walk;
   switch (op) {
@@ -520,6 +516,9 @@ function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk):
       state.ctm = composeMatrix(readMatrixOperand(args, "transform"), state.ctm);
       return true;
     }
+    case "setGState":
+      stack.current.fillAlpha = readAlpha(args, stack.current.fillAlpha, "ca");
+      return true;
     case "setTextRenderingMode":
       stack.current.textRenderMode = typeof args === "number" ? args : readNumberOperand(args, 0);
       return true;
@@ -532,17 +531,6 @@ const WHITE = "#ffffff";
 /** Modes that STROKE the outline (1, 2, 5, 6; ISO 32000-1 Table 106). The stroke colour is not tracked, so a white fill
  *  says nothing about what is painted: such a glyph is never called white on the bare page. */
 const STROKING_MODES: ReadonlySet<number> = new Set([1, 2, 5, 6]);
-
-const FILL_PAINTS = new Set(["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
-/** The paints that show ink without filling: mode 7 is judged on them too (a title clipped, then stroked). */
-const STROKE_PAINTS = new Set(["stroke", "closeStroke"]);
-const UNIT_SQUARE = [
-  { x: 0, y: 0 },
-  { x: 1, y: 0 },
-  { x: 1, y: 1 },
-  { x: 0, y: 1 },
-];
-const IMAGE_PAINTS = new Set(["paintImageXObject", "paintInlineImageXObject"]);
 
 /** The fill colour in force (`rg`, `g`, `k`, or a space we do not convert). Returns false for any other operator. */
 function applyFillColourOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
@@ -558,51 +546,13 @@ function applyFillColourOperator(op: string, args: unknown, walk: GlyphWalk): bo
   return false;
 }
 
-/** What shelters a white glyph: the paths filled in a non-white colour, the images painted, a stencil painted dark.
- *  Returns false for any other operator. */
+/** A painting operator: its box joins what shelters white text (`./glyph-shelters.ts#rememberPainting`), and a paint
+ *  counts for the mode 7 glyphs. Returns false for any other operator. */
 function applyShelterOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
-  const { fillColour } = walk.stack.current;
-  // An UNKNOWN colour (`setFillColourUnknown`: a space we do not convert, a pattern) counts as not white: the bias is
-  // « we publish », so what it paints shelters the white text above it.
-  const isDark = fillColour !== WHITE;
-  if (op === "paintShading") {
-    // `sh` paints the whole clip, which we do not track: its box is unknown, so it shelters the whole page from here on.
-    shelterWholePage(walk.shelters);
-    walk.paintsSoFar += 1;
-    return true;
-  }
-  if (op === "constructPath") {
-    if (isDark) rememberFilledPath(args, walk);
-    const paint = (args as { paint?: string } | null)?.paint;
-    if (paint !== undefined && (FILL_PAINTS.has(paint) || STROKE_PAINTS.has(paint))) walk.paintsSoFar += 1;
-    return true;
-  }
-  if (IMAGE_PAINTS.has(op) || (op === "paintImageMaskXObject" && isDark)) {
-    walk.paintsSoFar += 1;
-    // An image is drawn in the unit square under the CTM (§8.9.4); a stencil is painted with the fill colour.
-    rememberShelterBox(walk.shelters, walk.stack.current.ctm, UNIT_SQUARE);
-    return true;
-  }
-  return false;
-}
-
-/** A path FILLED (the caller checked the colour is not white): its box, in page space, joins what shelters white text
- *  drawn after it. The box is the path's `minMax` (curves included — a disc is all curves, and the decoded subpaths stop
- *  at the first), else its decoded points. */
-function rememberFilledPath(args: unknown, walk: GlyphWalk): void {
-  const path = args as { paint?: string; subpaths?: { x: number; y: number }[][]; minMax?: number[] } | null;
-  if (path === null || typeof path !== "object" || path.paint === undefined || !FILL_PAINTS.has(path.paint)) return;
-  const box = path.minMax;
-  if (box !== undefined && box.length === 4) {
-    rememberShelterBox(walk.shelters, walk.stack.current.ctm, [
-      { x: box[0]!, y: box[1]! },
-      { x: box[2]!, y: box[1]! },
-      { x: box[2]!, y: box[3]! },
-      { x: box[0]!, y: box[3]! },
-    ]);
-    return;
-  }
-  if (Array.isArray(path.subpaths)) rememberShelterBox(walk.shelters, walk.stack.current.ctm, path.subpaths.flat());
+  const painted = rememberPainting(walk.shelters, op, args, walk.stack.current);
+  if (painted === undefined) return false;
+  if (painted) walk.paintsSoFar += 1;
+  return true;
 }
 
 /** The box a glyph covers on the page: from its origin to the next, and up by its height along the text's vertical
@@ -1000,6 +950,7 @@ function createGlyphWalk(fontScaleOf: FontScaleOf | undefined, symbolFontOf: Sym
       characterSpacing: 0,
       wordSpacing: 0,
       fillColour: "#000000",
+      fillAlpha: 1,
     }),
     textMatrix: IDENTITY_MATRIX,
     lineMatrix: IDENTITY_MATRIX,
