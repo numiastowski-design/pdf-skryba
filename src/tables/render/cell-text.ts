@@ -12,7 +12,9 @@
 
 import { computeMinimum } from "../../lib/extent";
 import { measureFirstWordWidth } from "../../layout/first-word-width";
-import { groupIntoReseatedLines } from "../../layout/baseline-lines";
+import { groupByBaseline } from "../../layout/baseline-lines";
+import { reseatListMarkers } from "../../lists";
+import { reseatSuperscripts } from "../../superscript";
 import type { Fragment } from "doc-ir/internal";
 import { clusterPositions } from "../detect/position-clusters";
 import { findDominantTextSize } from "../../layout/text-size";
@@ -22,7 +24,9 @@ import {
   SUPERSCRIPT_MAX_RISE_EM,
   SUPERSCRIPT_MAX_SIZE_RATIO,
   SUPERSCRIPT_MIN_RISE_EM,
+  CELL_MARKER_RESEAT,
   CELL_RESEAT,
+  SAME_LINE_PT,
   WORD_GAP_EM,
 } from "../rules";
 
@@ -499,7 +503,17 @@ export function recomposeCellText(
   // across columns the calls of several columns, at the end of their own words, would be read as ONE line and joined
   // at the end of the line above (« data held by 345 HMCTS »). The page flow's rule (`superscript/reseat.ts`, same two
   // readings, same constants) hangs each back on the line below it.
-  const visualLines: VisualLine[] = groupIntoReseatedLines(fragments, (glyph) => glyph.height, CELL_RESEAT)
+  const height = (glyph: Fragment): number => glyph.height;
+  const grouped = groupByBaseline(
+    fragments.filter((glyph) => glyph.text.length > 0),
+    SAME_LINE_PT,
+  );
+  const visualLines: VisualLine[] = reseatListMarkers(
+    reseatSuperscripts(grouped, height, CELL_RESEAT),
+    height,
+    CELL_MARKER_RESEAT,
+  )
+    .map((group) => [...group].sort((a, b) => a.x - b.x))
     .map((line) => visualLineOf(line, width))
     .filter((line) => line.text.length > 0);
   if (visualLines.length === 0) return [];

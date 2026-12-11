@@ -3,6 +3,7 @@
  *  spaces between them. NOT here: the glyph-level words of a table (`tables/render/pdf-rotated-words.ts`), where a run closes (`glyph-runs.ts`). */
 
 import { groupByBaseline } from "../layout/baseline-lines";
+import { SAME_LINE_PT } from "../layout/tolerances";
 import { separatorBefore } from "./pdf-lines";
 import type { PositionedItem } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
@@ -93,7 +94,7 @@ export function gatherRotatedLines(
   const copyOf = new Map<PdfTextRun, PdfTextRun>();
   const swallowed = new Set<PdfTextRun>();
   const lines = [...frameRunsByDirection(runs).values()].flatMap((items) =>
-    groupByBaseline(items).filter((line) => line.length >= 2),
+    groupByBaseline(items, SAME_LINE_PT).filter((line) => line.length >= 2),
   );
   for (const line of lines) {
     const copy = mergeLine(line);

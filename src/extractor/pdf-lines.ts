@@ -4,12 +4,32 @@
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef } from "doc-ir";
-import { groupIntoReseatedLines, SAME_LINE_TOLERANCE } from "../layout/baseline-lines";
+import { groupByBaseline } from "../layout/baseline-lines";
 import { findDominantSizeByCharacters } from "../layout/dominant-size";
-import { isRaisedCall } from "../superscript";
+import { SAME_LINE_PT } from "../layout/tolerances";
+import { reseatListMarkers } from "../lists";
+import { isRaisedCall, reseatSuperscripts } from "../superscript";
 import type { Line, PositionedItem, TextRun } from "./pdf-model";
 
-export { SAME_LINE_TOLERANCE };
+/** Two items of the page are on the same visual line when their baselines are less than this many points apart.
+ *
+ *  Written limit: a price set 1.2 pt under its line in a price list becomes a line of its own. No text is lost, and
+ *  one document is not enough to move the tolerance. */
+export const SAME_LINE_TOLERANCE = SAME_LINE_PT;
+
+/** The page's lines: items of empty text dropped, grouped by baseline, each raised smaller item reseated onto the line
+ *  below it (`superscript/`) and each lone list marker onto its item (`lists/`), with the page flow's rules; every line
+ *  sorted by x. */
+const reseatedPageLines = <T extends PositionedItem>(items: readonly T[]): T[][] => {
+  const sizeOf = (item: T): number => item.fontSize;
+  const grouped = groupByBaseline(
+    items.filter((item) => item.text.length > 0),
+    SAME_LINE_TOLERANCE,
+  );
+  return reseatListMarkers(reseatSuperscripts(grouped, sizeOf), sizeOf).map((group) =>
+    [...group].sort((a, b) => a.x - b.x),
+  );
+};
 
 /** See `Line.maxInnerGap`. The items are sorted by x coordinate — the order of the content stream says nothing about the
  *  layout. Also returns where the text resumes after that gap (`Line.valueStart`). */
@@ -108,16 +128,8 @@ export const groupItemsIntoLines = <T extends PositionedItem>(pageItems: readonl
   // baseline with horizontal text. Turned runs are grouped into lines AMONG THEMSELVES, by the same baseline rule (turned
   // axis labels stay one line, as `pdf-columns.test.ts` pins), and each of their lines is placed at its own height among
   // the horizontal ones, after the line it falls under.
-  const turned = groupIntoReseatedLines(
-    pageItems.filter((item) => item.isRotated === true),
-    (item) => item.fontSize,
-  );
-  const lines = liftDropCaps(
-    groupIntoReseatedLines(
-      pageItems.filter((item) => item.isRotated !== true),
-      (item) => item.fontSize,
-    ),
-  );
+  const turned = reseatedPageLines(pageItems.filter((item) => item.isRotated === true));
+  const lines = liftDropCaps(reseatedPageLines(pageItems.filter((item) => item.isRotated !== true)));
   for (const line of turned) {
     const y = line[0]!.y;
     const before = lines.findIndex((other) => other[0]!.y < y);

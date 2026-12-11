@@ -38,9 +38,9 @@ describe("visualLines — the same line rule as the page's paragraphs", () => {
 });
 
 describe("groupByBaseline — the boundary of the one rule", () => {
-  it("exactly SAME_LINE_TOLERANCE apart: two lines; just under: one", async () => {
-    const { groupByBaseline, SAME_LINE_TOLERANCE } = await import("../layout/baseline-lines");
-    expect(groupByBaseline([run("a", 0, 10), run("b", 20, 10 + SAME_LINE_TOLERANCE)])).toHaveLength(2);
-    expect(groupByBaseline([run("a", 0, 10), run("b", 20, 10 + SAME_LINE_TOLERANCE - 0.01)])).toHaveLength(1);
+  it("exactly the tolerance apart: two lines; just under: one", async () => {
+    const { groupByBaseline } = await import("../layout/baseline-lines");
+    expect(groupByBaseline([run("a", 0, 10), run("b", 20, 11)], 1)).toHaveLength(2);
+    expect(groupByBaseline([run("a", 0, 10), run("b", 20, 10.99)], 1)).toHaveLength(1);
   });
 });

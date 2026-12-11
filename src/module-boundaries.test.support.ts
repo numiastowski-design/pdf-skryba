@@ -220,6 +220,7 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "images/index.ts",
   "lib/sorted-window.ts",
   "lists/index.ts",
+  "superscript/index.ts",
 ];
 /** Tests outside the module that read a module file directly, each for a stated reason. */
 const TABLES_TEST_EXCEPTIONS: readonly string[] = [

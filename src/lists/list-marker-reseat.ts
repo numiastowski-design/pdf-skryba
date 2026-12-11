@@ -30,8 +30,16 @@ export interface MarkerReading {
  * Only a run that is ONLY a bullet character moves, onto the adjacent line whose leftmost item lies to the marker's
  * right and is not itself a marker. A line to its left, another marker, or text farther away: nothing moves.
  */
-const MARKER_MAX_BASELINE_EM = 0.3;
-const MARKER_MAX_GAP_EM = 4;
+/** The two thresholds of the reseating, passed by each family (11/12/2026: the cells carry their own copy,
+ *  `tables/rules.ts#CELL_MARKER_RESEAT`, so tuning the page's lists never moves a cell). */
+export interface MarkerReseatRules {
+  /** How far, in em of the marker's size, its baseline may stand from the host line's. */
+  maxBaselineEm: number;
+  /** How far, in em, the host line's text may start to the marker's right. */
+  maxGapEm: number;
+}
+/** The page flow's own values. */
+const PAGE_FLOW_MARKER_RESEAT: MarkerReseatRules = { maxBaselineEm: 0.3, maxGapEm: 4 };
 
 const isLoneMarker = (text: string | undefined): boolean =>
   text !== undefined && text.trim() !== "" && text.replace(BULLET, "") === "";
@@ -43,6 +51,7 @@ const findMarkerHost = <T extends MarkerReading>(
   groupIndex: number,
   marker: T,
   size: number,
+  rules: MarkerReseatRules,
 ): number | undefined => {
   for (const hostIndex of [groupIndex - 1, groupIndex + 1]) {
     const host = groups[hostIndex];
@@ -50,20 +59,24 @@ const findMarkerHost = <T extends MarkerReading>(
     const hostFirstItem = host.reduce((a, b) => (b.x < a.x ? b : a));
     if (isLoneMarker(hostFirstItem.text) || isBlankText(hostFirstItem.text)) continue;
     const gap = hostFirstItem.x - (marker.x + marker.width);
-    if (!(hostFirstItem.x > marker.x && gap <= MARKER_MAX_GAP_EM * size)) continue;
-    if (!(Math.abs(hostFirstItem.y - marker.y) <= MARKER_MAX_BASELINE_EM * size)) continue;
+    if (!(hostFirstItem.x > marker.x && gap <= rules.maxGapEm * size)) continue;
+    if (!(Math.abs(hostFirstItem.y - marker.y) <= rules.maxBaselineEm * size)) continue;
     return hostIndex;
   }
   return undefined;
 };
 
 /** Moves each lone list marker onto the adjacent line whose first item starts to its right at nearly its baseline. */
-export const reseatListMarkers = <T extends MarkerReading>(groups: T[][], sizeOf: (item: T) => number): T[][] => {
+export const reseatListMarkers = <T extends MarkerReading>(
+  groups: T[][],
+  sizeOf: (item: T) => number,
+  rules: MarkerReseatRules = PAGE_FLOW_MARKER_RESEAT,
+): T[][] => {
   const moves: Move<T>[] = [];
   for (const [groupIndex, group] of groups.entries()) {
     for (const item of group) {
       if (!isLoneMarker(item.text)) continue;
-      const hostIndex = findMarkerHost(groups, groupIndex, item, sizeOf(item));
+      const hostIndex = findMarkerHost(groups, groupIndex, item, sizeOf(item), rules);
       if (hostIndex !== undefined) moves.push({ from: groupIndex, to: hostIndex, item });
     }
   }

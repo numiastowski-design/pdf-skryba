@@ -14,5 +14,5 @@ export {
   type ListCandidate,
   type Marker,
 } from "./list";
-export { reseatListMarkers } from "./list-marker-reseat";
+export { reseatListMarkers, type MarkerReseatRules } from "./list-marker-reseat";
 export { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";

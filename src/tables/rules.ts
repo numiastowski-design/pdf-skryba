@@ -88,3 +88,7 @@ export const CELL_RESEAT = {
   subscriptMaxDropEm: SUBSCRIPT_MAX_DROP_EM,
   trailingGapEm: TRAILING_CALL_GAP_EM,
 } as const;
+
+/** The cells' reseating of a lone list marker onto its item (`lists/list-marker-reseat.ts#MarkerReseatRules`): copied,
+ *  values unchanged, from the page flow's on 11/12/2026 (the seal audit: the page's list rules moved the cells). */
+export const CELL_MARKER_RESEAT = { maxBaselineEm: 0.3, maxGapEm: 4 } as const;

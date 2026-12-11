@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { groupIntoReseatedLines } from "./baseline-lines";
+import { groupByBaseline } from "../layout/baseline-lines";
+import { reseatListMarkers } from "./list-marker-reseat";
 
 interface Run {
   text: string;
@@ -18,7 +19,12 @@ const run = (text: string, x: number, y: number, size: number, width = size * 0.
   size,
 });
 const linesOf = (runs: Run[]): string[] =>
-  groupIntoReseatedLines(runs, (r) => r.size).map((line) => line.map((r) => r.text).join("|"));
+  reseatListMarkers(groupByBaseline(runs, 1), (r: Run) => r.size).map((line) =>
+    [...line]
+      .sort((a, b) => a.x - b.x)
+      .map((r) => r.text)
+      .join("|"),
+  );
 
 describe("a lone list marker joins the text that starts to its right", () => {
   it("joins when its baseline is 2 pt lower (fixture 50: 12 pt marker, 10 pt text)", () => {

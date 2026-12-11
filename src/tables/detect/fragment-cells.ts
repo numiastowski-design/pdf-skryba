@@ -16,7 +16,10 @@ export function groupFragmentsIntoVisualLines(fragments: readonly Fragment[]): F
   // fragments of one line, and must give the same verdict on two pages laid out alike whatever the producer's order.
   // The grouping sorts strictly, groups, then sorts inside; a single comparator with a tolerance would not be
   // transitive.
-  return groupByBaseline(fragments.filter((fragment) => fragment.text.length > 0));
+  return groupByBaseline(
+    fragments.filter((fragment) => fragment.text.length > 0),
+    SAME_LINE_PT,
+  );
 }
 
 /** A fragment edge within this many PDF points of a boundary is « at » it, not « across » it, in the ambiguity check:
