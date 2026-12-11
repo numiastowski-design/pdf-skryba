@@ -122,8 +122,21 @@ export interface TextCentre {
 /** A fill's edge this close to a table line lies on it. Starting value to calibrate: the shaded header cell of
  *  dgf-0ae56b31d68a p4 lies 0.5 pt inside its lines. */
 const ON_LINE_PT = 1;
-const onLine = (value: number, lines: readonly number[]): boolean =>
-  lines.some((line) => Math.abs(line - value) <= ON_LINE_PT);
+/** Whether a line stands within `ON_LINE_PT` of the value. The detector sorts its lines (columns rising, rows falling,
+ *  `layout/geometry.ts`): a binary search in either order, so a page's fills each cost the logarithm of its lines. */
+function onLine(value: number, lines: readonly number[]): boolean {
+  const rising = lines.length < 2 || lines[0]! <= lines.at(-1)!;
+  let low = 0;
+  let high = lines.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const line = lines[middle]!;
+    if (Math.abs(line - value) <= ON_LINE_PT) return true;
+    if (line < value === rising) low = middle + 1;
+    else high = middle - 1;
+  }
+  return false;
+}
 /** The thickness at most of a RULE drawn as a filled rectangle: the table detector's own bound
  *  (`tables/detect/vector-grid.ts#MAX_SEPARATOR_THICKNESS`, rules 0.1 to 0.5 pt, fills 6.5 pt and more), copied. */
 const RULE_THICKNESS_PT = 2;
