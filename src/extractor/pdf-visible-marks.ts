@@ -1,8 +1,9 @@
 /** WHAT THE EYE SEES PAINTED on a page: one box per visible mark (a fill, one side of a stroke, an image), cut to the
  *  clip in force, in default user space. The page columns read them (`columns/page-columns.ts`): a column is a white
  *  that nothing visible crosses.
- *  Decides: which painting is visible (not white, not at opacity 0, inside its clip) and which box it shows. What is the
- *  paper is the caller's (`paperArea`, from `columns/rules.ts#paperAreaOf`, seal of the decoder stage of
+ *  Decides: which painting is visible (not white, not at opacity 0, inside its clip) and which box it shows; how many
+ *  marks a page and a document keep at most (`marksLeft`, `keepsPageMarks`), caps against hostile input. What is the
+ *  paper is the caller's (`paperArea`, from `columns/column-discriminant.ts#paperAreaOf`, seal of the decoder stage of
  *  11/12/2026): a layout judgement this file receives. A stroke shows its sides, never the area it encloses.
  *  NOT here: the walk over the operators, the graphics state and the layers (`tables/detect/pdf-table-detector.ts#walkPage`, the one
  *  walker of a page, which calls these functions); what the boxes mean (`columns/page-columns.ts`).
@@ -57,7 +58,7 @@ export const MAX_VISIBLE_MARKS = 20_000;
 
 /** The marks a page walk collects. `marks` is undefined when not collected or past the cap (`overflow`). */
 export interface MarkCollector {
-  /** Above this area a fill or a shading is the paper, no mark: the walker's (`columns/rules.ts#paperAreaOf`). */
+  /** Above this area a fill or a shading is the paper, no mark: the walker's (`columns/column-discriminant.ts#paperAreaOf`). */
   paperArea: number;
   visible: VisibleMark[] | undefined;
   visibleOverflow: boolean;
@@ -71,7 +72,7 @@ const pointsOf = (mark: VisibleMark): number => {
 };
 
 /** What a page's marks weigh in memory: one per mark, plus one per fill point. The document's bound is on this weight
- *  (`tables/detect/pdf-table-detector.ts#MAX_DOCUMENT_VISIBLE_WEIGHT`). */
+ *  (`MAX_DOCUMENT_VISIBLE_WEIGHT`, `keepsPageMarks`, below). */
 export function markWeight(marks: readonly VisibleMark[]): number {
   let weight = marks.length;
   for (const mark of marks) weight += pointsOf(mark);

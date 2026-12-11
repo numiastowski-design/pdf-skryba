@@ -6,9 +6,10 @@ import {
   detectColumnGutter,
   hasRepeatedSecondRhythm,
   looksLikeTextColumns,
+  once,
+  paperAreaOf,
   readProseColumns,
 } from "./column-discriminant";
-import { paperAreaOf } from "./rules";
 import type { Fragment } from "doc-ir/internal";
 
 const frag = (text: string, x: number, y: number, width: number): Fragment => ({ text, x, y, width, height: 10 });
@@ -24,16 +25,22 @@ describe("readProseColumns — the three stages, read once", () => {
   ])("gives what the three rules give on %s", (_, lines) => {
     const reading = readProseColumns(lines);
     const gutter = detectColumnGutter(lines);
-    expect(reading.gutter()).toEqual(gutter);
     expect(reading.secondRhythm()).toBe(hasRepeatedSecondRhythm(lines));
     const expected =
       gutter && !hasRepeatedSecondRhythm(lines) && looksLikeTextColumns(lines, gutter.cut) ? gutter.cut : undefined;
     expect(reading.proseCut()).toBe(expected);
   });
 
-  it("measures each stage once: a second call gives the same answer, not a new one", () => {
-    const reading = readProseColumns(twoColumns("left text"));
-    expect(reading.gutter()).toBe(reading.gutter());
+  it("measures each stage once, a false or absent answer included (counted, not compared)", () => {
+    for (const answer of [false, undefined, 12]) {
+      let measured = 0;
+      const stage = once(() => (measured++, answer));
+      stage();
+      stage();
+      // Failure value: 2, the stage measured again because its answer is falsy.
+      expect(measured).toBe(1);
+      expect(stage()).toBe(answer);
+    }
   });
 });
 

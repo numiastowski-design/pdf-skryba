@@ -6,7 +6,7 @@
 import type { Fragment } from "doc-ir/internal";
 import { findMode } from "../util";
 import { findDominantTextSize } from "../layout";
-import { SIZE_STEP_PT } from "./rules";
+import { PAPER_SHARE, SIZE_STEP_PT } from "./rules";
 
 // Four stages. Stage 0 is `buildGridFromVectorLines` (`tables/detect/vector-grid.ts`), which decides alone when the document
 // draws its grid; the other three live here, on geometry only.
@@ -285,29 +285,32 @@ export function looksLikeTextColumns(fragmentsByLine: readonly Fragment[][], cut
   return true;
 }
 
-/** A page's lines read as prose columns or not, each stage measured at most once (11/12/2026: the table detector is
- *  handed this reading, never the rules, `tables/detect/page-signal-rules.ts#ProseColumnReading`). */
+/** The shape the table detector declares and documents (`tables/detect/page-signal-rules.ts#ProseColumnReading`);
+ *  the page assembly checks this one against it (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`). */
 export interface ProseColumnReading {
-  /** Stage 1: the abscissa where the page cuts into two bands, if it does. */
-  gutter(): { cut: number } | undefined;
-  /** Stage 2: a repeated second line-spacing rhythm, positive proof of a table. */
   secondRhythm(): boolean;
-  /** Stage 3: the cut of a page read as two columns of prose — a gutter, no table rhythm, prose in both bands. The
-   *  rhythm is measured only once a gutter exists. */
   proseCut(): number | undefined;
 }
 
-const once = <T>(measure: () => T): (() => T) => {
+/** A measure taken at most once, a falsy answer included. */
+export const once = <T>(measure: () => T): (() => T) => {
   let measured: { value: T } | undefined;
   return () => (measured ??= { value: measure() }).value;
 };
 
+/** A page's lines read as prose columns or not (11/12/2026: the table detector is handed this reading, never the
+ *  rules): the gutter (stage 1), the table rhythm (stage 2), and the prose cut (stage 3), the rhythm measured for the
+ *  cut only once a gutter exists. */
 export function readProseColumns(fragmentsByLine: readonly Fragment[][]): ProseColumnReading {
-  const gutter = once(() => detectColumnGutter(fragmentsByLine));
   const secondRhythm = once(() => hasRepeatedSecondRhythm(fragmentsByLine));
   const proseCut = once(() => {
-    const found = gutter();
-    return found && !secondRhythm() && looksLikeTextColumns(fragmentsByLine, found.cut) ? found.cut : undefined;
+    const gutter = detectColumnGutter(fragmentsByLine);
+    return gutter && !secondRhythm() && looksLikeTextColumns(fragmentsByLine, gutter.cut) ? gutter.cut : undefined;
   });
-  return { gutter, secondRhythm, proseCut };
+  return { secondRhythm, proseCut };
 }
+
+/** The paper of a page of these sides, as an area (`./rules.ts#PAPER_SHARE`): above it a fill is the page background.
+ *  Handed to the table detector's page walk through the page assembly (11/12/2026: an area, not the share). */
+export const paperAreaOf = (pageWidth: number, pageHeight: number): number =>
+  PAPER_SHARE * Math.abs(pageWidth * pageHeight);

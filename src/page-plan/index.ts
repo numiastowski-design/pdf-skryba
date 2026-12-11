@@ -3,7 +3,8 @@
  *  (`./pdf-image-anchors.ts`), with the captions of its images (`./pdf-captions.ts`), the lines beside a picture
  *  (`./pdf-aside-figures.ts`) and the lines a drawn frame holds (`./pdf-framed-blocks.ts`). NOT here: the band reading (`reading/`), where an image stands among the lines
  *  (`images/`), the column lines (`columns/`). No `rules.ts`: each threshold stays beside its code;
- *  the defaults of its two options (band layout, framed blocks) are applied here, never handed out (11/12/2026). Held by `../module-boundaries.test.ts`.
+ *  the defaults of its two options (band layout, framed blocks) are applied inside it (`./pdf-image-anchors.ts`),
+ *  never handed out (11/12/2026). Held by `../module-boundaries.test.ts`.
  *  Called by: `extractor/pdf.ts`, `extractor/pdf-page-stages.ts`. */
 export { createPagePlanReader, type PagePlan, type PagePlanReader } from "./pdf-page-plan";
 export { readPageWithImages, type BandLayout } from "./pdf-image-anchors";
