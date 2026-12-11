@@ -15,7 +15,7 @@ import type { GlyphFragment } from "./glyph-positions";
 import { bandedSplit } from "../reading";
 import { createImageRegion, placeImages } from "../images";
 import { groupItemsIntoLines } from "../lines";
-import type { ImageCandidate, Line, PositionedItem } from "./pdf-model";
+import type { ImageCandidate, Line, PositionedItem } from "../model/pdf-model";
 import { paragraphsFromSegment } from "../paragraphs";
 import { interleaveRegions } from "../images";
 import { segmentsInDeclaredOrder } from "../reading";

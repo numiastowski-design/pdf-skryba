@@ -4,3 +4,5 @@
  *  beside its code. Held by `../module-boundaries.test.ts`. Called by: `extractor/pdf.ts`,
  *  `tables/render/pdf-table-render.ts`. */
 export { buildPageLinkTie, fillBetween } from "./pdf-links";
+// The published schemes: the IR reads the same rule (`lib/pdf-first-party.ts` hands it out).
+export { PUBLISHED_LINK_SCHEME_PATTERN } from "./link-schemes";

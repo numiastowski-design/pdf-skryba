@@ -53,8 +53,8 @@
  *  PURE: no I/O, no clock, no randomness.
  *  Called by: the row zones (`rows/pdf-row-zones.ts`), through `../index.ts`. */
 
-import { computeMaximum, computeMinimum } from "../../lib/extent";
-import { firstIndexAtLeast } from "../../lib/sorted-window";
+import { computeMaximum, computeMinimum } from "../../util/extent";
+import { firstIndexAtLeast } from "../../util/sorted-window";
 import { MIN_WIDTH_EM } from "./rules";
 import type { PlacedText as ColumnText } from "./coordinate-text";
 

@@ -4,9 +4,10 @@
  *  paragraphs). */
 
 import { cutAt } from "../columns";
-import { computeMaximum, computeMinimum } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../util/extent";
 import { findMode } from "../layout/mode";
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
+import type { DeclaredZone, ReadSegment } from "../model/zones";
 import { groupItemsIntoLines } from "../lines";
 import { wordHeads } from "./pdf-word-pieces";
 import { SAME_LINE_PT } from "./rules";
@@ -360,19 +361,6 @@ export const readingSegments = <T extends PositionedItem>(
   bound?: number,
 ): T[][][] => readingBands(pageItems, cuts, bound).map((segment) => segment.lines);
 
-/** A reading segment, and whether it is a column of the page or full-width text above or below the columns. The
- *  distinction does not change the order: it lets the caller emit a `columns` block rather than a run of paragraphs. */
-export interface ReadSegment<T> {
-  lines: T[][];
-  isColumn: boolean;
-  /** Full-width lines of a band that open the columns right after them (the article's title and kicker over its
-   *  columns, `readingTree`): published as the first row of their table, across all its cells. */
-  capsColumns?: true;
-  /** A block set beside the columns that follow or precede it (a sidebar left of an article, `readingTree`): published
-   *  as a cell of their table on that side, down all its rows. */
-  besideColumns?: "left" | "right";
-}
-
 /** The page read in bands on its cuts, top to bottom and left to right (see `readBands`). */
 export const readingBands = <T extends PositionedItem>(
   pageItems: readonly T[],
@@ -451,40 +439,6 @@ const readBands = <T extends PositionedItem>(
   );
 };
 
-/** How the rows of a table without rules are published (`rows/pdf-row-forms.ts`): paragraphs in order, or layouts. */
-export type RowForm = "paragraphs" | "layouts";
-
-/** A column zone the page columns declared (`columns/page-columns.ts`): its height, and the column lines across it. */
-export interface DeclaredZone {
-  top: number;
-  bottom: number;
-  cuts: readonly number[];
-  /** Per cut, its pieces top to bottom when it steps (`columns/pdf-zone-tree.ts`); absent: every cut is straight. */
-  steps?: readonly (readonly CutStep[] | undefined)[];
-  /** Per band, the zones inside it (`columns/pdf-zone-tree.ts`); absent: no band holds zones. */
-  inner?: readonly (readonly DeclaredZone[] | undefined)[];
-  /** The zone is one row of a zone of rows (`rows/pdf-row-zones.ts`): the group its rows share. */
-  rows?: number;
-  /** How the rows of a table without rules are published (`rows/pdf-row-forms.ts`); absent: as a table. */
-  form?: RowForm;
-}
-
-/** A row of a zone of rows: its group, the columns of the zone, and the column each of its bands stands in. */
-export interface RowPlace {
-  group: number;
-  width: number;
-  columns: readonly number[];
-  /** The form of the zone's rows (`DeclaredZone.form`); absent: a table. */
-  form?: RowForm;
-}
-
-/** One piece of a cut that steps. */
-export interface CutStep {
-  x: number;
-  top: number;
-  bottom: number;
-}
-
 /**
  * THE PAGE READ ON DECLARED ZONES (04/12/2026). The page columns say where each column zone starts and ends; here no zone
  * is guessed (`longestRun` is not called). A line whose baseline lies in a zone is split by the centre of its fragments
@@ -556,7 +510,7 @@ const linesOf = <T extends PositionedItem>(items: readonly T[]): T[][] =>
   groupItemsIntoLines(items)
     .map((line) => sideWithoutBlankEnds(line, () => true))
     .filter((line) => line.length > 0)
-    // Each line's highest baseline once, never spread in the comparator (`../lib/extent.ts`; review of 06/12/2026).
+    // Each line's highest baseline once, never spread in the comparator (`../util/extent.ts`; review of 06/12/2026).
     .map((line) => ({ line, top: computeMaximum(line, (item) => item.y) }))
     .sort((a, b) => b.top - a.top)
     .map(({ line }) => line);

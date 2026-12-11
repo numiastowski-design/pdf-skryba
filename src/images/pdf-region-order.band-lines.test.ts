@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
-import type { PageRegion } from "../extractor/pdf-model";
+import type { PageRegion } from "../model/pdf-model";
 import { interleaveRegions } from "./pdf-region-order";
 
 const image = (id: string): IRBlock => ({ kind: "image", ref: { sha256: id, mimeType: "image/png" } });

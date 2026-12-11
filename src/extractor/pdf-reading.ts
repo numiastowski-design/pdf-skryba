@@ -11,12 +11,12 @@ import type { DocumentNotice, IRBlock, IRDoc } from "doc-ir";
 import type { RawImage } from "doc-ir/internal";
 
 import type { PdfTableDetection } from "../layout/geometry";
-import type { ExtractOptions } from "../lib/reader-options";
+import type { ExtractOptions } from "../model/reader-options";
 // The PDF shape, not the union of the three: naming the union would pull the declared formats' types into the
 // published PDF package.
-import type { PdfConservationSource } from "../pipeline/pdf-conservation-source";
+import type { PdfConservationSource } from "../model/pdf-conservation-source";
 import { extractPdf as extractPages, pdfImageUnreadNotices, pdfPartUnreadNotices, pdfTextUnreadNotices } from "./pdf";
-import type { PdfDocumentFacts } from "./pdf-facts";
+import type { PdfDocumentFacts } from "../model/pdf-facts";
 import { pdfPageTabs } from "./pdf-page-tabs";
 
 /** The pages of a PDF as read, before any composition. */

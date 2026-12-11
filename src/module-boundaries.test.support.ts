@@ -45,8 +45,10 @@ export interface ModuleBoundary {
   readonly typeOnlyDoors?: readonly string[];
 }
 
-/** The one file a module may hand a rule to (`ModuleBoundary.publishedRules`). */
-const FIRST_PARTY_ENTRY = "lib/pdf-first-party-reader.ts";
+/** The files a module may hand a rule to (`ModuleBoundary.publishedRules`): the package's two first-party entries, the
+ *  reader's (`./first-party/reader`) and the reader-free one (`./first-party`, which holds no logic and re-exports the
+ *  published link schemes since the links own them, 11/12/2026). */
+const FIRST_PARTY_ENTRIES: ReadonlySet<string> = new Set(["lib/pdf-first-party-reader.ts", "lib/pdf-first-party.ts"]);
 
 /** What breaks a module's boundary in the given files: one line per offending import. `read`: a file's text, for the
  *  guard's own tests; by default the file on disk. */
@@ -99,7 +101,7 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
             (imported) =>
               RULE_NAME.test(imported) &&
               !(boundary.givenConstants ?? []).includes(imported) &&
-              !(file === FIRST_PARTY_ENTRY && (boundary.publishedRules ?? []).includes(imported)),
+              !(FIRST_PARTY_ENTRIES.has(file) && (boundary.publishedRules ?? []).includes(imported)),
           ))
             violations.push(`${file}: takes the rule ${name} from ${entry}; a module's rules are its own`);
         continue;
@@ -219,7 +221,7 @@ export function unusedDoors(boundary: ModuleBoundary, files: readonly string[], 
   const takenOut = new Set(outside.filter((found) => found.target === entry).flatMap((found) => found.names));
   const published = new Set(
     files
-      .filter((path) => fromSource(path) === FIRST_PARTY_ENTRY)
+      .filter((path) => FIRST_PARTY_ENTRIES.has(fromSource(path)))
       .flatMap((path) => parse(path).imports)
       .filter((found) => found.target === entry)
       .flatMap((found) => found.names),
@@ -270,7 +272,7 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "extractor/glyph-positions.ts",
   "extractor/glyph-runs.ts",
   "links/index.ts",
-  "extractor/pdf-model.ts",
+  "model/pdf-model.ts",
   "extractor/pdf-source.ts",
   "extractor/text-writing-direction.ts",
   // 11/12/2026, the detector moved in (`detect/pdf-table-detector.ts`): its page walk reads the decoded operators and
@@ -279,7 +281,6 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   // the work counter's type (`extraction-cost.ts`). Decoding, not table rules: each stays where the reader decodes.
   "extractor/extraction-cost.ts",
   "extractor/pdf-form-window.ts",
-  "extractor/pdf-image-window.ts",
   "extractor/pdf-ops.ts",
   "extractor/pdf-visible-marks.ts",
   "layout/baseline-lines.ts",
@@ -287,9 +288,9 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "layout/dominant-size.ts",
   "layout/first-word-width.ts",
   "layout/text-size.ts",
-  "lib/extent.ts",
+  "util/extent.ts",
   "images/index.ts",
-  "lib/sorted-window.ts",
+  "util/sorted-window.ts",
   "lists/index.ts",
   "superscript/index.ts",
 ];
@@ -339,9 +340,9 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "extractor/pdf-source.ts",
       "layout/mode.ts",
       "layout/text-size.ts",
-      "lib/extent.ts",
-      "reading/index.ts",
-      "tables/index.ts",
+      "util/extent.ts",
+      "model/zones.ts",
+      "extractor/pdf-visible-marks.ts",
     ],
     packages: ["doc-ir/internal"],
     testExceptions: [],
@@ -350,7 +351,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     // And the prose-column verdict, an object of the columns' functions (no value in it), handed to the table detector
     // through the same assembly (counter-review of 11/12/2026: an entry hands out functions, types and declared doors).
     givenConstants: ["PAPER_SHARE", "proseColumnRules"],
-    typeOnlyDoors: ["reading/index.ts", "tables/index.ts"],
+    typeOnlyDoors: ["extractor/pdf-visible-marks.ts", "model/zones.ts"],
   },
   {
     // 10/12/2026. The lists and the headings are reached through their entries. The side blocks moved in on 11/12/2026
@@ -360,16 +361,16 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     sharedLowLevel: [
       "extractor/glyph-positions.ts",
       "lines/index.ts",
-      "extractor/pdf-model.ts",
+      "model/pdf-model.ts",
       "cut-words/index.ts",
       "layout/first-word-width.ts",
       "layout/grid-band.ts",
       "headings/index.ts",
       "layout/mode.ts",
       "lists/index.ts",
-      "lib/extent.ts",
+      "util/extent.ts",
       // 11/12/2026 (global review): the bounded window the first-word reader takes its line from, a search with no rule.
-      "lib/sorted-window.ts",
+      "util/sorted-window.ts",
     ],
     packages: ["doc-ir"],
     testExceptions: [],
@@ -379,12 +380,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
   {
     // 10/12/2026.
     folder: "lists",
-    sharedLowLevel: [
-      "extractor/pdf-model.ts",
-      "extractor/pdf-visible-marks.ts",
-      "layout/line-moves.ts",
-      "lib/extent.ts",
-    ],
+    sharedLowLevel: ["model/pdf-model.ts", "extractor/pdf-visible-marks.ts", "layout/line-moves.ts", "util/extent.ts"],
     packages: [],
     testExceptions: [],
   },
@@ -392,7 +388,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     // 10/12/2026. The document's heading classes moved in on 11/12/2026 (`headings/document-headings.ts`, from
     // `extractor/pdf-document-scale.ts`): they leave the grid bands out of the size distribution.
     folder: "headings",
-    sharedLowLevel: ["extractor/pdf-model.ts", "extractor/pdf-source.ts", "layout/grid-band.ts", "layout/mode.ts"],
+    sharedLowLevel: ["model/pdf-model.ts", "extractor/pdf-source.ts", "layout/grid-band.ts", "layout/mode.ts"],
     packages: [],
     testExceptions: [],
     publishedRules: ["DEFAULT_HEADING_SIZE_RATIO"],
@@ -413,12 +409,13 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     // read by the bands alone): one door fewer.
     folder: "reading",
     sharedLowLevel: [
+      "model/zones.ts",
       "columns/index.ts",
       "lines/index.ts",
-      "extractor/pdf-model.ts",
+      "model/pdf-model.ts",
       "extractor/pdf-source.ts",
       "layout/mode.ts",
-      "lib/extent.ts",
+      "util/extent.ts",
     ],
     packages: [],
     testExceptions: [],
@@ -428,16 +425,16 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     // reseatings of the superscripts and the lists, with the page flow's rules.
     folder: "lines",
     sharedLowLevel: [
-      "extractor/pdf-model.ts",
+      "model/pdf-model.ts",
       "extractor/pdf-source.ts",
       "extractor/text-writing-direction.ts",
       "layout/baseline-lines.ts",
       "layout/dominant-size.ts",
-      "lib/extent.ts",
+      "util/extent.ts",
       "lists/index.ts",
       "superscript/index.ts",
     ],
-    typeOnlyDoors: ["extractor/pdf-model.ts", "extractor/pdf-source.ts"],
+    typeOnlyDoors: ["model/pdf-model.ts", "extractor/pdf-source.ts"],
     packages: ["doc-ir"],
     testExceptions: [],
     // The page flow's run rules, read by the page assembly (`extractor/pdf-read.ts`) to hand them to the decoder, which imports no module (seal of
@@ -453,11 +450,11 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "extractor/pdf-source.ts",
       "extractor/pdf-visible-marks.ts",
       "images/index.ts",
-      "lib/extent.ts",
-      "reading/index.ts",
+      "util/extent.ts",
+      "model/zones.ts",
       "tables/index.ts",
     ],
-    typeOnlyDoors: ["extractor/pdf-source.ts", "extractor/pdf-visible-marks.ts"],
+    typeOnlyDoors: ["extractor/pdf-source.ts", "extractor/pdf-visible-marks.ts", "model/zones.ts"],
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],
   },
@@ -469,12 +466,13 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     sharedLowLevel: [
       "columns/index.ts",
       "lines/index.ts",
-      "extractor/pdf-model.ts",
+      "model/pdf-model.ts",
       "extractor/pdf-source.ts",
       "images/index.ts",
-      "lib/extent.ts",
+      "util/extent.ts",
       "paragraphs/index.ts",
       "reading/index.ts",
+      "model/zones.ts",
       "rows/index.ts",
     ],
     packages: ["doc-ir", "doc-ir/internal"],
@@ -488,22 +486,21 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     folder: "links",
     sharedLowLevel: [
       "extractor/glyph-positions.ts",
-      "extractor/glyph-window.ts",
-      "extractor/pdf-model.ts",
+      "layout/glyph-window.ts",
+      "model/pdf-model.ts",
       "extractor/pdf-source.ts",
-      "lib/link-schemes.ts",
     ],
-    typeOnlyDoors: ["extractor/glyph-positions.ts", "extractor/pdf-model.ts", "extractor/pdf-source.ts"],
+    typeOnlyDoors: ["extractor/glyph-positions.ts", "model/pdf-model.ts", "extractor/pdf-source.ts"],
     packages: [],
     testExceptions: [],
-    sharedConstants: ["PUBLISHED_LINK_SCHEME_PATTERN"],
+    publishedRules: ["PUBLISHED_LINK_SCHEME_PATTERN"],
   },
   {
     // 11/12/2026: the letter-spaced runs, moved from `extractor/` (`pdf-letter-spacing.ts`). They pick the glyphs of a
-    // run with the selection the links use too (`extractor/glyph-window.ts`, naming their own window), and read the
+    // run with the selection the links use too (`layout/glyph-window.ts`, naming their own window), and read the
     // glyphs and runs for their types only.
     folder: "letter-spacing",
-    sharedLowLevel: ["extractor/glyph-positions.ts", "extractor/glyph-window.ts", "extractor/pdf-source.ts"],
+    sharedLowLevel: ["extractor/glyph-positions.ts", "layout/glyph-window.ts", "extractor/pdf-source.ts"],
     typeOnlyDoors: ["extractor/glyph-positions.ts", "extractor/pdf-source.ts"],
     packages: ["doc-ir/internal"],
     testExceptions: [],
@@ -524,8 +521,8 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "extractor/pdf-source.ts",
       "extractor/pdf-visible-marks.ts",
       "layout/geometry.ts",
-      "lib/extent.ts",
-      "lib/sorted-window.ts",
+      "util/extent.ts",
+      "util/sorted-window.ts",
     ],
     typeOnlyDoors: ["extractor/pdf-source.ts", "extractor/pdf-visible-marks.ts", "layout/geometry.ts"],
     packages: [],
@@ -535,8 +532,8 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     // 11/12/2026: the page read on its 5 mm grid, moved from `extractor/` (`pdf-grid-page.ts`, `pdf-grid-rows.ts`). It
     // groups the lines, reads a list marker, and reads the items for their type only.
     folder: "grid-page",
-    sharedLowLevel: ["extractor/pdf-model.ts", "lib/extent.ts", "lines/index.ts", "lists/index.ts"],
-    typeOnlyDoors: ["extractor/pdf-model.ts"],
+    sharedLowLevel: ["model/pdf-model.ts", "util/extent.ts", "lines/index.ts", "lists/index.ts"],
+    typeOnlyDoors: ["model/pdf-model.ts"],
     packages: ["doc-ir"],
     testExceptions: [],
   },
@@ -545,18 +542,23 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     folder: "images",
     sharedLowLevel: [
       "columns/index.ts",
-      "extractor/pdf-model.ts",
+      "model/pdf-model.ts",
       "extractor/pdf-source.ts",
       "layout/baseline-lines.ts",
       "layout/grid-band.ts",
-      "lib/extent.ts",
-      "reading/index.ts",
+      "util/extent.ts",
+      "model/zones.ts",
+      "extractor/pdf-images.ts",
+      "extractor/pdf-objects/bounds.ts",
     ],
     packages: ["doc-ir"],
     testExceptions: [],
     // Given out: the scan page and the inline-or-block verdicts, read by the page assembly
     // (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`) to hand them to the table detector's page walk (seal review of
     // 11/12/2026).
+    // The inline-image encode window moved in on 11/12/2026 (`pdf-image-window.ts`): it reads the decoder's document byte
+    // cap to bound what it encodes. A cost bound of the decoder, not an image rule.
+    sharedConstants: ["MAX_DOCUMENT_BYTES"],
     givenConstants: ["FULL_PAGE_IMAGE_COVERAGE", "INLINE_IMAGE_MAX_HEIGHT_RATIO"],
   },
 ];

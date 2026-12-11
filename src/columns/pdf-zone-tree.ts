@@ -8,7 +8,7 @@
  *  Decides: the steps, the holding lines, the zones. NOT here: the lines (`columns/page-columns.ts`), the reading.
  *  PURE: no I/O, no clock, no randomness. */
 
-import type { CutStep, DeclaredZone } from "../reading";
+import type { CutStep, DeclaredZone } from "../model/zones";
 import type { ColumnLine } from "./page-columns";
 
 /** Starting values to calibrate, seen on the newspaper p1:

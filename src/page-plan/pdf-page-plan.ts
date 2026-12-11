@@ -12,12 +12,13 @@
  *  `tables/detect/pdf-table-detector.ts`), the band reading itself (`reading/pdf-bands.ts`), the declared-order rewrite
  *  (`reading/pdf-reading-order.ts`), nor who carves the slices (`images/pdf-region-order.ts`). */
 
-import { computeMaximum, computeMinimum } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../util/extent";
 
-import { readingBands, readingSegments, readingZones, type DeclaredZone, type ReadSegment } from "../reading";
+import { readingBands, readingSegments, readingZones } from "../reading";
+import type { DeclaredZone, ReadSegment } from "../model/zones";
 import type { ColumnCut } from "../columns";
 import { inkOfLine, isCapSizeOver, isDropCap, isOverhungBy, type LineInk } from "../lines";
-import type { ImageCandidate } from "../extractor/pdf-model";
+import type { ImageCandidate } from "../model/pdf-model";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "../extractor/pdf-source";
 

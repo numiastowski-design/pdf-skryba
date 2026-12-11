@@ -13,16 +13,16 @@
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
-import { computeMaximum, computeMinimum } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../util/extent";
 import { findAsideFigures } from "./pdf-aside-figures";
 import { findCaptions, mergeCaption } from "./pdf-captions";
 import { buildContentsRows } from "../rows";
 import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "../images";
-import type { ReadSegment } from "../reading";
+import type { ReadSegment } from "../model/zones";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
 import type { ContainerBox } from "../paragraphs";
 import { groupItemsIntoLines } from "../lines";
-import type { ImageAnchor, PageRegion } from "../extractor/pdf-model";
+import type { ImageAnchor, PageRegion } from "../model/pdf-model";
 import type { PagePlanReader } from "./pdf-page-plan";
 import { chunksBreakDeclaredOrder, computeLineRanks, interleaveImages, measureExtent, readTaggedPage } from "../images";
 import { groupIntoRows, mergeRowTables, rowPlaceOf } from "../rows";

@@ -5,10 +5,10 @@
  *  In the page plan since 11/12/2026 (moved from `extractor/`): its one caller is `./pdf-image-anchors.ts`, and what a
  *  picture and the lines beside it become is the page's assembly, which this module owns. */
 
-import { computeMaximum, computeMinimum } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../util/extent";
 import type { IRBlock } from "doc-ir";
 
-import type { ImageAnchor, PageRegion } from "../extractor/pdf-model";
+import type { ImageAnchor, PageRegion } from "../model/pdf-model";
 import { groupVisualLines } from "../images";
 import type { PdfTextRun } from "../extractor/pdf-source";
 

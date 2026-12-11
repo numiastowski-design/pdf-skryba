@@ -31,7 +31,7 @@
  * Pure: no PDF, no IR. Drawn by `./figure-svg.ts`.
  */
 
-import { itemsBetween } from "../lib/sorted-window";
+import { itemsBetween } from "../util/sorted-window";
 import { chartInkOver, closedFrames, type CellGrid } from "./figure-frames";
 
 /** A text run as the figures read it. */

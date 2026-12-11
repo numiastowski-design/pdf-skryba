@@ -36,13 +36,13 @@ import { createExtractionCost, count, type ExtractionCost } from "./extraction-c
 import { openEmbeddedImages, type EmbeddedImageReader } from "./pdf-embedded-images";
 import { positionKey } from "../layout/geometry";
 
-import type { PdfExtractResult, PdfLinkSpan, PositionedItem, TextSourceRun } from "./pdf-model";
+import type { PdfExtractResult, PdfLinkSpan, PositionedItem, TextSourceRun } from "../model/pdf-model";
 import { openPdfSource, createGlyphReader, readPageSignals } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
 import { scaleOfPage } from "../headings";
 import { createImageStore, type ImageStore } from "./pdf-image-store";
-import { createEncodeBudget, type EncodeBudget } from "./pdf-image-window";
+import { createEncodeBudget, type EncodeBudget } from "../images";
 import { linesFromItems } from "../lines";
 import { gatherRotatedLines } from "../lines";
 import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../cut-words";
@@ -62,7 +62,7 @@ import {
 import { pageMarkers } from "./pdf-page-markers";
 import { findPageFigures } from "./pdf-page-figures";
 import { createPagePlanReader, type PagePlan } from "../page-plan";
-import type { DeclaredZone } from "../reading";
+import type { DeclaredZone } from "../model/zones";
 import { pageColumnCut, type ColumnCut } from "../columns";
 import { drawnBulletCandidates, drawnBulletReader } from "../lists";
 import { documentZones } from "../rows";
@@ -70,7 +70,7 @@ import { layoutPage, type PageLayout } from "./pdf-page-stages";
 
 /** The PDF path is read from `./pdf`: tests and neighbours already import these
  *  names from it, and each now lives in the file of the stage that decides it. */
-export type { ImageAnchor, ImageCandidate, Line, PageRegion, PdfExtractResult, TextRun } from "./pdf-model";
+export type { ImageAnchor, ImageCandidate, Line, PageRegion, PdfExtractResult, TextRun } from "../model/pdf-model";
 export { isCentredPair, isDeliberateBreak, hangsFromMarker, startsNewItem } from "../paragraphs";
 export { readPageWithImages } from "../page-plan";
 export { interleaveImages, interleaveRegions, placeImages } from "../images";

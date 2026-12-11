@@ -18,10 +18,10 @@
  * Pure: fills and fragments in, grids out.
  * Called by: `./grid-refinements.ts`.
  */
-import { computeMaximum } from "../../lib/extent";
+import { computeMaximum } from "../../util/extent";
 import type { Fragment, TableGrid } from "doc-ir/internal";
 import type { PaintedBox } from "../detect/hidden-repaints";
-import { itemsBetween } from "../../lib/sorted-window";
+import { itemsBetween } from "../../util/sorted-window";
 import { SAME_LINE_PT, SAME_POSITION_PT } from "../rules";
 
 /** A white row is at most this many times as tall as the tallest grey row of its stack. Starting value to calibrate,

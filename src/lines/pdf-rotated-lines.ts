@@ -4,7 +4,7 @@
 
 import { groupByBaseline } from "../layout/baseline-lines";
 import { SAME_LINE_TOLERANCE, separatorBefore } from "./pdf-lines";
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 import type { PdfTextRun } from "../extractor/pdf-source";
 import { isWritingDirectionTurned } from "../extractor/text-writing-direction";
 

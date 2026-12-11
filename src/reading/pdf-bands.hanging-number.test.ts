@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 import { readingBands } from "./pdf-bands";
 
 const item = (text: string, x: number, y: number, width = 150): PositionedItem => ({ text, x, y, width, fontSize: 10 });

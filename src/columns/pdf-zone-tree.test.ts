@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readingZones } from "../reading";
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 import { declaredZones } from "./pdf-page-columns";
 
 const NEWSPAPER = [

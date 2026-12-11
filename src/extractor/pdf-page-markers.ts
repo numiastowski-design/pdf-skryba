@@ -7,7 +7,7 @@
 import type { ImageRef } from "doc-ir";
 import { computeLineMiddle } from "../layout/grid-band";
 import type { ImageStore } from "./pdf-image-store";
-import type { PositionedItem } from "./pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 import type { PdfTextRun } from "./pdf-source";
 import type { InlineImage } from "../tables";
 

@@ -24,10 +24,10 @@
 
 import { collapseBlanks } from "doc-ir/internal";
 import type { GlyphFragment } from "../extractor/glyph-positions";
-import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../extractor/glyph-window";
+import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../layout/glyph-window";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
-/** The window of letter-spacing (`extractor/glyph-window.ts`): the glyph start from 0.25 em before the run to 0.1 em
+/** The window of letter-spacing (`layout/glyph-window.ts`): the glyph start from 0.25 em before the run to 0.1 em
  *  before its end, on the run's baseline within a quarter em. Moved from `extractor/glyph-window.ts` on 11/12/2026, now
  *  this module's own (the baseline reach copied that day from the same file, where the links' window shared it). */
 const START_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "start", leftSlackEm: 0.25, rightTrimEm: 0.1 };

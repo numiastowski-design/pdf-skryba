@@ -7,7 +7,7 @@
  * one filled or stroked path is not read here (none seen around a chart). A frame holds a chart only with a chart's ink
  * in it (`holdsChartInk`): a framed table with shaded cells holds none (05a p1). Pure: marks in, boxes out.
  */
-import { computeMaximum, computeMinimum } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../util/extent";
 
 /** A painted mark as the frames read it (structurally a `./vector-figures.ts#FigureMark`, declared here so the two files
  *  import nothing from each other). */

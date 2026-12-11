@@ -1,12 +1,12 @@
 /** Which part of a picture the page shows: its box cut to the clip, and the shares of its own width and height that box
- *  keeps (`PictureCrop`, whose pixels `extractor/pdf-image-window.ts#cropPixels` cuts).
+ *  keeps (`PictureCrop`, whose pixels `images/pdf-image-window.ts#cropPixels` cuts).
  *  In the tables module since 11/12/2026 (split from `extractor/pdf-image-window.ts`): its one caller is the page walk
  *  that records the pictures (`./pdf-table-detector.ts#recordImage`), so `MIN_CROP_PT` is this module's own.
  *  NOT here: the clip itself (`extractor/pdf-visible-marks.ts#cutToClip`), the pixels of the window and their encoding
- *  (`extractor/pdf-image-window.ts`). */
+ *  (`images/pdf-image-window.ts`). */
 
 import { applyMatrix, type Matrix2D } from "doc-ir/internal";
-import type { PictureCrop } from "../../extractor/pdf-image-window";
+import type { PictureCrop } from "../../images";
 import { cutToClip, type MarkBox } from "../../extractor/pdf-visible-marks";
 
 /** A clip taking at most this much (pt) from every edge of a picture cuts nothing. Starting value to calibrate, between

@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { findMode } from "../layout/mode";
 import { SAME_LINE_PT } from "./rules";
 import { bandedSplit, mostFrequentStart } from "./pdf-bands";
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 
 /** The scan as it stood before the buckets (cost squared in the distinct starts). */
 const oracle = (starts: readonly number[]): number | undefined => {

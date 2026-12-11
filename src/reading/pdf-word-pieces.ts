@@ -9,7 +9,7 @@
  *  `GLUED_EM` is this module's own.
  *  PURE: no I/O, no clock, no randomness. */
 
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 import { groupItemsIntoLines } from "../lines";
 
 /** Starting value to calibrate: measured on 117 documents (08/12/2026), among the texts that run over a table's cut,

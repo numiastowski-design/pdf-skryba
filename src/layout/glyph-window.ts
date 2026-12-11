@@ -20,7 +20,7 @@
  * Ties: glyphs at exactly the same `x` keep the order of the `y`-sorted list (a stable sort), not the page's order.
  */
 
-import type { GlyphFragment } from "./glyph-positions";
+import type { GlyphFragment } from "../extractor/glyph-positions";
 
 export interface GlyphWindowOptions {
   /** How far off the run's baseline a glyph may stand and still be on it, in em. */

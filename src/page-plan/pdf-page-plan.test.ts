@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { findDocumentColumnCuts } from "../columns";
-import { readingBands, type ReadSegment } from "../reading";
+import { readingBands } from "../reading";
+import type { ReadSegment } from "../model/zones";
 import { pagePlanOf, createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import { type PdfTextRun } from "../extractor/pdf-source";
 import { readPdfSource } from "../extractor/pdf-read";

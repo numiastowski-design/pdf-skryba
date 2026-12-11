@@ -43,7 +43,7 @@ import {
 } from "./pdf-glyph-source";
 import { PathBuilder, PATH_OPERATORS } from "./pdf-paths-ours";
 import { GRAPHICS_STATE_MAX_DEPTH, type PdfOperator, type PdfPathOperand } from "./pdf-ops";
-import type { Matrix2D } from "../layout/geometry";
+import type { Matrix2D } from "doc-ir/internal";
 
 /** A form nested deeper than this is not inlined: its operators are not read. Same value as `pdf-font-bridge.ts` and
  *  `pdf-glyph-source.ts`, so the three readings of forms stay identical. */

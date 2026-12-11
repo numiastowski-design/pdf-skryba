@@ -14,10 +14,10 @@ import { decideDocumentHeadings, pageBodySizesOf, type HeadingLevel } from "../h
 import type { GridBand } from "../layout/grid-band";
 import { detectPageFurniture, detectRepeatedHeadBlocks } from "../furniture";
 import { groupItemsIntoLines } from "../lines";
-import { computeMinimum } from "../lib/extent";
+import { computeMinimum } from "../util/extent";
 import { bodyTextAreaOf } from "../paragraphs";
 import { documentWordsOf } from "../tables";
-import { toFragment } from "./pdf-model";
+import { toFragment } from "../model/pdf-model";
 import type { PdfTextRun } from "./pdf-source";
 
 export type { ColumnEvidence, GridBand };

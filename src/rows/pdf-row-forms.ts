@@ -19,7 +19,7 @@
  *  Decides: the form of a zone and, for layouts cut by blocks, the edges of its sections. NOT here: reading the table
  *  (`tables/coordinates/coordinate-table.ts`), cutting the zones (`./pdf-row-zones.ts`), forming a rendered row
  *  (`./pdf-formed-rows.ts`). */
-import type { RowForm } from "../reading";
+import type { RowForm } from "../model/zones";
 import { ASCENT_EM, DESCENT_EM } from "./pdf-row-rules";
 
 /** A piece of text of a zone: its baseline, its x extent, its font size. */

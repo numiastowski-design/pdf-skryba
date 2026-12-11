@@ -10,7 +10,7 @@
  * Called by: `./pdf-table-render.ts`, `./pdf-cell-lists.ts`, `./pdf-cell-paragraphs.ts`.
  */
 
-import { computeMinimum } from "../../lib/extent";
+import { computeMinimum } from "../../util/extent";
 import { measureFirstWordWidth } from "../../layout/first-word-width";
 import { groupByBaseline } from "../../layout/baseline-lines";
 import { reseatListMarkers } from "../../lists";

@@ -13,7 +13,7 @@
  *  background (over the walker's paper area) filled AND stroked loses its outline too; an IMAGE over the whole page (a
  *  background photo) stays a mark, so such a page has no column. */
 
-import { applyMatrix, type LineSegment, type Matrix2D } from "../layout/geometry";
+import { applyMatrix, type LineSegment, type Matrix2D } from "doc-ir/internal";
 import type { PdfPathOperand } from "./pdf-ops";
 
 export interface MarkBox {

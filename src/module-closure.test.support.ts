@@ -25,12 +25,7 @@ export const DECODER_ENTRY = "extractor/pdf-source.ts";
 
 /** The rule-less shared files the decoder imports and the modules import directly too: the walk follows them, they are
  *  not the decoder. */
-export const BESIDE_DECODER: readonly string[] = [
-  "layout/geometry.ts",
-  "layout/mode.ts",
-  "layout/text-size.ts",
-  "lib/extent.ts",
-];
+export const BESIDE_DECODER: readonly string[] = ["layout/mode.ts", "util/extent.ts"];
 
 /** The decoder stage, relative to `src/` (an entry ending in « / » is a whole folder). It is exactly the run-time
  *  closure of `DECODER_ENTRY` without `BESIDE_DECODER`, held by `decoderStageDrift` (64 files on 11/12/2026, 62 once
@@ -96,7 +91,7 @@ export const DECODER_STAGE: readonly string[] = [
 export const SHARED_DECISION_FILES: Readonly<Record<string, readonly string[]>> = {
   // `/ 2`: the centre of a glyph, geometry, no threshold. Reached by the links and the letter-spaced runs, each naming
   // its own window and baseline reach since 11/12/2026.
-  "extractor/glyph-window.ts": ["2"],
+  "layout/glyph-window.ts": ["2"],
   // `/ 2`: the centre of a box, geometry, no threshold.
   "layout/grid-band.ts": ["2"],
   // `/\s/g`: the blanks a character count leaves out, no threshold.

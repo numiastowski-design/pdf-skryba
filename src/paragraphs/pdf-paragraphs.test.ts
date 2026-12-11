@@ -14,7 +14,7 @@ vi.mock("../lists", async (importOriginal) => {
 });
 
 import { findListRuns, type ListCandidate } from "../lists";
-import type { Line, TextRun } from "../extractor/pdf-model";
+import type { Line, TextRun } from "../model/pdf-model";
 import { paragraphsFromLines } from "./pdf-paragraphs";
 
 const BODY = 12;

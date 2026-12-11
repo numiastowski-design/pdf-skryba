@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { cropPixels, encodeWindow } from "./pdf-image-window";
-import type { PdfImageData } from "./pdf-images";
+import type { PdfImageData } from "../extractor/pdf-images";
 
 describe("cropPixels", () => {
   it("keeps the rows and columns of the window, whole pixels outward", () => {

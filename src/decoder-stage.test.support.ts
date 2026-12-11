@@ -36,12 +36,6 @@ export interface DecoderDecision {
 /** The decoder stage's rules and numbers, by file, each group under its reason (152 names, 667 numbers on 11/12/2026). */
 export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   {
-    // Beside the decoder (`BESIDE_DECODER`), read like it since the seal review of 11/12/2026.
-    file: "layout/text-size.ts",
-    reason: "`/\\s/g`: the blanks a character count leaves out, no threshold",
-    items: ["a regular expression"],
-  },
-  {
     file: "extractor/clamped-byte.ts",
     reason: "a byte's range (0-255) and round-half-to-even at 0.5: arithmetic, no threshold",
     items: ["255", "0.5", "2"],

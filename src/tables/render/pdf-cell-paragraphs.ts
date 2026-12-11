@@ -41,7 +41,7 @@ import type { CellLine } from "./cell-text";
 import { isCutAcrossLines } from "../../cut-words";
 import type { Fragment } from "doc-ir/internal";
 import { readMarker } from "../../lists";
-import type { Line } from "../../extractor/pdf-model";
+import type { Line } from "../../model/pdf-model";
 import { SAME_LINE_PT } from "../rules";
 import { DELIBERATE_BREAK_SPARE_EM, PARAGRAPH_BREAK_GAP_RATIO } from "./rules";
 

@@ -16,8 +16,8 @@ import {
   type ColumnText,
   type PageColumns,
 } from "./page-columns";
-import type { DeclaredZone } from "../reading";
-import type { PdfPageSignals } from "../tables";
+import type { DeclaredZone } from "../model/zones";
+import type { VisibleMark } from "../extractor/pdf-visible-marks";
 import type { PdfSourcePage } from "../extractor/pdf-source";
 import { ASCENT_EM, DESCENT_EM, SAME_ROW_PT } from "./rules";
 
@@ -52,7 +52,22 @@ function writtenSpaces(page: PdfSourcePage): ColumnBox[] {
  *  default user space (y upwards), the space of the text runs and of the marks. Tried then dropped: reading the row
  *  boundaries from the page's top, which put each region at the mirrored height, over another table or over prose
  *  (`pdf-page-columns.fixtures.test.ts`). */
-export function tableBoxes(signals: PdfPageSignals, pageIndex: number): ColumnBox[] {
+/** A table region's bounds, as the columns read them. */
+interface GridBounds {
+  colBoundaries: readonly number[];
+  rowBoundaries: readonly number[];
+}
+
+/** What the columns read of the table detector's page signals, in the shape they need: declared here so that the columns
+ *  name no type of the tables (the tables reach the columns through the images). The detector's `PdfPageSignals` fits
+ *  it as it stands. */
+export interface ColumnPageSignals {
+  grids: readonly { pageIndex: number; grid?: GridBounds; regions?: readonly { grid: GridBounds }[] }[];
+  visibleByPage: ReadonlyMap<number, VisibleMark[]>;
+  visibleOverflowPages: ReadonlySet<number>;
+}
+
+export function tableBoxes(signals: ColumnPageSignals, pageIndex: number): ColumnBox[] {
   return signals.grids
     .filter((grid) => grid.pageIndex === pageIndex)
     .flatMap((grid) => grid.regions ?? (grid.grid === undefined ? [] : [{ grid: grid.grid }]))
@@ -98,7 +113,7 @@ function isRule(mark: ColumnMark): boolean {
 export function pageColumnsOf(
   page: PdfSourcePage,
   pageIndex: number,
-  signals: PdfPageSignals,
+  signals: ColumnPageSignals,
   withoutRules = false,
 ): PageColumns {
   if (signals.visibleOverflowPages.has(pageIndex)) return { corridors: [], columns: [] };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "./glyph-window";
-import type { GlyphFragment } from "./glyph-positions";
+import type { GlyphFragment } from "../extractor/glyph-positions";
 
 /** The two windows the callers name, written here by value: each caller holds its own (`links/pdf-links.ts`,
  *  `letter-spacing/pdf-letter-spacing.ts`; their wiring is held by `./glyph-window.sites.test.ts`). */

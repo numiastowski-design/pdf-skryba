@@ -35,7 +35,7 @@ import { cutsLeaveGrid, gridPageBlocks } from "../grid-page";
 import { readPageWithImages, type BandLayout } from "../page-plan";
 import { placeImages } from "../images";
 import type { ContainerBox } from "../paragraphs";
-import type { ImageCandidate, Line, PositionedItem } from "./pdf-model";
+import type { ImageCandidate, Line, PositionedItem } from "../model/pdf-model";
 import type { PagePlanReader } from "../page-plan";
 import { renderPageTables } from "./pdf-page-tables";
 import type { PageMarkers } from "./pdf-page-markers";

@@ -6,7 +6,7 @@ import type { IRBlock } from "doc-ir";
 
 import type { ReplacementSource } from "./fake-replacement-source.test.support";
 
-import type { ExtractOptions } from "../lib/reader-options";
+import type { ExtractOptions } from "../model/reader-options";
 import { copyPdfPages } from "./pdf-page-copy";
 import { composePdfReading, extractPdf, planPdfReading, readPdfPages, type PdfReading } from "./pdf-reading";
 

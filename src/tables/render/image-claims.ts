@@ -6,7 +6,7 @@
 
 import { holdsPoint, RECT_RULES, rawFromEdges } from "doc-ir/internal";
 
-import type { ImageCandidate } from "../../extractor/pdf-model";
+import type { ImageCandidate } from "../../model/pdf-model";
 
 /** For each image, the index of the first region whose box holds its centre, or -1. */
 export const claimingRegions = (

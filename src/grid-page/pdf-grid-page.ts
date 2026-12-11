@@ -5,11 +5,11 @@
  *  NOT here: the other conditions of a page going this way (`extractor/pdf-page-stages.ts#gridPage`), the paragraphs themselves
  *  (`paragraphs/pdf-paragraphs.ts`). */
 
-import { computeMaximum, computeMinimum } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../util/extent";
 import type { IRBlock } from "doc-ir";
 import { gridSections } from "./pdf-grid-rows";
 import { groupItemsIntoLines } from "../lines";
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 
 /** A cut this far into the page's text, or less (a share of its width, from its left edge), parts a column of labels from
  *  their text. THE TWO POPULATIONS (09/12/2026, the cut pages of 121 PDFs, the grid let on every one and each page looked

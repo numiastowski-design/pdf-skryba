@@ -6,7 +6,7 @@
  *  document's decisions): the area is read by the paragraphs alone. NOT here: which sizes are the body (`headings/`,
  *  handed in as `isBodySize`). */
 
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 import { isInBand, type GridBand } from "../layout/grid-band";
 
 /** The leftmost and rightmost edges of the body-size text of the whole document, or `undefined` when there is none. */

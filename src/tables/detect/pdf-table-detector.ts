@@ -14,10 +14,10 @@
  *  The prose-column verdict is NOT decided here: the column rules are the column module's own, handed in by the caller
  *  (`./prose-column-cut.ts`, wired in `extractor/pdf-open.ts`), so the table module never imports the column module. */
 
-import { computeMaximum } from "../../lib/extent";
+import { computeMaximum } from "../../util/extent";
 import { type ExtractionCost } from "../../extractor/extraction-cost";
 import { NOT_PAINTED_MODES } from "../../extractor/glyph-positions";
-import { toFragment, type LostPlace } from "../../extractor/pdf-model";
+import { toFragment, type LostPlace } from "../../model/pdf-model";
 import {
   GraphicsStateStack,
   HiddenLayerStack,
@@ -28,8 +28,7 @@ import {
 } from "../../extractor/pdf-ops";
 import { formWindow } from "../../extractor/pdf-form-window";
 import type { PdfTableOrigin, PictureRefusal } from "doc-ir";
-import { createEncodeBudget, encodeWindow } from "../../extractor/pdf-image-window";
-import type { EncodeBudget, PictureCrop } from "../../extractor/pdf-image-window";
+import { createEncodeBudget, encodeWindow, type EncodeBudget, type PictureCrop } from "../../images";
 import type { PdfSource, PdfSourcePage } from "../../extractor/pdf-source";
 import {
   applyMatrix,

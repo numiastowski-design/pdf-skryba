@@ -48,7 +48,7 @@ import { buildReferenceTextRuns } from "./pdf-reference-ours";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { GraphicsStateStack } from "./pdf-ops";
 import type { PdfOperator } from "./pdf-ops";
-import type { Matrix2D } from "../layout/geometry";
+import type { Matrix2D } from "doc-ir/internal";
 
 export { OUTLINE_READ_MAX_ENTRIES, OUTLINE_TITLE_MAX_CHARACTERS, type PdfOutlineEntry } from "./pdf-outline";
 

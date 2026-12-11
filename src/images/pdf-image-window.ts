@@ -7,8 +7,8 @@
  *  the picture's box is born (`tables/detect/picture-crop.ts`, split from here on 11/12/2026 with its `MIN_CROP_PT`:
  *  its one caller is the tables' page walk), the encoding (`pdf-page-figures.ts`). */
 
-import type { PdfImageData } from "./pdf-images";
-import { MAX_DOCUMENT_BYTES } from "./pdf-objects/bounds";
+import type { PdfImageData } from "../extractor/pdf-images";
+import { MAX_DOCUMENT_BYTES } from "../extractor/pdf-objects/bounds";
 
 /** Shares of the picture's own width (`left`, `right`) and height (`top`, `bottom`, row 0 at the top), each in [0, 1]. */
 export interface PictureCrop {

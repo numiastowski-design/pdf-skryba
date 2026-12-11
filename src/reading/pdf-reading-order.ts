@@ -44,7 +44,7 @@
  * claims (`pdf-page-tables.ts`), whose regions keep their own interleaving.
  */
 
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 import type { PdfSourcePage } from "../extractor/pdf-source";
 import { placeNotesAfterText } from "./declared-order";
 

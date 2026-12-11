@@ -9,7 +9,7 @@
 import { expect } from "vitest";
 import { ReaderError } from "doc-ir";
 
-import type { PdfExtractResult } from "./pdf-model";
+import type { PdfExtractResult } from "../model/pdf-model";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 
 /** One seed for every PDF property: a red run replays as is (decision of 16/11/2026, question 1 of the fuzz design). */

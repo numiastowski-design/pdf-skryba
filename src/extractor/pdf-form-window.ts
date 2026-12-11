@@ -8,7 +8,7 @@
  *  Written limit: a window turned by the matrix is taken as its bounding box, so it shows a little more than it should,
  *  never less. */
 
-import { applyMatrix, type Matrix2D } from "../layout/geometry";
+import { applyMatrix, type Matrix2D } from "doc-ir/internal";
 
 /** A box in page space (default user space, y upwards). */
 export interface PageBox {

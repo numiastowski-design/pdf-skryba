@@ -6,6 +6,7 @@
  *  page, inline or block), handed out to the page assembly (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`). Held by `../module-boundaries.test.ts`.
  *  NOT here: what the bands of a page become (`page-plan/pdf-image-anchors.ts`). */
 export { computeImageFrontier } from "./image-frontier";
+export { createEncodeBudget, encodeWindow, type EncodeBudget, type PictureCrop } from "./pdf-image-window";
 export { FULL_PAGE_IMAGE_COVERAGE, INLINE_IMAGE_MAX_HEIGHT_RATIO } from "./rules";
 export { groupVisualLines, interleaveRegions } from "./pdf-region-order";
 export { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "./pdf-zone-images";

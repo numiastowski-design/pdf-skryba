@@ -18,7 +18,7 @@
  */
 
 import { ReaderError } from "doc-ir";
-import type { Matrix2D } from "../layout/geometry";
+import type { Matrix2D } from "doc-ir/internal";
 
 /**
  * An operation of the stream, NAMED, with its arguments unfolded.

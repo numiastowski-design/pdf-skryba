@@ -20,8 +20,8 @@
  * frame holds a chart's ink (`./vector-figures.ts`), not on 06 p88 (horizontal bars).
  * Pure: no PDF, no IR.
  */
-import { computeMaximum, computeMinimum } from "../lib/extent";
-import { itemsBetween } from "../lib/sorted-window";
+import { computeMaximum, computeMinimum } from "../util/extent";
+import { itemsBetween } from "../util/sorted-window";
 import { CELL_HEIGHT_EM, chartInkOver, type CellGrid } from "./figure-frames";
 import type { Box, FigureMark } from "./vector-figures";
 

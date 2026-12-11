@@ -5,17 +5,7 @@
  *  NOT here: the page's single entry to its geometry (`page-plan/pdf-page-plan.ts`): it calls the columns at run time,
  *  and inside this module it would close a cycle between the two entries. Nor the column zones as a tree
  *  (`columns/pdf-zone-tree.ts`): the columns build it, this module reads it (`cutAt`). */
-export {
-  bandedSplit,
-  readingBands,
-  readingSegments,
-  readingZones,
-  type CutStep,
-  type DeclaredZone,
-  type ReadSegment,
-  type RowForm,
-  type RowPlace,
-} from "./pdf-bands";
+export { bandedSplit, readingBands, readingSegments, readingZones } from "./pdf-bands";
 export { declaredRanks, segmentsInDeclaredOrder } from "./pdf-reading-order";
 // The declared order hoisted against the tree, handed to the decoder as data by the page assembly
 // (`extractor/pdf-read.ts`, seal of 11/12/2026).

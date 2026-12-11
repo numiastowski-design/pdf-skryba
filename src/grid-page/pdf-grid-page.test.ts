@@ -2,7 +2,7 @@
  *  the measured pages (CV p2, leeds p46). */
 import { describe, expect, it } from "vitest";
 
-import type { PositionedItem } from "../extractor/pdf-model";
+import type { PositionedItem } from "../model/pdf-model";
 import { cutsLeaveGrid } from "./pdf-grid-page";
 
 const item = (x: number, x1: number, text: string): PositionedItem => ({

@@ -7,10 +7,10 @@ import type { ImageRef, IRBlock } from "doc-ir";
 import type { DocumentNotice, PdfTextUnreadReason, PictureRefusal } from "doc-ir";
 import type { PdfTableDetection } from "../layout/geometry";
 import type { RawImage } from "doc-ir/internal";
-import type { ExtractionCost } from "./extraction-cost";
+import type { ExtractionCost } from "../extractor/extraction-cost";
 import type { Fragment } from "../layout/geometry";
 import type { PdfDocumentFacts } from "./pdf-facts";
-import type { PdfReferenceTextRun, PdfTextRun } from "./pdf-source";
+import type { PdfReferenceTextRun, PdfTextRun } from "../extractor/pdf-source";
 
 /** The geometry-only view of a text run: what the layout rules (grids, gutters) read. */
 export const toFragment = (r: PdfTextRun): Fragment => ({

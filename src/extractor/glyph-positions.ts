@@ -62,9 +62,9 @@
  */
 
 import { ReaderError } from "doc-ir";
-import { computeMaximum, computeMinimum } from "../lib/extent";
+import { computeMaximum, computeMinimum } from "../util/extent";
 import { symbolFontText } from "doc-ir/internal";
-import { applyMatrix, composeMatrix, IDENTITY_MATRIX, translateMatrix, type Matrix2D } from "../layout/geometry";
+import { applyMatrix, composeMatrix, IDENTITY_MATRIX, translateMatrix, type Matrix2D } from "doc-ir/internal";
 import {
   GRAPHICS_STATE_MAX_DEPTH,
   GraphicsStateStack,
