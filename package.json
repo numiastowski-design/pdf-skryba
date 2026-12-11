@@ -59,7 +59,7 @@
     "test": "vitest run",
     "lint": "eslint --max-warnings 0 src scripts",
     "format:check": "prettier --check src scripts",
-    "typecheck": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc --noEmit",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc --noEmit && node node_modules/typescript/bin/tsc -b tsconfig.projects.json",
     "lint:pack": "publint run --strict && attw --pack . --profile esm-only",
     "prepack": "npm run build"
   },

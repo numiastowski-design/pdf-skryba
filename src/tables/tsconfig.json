@@ -1,0 +1,43 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmitOnError": true,
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "../../.tsbuild/tables",
+    "tsBuildInfoFile": "../../.tsbuild/tables.tsbuildinfo"
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["**/*.test.ts", "**/*.test.support.ts"],
+  "references": [
+    {
+      "path": "../cut-words/tsconfig.json"
+    },
+    {
+      "path": "../extractor/tsconfig.decoder.json"
+    },
+    {
+      "path": "../images/tsconfig.json"
+    },
+    {
+      "path": "../layout/tsconfig.json"
+    },
+    {
+      "path": "../links/tsconfig.json"
+    },
+    {
+      "path": "../lists/tsconfig.json"
+    },
+    {
+      "path": "../model/tsconfig.json"
+    },
+    {
+      "path": "../superscript/tsconfig.json"
+    },
+    {
+      "path": "../util/tsconfig.json"
+    }
+  ]
+}

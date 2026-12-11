@@ -1,0 +1,46 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmitOnError": true,
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "../../.tsbuild/lib",
+    "tsBuildInfoFile": "../../.tsbuild/lib.tsbuildinfo"
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["**/*.test.ts", "**/*.test.support.ts"],
+  "references": [
+    {
+      "path": "../extractor/tsconfig.assembly.json"
+    },
+    {
+      "path": "../extractor/tsconfig.decoder.json"
+    },
+    {
+      "path": "../furniture/tsconfig.json"
+    },
+    {
+      "path": "../headings/tsconfig.json"
+    },
+    {
+      "path": "../layout/tsconfig.json"
+    },
+    {
+      "path": "../lines/tsconfig.json"
+    },
+    {
+      "path": "../links/tsconfig.json"
+    },
+    {
+      "path": "../model/tsconfig.json"
+    },
+    {
+      "path": "../pipeline/tsconfig.json"
+    },
+    {
+      "path": "../tables/tsconfig.json"
+    }
+  ]
+}

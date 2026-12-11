@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmitOnError": true,
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "../../.tsbuild/layout",
+    "tsBuildInfoFile": "../../.tsbuild/layout.tsbuildinfo"
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["**/*.test.ts", "**/*.test.support.ts"],
+  "references": [
+    {
+      "path": "../extractor/tsconfig.decoder.json"
+    }
+  ]
+}

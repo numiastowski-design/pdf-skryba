@@ -6,3 +6,5 @@ coverage/
 .DS_Store
 # Written by the build for the time of one emission.
 tsconfig.doors.json
+# The declarations of the projects build (`tsc -b tsconfig.projects.json`).
+.tsbuild/

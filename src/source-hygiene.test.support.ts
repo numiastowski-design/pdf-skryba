@@ -1,11 +1,11 @@
 /** What every guard of the modules takes for granted about the sources (audit of 11/12/2026), each held here:
  *   - a load is a plain string: an `import(...)` of a computed path, or a `require(...)`, escapes every guard;
- *   - `src/` holds TypeScript sources and the listed data files only: a `.js`, `.mts`, `.cts`, `.tsx` or `.d.ts` file
- *     is read by no guard;
+ *   - `src/` holds TypeScript sources, the listed data files and the projects the solution lists
+ *     (`../tsconfig.projects.json`) only: a `.js`, `.mts`, `.cts`, `.tsx` or `.d.ts` file is read by no guard;
  *   - a production file imports no test file nor test support;
  *   - the development tools (`tools/`, `scripts/`) reach a module through its entry, as `src/` does;
  *   - a constant holding a decision is named as a rule (SCREAMING_CASE), the only name the guards recognise. */
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 import type { ModuleBoundary } from "./module-boundaries.test.support";
@@ -61,8 +61,19 @@ export function looseLoadViolations(
     );
 }
 
-/** The files that are neither a TypeScript source nor a listed data file. */
-export function foreignFiles(files: readonly string[], data: readonly string[] = DATA_FILES): string[] {
+/** The project files of the solution (`../tsconfig.projects.json`), relative to `src/`: held by `projects.test.ts`. */
+const solutionProjects = (): string[] =>
+  (
+    JSON.parse(readFileSync(join(SOURCE_ROOT, "..", "tsconfig.projects.json"), "utf8")) as {
+      references: { path: string }[];
+    }
+  ).references.map((reference) => reference.path.slice("src/".length));
+
+/** The files that are neither a TypeScript source, a listed data file nor a project of the solution. */
+export function foreignFiles(
+  files: readonly string[],
+  data: readonly string[] = [...DATA_FILES, ...solutionProjects()],
+): string[] {
   return files.filter((file) => (!file.endsWith(".ts") || file.endsWith(".d.ts")) && !data.includes(file));
 }
 

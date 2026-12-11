@@ -1,0 +1,43 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "composite": true,
+    "noEmitOnError": true,
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "../../.tsbuild/page-plan",
+    "tsBuildInfoFile": "../../.tsbuild/page-plan.tsbuildinfo"
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["**/*.test.ts", "**/*.test.support.ts"],
+  "references": [
+    {
+      "path": "../columns/tsconfig.json"
+    },
+    {
+      "path": "../extractor/tsconfig.decoder.json"
+    },
+    {
+      "path": "../images/tsconfig.json"
+    },
+    {
+      "path": "../lines/tsconfig.json"
+    },
+    {
+      "path": "../model/tsconfig.json"
+    },
+    {
+      "path": "../paragraphs/tsconfig.json"
+    },
+    {
+      "path": "../reading/tsconfig.json"
+    },
+    {
+      "path": "../rows/tsconfig.json"
+    },
+    {
+      "path": "../util/tsconfig.json"
+    }
+  ]
+}

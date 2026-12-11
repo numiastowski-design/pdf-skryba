@@ -1,0 +1,77 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "src/extractor/tsconfig.assembly.json"
+    },
+    {
+      "path": "src/columns/tsconfig.json"
+    },
+    {
+      "path": "src/cut-words/tsconfig.json"
+    },
+    {
+      "path": "src/extractor/tsconfig.decoder.json"
+    },
+    {
+      "path": "src/figures/tsconfig.json"
+    },
+    {
+      "path": "src/furniture/tsconfig.json"
+    },
+    {
+      "path": "src/grid-page/tsconfig.json"
+    },
+    {
+      "path": "src/headings/tsconfig.json"
+    },
+    {
+      "path": "src/images/tsconfig.json"
+    },
+    {
+      "path": "src/layout/tsconfig.json"
+    },
+    {
+      "path": "src/letter-spacing/tsconfig.json"
+    },
+    {
+      "path": "src/lib/tsconfig.json"
+    },
+    {
+      "path": "src/lines/tsconfig.json"
+    },
+    {
+      "path": "src/links/tsconfig.json"
+    },
+    {
+      "path": "src/lists/tsconfig.json"
+    },
+    {
+      "path": "src/model/tsconfig.json"
+    },
+    {
+      "path": "src/page-plan/tsconfig.json"
+    },
+    {
+      "path": "src/paragraphs/tsconfig.json"
+    },
+    {
+      "path": "src/pipeline/tsconfig.json"
+    },
+    {
+      "path": "src/reading/tsconfig.json"
+    },
+    {
+      "path": "src/rows/tsconfig.json"
+    },
+    {
+      "path": "src/superscript/tsconfig.json"
+    },
+    {
+      "path": "src/tables/tsconfig.json"
+    },
+    {
+      "path": "src/util/tsconfig.json"
+    }
+  ]
+}
