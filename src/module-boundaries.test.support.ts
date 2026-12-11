@@ -290,11 +290,6 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "lists/index.ts",
   "superscript/index.ts",
 ];
-/** Tests outside the module that read a module file directly, each for a stated reason. */
-const TABLES_TEST_EXCEPTIONS: readonly string[] = [
-  // Times the cell regular expressions on hostile input, beside the page's own: it needs the cell functions themselves.
-  "regex-linear-time.test.ts",
-];
 
 /** Every module of the reader. A folder of `src/` with an `index.ts` and a `rules.ts` is a module and must be here. */
 export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
@@ -303,7 +298,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     folder: "tables",
     sharedLowLevel: TABLES_SHARED_LOW_LEVEL,
     packages: ["doc-ir", "doc-ir/internal"],
-    testExceptions: TABLES_TEST_EXCEPTIONS,
+    testExceptions: [],
     // 11/12/2026, read by the detector's page walk: the text render modes that paint nothing (ISO 32000-1 §9.3.6,
     // a format fact the glyph reading holds), and the visible-mark collector's own two caps, which the walk must stop
     // at and weigh a document with exactly as the collector does (`MAX_DOCUMENT_VISIBLE_WEIGHT`).

@@ -48,7 +48,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:model/index.ts",
     "file:superscript/index.ts",
     "file:util/index.ts",
-    "test:regex-linear-time.test.ts",
     "type-only:extractor/extraction-cost.ts",
   ],
   superscript: ["file:layout/index.ts"],
@@ -232,6 +231,11 @@ describe("the boundaries of the reader's modules", () => {
       ).toEqual(allowed);
     });
   }
+  it("🔴 no test outside a module reads its files past the entry: a module is tested through its entry, or by its own tests (11/12/2026)", () => {
+    expect(
+      MODULE_BOUNDARIES.filter((boundary) => boundary.testExceptions.length > 0).map((boundary) => boundary.folder),
+    ).toEqual([]);
+  });
   it("MODULE_DOORS lists the modules and nothing else", () => {
     expect(Object.keys(MODULE_DOORS).sort()).toEqual(MODULE_BOUNDARIES.map((boundary) => boundary.folder).sort());
   });
