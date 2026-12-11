@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectColumnGutter, hasRepeatedSecondRhythm, looksLikeTextColumns, measureVerticalRhythm } from "../columns";
-import { classifyLineSegment, type ClassifiedLine, type Fragment, type TableGrid } from "./geometry";
+import { classifyLineSegment, type ClassifiedLine, type Fragment, type TableGrid } from "doc-ir/internal";
 import {
   assignFragmentsToCells,
   buildGridFromAlignedRows,

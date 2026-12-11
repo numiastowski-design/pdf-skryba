@@ -11,13 +11,13 @@
 import type { PaintedBox } from "../tables";
 import { detectColumnGutter, documentColumnCuts, type ColumnEvidence } from "../columns";
 import { decideDocumentHeadings, pageBodySizesOf, type HeadingLevel } from "../headings";
-import type { GridBand } from "../layout/grid-band";
+import type { GridBand } from "../layout";
 import { detectPageFurniture, detectRepeatedHeadBlocks } from "../furniture";
 import { groupItemsIntoLines } from "../lines";
-import { computeMinimum } from "../util/extent";
+import { computeMinimum } from "../util";
 import { bodyTextAreaOf } from "../paragraphs";
 import { documentWordsOf } from "../tables";
-import { toFragment } from "../model/pdf-model";
+import { toFragment } from "../model";
 import type { PdfTextRun } from "./pdf-source";
 
 export type { ColumnEvidence, GridBand };

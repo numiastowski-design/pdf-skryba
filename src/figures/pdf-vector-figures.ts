@@ -13,7 +13,7 @@
  */
 import { figureLabels } from "./figure-labels";
 import { figureSvg, figureWords } from "./figure-svg";
-import type { TableGrid } from "../layout/geometry";
+import type { TableGrid } from "../layout";
 import type { CellGrid } from "./figure-frames";
 import { findVectorFigures, type Box } from "./vector-figures";
 import type { PdfTextRun } from "../extractor/pdf-source";

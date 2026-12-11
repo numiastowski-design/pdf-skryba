@@ -12,7 +12,7 @@ import { computeRespacedText } from "./letter-spacing";
 import type { PdfTextRun } from "./extractor/pdf-source";
 import { recomposeCellText } from "./tables/render/cell-text";
 import type { CellLine } from "./tables/render/cell-text";
-import type { Fragment } from "./layout/geometry";
+import type { Fragment } from "./layout";
 
 /**
  * Starting value to calibrate (10/11/2026). Two populations:

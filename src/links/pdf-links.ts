@@ -33,8 +33,8 @@
  */
 
 import type { GlyphFragment } from "../extractor/glyph-positions";
-import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../layout/glyph-window";
-import type { PdfLinkSpan } from "../model/pdf-model";
+import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../layout";
+import type { PdfLinkSpan } from "../model";
 import { PUBLISHED_LINK_SCHEME_PATTERN } from "./link-schemes";
 import type { PdfLinkAnnotation, PdfTextRun } from "../extractor/pdf-source";
 

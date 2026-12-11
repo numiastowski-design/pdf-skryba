@@ -4,7 +4,7 @@
  *  (`./fragment-cells.ts`), nor the prose-or-columns discriminant (`columns/column-discriminant.ts`).
  *  Called by: the detector (`./pdf-table-detector.ts`). */
 
-import { computeMaximum } from "../../util/extent";
+import { computeMaximum } from "../../util";
 import type { Fragment, TableGrid } from "doc-ir/internal";
 import { CLUSTER_TOLERANCE, clusterGroups, MIN_BOUNDARIES } from "./position-clusters";
 

@@ -16,7 +16,7 @@ import {
   type ColumnText,
   type PageColumns,
 } from "./page-columns";
-import type { DeclaredZone } from "../model/zones";
+import type { DeclaredZone } from "../model";
 import type { VisibleMark } from "../extractor/pdf-visible-marks";
 import type { PdfSourcePage } from "../extractor/pdf-source";
 import { ASCENT_EM, DESCENT_EM, SAME_ROW_PT } from "./rules";

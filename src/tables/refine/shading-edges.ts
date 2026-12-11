@@ -13,8 +13,8 @@
  * Pure: numbers in, numbers out.
  * Called by: `./grid-refinements.ts`.
  */
-import { computeMaximum, computeMinimum } from "../../util/extent";
-import { firstIndexAtLeast, itemsBetween } from "../../util/sorted-window";
+import { computeMaximum, computeMinimum } from "../../util";
+import { firstIndexAtLeast, itemsBetween } from "../../util";
 import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
 
 /** The widest sliver a shading strip leaves beside a rule. Starting value to calibrate: slivers of 5.2 to 6.6 pt (Word's

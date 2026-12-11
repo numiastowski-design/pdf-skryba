@@ -5,9 +5,9 @@
  *  search can find, and turning a panel into a picture left its words only in the alt attribute. */
 
 import type { ImageRef } from "doc-ir";
-import { computeLineMiddle } from "../layout/grid-band";
+import { computeLineMiddle } from "../layout";
 import type { ImageStore } from "./pdf-image-store";
-import type { PositionedItem } from "../model/pdf-model";
+import type { PositionedItem } from "../model";
 import type { PdfTextRun } from "./pdf-source";
 import type { InlineImage } from "../tables";
 

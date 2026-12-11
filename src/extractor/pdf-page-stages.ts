@@ -25,7 +25,7 @@
  */
 
 import type { IRBlock } from "doc-ir";
-import type { MergeMap, TableGrid } from "../layout/geometry";
+import type { MergeMap, TableGrid } from "../layout";
 import type { HeadingLevel } from "../headings";
 import type { GlyphFragment } from "./glyph-positions";
 import type { ColumnCut } from "../columns";
@@ -35,7 +35,7 @@ import { cutsLeaveGrid, gridPageBlocks } from "../grid-page";
 import { readPageWithImages, type BandLayout } from "../page-plan";
 import { placeImages } from "../images";
 import type { ContainerBox } from "../paragraphs";
-import type { ImageCandidate, Line, PositionedItem } from "../model/pdf-model";
+import type { ImageCandidate, Line, PositionedItem } from "../model";
 import type { PagePlanReader } from "../page-plan";
 import { renderPageTables } from "./pdf-page-tables";
 import type { PageMarkers } from "./pdf-page-markers";

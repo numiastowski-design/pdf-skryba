@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import { findDocumentColumnCuts } from "../columns";
 import { readingBands } from "../reading";
-import type { ReadSegment } from "../model/zones";
+import type { ReadSegment } from "../model";
 import { pagePlanOf, createPagePlanReader, type PagePlan } from "./pdf-page-plan";
 import { type PdfTextRun } from "../extractor/pdf-source";
 import { readPdfSource } from "../extractor/pdf-read";

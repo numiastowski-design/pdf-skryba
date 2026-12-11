@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { formsHeadingBlock as formsBlock } from "./pdf-heading-blocks";
-import type { Line } from "../model/pdf-model";
+import type { Line } from "../model";
 import { paragraphsFromLines } from "../paragraphs";
 
 /** A line as the paragraph builder reads it; only text, baseline, size, weight and edges matter here. */

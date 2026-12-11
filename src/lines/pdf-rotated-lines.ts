@@ -2,9 +2,9 @@
  *  the direction they are written in. Decides: which rotated runs share a line (same direction, same baseline across it), their order, the
  *  spaces between them. NOT here: the glyph-level words of a table (`tables/render/pdf-rotated-words.ts`), where a run closes (`glyph-runs.ts`). */
 
-import { groupByBaseline } from "../layout/baseline-lines";
+import { groupByBaseline } from "../layout";
 import { SAME_LINE_TOLERANCE, separatorBefore } from "./pdf-lines";
-import type { PositionedItem } from "../model/pdf-model";
+import type { PositionedItem } from "../model";
 import type { PdfTextRun } from "../extractor/pdf-source";
 import { isWritingDirectionTurned } from "../extractor/text-writing-direction";
 

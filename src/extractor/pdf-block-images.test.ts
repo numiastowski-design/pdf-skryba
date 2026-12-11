@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
-import type { MergeMap } from "../layout/geometry";
+import type { MergeMap } from "../layout";
 import { renderPageTables } from "./pdf-page-tables";
 import {
   extractPdf,

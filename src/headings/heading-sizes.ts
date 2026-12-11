@@ -4,7 +4,7 @@
  *  prose is not representative (`./document-headings.ts`), nor what a heading becomes in the document
  *  (`paragraphs/pdf-paragraphs.ts`). */
 
-import { findMode } from "../layout/mode";
+import { findMode } from "../util";
 
 /**
  * WHY IT EXISTS. A reader that finds no heading loses more than structure: a long page with no headings is unusable

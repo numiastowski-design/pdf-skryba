@@ -8,14 +8,14 @@
  *  reading in bands, the paragraphs, the images) and holds no threshold of its own. */
 
 import type { ImageRef, IRBlock } from "doc-ir";
-import type { MergeMap, TableGrid } from "../layout/geometry";
-import { computeGridBand, type GridBand } from "../layout/grid-band";
+import type { MergeMap, TableGrid } from "../layout";
+import { computeGridBand, type GridBand } from "../layout";
 import type { HeadingLevel } from "../headings";
 import type { GlyphFragment } from "./glyph-positions";
 import { bandedSplit } from "../reading";
 import { createImageRegion, placeImages } from "../images";
 import { groupItemsIntoLines } from "../lines";
-import type { ImageCandidate, Line, PositionedItem } from "../model/pdf-model";
+import type { ImageCandidate, Line, PositionedItem } from "../model";
 import { paragraphsFromSegment } from "../paragraphs";
 import { interleaveRegions } from "../images";
 import { segmentsInDeclaredOrder } from "../reading";

@@ -2,7 +2,7 @@
  *  09/12/2026): rules at 66.5 and 121.7, shading strips from 72.0 to 116.4, the next cell's strips from 127.2. */
 import { describe, expect, it } from "vitest";
 
-import type { ClassifiedLine, Fragment } from "../../layout/geometry";
+import type { ClassifiedLine, Fragment } from "../../layout";
 import { foldGridRowEdges, foldGridShadingEdges, foldShadingEdges } from "./shading-edges";
 
 describe("foldShadingEdges", () => {

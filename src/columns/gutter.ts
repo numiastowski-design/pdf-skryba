@@ -3,7 +3,7 @@
  *  Not here: the reading order that uses it (`reading/pdf-bands.ts`), the bordered-table case, which has real edges
  *  (`layout/geometry.ts`), nor the prose test the cut must pass (`./column-discriminant.ts`). */
 
-import { computeMaximum, computeMinimum } from "../util/extent";
+import { computeMaximum, computeMinimum } from "../util";
 import { hasProseInBands, type BandFragment } from "./column-discriminant";
 
 /**

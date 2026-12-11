@@ -24,19 +24,19 @@
 
 import { foldLayeredHeaders } from "../tables";
 import type { DocumentNotice, PageLanguage } from "doc-ir";
-import type { PdfTableDetection } from "../layout/geometry";
+import type { PdfTableDetection } from "../layout";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { IRBlock } from "doc-ir";
 import { type ReaderLimits } from "doc-ir";
 import { MAX_NOTICE_IMAGE_PLACES, MAX_NOTICE_PAGE_RANGES, unpublishedPartNotices } from "doc-ir/internal";
 import { withholdOversizedTables } from "doc-ir/internal";
 import type { PdfTextUnreadReason, PictureRefusal } from "doc-ir";
-import { computeGridBand } from "../layout/grid-band";
+import { computeGridBand } from "../layout";
 import { createExtractionCost, count, type ExtractionCost } from "./extraction-cost";
 import { openEmbeddedImages, type EmbeddedImageReader } from "./pdf-embedded-images";
-import { positionKey } from "../layout/geometry";
+import { positionKey } from "../layout";
 
-import type { PdfExtractResult, PdfLinkSpan, PositionedItem, TextSourceRun } from "../model/pdf-model";
+import type { PdfExtractResult, PdfLinkSpan, PositionedItem, TextSourceRun } from "../model";
 import { openPdfSource, createGlyphReader, readPageSignals } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
@@ -62,7 +62,7 @@ import {
 import { pageMarkers } from "./pdf-page-markers";
 import { findPageFigures } from "./pdf-page-figures";
 import { createPagePlanReader, type PagePlan } from "../page-plan";
-import type { DeclaredZone } from "../model/zones";
+import type { DeclaredZone } from "../model";
 import { pageColumnCut, type ColumnCut } from "../columns";
 import { drawnBulletCandidates, drawnBulletReader } from "../lists";
 import { documentZones } from "../rows";
@@ -70,7 +70,7 @@ import { layoutPage, type PageLayout } from "./pdf-page-stages";
 
 /** The PDF path is read from `./pdf`: tests and neighbours already import these
  *  names from it, and each now lives in the file of the stage that decides it. */
-export type { ImageAnchor, ImageCandidate, Line, PageRegion, PdfExtractResult, TextRun } from "../model/pdf-model";
+export type { ImageAnchor, ImageCandidate, Line, PageRegion, PdfExtractResult, TextRun } from "../model";
 export { isCentredPair, isDeliberateBreak, hangsFromMarker, startsNewItem } from "../paragraphs";
 export { readPageWithImages } from "../page-plan";
 export { interleaveImages, interleaveRegions, placeImages } from "../images";

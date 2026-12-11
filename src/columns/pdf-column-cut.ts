@@ -3,7 +3,7 @@
  *  NOT here: where either cut comes from (`tables/detect/pdf-table-detector.ts` paints, `columns/gutter.ts` infers), nor the
  *  band reading that uses it (`reading/pdf-bands.ts`). */
 
-import type { DeclaredZone } from "../model/zones";
+import type { DeclaredZone } from "../model";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** A column cut: its abscissa, and the bound above which it holds. */

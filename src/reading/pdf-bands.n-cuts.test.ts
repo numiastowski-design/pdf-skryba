@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import type { PositionedItem } from "../model/pdf-model";
+import type { PositionedItem } from "../model";
 import { MAX_BAND_ZONES_PER_PAGE, readingBands, readingSegments } from "./pdf-bands";
 
 const item = (text: string, x: number, y: number): PositionedItem => ({ text, x, y, width: 50, fontSize: 10 });

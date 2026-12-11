@@ -62,7 +62,7 @@
  */
 
 import { ReaderError } from "doc-ir";
-import { computeMaximum, computeMinimum } from "../util/extent";
+import { computeMaximum, computeMinimum } from "../util";
 import { symbolFontText } from "doc-ir/internal";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX, translateMatrix, type Matrix2D } from "doc-ir/internal";
 import {

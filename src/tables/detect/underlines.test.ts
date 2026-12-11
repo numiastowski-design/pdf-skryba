@@ -2,7 +2,7 @@
  *  baseline 316.9, its blue underline from x 154.9 to 506.7 at y 314.7 to 315.5. */
 import { describe, expect, it } from "vitest";
 
-import type { ClassifiedLine, Fragment } from "../../layout/geometry";
+import type { ClassifiedLine, Fragment } from "../../layout";
 import { withoutUnderlines } from "./underlines";
 
 const text = (t: string, x: number, width: number, y = 316.9): Fragment => ({ text: t, x, y, width, height: 12 });

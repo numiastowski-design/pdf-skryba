@@ -19,10 +19,10 @@
 
 import { formsHeadingBlock, type HeadingLevel } from "../headings";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
-import { computeMaximum, computeMinimum } from "../util/extent";
+import { computeMaximum, computeMinimum } from "../util";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
 import { CUT_MARK, isCutAcrossLines } from "../cut-words";
-import { findMode } from "../layout/mode";
+import { findMode } from "../util";
 import { SAME_LINE_PT } from "./rules";
 import { induceMarkers, readLeadingMarkerToken } from "../lists";
 import {
@@ -37,7 +37,7 @@ import {
   type Marker,
 } from "../lists";
 import { linesFromGroups } from "../lines";
-import type { ImageCandidate, Line, PositionedItem, TextRun } from "../model/pdf-model";
+import type { ImageCandidate, Line, PositionedItem, TextRun } from "../model";
 import {
   continuesCentredLine,
   endsWithPageLeader,

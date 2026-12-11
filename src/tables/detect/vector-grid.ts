@@ -4,7 +4,7 @@
  *  intersections (`./intersection-cells.ts`), nor what a grid becomes (`tables/render/pdf-table-render.ts`).
  *  Called by: the detector (`./pdf-table-detector.ts`). */
 
-import { computeMaximum, computeMinimum } from "../../util/extent";
+import { computeMaximum, computeMinimum } from "../../util";
 import type { ClassifiedLine, TableGrid } from "doc-ir/internal";
 import {
   CLUSTER_TOLERANCE,

@@ -33,7 +33,7 @@ import {
   type Target,
 } from "./pdf-document-fuzz.test.support";
 import { expectRefusalOfOurs, OutcomeTally, PDF_FUZZ_SEED, type TrialOutcome } from "./pdf-fuzz-outcome.test.support";
-import type { PdfExtractResult } from "../model/pdf-model";
+import type { PdfExtractResult } from "../model";
 import { Choices, drawsArb } from "./pdf-objects/pdf-syntax-writer.test.support";
 import { isSecurityRefusal } from "./pdf-objects/refusal";
 import { encryptPdf, type Rc4Security } from "./pdf-rc4-encryptor.test.support";

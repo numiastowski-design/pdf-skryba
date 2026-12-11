@@ -5,9 +5,9 @@
  *  own, read by no other family.
  *  NOT here: which page is read this way (`./pdf-grid-page.ts`), nor the paragraphs of a cell (`paragraphs/pdf-paragraphs.ts`). */
 
-import { computeMaximum, computeMinimum } from "../util/extent";
+import { computeMaximum, computeMinimum } from "../util";
 import { readMarker } from "../lists";
-import type { PositionedItem } from "../model/pdf-model";
+import type { PositionedItem } from "../model";
 
 /** A square of a Rhodia pad, 5 mm. Starting value of the trial; the page's left edge is taken at x = 0. */
 export const GRID_SQUARE_PT = (5 * 72) / 25.4;

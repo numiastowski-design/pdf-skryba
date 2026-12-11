@@ -5,10 +5,10 @@
 
 import type { ImageRef, IRBlock } from "doc-ir";
 import type { DocumentNotice, PdfTextUnreadReason, PictureRefusal } from "doc-ir";
-import type { PdfTableDetection } from "../layout/geometry";
+import type { PdfTableDetection } from "../layout";
 import type { RawImage } from "doc-ir/internal";
 import type { ExtractionCost } from "../extractor/extraction-cost";
-import type { Fragment } from "../layout/geometry";
+import type { Fragment } from "../layout";
 import type { PdfDocumentFacts } from "./pdf-facts";
 import type { PdfReferenceTextRun, PdfTextRun } from "../extractor/pdf-source";
 

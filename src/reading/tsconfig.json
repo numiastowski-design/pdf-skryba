@@ -19,9 +19,6 @@
       "path": "../extractor/tsconfig.decoder.json"
     },
     {
-      "path": "../layout/tsconfig.json"
-    },
-    {
       "path": "../lines/tsconfig.json"
     },
     {

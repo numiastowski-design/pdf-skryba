@@ -4,7 +4,7 @@
  *  (`tables/render/pdf-table-render.ts`).
  *  Called by: the detector (`./pdf-table-detector.ts`). */
 
-import { computeMaximum, computeMinimum } from "../../util/extent";
+import { computeMaximum, computeMinimum } from "../../util";
 import type { CellRect, ClassifiedLine, TableGrid } from "doc-ir/internal";
 import { CLUSTER_TOLERANCE, clusterGroups, MIN_BOUNDARIES } from "./position-clusters";
 import { lowerBound, mergeIntervals } from "./intervals";

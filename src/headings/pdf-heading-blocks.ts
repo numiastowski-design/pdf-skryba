@@ -13,7 +13,7 @@
  *  Called by: `paragraphs/pdf-paragraphs.ts#junctionOf`. */
 
 import { SAME_LINE_PT } from "./rules";
-import type { Line } from "../model/pdf-model";
+import type { Line } from "../model";
 
 const isBoldLine = (line: Line): boolean => line.runs.length > 0 && line.runs.every((run) => run.isBold);
 

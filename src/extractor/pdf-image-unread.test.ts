@@ -15,7 +15,7 @@ import { PAGE_SIGNAL_RULES } from "./pdf-open";
 import { describe, expect, it } from "vitest";
 import { MAX_NOTICE_IMAGE_PLACES } from "doc-ir/internal";
 import type { PictureRefusal } from "doc-ir";
-import type { LostPlace } from "../model/pdf-model";
+import type { LostPlace } from "../model";
 import { createExtractionCost } from "./extraction-cost";
 import { createImageStore } from "./pdf-image-store";
 import { extractPdf, pdfImageUnreadNotices } from "./pdf";

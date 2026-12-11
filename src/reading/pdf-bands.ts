@@ -4,10 +4,10 @@
  *  paragraphs). */
 
 import { cutAt } from "../columns";
-import { computeMaximum, computeMinimum } from "../util/extent";
-import { findMode } from "../layout/mode";
-import type { PositionedItem } from "../model/pdf-model";
-import type { DeclaredZone, ReadSegment } from "../model/zones";
+import { computeMaximum, computeMinimum } from "../util";
+import { findMode } from "../util";
+import type { PositionedItem } from "../model";
+import type { DeclaredZone, ReadSegment } from "../model";
 import { groupItemsIntoLines } from "../lines";
 import { wordHeads } from "./pdf-word-pieces";
 import { SAME_LINE_PT } from "./rules";

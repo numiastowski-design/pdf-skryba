@@ -11,7 +11,7 @@ import type { PdfTableDetection } from "doc-ir";
 import { detectPdfPageSignals, walkPage } from "./pdf-table-detector";
 import { detectPdfTableGrids } from "../../extractor/pdf-open";
 import { extractPdf } from "../../extractor/pdf";
-import { applyMatrix, composeMatrix, subpathsToSegments, IDENTITY_MATRIX } from "../../layout/geometry";
+import { applyMatrix, composeMatrix, IDENTITY_MATRIX, subpathsToSegments } from "doc-ir/internal";
 import { decodePathSubpaths } from "../../extractor/pdf-ops";
 
 /** The table origin of each candidate page, the render-time `grid`/`lineRange` left out: a projection of the signals,

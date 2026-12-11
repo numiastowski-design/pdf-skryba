@@ -20,6 +20,9 @@
     },
     {
       "path": "../model/tsconfig.json"
+    },
+    {
+      "path": "../util/tsconfig.json"
     }
   ]
 }

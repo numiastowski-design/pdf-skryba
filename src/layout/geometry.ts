@@ -1,6 +1,7 @@
 /**
- * The geometric reading of a page, one file per decision, re-exported here so that a caller keeps a single import.
- * This file decides nothing. The table reading is not re-exported here: it has its own entry, `tables/index.ts`.
+ * The geometry shapes of doc-ir, the position key and the page's text size, named in one place of the layout; the
+ * families reach them through the layout's entry (`./index.ts`). This file decides nothing. The table reading has its
+ * own entry, `tables/index.ts`.
  *
  * The family is pure: it takes numbers (segments already in page space, fragments already positioned) and returns a
  * structure. PDF decoding stays upstream, in `extractor/`: walking the operators of a content stream, following the
@@ -27,13 +28,5 @@ export type {
   Matrix2D,
   TableGrid,
 } from "doc-ir/internal";
-export {
-  applyMatrix,
-  classifyLineSegment,
-  composeMatrix,
-  IDENTITY_MATRIX,
-  positionKey,
-  subpathsToSegments,
-  translateMatrix,
-} from "doc-ir/internal";
+export { positionKey } from "doc-ir/internal";
 export { findDominantTextSize } from "./text-size";

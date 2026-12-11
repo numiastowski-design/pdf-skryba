@@ -3,12 +3,12 @@
  *  NOT here: what a region contains (`tables/render/pdf-table-render.ts`, `page-plan/pdf-image-anchors.ts`), nor the prose
  *  itself, which the caller passes in as a function. */
 
-import { computeMaximum, computeMinimum } from "../util/extent";
+import { computeMaximum, computeMinimum } from "../util";
 import type { IRBlock } from "doc-ir";
-import { groupByBaseline } from "../layout/baseline-lines";
-import { isInBand } from "../layout/grid-band";
+import { groupByBaseline } from "../layout";
+import { isInBand } from "../layout";
 import { computeImageFrontier as sharedImageFrontier } from "./image-frontier";
-import type { PageRegion } from "../model/pdf-model";
+import type { PageRegion } from "../model";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** The text item nearest to `blank` along x (the leftmost on a tie); `text` is not empty. */

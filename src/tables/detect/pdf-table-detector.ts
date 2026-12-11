@@ -14,10 +14,10 @@
  *  The prose-column verdict is NOT decided here: the column rules are the column module's own, handed in by the caller
  *  (`./prose-column-cut.ts`, wired in `extractor/pdf-open.ts`), so the table module never imports the column module. */
 
-import { computeMaximum } from "../../util/extent";
+import { computeMaximum } from "../../util";
 import { type ExtractionCost } from "../../extractor/extraction-cost";
 import { NOT_PAINTED_MODES } from "../../extractor/glyph-positions";
-import { toFragment, type LostPlace } from "../../model/pdf-model";
+import { toFragment, type LostPlace } from "../../model";
 import {
   GraphicsStateStack,
   HiddenLayerStack,
@@ -46,7 +46,7 @@ import {
   type MergeMap,
   type TableGrid,
 } from "doc-ir/internal";
-import { findDominantTextSize } from "../../layout/text-size";
+import { findDominantTextSize } from "../../layout";
 import { SIZE_STEP_PT } from "../rules";
 import {
   buildGridFromAlignedRows,

@@ -7,7 +7,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import type { PositionedItem } from "../model/pdf-model";
+import type { PositionedItem } from "../model";
 import {
   groupItemsIntoLines,
   inkOfLine,

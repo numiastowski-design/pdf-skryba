@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
-import type { Line } from "../model/pdf-model";
+import type { Line } from "../model";
 import { paragraphsFromLines } from "../paragraphs";
 
 const texteOf = (block: IRBlock): string => ("inlines" in block ? block.inlines.map((i) => i.text).join("") : "");

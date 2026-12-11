@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
-import type { MergeMap } from "../../layout/geometry";
+import type { MergeMap } from "../../layout";
 import type { GlyphFragment } from "../../extractor/glyph-positions";
 import { renderTableRegion, type CellImage } from "./pdf-table-render";
 

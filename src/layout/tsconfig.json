@@ -14,6 +14,9 @@
   "references": [
     {
       "path": "../extractor/tsconfig.decoder.json"
+    },
+    {
+      "path": "../util/tsconfig.json"
     }
   ]
 }

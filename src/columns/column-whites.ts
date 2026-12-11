@@ -11,7 +11,7 @@
  *  bottom while its right gutter moves under the photo's caption, so no full-width white of the cell cuts it either.
  *  PURE: no I/O, no clock, no randomness. */
 
-import { computeMaximum, computeMinimum } from "../util/extent";
+import { computeMaximum, computeMinimum } from "../util";
 import type { Obstacle } from "./column-sides";
 import { OutOfWork, spend, type Budget } from "./column-work";
 import type { ColumnBox, Corridor } from "./page-columns";

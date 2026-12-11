@@ -66,9 +66,6 @@
       "path": "../cut-words/tsconfig.json"
     },
     {
-      "path": "./tsconfig.decoder.json"
-    },
-    {
       "path": "../figures/tsconfig.json"
     },
     {
@@ -118,6 +115,9 @@
     },
     {
       "path": "../util/tsconfig.json"
+    },
+    {
+      "path": "./tsconfig.decoder.json"
     }
   ]
 }

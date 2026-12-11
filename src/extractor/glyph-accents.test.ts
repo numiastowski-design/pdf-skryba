@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CENTRE_EM, composeAccents, RAISE_EM } from "./glyph-accents";
 import type { GlyphFragment } from "./glyph-positions";
-import { IDENTITY_MATRIX } from "../layout/geometry";
+import { IDENTITY_MATRIX } from "doc-ir/internal";
 
 /**
  * An accent and its letter are one character. TeX paints the accent, then sets the letter under it; NFKC then splits

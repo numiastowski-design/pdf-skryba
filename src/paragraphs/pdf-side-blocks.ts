@@ -13,7 +13,7 @@
  *  Called by: `./pdf-paragraphs.ts#paragraphsFromLines`, alone: in the paragraph module since 11/12/2026 (moved from
  *  `extractor/`), the rule is this module's own. */
 
-import type { Line } from "../model/pdf-model";
+import type { Line } from "../model";
 
 /** Two sizes the reader writes the same: equal to the hundredth of a point. */
 const sameSize = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;

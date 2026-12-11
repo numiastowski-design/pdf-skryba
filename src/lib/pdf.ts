@@ -8,8 +8,8 @@
  */
 
 export { extractPdf, type PdfReading } from "../extractor/pdf-reading";
-export type { ExtractOptions } from "../model/reader-options";
-export type { PdfDocumentFacts } from "../model/pdf-facts";
-export type { PdfTableDetection, PdfTableOrigin } from "../layout/geometry";
+export type { ExtractOptions } from "../model";
+export type { PdfDocumentFacts } from "../model";
+export type { PdfTableDetection, PdfTableOrigin } from "../layout";
 /** The language of a document, read from its own text: a PDF carries no declared language. */
 export { detectLanguage } from "doc-ir/language";

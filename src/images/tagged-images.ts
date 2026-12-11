@@ -8,7 +8,7 @@
  *  Called by: `page-plan/pdf-image-anchors.ts`, `extractor/pdf.ts`. */
 import type { IRBlock } from "doc-ir";
 import { computeImageFrontier as sharedImageFrontier } from "./image-frontier";
-import type { ImageAnchor, ImageCandidate, PageRegion } from "../model/pdf-model";
+import type { ImageAnchor, ImageCandidate, PageRegion } from "../model";
 import { computeReadingOrder, interleaveRegions } from "./pdf-region-order";
 import type { PdfTextRun } from "../extractor/pdf-source";
 

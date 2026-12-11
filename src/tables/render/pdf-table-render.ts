@@ -13,7 +13,7 @@ import type { Inline, IRBlock } from "doc-ir";
 import { measureCellPadding, recomposeCellText } from "./cell-text";
 import type { Fragment, MergedCell, MergeMap, TableGrid } from "doc-ir/internal";
 import { assignFragmentsToCells } from "../detect/fragment-cells";
-import { findDominantTextSize } from "../../layout/text-size";
+import { findDominantTextSize } from "../../layout";
 import { SIZE_STEP_PT } from "../rules";
 import { computeImageFrontier as sharedImageFrontier } from "../../images";
 import { countHeaderRows } from "../detect/merged-cells";

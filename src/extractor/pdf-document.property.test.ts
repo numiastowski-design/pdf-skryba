@@ -38,7 +38,7 @@ import {
 } from "./pdf-document-fuzz.test.support";
 import { OutcomeTally, PDF_FUZZ_SEED } from "./pdf-fuzz-outcome.test.support";
 import { isSecurityRefusal, PdfObjectsRefusal } from "./pdf-objects/refusal";
-import type { PdfExtractResult } from "../model/pdf-model";
+import type { PdfExtractResult } from "../model";
 import { type PdfSource } from "./pdf-source";
 import { readPdfSource } from "./pdf-read";
 import { fuzzRuns, fuzzTestTimeout } from "../lib/pdf-fuzz-runs.test.support";

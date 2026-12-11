@@ -3,7 +3,7 @@
  *  (`tables/`).
  *  Not here: the thresholds (`./rules.ts`), the `sup` mark of a line (`./raised-call.ts`), the line grouping itself
  *  (`layout/baseline-lines.ts`), the lone list marker (`lists/list-marker-reseat.ts`). */
-import { applyMoves, isBlankText, type Move } from "../layout/line-moves";
+import { applyMoves, isBlankText, type Move } from "../layout";
 import {
   LEADING_CALL_GAP_EM,
   SUBSCRIPT_MAX_DROP_EM,

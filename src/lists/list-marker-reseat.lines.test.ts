@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { groupByBaseline } from "../layout/baseline-lines";
+import { groupByBaseline } from "../layout";
 import { PAGE_FLOW_MARKER_RESEAT, reseatListMarkers } from "./list-marker-reseat";
 
 interface Run {

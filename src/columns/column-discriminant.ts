@@ -4,8 +4,8 @@
  *  (`tables/detect/vector-grid.ts`, `tables/detect/aligned-grid.ts`). */
 
 import type { Fragment } from "doc-ir/internal";
-import { findMode } from "../layout/mode";
-import { findDominantTextSize } from "../layout/text-size";
+import { findMode } from "../util";
+import { findDominantTextSize } from "../layout";
 import { SIZE_STEP_PT } from "./rules";
 
 // Four stages. Stage 0 is `buildGridFromVectorLines` (`tables/detect/vector-grid.ts`), which decides alone when the document

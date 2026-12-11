@@ -14,7 +14,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { recomposeCellText, type CellBounds } from "./cell-text";
-import { type Fragment } from "../../layout/geometry";
+import { type Fragment } from "../../layout";
 import { groupFragmentsIntoVisualLines } from "../detect/fragment-cells";
 import { fuzzRuns } from "../../lib/pdf-fuzz-runs.test.support";
 

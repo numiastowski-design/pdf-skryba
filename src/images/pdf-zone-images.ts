@@ -5,9 +5,9 @@
  *  Decides: the zone and band of an image, and of a band of lines, and the cell a picture alone makes. NOT here: reading the bands (`reading/pdf-bands.ts`), placing
  *  the image among the lines of its cell (`pdf-image-anchors.ts`). */
 
-import type { DeclaredZone, ReadSegment, RowForm } from "../model/zones";
+import type { DeclaredZone, ReadSegment, RowForm } from "../model";
 import { cutAt } from "../columns";
-import type { ImageAnchor } from "../model/pdf-model";
+import type { ImageAnchor } from "../model";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** A cell of a declared zone: the zone's index and the band's rank in it. */

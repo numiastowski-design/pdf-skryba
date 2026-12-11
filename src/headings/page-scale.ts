@@ -4,7 +4,7 @@
  *  `./document-headings.ts#decideDocumentHeadings`), page furniture and column cuts.
  *  Called by: `extractor/pdf.ts` (each page), `extractor/pdf-document-scale.ts` (`pageBodySizesOf`). Out of
  *  `pdf-document-scale.ts` on 10/12/2026, when the headings became a module. */
-import { roundToStep } from "../layout/mode";
+import { roundToStep } from "../util";
 import { SIZE_STEP_PT } from "./rules";
 import type { PdfTextRun } from "../extractor/pdf-source";
 import { DEFAULT_HEADING_SIZE_RATIO, findBodySize, MAX_LEVEL, type HeadingLevel } from "./heading-sizes";

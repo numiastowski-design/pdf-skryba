@@ -10,15 +10,15 @@
  * Called by: `./pdf-table-render.ts`, `./pdf-cell-lists.ts`, `./pdf-cell-paragraphs.ts`.
  */
 
-import { computeMinimum } from "../../util/extent";
-import { measureFirstWordWidth } from "../../layout/first-word-width";
-import { groupByBaseline } from "../../layout/baseline-lines";
+import { computeMinimum } from "../../util";
+import { measureFirstWordWidth } from "../../layout";
+import { groupByBaseline } from "../../layout";
 import { reseatListMarkers } from "../../lists";
 import { reseatSuperscripts } from "../../superscript";
 import type { Fragment } from "doc-ir/internal";
 import { clusterPositions } from "../detect/position-clusters";
-import { findDominantTextSize } from "../../layout/text-size";
-import { findDominantSizeByCharacters } from "../../layout/dominant-size";
+import { findDominantTextSize } from "../../layout";
+import { findDominantSizeByCharacters } from "../../layout";
 import {
   BULLET,
   SUPERSCRIPT_MAX_RISE_EM,

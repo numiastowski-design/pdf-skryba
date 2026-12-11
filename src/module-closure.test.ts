@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { MODULE_BOUNDARIES, type ModuleBoundary } from "./module-boundaries.test.support";
 import {
+  familiesOf,
   closureViolations,
   decoderStageDrift,
   SHARED_DECISION_FILES,
@@ -104,11 +105,11 @@ describe("the guard of the modules' run-time reach", () => {
 describe("the run-time reach of the reader's modules", () => {
   const files = sourceFiles(SOURCE_ROOT);
   it("🔴 (1) every module a module reaches at run time through files of no module is named in its closed list", () => {
-    expect(closureViolations(MODULE_BOUNDARIES, files)).toEqual([]);
+    expect(closureViolations(familiesOf(MODULE_BOUNDARIES), files)).toEqual([]);
   });
   it("🔴 (2) no file of no module, outside the decoder, shares its decisions between modules", () => {
-    expect(sharedDecisionViolations(MODULE_BOUNDARIES, files)).toEqual([]);
-    const stillShared = sharedDecisionViolations(MODULE_BOUNDARIES, files, undefined, {});
+    expect(sharedDecisionViolations(familiesOf(MODULE_BOUNDARIES), files)).toEqual([]);
+    const stillShared = sharedDecisionViolations(familiesOf(MODULE_BOUNDARIES), files, undefined, {});
     expect(
       Object.keys(SHARED_DECISION_FILES).filter((file) => !stillShared.some((line) => line.startsWith(`${file}:`))),
       "this file is no longer shared: take it out of SHARED_DECISION_FILES",

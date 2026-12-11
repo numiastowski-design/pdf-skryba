@@ -4,7 +4,7 @@
  *  (`headings/heading-sizes.ts`) and the wrapped-cell text (`tables/render/cell-text.ts`). */
 
 import type { Fragment } from "doc-ir/internal";
-import { findMode, roundToStep } from "./mode";
+import { findMode, roundToStep } from "../util";
 
 /**
  * The dominant body size, the normaliser of the typographic thresholds: a threshold in absolute points, calibrated

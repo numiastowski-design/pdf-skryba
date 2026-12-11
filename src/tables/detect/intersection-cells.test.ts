@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { type CellRect, type ClassifiedLine, type TableGrid } from "../../layout/geometry";
+import { type CellRect, type ClassifiedLine, type TableGrid } from "../../layout";
 import { buildGridsFromVectorLines } from "./vector-grid";
 import { findCellsByIntersection, isBoxesInVoidsRegion } from "./intersection-cells";
 

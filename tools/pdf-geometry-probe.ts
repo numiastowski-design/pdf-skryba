@@ -39,7 +39,7 @@ import {
   type ClassifiedLine,
   type Matrix2D,
   type TableGrid,
-} from "../src/layout/geometry";
+} from "doc-ir/internal";
 import { buildGridFromVectorLines } from "../src/tables";
 import { clusterPositions } from "../src/tables/detect/position-clusters";
 

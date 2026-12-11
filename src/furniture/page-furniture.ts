@@ -11,7 +11,7 @@
  *  document-wide measures (heading sizes, column cut, body text area).
  *  Not here: those measures (`extractor/pdf-document-scale.ts`). */
 
-import { isInBand, type GridBand } from "../layout/grid-band";
+import { isInBand, type GridBand } from "../layout";
 import { SAME_LINE_PT } from "./rules";
 
 /**

@@ -3,7 +3,7 @@
  *  Not here: the gutter, which reads the white (`./gutter.ts`), nor the prose test a gutter cut must pass
  *  (`./column-discriminant.ts`), nor the band reading that uses the cuts (`reading/pdf-bands.ts`). */
 
-import { computeMaximum, computeMinimum } from "../util/extent";
+import { computeMaximum, computeMinimum } from "../util";
 import type { GutterItem } from "./gutter";
 
 /**

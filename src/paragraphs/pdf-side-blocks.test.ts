@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Line } from "../model/pdf-model";
+import type { Line } from "../model";
 import { paragraphsFromLines } from "./pdf-paragraphs";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 

@@ -6,7 +6,7 @@
 
 import { collapseBlanks } from "doc-ir/internal";
 import type { PdfToolLabel } from "doc-ir/internal";
-import type { PdfDocumentFacts } from "../model/pdf-facts";
+import type { PdfDocumentFacts } from "../model";
 import type { PdfDocumentInfo, PdfSource } from "./pdf-source";
 
 interface ToolRule {

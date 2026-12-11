@@ -7,7 +7,7 @@
  * (`../detect/pdf-table-detector.ts`, its caller). Pure: grids, fragments and lines in, grids out.
  * Called by: the detector (`../detect/pdf-table-detector.ts`).
  */
-import { computeMaximum, computeMinimum } from "../../util/extent";
+import { computeMaximum, computeMinimum } from "../../util";
 import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
 import { findBandedTables } from "./banded-table";
 import { withHeaderRowAbove, withRowBelow } from "./header-above-grid";

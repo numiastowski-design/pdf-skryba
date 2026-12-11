@@ -1,6 +1,6 @@
 /** The lists a PDF never declares, found in the markers and the hanging indent of its lines.
  *  Not here: how a list becomes document blocks, nor paragraph grouping, both in `paragraphs/pdf-paragraphs.ts`. */
-import { computeMaximum } from "../util/extent";
+import { computeMaximum } from "../util";
 import { SAME_LINE_PT } from "./rules";
 
 /**

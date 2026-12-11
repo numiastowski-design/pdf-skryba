@@ -2,13 +2,13 @@
  *  NOT here: what a SUITE of lines means — paragraphs, headings, lists (`paragraphs/pdf-paragraphs.ts`) — nor the order a
  *  page in bands is read in (`reading/pdf-bands.ts`). */
 
-import { computeMaximum, computeMinimum } from "../util/extent";
+import { computeMaximum, computeMinimum } from "../util";
 import type { ImageRef } from "doc-ir";
-import { groupByBaseline } from "../layout/baseline-lines";
-import { findDominantSizeByCharacters } from "../layout/dominant-size";
+import { groupByBaseline } from "../layout";
+import { findDominantSizeByCharacters } from "../layout";
 import { reseatPageListMarkers } from "../lists";
 import { isRaisedCall, reseatPageSuperscripts } from "../superscript";
-import type { Line, PositionedItem, TextRun } from "../model/pdf-model";
+import type { Line, PositionedItem, TextRun } from "../model";
 
 /** Two items of the page are on the same visual line when their baselines are less than this many points apart.
  *

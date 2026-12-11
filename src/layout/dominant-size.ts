@@ -2,7 +2,7 @@
  *  (`lines/pdf-lines.ts`) and the table cells (`tables/render/cell-text.ts`).
  *  Not here: what the size then decides (each caller). */
 
-import { findMode } from "./mode";
+import { findMode } from "../util";
 
 /** The DOMINANT size of a line's items: the size carrying the most characters, a tie going to the LARGER size (between two halves,
  *  the one that carries the title). The ONE reading of a line's host size, shared by the page flow (`lines/pdf-lines.ts`) and

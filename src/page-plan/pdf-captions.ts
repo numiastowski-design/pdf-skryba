@@ -26,9 +26,9 @@
  */
 import type { IRBlock } from "doc-ir";
 
-import { computeMaximum, computeMinimum } from "../util/extent";
+import { computeMaximum, computeMinimum } from "../util";
 import { groupItemsIntoLines } from "../lines";
-import type { ImageAnchor } from "../model/pdf-model";
+import type { ImageAnchor } from "../model";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 type ToBlocks = (segment: PdfTextRun[][]) => IRBlock[];

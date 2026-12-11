@@ -4,7 +4,7 @@
  *  Not here: the superscripts and subscripts (`superscript/`), the list items themselves (`./list.ts`). */
 
 import { BULLET } from "./list";
-import { applyMoves, isBlankText, type Move } from "../layout/line-moves";
+import { applyMoves, isBlankText, type Move } from "../layout";
 
 /** What the rule reads of a run: its box and, when known, its text. */
 export interface MarkerReading {

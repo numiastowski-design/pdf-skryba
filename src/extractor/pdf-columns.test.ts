@@ -49,7 +49,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "./pdf";
-import { type Fragment } from "../layout/geometry";
+import { type Fragment } from "../layout";
 import { groupFragmentsIntoVisualLines, hasWeakTabularitySignal } from "../tables";
 
 const here = dirname(fileURLToPath(import.meta.url));

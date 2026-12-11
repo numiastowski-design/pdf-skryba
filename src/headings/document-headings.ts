@@ -8,8 +8,8 @@
  *  `columns/column-discriminant.ts#detectColumnGutter`), the classes themselves (`./heading-sizes.ts#classifySizes`). */
 
 import type { PdfTextRun } from "../extractor/pdf-source";
-import { isInBand, type GridBand } from "../layout/grid-band";
-import { roundToStep } from "../layout/mode";
+import { isInBand, type GridBand } from "../layout";
+import { roundToStep } from "../util";
 import { classifySizes, findBodySize, type HeadingLevel } from "./heading-sizes";
 import { letterCount } from "./page-scale";
 import { SAME_LINE_PT, SIZE_STEP_PT } from "./rules";

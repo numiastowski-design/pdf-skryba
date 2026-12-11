@@ -4,7 +4,7 @@
  *  (`./merged-cells.ts`), nor the cell text itself (`tables/render/cell-text.ts`).
  *  Called by: `../refine/header-above-grid.ts`, `../render/pdf-table-render.ts`, and the detector through `../index.ts`. */
 
-import { groupByBaseline } from "../../layout/baseline-lines";
+import { groupByBaseline } from "../../layout";
 import type { CellAssignment, Fragment, MergeMap, TableGrid } from "doc-ir/internal";
 import { SAME_LINE_PT } from "../rules";
 

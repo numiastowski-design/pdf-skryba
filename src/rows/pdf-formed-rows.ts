@@ -7,7 +7,7 @@
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
 
-import type { RowForm } from "../model/zones";
+import type { RowForm } from "../model";
 
 /** A table in a form: paragraphs, the blocks of its first column, then of the next (left, then right); layouts, one
  *  section per row, a column per cell. A row of empty cells gives nothing. */

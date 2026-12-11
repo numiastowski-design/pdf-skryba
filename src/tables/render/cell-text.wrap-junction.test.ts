@@ -11,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 
 import { recomposeCellText, type CellBounds } from "./cell-text";
-import type { Fragment } from "../../layout/geometry";
+import type { Fragment } from "../../layout";
 
 const WIDE: CellBounds = { left: 200, right: 560 }; // 360 pt
 

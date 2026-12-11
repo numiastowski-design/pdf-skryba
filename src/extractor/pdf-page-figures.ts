@@ -15,7 +15,7 @@ import { encodeWindow, type EncodeBudget, type PictureCrop } from "../images";
 import type { PdfImageData } from "./pdf-images";
 import type { RawImage } from "doc-ir/internal";
 import type { ImageStore } from "./pdf-image-store";
-import type { ImageCandidate, LostPlace } from "../model/pdf-model";
+import type { ImageCandidate, LostPlace } from "../model";
 import type { PdfSourcePage } from "./pdf-source";
 import type { PageVectorFigure } from "../figures";
 import type { BlockImage } from "../tables";

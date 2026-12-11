@@ -7,7 +7,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import type { GlyphFragment } from "../extractor/glyph-positions";
-import { measureFirstWordWidth } from "../layout/first-word-width";
+import { measureFirstWordWidth } from "../layout";
 import { createFirstWordWidthReader } from "./pdf-line-breaks";
 import { SAME_LINE_PT } from "./rules";
 

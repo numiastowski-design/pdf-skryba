@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { findBandedTables } from "./banded-table";
-import type { Fragment } from "../../layout/geometry";
+import type { Fragment } from "../../layout";
 import type { PaintedBox } from "../detect/hidden-repaints";
 
 const GREY = "0.8";

@@ -24,7 +24,7 @@
 
 import { collapseBlanks } from "doc-ir/internal";
 import type { GlyphFragment } from "../extractor/glyph-positions";
-import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../layout/glyph-window";
+import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../layout";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** The window of letter-spacing (`layout/glyph-window.ts`): the glyph start from 0.25 em before the run to 0.1 em

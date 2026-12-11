@@ -25,7 +25,12 @@ export const DECODER_ENTRY = "extractor/pdf-source.ts";
 
 /** The rule-less shared files the decoder imports and the modules import directly too: the walk follows them, they are
  *  not the decoder. */
-export const BESIDE_DECODER: readonly string[] = ["layout/mode.ts", "util/extent.ts"];
+export const BESIDE_DECODER: readonly string[] = [
+  "util/index.ts",
+  "util/extent.ts",
+  "util/mode.ts",
+  "util/sorted-window.ts",
+];
 
 /** The decoder stage, relative to `src/` (an entry ending in « / » is a whole folder). It is exactly the run-time
  *  closure of `DECODER_ENTRY` without `BESIDE_DECODER`, held by `decoderStageDrift` (64 files on 11/12/2026, 62 once
@@ -100,6 +105,15 @@ export const SHARED_DECISION_FILES: Readonly<Record<string, readonly string[]>> 
 
 export const isDecoder = (file: string): boolean =>
   DECODER_STAGE.some((entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry));
+
+/** The shared libraries (11/12/2026): `util/`, `layout/` and `model/` have an entry, like a module, but they are no
+ *  family and own no decision. For the closure they stay files of no module: the decoder may read them (rule-free
+ *  helpers, `BESIDE_DECODER`), and a decision put in one of them and reached by two families is refused by rule (2). */
+export const SHARED_LIBRARIES: readonly string[] = ["util", "layout", "model"];
+
+/** The modules that are families: every listed module but the shared libraries. */
+export const familiesOf = (boundaries: readonly ModuleBoundary[]): ModuleBoundary[] =>
+  boundaries.filter((boundary) => !SHARED_LIBRARIES.includes(boundary.folder));
 
 const moduleOf = (boundaries: readonly ModuleBoundary[], file: string): string | undefined =>
   boundaries.find((boundary) => file.startsWith(`${boundary.folder}/`))?.folder;
