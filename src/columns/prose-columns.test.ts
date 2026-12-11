@@ -8,6 +8,7 @@ import {
   looksLikeTextColumns,
   readProseColumns,
 } from "./column-discriminant";
+import { paperAreaOf } from "./rules";
 import type { Fragment } from "doc-ir/internal";
 
 const frag = (text: string, x: number, y: number, width: number): Fragment => ({ text, x, y, width, height: 10 });
@@ -33,5 +34,13 @@ describe("readProseColumns — the three stages, read once", () => {
   it("measures each stage once: a second call gives the same answer, not a new one", () => {
     const reading = readProseColumns(twoColumns("left text"));
     expect(reading.gutter()).toBe(reading.gutter());
+  });
+});
+
+describe("paperAreaOf — the paper of a page, as the columns judge it (11/12/2026: an area, not their share)", () => {
+  it("is the share of the page above which a fill is the paper, whatever the sign of the sides", () => {
+    // Failure value: the whole page (480 000), the share forgotten.
+    expect(paperAreaOf(600, 800)).toBe(384_000);
+    expect(paperAreaOf(600, -800)).toBe(384_000);
   });
 });

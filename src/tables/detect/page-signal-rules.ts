@@ -19,8 +19,9 @@ export interface ProseColumnReading {
 export interface PageSignalRules {
   /** The columns' prose reading of a page's lines (`ProseColumnReading`): a reading, not their rules (11/12/2026). */
   readonly readProseColumns: (fragmentsByLine: readonly Fragment[][]) => ProseColumnReading;
-  /** Above this share of the page a fill is the paper, no mark (`columns/rules.ts#PAPER_SHARE`). */
-  readonly paperShare: number;
+  /** Above this area a fill is the paper, no mark: the columns' judgement of a page of these sides
+   *  (`columns/rules.ts#paperAreaOf`, 11/12/2026: an area, not their share). */
+  readonly paperAreaOf: (pageWidth: number, pageHeight: number) => number;
   /** The share of the page one image covers on a scan (`images/rules.ts#FULL_PAGE_IMAGE_COVERAGE`). */
   readonly fullPageImageCoverage: number;
   /** Above this many body sizes an image is a block (`images/rules.ts#INLINE_IMAGE_MAX_HEIGHT_RATIO`). */
@@ -28,4 +29,4 @@ export interface PageSignalRules {
 }
 
 /** The verdicts the walk itself applies. */
-export type WalkRules = Pick<PageSignalRules, "paperShare" | "fullPageImageCoverage">;
+export type WalkRules = Pick<PageSignalRules, "paperAreaOf" | "fullPageImageCoverage">;

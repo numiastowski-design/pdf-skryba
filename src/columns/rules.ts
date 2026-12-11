@@ -17,9 +17,13 @@ export const SAME_ROW_PT = 1;
 export const SIZE_STEP_PT = 0.25;
 
 /** Above this share of the page, a fill or a shading is the paper (a page background), not a visible mark: the columns,
- *  which read the visible marks, decide it; the page walk of the table detector
- *  (`tables/detect/pdf-table-detector.ts#walkPage`) receives it through the page assembly
- *  (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`) and hands the collector the area (`extractor/pdf-visible-marks.ts`).
+ *  which read the visible marks, decide it. Nothing outside reads the share: the page walk of the table detector
+ *  (`tables/detect/pdf-table-detector.ts#walkPage`) is handed the AREA (`paperAreaOf`) through the page assembly
+ *  (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`, 11/12/2026) and hands it to the collector (`extractor/pdf-visible-marks.ts`).
  *  Moved, value unchanged, from the decoder stage then the tables on 11/12/2026: a layout judgement, the columns'. Starting value to calibrate: the page backgrounds seen cover the whole
  *  page (1.0); the largest real panel seen, a half page. `figures/vector-figures.ts#BACKGROUND_SHARE` holds its own. */
 export const PAPER_SHARE = 0.8;
+
+/** The paper of a page of these sides, as an area (`PAPER_SHARE`). */
+export const paperAreaOf = (pageWidth: number, pageHeight: number): number =>
+  PAPER_SHARE * Math.abs(pageWidth * pageHeight);

@@ -13,14 +13,14 @@
     "function measureVerticalRhythm",
     "function pageColumnCut",
     "function pageColumnsOf",
+    "function paperAreaOf",
     "function readProseColumns",
     "function rowsMeet",
     "type ColumnCut",
     "type ColumnEvidence",
     "type ColumnLine",
     "type ColumnText",
-    "type RowsMeet",
-    "value PAPER_SHARE"
+    "type RowsMeet"
   ],
   "cut-words": [
     "function isCutAcrossLines",

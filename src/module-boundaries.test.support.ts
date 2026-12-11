@@ -362,11 +362,8 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir/internal"],
     testExceptions: [],
-    // Given out: the paper share, read by the page assembly (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`) to hand it to the
-    // table detector's page walk, which collects the visible marks for the columns (seal review of 11/12/2026).
-    // And the prose-column verdict, an object of the columns' functions (no value in it), handed to the table detector
-    // through the same assembly (counter-review of 11/12/2026: an entry hands out functions, types and declared doors).
-    givenConstants: ["PAPER_SHARE"],
+    // Given out, both as functions handed to the table detector through the page assembly
+    // (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`, 11/12/2026): the paper area of a page, and the prose reading of its lines.
     typeOnlyDoors: ["extractor/pdf-visible-marks.ts", "model/index.ts"],
   },
   {

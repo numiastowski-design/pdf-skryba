@@ -524,7 +524,7 @@ function withoutHiddenRepaintHorizontals(walker: PageWalker): LineSegment[] {
  *  `isLayerVisible` is the optional-content verdict of the document (`HidePolicy.isLayerVisible`): text inside a group
  *  that is switched off is invisible, so it counts as neither visible nor invisible text here. */
 export function walkPage(
-  { paperShare, fullPageImageCoverage }: WalkRules,
+  { paperAreaOf, fullPageImageCoverage }: WalkRules,
   ops: readonly PdfOperator[],
   pageWidth: number,
   pageHeight: number,
@@ -546,7 +546,7 @@ export function walkPage(
     artifactDepth: 0,
     layers: new HiddenLayerStack(),
     pageArea: Math.abs(pageWidth * pageHeight),
-    paperArea: paperShare * Math.abs(pageWidth * pageHeight),
+    paperArea: paperAreaOf(pageWidth, pageHeight),
     pageWidth: Math.abs(pageWidth),
     pageHeight: Math.abs(pageHeight),
     segments: [],

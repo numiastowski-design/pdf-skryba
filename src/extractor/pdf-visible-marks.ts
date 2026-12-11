@@ -2,7 +2,7 @@
  *  clip in force, in default user space. The page columns read them (`columns/page-columns.ts`): a column is a white
  *  that nothing visible crosses.
  *  Decides: which painting is visible (not white, not at opacity 0, inside its clip) and which box it shows. What is the
- *  paper is the caller's (`paperArea`, from `columns/rules.ts#PAPER_SHARE`, seal of the decoder stage of
+ *  paper is the caller's (`paperArea`, from `columns/rules.ts#paperAreaOf`, seal of the decoder stage of
  *  11/12/2026): a layout judgement this file receives. A stroke shows its sides, never the area it encloses.
  *  NOT here: the walk over the operators, the graphics state and the layers (`tables/detect/pdf-table-detector.ts#walkPage`, the one
  *  walker of a page, which calls these functions); what the boxes mean (`columns/page-columns.ts`).
@@ -57,7 +57,7 @@ export const MAX_VISIBLE_MARKS = 20_000;
 
 /** The marks a page walk collects. `marks` is undefined when not collected or past the cap (`overflow`). */
 export interface MarkCollector {
-  /** Above this area a fill or a shading is the paper, no mark: the walker's (`columns/rules.ts#PAPER_SHARE`). */
+  /** Above this area a fill or a shading is the paper, no mark: the walker's (`columns/rules.ts#paperAreaOf`). */
   paperArea: number;
   visible: VisibleMark[] | undefined;
   visibleOverflow: boolean;
