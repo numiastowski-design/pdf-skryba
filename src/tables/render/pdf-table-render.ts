@@ -4,7 +4,7 @@
  *  covers several of them passes before the block instead of cutting it. Holds `JOIN_CELL_LINES`, the one switch that
  *  turns cell line joining off. Also cuts a cell's text into links and raised calls (`cellInlines`) and records the
  *  paintings a collapsed table removes (`recordCollapsedPaintings`, for the conservation check).
- *  NOT here: how a grid is found (`../detect/`, `extractor/pdf-table-detector.ts`), where a cell's paragraphs
+ *  NOT here: how a grid is found (`../detect/`, `../detect/pdf-table-detector.ts`), where a cell's paragraphs
  *  begin and end (`./pdf-cell-paragraphs.ts`), the prose around the table (`extractor/pdf-page-tables.ts`), nor a
  *  table continued on the next page (tables are not joined across pages).
  *  Called by: the page tables (`extractor/pdf-page-tables.ts`), through `../index.ts`. */

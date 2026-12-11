@@ -61,7 +61,7 @@ export interface PageLayout extends PageMarkers {
   /** 🔴 THE PAGE'S PLAN, built once here and asked for every reading of this page
    *  (`page-plan/pdf-page-plan.ts`): it holds the cuts above, and records the slices the page is read in. */
   planner: PagePlanReader;
-  /** The closed rectangles drawn on the page (`pdf-table-detector.ts#boxesByPage`): the candidate frames of the boxed
+  /** The closed rectangles drawn on the page (`tables/detect/pdf-table-detector.ts#boxesByPage`): the candidate frames of the boxed
    *  blocks of a column (`pdf-framed-blocks.ts`). */
   frames: readonly ContainerBox[];
   /** Is this token written whole somewhere in the document (`pdf-document-scale.ts#documentWordsOf`)? For the words a

@@ -2,7 +2,7 @@
  *  surrounds. Also the verdict « boxes separated by voids » on a vector region (`isBoxesInVoidsRegion`).
  *  Not here: the grid built by vote from merged collinear lines (`./vector-grid.ts`), nor what a cell becomes
  *  (`tables/render/pdf-table-render.ts`).
- *  Called by: the detector (`extractor/pdf-table-detector.ts`), through `../index.ts`. */
+ *  Called by: the detector (`./pdf-table-detector.ts`). */
 
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import type { CellRect, ClassifiedLine, TableGrid } from "doc-ir/internal";

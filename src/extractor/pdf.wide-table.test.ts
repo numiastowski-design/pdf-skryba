@@ -6,7 +6,7 @@ import { extractPdf } from "./pdf";
 
 // 08/10/2026: ONE cap of 12 columns for every table; a PDF table detected wider is not published and the
 // document says so (notice table-withheld, one entry per document). The PDF is a real vector grid (one stroked line per
-// border, like pdf-table-detector.test.ts): `cols` columns of 3 rows, one distinct word per cell.
+// border, like tables/detect/pdf-table-detector.test.ts): `cols` columns of 3 rows, one distinct word per cell.
 // Run: npx vitest run --project=pdf src/extractor/pdf.wide-table.test.ts   (the file must be added to PDF_HEAVY_TESTS in vitest.config.ts; until then --project=main)
 
 const gridPdf = async (cols: number, tag: string, tables = 1): Promise<Uint8Array> => {

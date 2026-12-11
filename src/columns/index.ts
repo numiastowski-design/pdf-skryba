@@ -7,6 +7,7 @@ export {
   hasRepeatedSecondRhythm,
   looksLikeTextColumns,
   measureVerticalRhythm,
+  proseColumnRules,
 } from "./column-discriminant";
 export { findDocumentColumnCut, findDocumentColumnCuts, rankDocumentCuts } from "./gutter";
 export type { ColumnLine, ColumnText } from "./page-columns";

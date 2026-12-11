@@ -2,7 +2,7 @@
  *  many regions one page holds.
  *  Not here: the borderless case, read from aligned columns (`./aligned-grid.ts`), the cells read from real
  *  intersections (`./intersection-cells.ts`), nor what a grid becomes (`tables/render/pdf-table-render.ts`).
- *  Called by: the detector (`extractor/pdf-table-detector.ts`), through `../index.ts`. */
+ *  Called by: the detector (`./pdf-table-detector.ts`). */
 
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import type { ClassifiedLine, TableGrid } from "doc-ir/internal";

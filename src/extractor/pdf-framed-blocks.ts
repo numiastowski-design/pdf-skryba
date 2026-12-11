@@ -1,7 +1,7 @@
 /** Which lines of a PDF column stand inside a closed rectangle DRAWN on the page (a boxed masthead, a « Register here »
  *  box), and how the reader publishes them: flat in their cell, nested at their place, or below the column table
  *  (`FramedBlocks`). Decides frame membership and the split of a band into framed groups and the lines between them.
- *  NOT here: the rectangles themselves (`extractor/pdf-table-detector.ts`, `boxesByPage`), nor what the groups become
+ *  NOT here: the rectangles themselves (`tables/detect/pdf-table-detector.ts`, `boxesByPage`), nor what the groups become
  *  (`page-plan/pdf-image-anchors.ts#rowBlocks`). */
 
 import type { ContainerBox } from "../paragraphs";

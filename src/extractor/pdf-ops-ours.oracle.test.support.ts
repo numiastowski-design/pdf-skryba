@@ -14,7 +14,7 @@
  *  (`vmetric`, see `verticalGlyphs`) and the position reader refuses them; (2) the images are not decoded here:
  *  `paintImageXObject` carries the resource name, and our image readers (`pdf-images.ts` and the decoders) read the picture; (3) a colour in another space than
  *  the device ones is not converted (`fillColourOf`).
- *  NOT here: what the operators mean (`glyph-positions.ts`, `pdf-table-detector.ts`), the fonts (`pdf-font-*.ts`). */
+ *  NOT here: what the operators mean (`glyph-positions.ts`, `tables/detect/pdf-table-detector.ts`), the fonts (`pdf-font-*.ts`). */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { MAX_CONTENT_OPERATORS } from "./pdf-objects/bounds";

@@ -2,7 +2,7 @@
  *  and where the boundaries fall between them.
  *  Not here: the grid the page draws (`./vector-grid.ts`), the placement of the fragments in the cells
  *  (`./fragment-cells.ts`), nor the prose-or-columns discriminant (`columns/column-discriminant.ts`).
- *  Called by: the detector (`extractor/pdf-table-detector.ts`), through `../index.ts`. */
+ *  Called by: the detector (`./pdf-table-detector.ts`). */
 
 import { computeMaximum } from "../../lib/extent";
 import type { Fragment, TableGrid } from "doc-ir/internal";

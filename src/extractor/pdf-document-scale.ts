@@ -4,8 +4,7 @@
  *  the scale of a single page (`headings/page-scale.ts`), nor anything else about a single page (`extractor/pdf.ts`). */
 
 import type { PaintedBox } from "../layout/hidden-repaints";
-import { detectColumnGutter } from "../layout/geometry";
-import { findDocumentColumnCut, findDocumentColumnCuts, rankDocumentCuts } from "../columns";
+import { detectColumnGutter, findDocumentColumnCut, findDocumentColumnCuts, rankDocumentCuts } from "../columns";
 import { findGridCuts } from "../columns";
 import { classifySizes, findBodySize, letterCount, pageBodySizesOf, type HeadingLevel } from "../headings";
 import { isInBand, type GridBand } from "../layout/grid-band";

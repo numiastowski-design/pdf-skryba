@@ -4,7 +4,7 @@
  *  column peeking past the bleed clip (« Marie-e Antoinette »), never the page's own text.
  *  Decides: where the finished page is, or that it cannot tell (`undefined`); which runs lie wholly outside it; that
  *  their text joins the deliberate removals (`withTrimRemovals`).
- *  NOT here: the marks themselves (`pdf-visible-marks.ts`, through `pdf-table-detector.ts#walkPage`); when the runs are
+ *  NOT here: the marks themselves (`pdf-visible-marks.ts`, through `tables/detect/pdf-table-detector.ts#walkPage`); when the runs are
  *  dropped (`pdf.ts`, before the layout reads them). A dropped run is a deliberate removal: the conservation check does
  *  not count it lost.
  *  Two readings must agree, else it abstains: each edge of the finished page is given by the marks of two corners (left by

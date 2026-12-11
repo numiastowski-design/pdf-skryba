@@ -18,7 +18,7 @@ import type { ImageStore } from "./pdf-image-store";
 import type { ImageCandidate, LostPlace } from "./pdf-model";
 import type { PdfSourcePage } from "./pdf-source";
 import type { PageVectorFigure } from "../figures";
-import type { BlockImage } from "./pdf-table-detector";
+import type { BlockImage } from "../tables";
 import { encodePng, encodePngDeflate } from "doc-ir/internal";
 
 export interface PageFigures {

@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  classifyLineSegment,
-  detectColumnGutter,
-  hasRepeatedSecondRhythm,
-  looksLikeTextColumns,
-  measureVerticalRhythm,
-  type ClassifiedLine,
-  type Fragment,
-  type TableGrid,
-} from "./geometry";
+import { detectColumnGutter, hasRepeatedSecondRhythm, looksLikeTextColumns, measureVerticalRhythm } from "../columns";
+import { classifyLineSegment, type ClassifiedLine, type Fragment, type TableGrid } from "./geometry";
 import {
   assignFragmentsToCells,
   buildGridFromAlignedRows,

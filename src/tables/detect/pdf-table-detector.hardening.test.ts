@@ -2,7 +2,8 @@
  *  overflow, unbounded save stack, ignored form XObject boundaries. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GRAPHICS_STATE_MAX_DEPTH, walkPage } from "./pdf-table-detector";
+import { GRAPHICS_STATE_MAX_DEPTH } from "../../extractor/pdf-ops";
+import { walkPage } from "./pdf-table-detector";
 
 const rect = (x: number, y: number, w = 80, h = 27) => ({
   operator: "constructPath",
@@ -112,7 +113,7 @@ describe("D4 - walkPage on a huge single path does not overflow the call stack",
 });
 
 describe("D5 - the save stack is bounded, the surplus stays paired", () => {
-  it("exports GRAPHICS_STATE_MAX_DEPTH = 256", () => {
+  it("the walk bounds its save stack at GRAPHICS_STATE_MAX_DEPTH = 256 (`extractor/pdf-ops.ts`)", () => {
     expect(GRAPHICS_STATE_MAX_DEPTH).toBe(256);
   });
 

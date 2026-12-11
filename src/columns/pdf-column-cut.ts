@@ -1,6 +1,6 @@
 /** Which of the two cuts a page is read on: the painted one, or the document's gutter, decided on whether it actually
  *  separates the text.
- *  NOT here: where either cut comes from (`extractor/pdf-table-detector.ts` paints, `columns/gutter.ts` infers), nor the
+ *  NOT here: where either cut comes from (`tables/detect/pdf-table-detector.ts` paints, `columns/gutter.ts` infers), nor the
  *  band reading that uses it (`reading/pdf-bands.ts`). */
 
 import type { DeclaredZone } from "../reading";

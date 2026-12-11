@@ -8,53 +8,58 @@
  *
  *  THIS IS THE COUPLED SIDE OF THE BOUNDARY, and it is deliberate: the pure geometry never sees an operator, only
  *  segments and fragments, so it stays testable without a PDF. The detection itself writes no page; the inline-image PNGs
- *  and the bounded column cut it computes are published by the stages that read its signals. */
+ *  and the bounded column cut it computes are published by the stages that read its signals.
+ *
+ *  The prose-column verdict is NOT decided here: the column rules are the column module's own, handed in by the caller
+ *  (`./prose-column-cut.ts`, wired in `extractor/pdf-open.ts`), so the table module never imports the column module. */
 
-import { computeMaximum } from "../lib/extent";
-import { type ExtractionCost } from "./extraction-cost";
-import { NOT_PAINTED_MODES } from "./glyph-positions";
-import { toFragment, type LostPlace } from "./pdf-model";
+import { computeMaximum } from "../../lib/extent";
+import { type ExtractionCost } from "../../extractor/extraction-cost";
+import { NOT_PAINTED_MODES } from "../../extractor/glyph-positions";
+import { toFragment, type LostPlace } from "../../extractor/pdf-model";
 import {
-  GRAPHICS_STATE_MAX_DEPTH,
   GraphicsStateStack,
   HiddenLayerStack,
   readFormBBox,
   readFormMatrix,
   type PdfOperator,
   type PdfPathOperand,
-} from "./pdf-ops";
-import { formWindow } from "./pdf-form-window";
-import type { PictureRefusal } from "doc-ir";
-import { createEncodeBudget, encodeWindow, pictureCrop, type EncodeBudget, type PictureCrop } from "./pdf-image-window";
-import { readPdfSource, type PdfSource, type PdfSourcePage } from "./pdf-source";
-import { encodePng } from "doc-ir/internal";
-
-import type { PdfTableDetection } from "../layout/geometry";
+} from "../../extractor/pdf-ops";
+import { formWindow } from "../../extractor/pdf-form-window";
+import type { PdfTableDetection, PdfTableOrigin, PictureRefusal } from "doc-ir";
+import { createEncodeBudget, encodeWindow, pictureCrop } from "../../extractor/pdf-image-window";
+import type { EncodeBudget, PictureCrop } from "../../extractor/pdf-image-window";
+import { readPdfSource, type PdfSource, type PdfSourcePage } from "../../extractor/pdf-source";
 import {
-  classifyLineSegment,
-  findDominantTextSize,
-  detectColumnGutter,
-  hasRepeatedSecondRhythm,
-  looksLikeTextColumns,
   applyMatrix,
+  classifyLineSegment,
+  composeMatrix,
+  encodePng,
+  IDENTITY_MATRIX,
   positionKey,
   subpathsToSegments,
-  composeMatrix,
-  IDENTITY_MATRIX,
   type CellRect,
   type ClassifiedLine,
-  type Matrix2D,
-  type MergeMap,
-  type PdfTableOrigin,
   type Fragment,
   type LineSegment,
+  type Matrix2D,
+  type MergeMap,
   type TableGrid,
-} from "../layout/geometry";
-import { assignFragmentsToCells, buildGridFromAlignedRows, buildGridsFromVectorLines } from "../tables";
-import { removeImageFrames, findCellsByIntersection, isBoxesInVoidsRegion, detectAlignedColumns } from "../tables";
-import { groupFragmentsIntoVisualLines, hasWeakTabularitySignal, identifyAlignedTableLines } from "../tables";
-import { detectMergedCells, withoutUnderlines, fragmentsInRowExtent, refineGrids } from "../tables";
-import { findHiddenRepaintFills, type PaintedBox } from "../layout/hidden-repaints";
+} from "doc-ir/internal";
+import { findDominantTextSize } from "../../layout/text-size";
+import {
+  buildGridFromAlignedRows,
+  detectAlignedColumns,
+  hasWeakTabularitySignal,
+  identifyAlignedTableLines,
+} from "./aligned-grid";
+import { assignFragmentsToCells, groupFragmentsIntoVisualLines } from "./fragment-cells";
+import { findCellsByIntersection, isBoxesInVoidsRegion } from "./intersection-cells";
+import { detectMergedCells } from "./merged-cells";
+import { withoutUnderlines } from "./underlines";
+import { buildGridsFromVectorLines, removeImageFrames } from "./vector-grid";
+import { fragmentsInRowExtent, refineGrids } from "../refine/grid-refinements";
+import { findHiddenRepaintFills, type PaintedBox } from "../../layout/hidden-repaints";
 import {
   imageMark,
   MAX_VISIBLE_MARKS,
@@ -69,9 +74,8 @@ import {
   shadingMark,
   type MarkBox,
   type VisibleMark,
-} from "./pdf-visible-marks";
-
-export { GRAPHICS_STATE_MAX_DEPTH };
+} from "../../extractor/pdf-visible-marks";
+import { proseColumnCut, type ProseColumnRules } from "./prose-column-cut";
 
 /**
  * Share of the page area that a SINGLE image must cover to count as "the page is a scan".
@@ -694,16 +698,6 @@ export interface PdfPageSignals {
  *  seen keeps far less (d55, 36 pages). */
 const MAX_DOCUMENT_VISIBLE_WEIGHT = 10 * (MAX_VISIBLE_MARKS + MAX_PAGE_SHAPE_POINTS);
 
-/** The cut of a page read as two columns of prose: a gutter, no repeated second line rhythm (a table's), and prose on both
- *  sides. `secondRhythm` is a thunk so the rhythm is only measured once a gutter exists. */
-function proseColumnCut(
-  fragmentsByLine: readonly Fragment[][],
-  gutter: { cut: number } | undefined,
-  secondRhythm: () => boolean,
-): number | undefined {
-  return gutter && !secondRhythm() && looksLikeTextColumns(fragmentsByLine, gutter.cut) ? gutter.cut : undefined;
-}
-
 /**
  * A COLUMN CUT IN THE BAND ABOVE THE TABLES, drawn from the INK.
  *
@@ -865,9 +859,11 @@ function classifyImages(
  *  lines exists. `detectPdfTableOrigins` below is a thin projection of this, so the two never drift apart. */
 export async function detectPdfPageSignals(
   bytes: Uint8Array,
+  /** The column module's prose-column verdict, handed in (`ProseColumnRules`). */
+  proseColumns: ProseColumnRules,
   /** The caller's single read of the boundary: document already opened, runs already read, so a PDF is not analysed
-   *  twice. Optional on purpose: `detectPdfTableGrids` stays an entry for tools and tests with bytes only, and then opens
-   *  the document itself. */
+   *  twice. Optional on purpose: `detectPdfTableGrids` (`extractor/pdf-open.ts`) stays an entry for tools and tests
+   *  with bytes only, and then opens the document itself. */
   sharedSource?: PdfSource,
   /** Work counter, fed at the call sites — see `extraction-cost`. */
   cost?: ExtractionCost,
@@ -987,8 +983,11 @@ export async function detectPdfPageSignals(
       // diagram or a banner box beside two columns of text): the gutter stage runs, and ONLY it (the alignment path stays
       // closed). Same rule as stage 3, no new threshold. WRITTEN LIMIT: a page whose region is an edge frame is accepted
       // as a one-cell table; it does not get this cut.
-      const rejectedCut = proseColumnCut(fragmentsByLine, detectColumnGutter(fragmentsByLine), () =>
-        hasRepeatedSecondRhythm(fragmentsByLine),
+      const rejectedCut = proseColumnCut(
+        proseColumns,
+        fragmentsByLine,
+        proseColumns.detectColumnGutter(fragmentsByLine),
+        () => proseColumns.hasRepeatedSecondRhythm(fragmentsByLine),
       );
       if (rejectedCut !== undefined) columnCuts.push({ pageIndex, cut: rejectedCut });
       continue;
@@ -1002,14 +1001,14 @@ export async function detectPdfPageSignals(
     }
 
     // STAGE 1 — is the page in bands?
-    const gutter = detectColumnGutter(fragmentsByLine);
+    const gutter = proseColumns.detectColumnGutter(fragmentsByLine);
     // STAGE 2 — a repeated second line-spacing rhythm is POSITIVE proof of a table. Its absence is not proof of columns
     // (see `hasRepeatedSecondRhythm`), hence stage 3.
-    const secondRhythm = hasRepeatedSecondRhythm(fragmentsByLine);
+    const secondRhythm = proseColumns.hasRepeatedSecondRhythm(fragmentsByLine);
 
     // STAGE 3 — positive proof of columns. A page in bands, without a table rhythm, dense enough for a statistic to mean
     // something, and of which BOTH bands carry prose.
-    const proseCut = proseColumnCut(fragmentsByLine, gutter, () => secondRhythm);
+    const proseCut = proseColumnCut(proseColumns, fragmentsByLine, gutter, () => secondRhythm);
     if (proseCut !== undefined) {
       columnCuts.push({ pageIndex, cut: proseCut });
       continue;
@@ -1060,14 +1059,12 @@ export async function detectPdfPageSignals(
   };
 }
 
-/** Table detection alone, from the bytes: for `detectPdfTableOrigins`, tools and tests that have no use for the other
- *  signals. */
-export async function detectPdfTableGrids(bytes: Uint8Array): Promise<PageTableGrid[]> {
-  return (await detectPdfPageSignals(bytes)).grids;
-}
-
-/** The table origin of each candidate page, without the render-time `grid`/`lineRange` data. */
-export async function detectPdfTableOrigins(bytes: Uint8Array): Promise<PdfTableDetection[]> {
-  const grids = await detectPdfTableGrids(bytes);
+/** The table origin of each candidate page, without the render-time `grid`/`lineRange` data. Table detection alone,
+ *  from the bytes, is the first-party `detectPdfTableGrids` (`extractor/pdf-open.ts`), which wires the column rules. */
+export async function detectPdfTableOrigins(
+  bytes: Uint8Array,
+  proseColumns: ProseColumnRules,
+): Promise<PdfTableDetection[]> {
+  const { grids } = await detectPdfPageSignals(bytes, proseColumns);
   return grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
 }

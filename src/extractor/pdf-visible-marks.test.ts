@@ -2,7 +2,7 @@
  *  columns (`columns/page-columns.ts`). Each case has a failure value distinct from the expected one. */
 import { describe, expect, it } from "vitest";
 
-import { walkPage } from "./pdf-table-detector";
+import { walkPage } from "../tables";
 
 type Op = { operator: string; operands: unknown };
 const square = (x: number, y: number, w: number, h: number) => [

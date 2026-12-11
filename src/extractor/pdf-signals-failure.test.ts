@@ -16,8 +16,8 @@ import { describe, expect, it, vi } from "vitest";
 import { ReaderError } from "doc-ir";
 import { extractPdf } from "./pdf";
 
-vi.mock("./pdf-table-detector", async (original) => ({
-  ...(await original<typeof import("./pdf-table-detector")>()),
+vi.mock("../tables", async (original) => ({
+  ...(await original<typeof import("../tables")>()),
   detectPdfPageSignals: async () => {
     throw new Error("simulated detector crash");
   },

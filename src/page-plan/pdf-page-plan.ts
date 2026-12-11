@@ -9,7 +9,7 @@
  *  ⚠️ WRITTEN LIMIT: the plan only knows the pictures the DETECTOR kept. A masked image that never becomes a candidate
  *  is on no plan.
  *  NOT here: which cut a page takes (`columns/pdf-column-cut.ts`), where a cut comes from (`columns/gutter.ts`,
- *  `extractor/pdf-table-detector.ts`), the band reading itself (`reading/pdf-bands.ts`), the declared-order rewrite
+ *  `tables/detect/pdf-table-detector.ts`), the band reading itself (`reading/pdf-bands.ts`), the declared-order rewrite
  *  (`reading/pdf-reading-order.ts`), nor who carves the slices (`images/pdf-region-order.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";

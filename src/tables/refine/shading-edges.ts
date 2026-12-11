@@ -55,7 +55,7 @@ export function foldShadingEdges(
 }
 
 /** A vertical line at most this thick is a painted RULE; the edges of a fill carry the fill's smaller side
- *  (`extractor/pdf-table-detector.ts#pathThickness`). Starting value to calibrate: rules of 0.5 pt, shading strips of
+ *  (`../detect/pdf-table-detector.ts#pathThickness`). Starting value to calibrate: rules of 0.5 pt, shading strips of
  *  8.6 pt and more (one text line high), report 19 (09/12/2026). */
 const RULE_MAX_THICKNESS_PT = 3;
 

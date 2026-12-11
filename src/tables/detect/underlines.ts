@@ -7,7 +7,7 @@
  * and covered by the text on that baseline over `UNDERLINE_COVER_SHARE` of its length. A rule wider than the text above it
  * (a row's border under a short heading), set lower, or continued at an end by another line at its height (a row border
  * drawn one piece per cell, 12-orn p20) is kept. The two short ends of a dropped underline go with it. Pure: lines and fragments in, lines out.
- * Called by: the detector (`extractor/pdf-table-detector.ts`), through `../index.ts`.
+ * Called by: the detector (`./pdf-table-detector.ts`).
  */
 import { computeMaximum } from "../../lib/extent";
 import { itemsBetween } from "../../lib/sorted-window";

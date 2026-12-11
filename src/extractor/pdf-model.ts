@@ -39,7 +39,7 @@ export type PositionedItem = {
 /** One placement lost on a page: the PDF object the picture is (or its resource name, when our reader gave no object)
  *  and WHY it was refused (`PictureRefusal`). The PAGE NUMBER is added by the caller, which alone knows it
  *  (`extractor/pdf.ts`). Declared here and not beside one of its writers, so that the figures (`pdf-page-figures.ts`) and
- *  the detector (`pdf-table-detector.ts`) do not have to import each other. */
+ *  the detector (`tables/detect/pdf-table-detector.ts`) do not have to import each other. */
 export interface LostPlace {
   readonly id: string;
   readonly why: PictureRefusal;

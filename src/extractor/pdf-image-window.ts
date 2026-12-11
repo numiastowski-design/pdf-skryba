@@ -4,7 +4,7 @@
  *  Decides: the shares of the picture's own width and height a clip lets through (`pictureCrop`), and the pixels of that
  *  window (`cropPixels`); that a window is encoded ONCE per picture, under the document's budget (`encodeWindow`).
  *  NOT here: the clip itself (`pdf-visible-marks.ts#cutToClip`), where the picture's box is born
- *  (`pdf-table-detector.ts#recordImage`), the encoding (`pdf-page-figures.ts`). */
+ *  (`tables/detect/pdf-table-detector.ts#recordImage`), the encoding (`pdf-page-figures.ts`). */
 
 import type { Matrix2D } from "../layout/geometry";
 import type { MarkBox } from "./pdf-visible-marks";

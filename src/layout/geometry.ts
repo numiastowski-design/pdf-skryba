@@ -37,4 +37,3 @@ export {
   translateMatrix,
 } from "doc-ir/internal";
 export { findDominantTextSize } from "./text-size";
-export { detectColumnGutter, hasRepeatedSecondRhythm, looksLikeTextColumns, measureVerticalRhythm } from "../columns";

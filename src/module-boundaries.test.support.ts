@@ -210,6 +210,15 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "extractor/pdf-model.ts",
   "extractor/pdf-source.ts",
   "extractor/text-writing-direction.ts",
+  // 11/12/2026, the detector moved in (`detect/pdf-table-detector.ts`): its page walk reads the decoded operators and
+  // the graphics state (`pdf-ops.ts`), the form XObject window (`pdf-form-window.ts`), the inline-image crop and encode
+  // budget (`pdf-image-window.ts`), the visible marks it collects for the page columns (`pdf-visible-marks.ts`), and
+  // the work counter's type (`extraction-cost.ts`). Decoding, not table rules: each stays where the reader decodes.
+  "extractor/extraction-cost.ts",
+  "extractor/pdf-form-window.ts",
+  "extractor/pdf-image-window.ts",
+  "extractor/pdf-ops.ts",
+  "extractor/pdf-visible-marks.ts",
   "layout/baseline-lines.ts",
   "cut-words/index.ts",
   "layout/dominant-size.ts",
@@ -236,6 +245,12 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     sharedLowLevel: TABLES_SHARED_LOW_LEVEL,
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: TABLES_TEST_EXCEPTIONS,
+    // 11/12/2026, read by the detector's page walk: the text render modes that paint nothing (ISO 32000-1 §9.3.6,
+    // a format fact the glyph reading holds), and the visible-mark collector's own two caps, which the walk must stop
+    // at and weigh a document with exactly as the collector does (`MAX_DOCUMENT_VISIBLE_WEIGHT`).
+    sharedConstants: ["NOT_PAINTED_MODES", "MAX_VISIBLE_MARKS", "MAX_PAGE_SHAPE_POINTS"],
+    // The work counter is read for its type only.
+    typeOnlyDoors: ["extractor/extraction-cost.ts"],
   },
   {
     // 10/12/2026: the moves between lines are a mechanism with no threshold, shared with the lone list marker.
@@ -246,19 +261,21 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
   },
   {
     // 10/12/2026. The reading order is reached through its entry, for its types only (a run-time import would close a
-    // cycle: the reading calls `cutAt`); the table detector's page walk (`PdfPageSignals`, a type) stays a door.
+    // cycle: the reading calls `cutAt`). The tables too, since 11/12/2026, for the detector's page signals
+    // (`PdfPageSignals`, a type): the detector is handed the columns' prose verdict by its caller
+    // (`extractor/pdf-open.ts`), so no run-time edge runs between the two entries either way.
     folder: "columns",
     sharedLowLevel: [
       "extractor/pdf-source.ts",
-      "extractor/pdf-table-detector.ts",
       "layout/mode.ts",
       "layout/text-size.ts",
       "lib/extent.ts",
       "reading/index.ts",
+      "tables/index.ts",
     ],
     packages: ["doc-ir/internal"],
     testExceptions: [],
-    typeOnlyDoors: ["reading/index.ts"],
+    typeOnlyDoors: ["reading/index.ts", "tables/index.ts"],
   },
   {
     // 10/12/2026. The lists and the headings are reached through their entries; the side blocks

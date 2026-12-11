@@ -4,7 +4,7 @@
  *  Decides: the window in page space (nested forms intersect), and whether a box is wholly outside it.
  *  NOT here: reading the `/BBox` operand (`./pdf-ops.ts#readFormBBox`); the clipping paths (`W n`), which narrow the same
  *  window (`./pdf-visible-marks.ts#narrowClip`); what the walks do with a hidden glyph or stroke (`./glyph-positions.ts`,
- *  `./pdf-table-detector.ts`).
+ *  `tables/detect/pdf-table-detector.ts`).
  *  Written limit: a window turned by the matrix is taken as its bounding box, so it shows a little more than it should,
  *  never less. */
 

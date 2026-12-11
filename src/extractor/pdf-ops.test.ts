@@ -209,7 +209,7 @@ describe("readPathArg — the shape of `constructPath`, unwrapping included", ()
  * `4` = closePath (none). Checked empirically on 04/09/2026 against the real
  * operator list of the installed version, **undocumented upstream**.
  *
- * These cases come from `pdf-table-detector.test.ts` (14/09/2026): they
+ * These cases come from `tables/detect/pdf-table-detector.test.ts` (14/09/2026): they
  * tested a pdf.js format decoder from a file that tests a
  * detector, and the function itself lived in `layout/geometry.ts`,
  * that is, on the NEUTRAL side of the tree.

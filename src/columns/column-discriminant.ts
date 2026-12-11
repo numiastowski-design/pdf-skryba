@@ -283,3 +283,7 @@ export function looksLikeTextColumns(fragmentsByLine: readonly Fragment[][], cut
   }
   return true;
 }
+
+/** The three verdicts the table detector asks for, together (`tables/detect/pdf-table-detector.ts#ProseColumnRules`):
+ *  handed to it by its caller, so the table module never imports these rules. */
+export const proseColumnRules = { detectColumnGutter, hasRepeatedSecondRhythm, looksLikeTextColumns } as const;

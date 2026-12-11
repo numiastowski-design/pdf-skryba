@@ -62,7 +62,7 @@ import { formedRow } from "./pdf-formed-rows";
 import { zoneReading, type ZoneReading } from "./pdf-row-forms";
 import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
 import type { VisibleMark } from "./pdf-visible-marks";
-import type { PdfPageSignals } from "./pdf-table-detector";
+import type { PdfPageSignals } from "../tables";
 
 type Run = PdfSourcePage["runs"][number];
 

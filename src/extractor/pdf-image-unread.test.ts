@@ -21,7 +21,8 @@ import { extractPdf, pdfImageUnreadNotices } from "./pdf";
 import { findPageFigures } from "./pdf-page-figures";
 import { readPdfSource, type PdfSource, type PdfSourcePage, type PdfTextRun } from "./pdf-source";
 import type { EmbeddedImageReader } from "./pdf-embedded-images";
-import { detectPdfPageSignals, type BlockImage } from "./pdf-table-detector";
+import { proseColumnRules } from "../columns";
+import { detectPdfPageSignals, type BlockImage } from "../tables";
 
 const box = (name: string, ref: string, xMin = 0): BlockImage => ({
   xMin,
@@ -402,6 +403,7 @@ describe("detectPdfPageSignals on a page with no text", () => {
   it("its tall picture is a block image, keyed by its PDF object", async () => {
     const signals = await detectPdfPageSignals(
       new Uint8Array(),
+      proseColumnRules,
       sourceOf(textPage, page([], picture("img_1", 300), { img_1: "40R" })),
     );
     expect(signals.blockImagesByPage.get(1)?.map((b) => [b.name, b.ref, b.yMax - b.yMin])).toEqual([
@@ -413,6 +415,7 @@ describe("detectPdfPageSignals on a page with no text", () => {
   it("a picture our reader gave no object for is counted dropped, by cause, AND named by its order on the page, never by its resource name (client content)", async () => {
     const signals = await detectPdfPageSignals(
       new Uint8Array(),
+      proseColumnRules,
       sourceOf(
         textPage,
         page([], [...picture("img_1", 300), ...picture("img_2", 300)], {}, { img_1: "unreadable", img_2: "slow" }),
@@ -436,6 +439,7 @@ describe("detectPdfPageSignals on a page with no text", () => {
   it("a picture no taller than twice the document's body size is still a block, never a marker", async () => {
     const signals = await detectPdfPageSignals(
       new Uint8Array(),
+      proseColumnRules,
       sourceOf(textPage, page([], picture("rule", 1), { rule: "41R" })),
     );
     expect(signals.blockImagesByPage.get(1)?.map((b) => [b.name, b.ref])).toEqual([["rule", "41R"]]);
@@ -448,13 +452,18 @@ describe("detectPdfPageSignals on a page with no text", () => {
   it("a page whose only text is a space is a page without text: its picture is a block", async () => {
     const signals = await detectPdfPageSignals(
       new Uint8Array(),
+      proseColumnRules,
       sourceOf(textPage, page([run(" ", 11)], picture("img_1", 300), { img_1: "40R" })),
     );
     expect(signals.blockImagesByPage.get(1)?.map((b) => [b.name, b.ref])).toEqual([["img_1", "40R"]]);
   });
 
   it("a page whose operators were not named (a scan) gives nothing and counts nothing", async () => {
-    const signals = await detectPdfPageSignals(new Uint8Array(), sourceOf(page([], [], {}), page([], [], {})));
+    const signals = await detectPdfPageSignals(
+      new Uint8Array(),
+      proseColumnRules,
+      sourceOf(page([], [], {}), page([], [], {})),
+    );
     expect([...signals.blockImagesByPage.keys(), ...signals.droppedImagesByPage.keys()]).toEqual([]);
   });
 });

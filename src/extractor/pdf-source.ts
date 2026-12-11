@@ -97,7 +97,7 @@ export interface PdfTextRun {
    * §14.8.2.2.2, table 330). A DECLARATION, read as-is: no threshold, no
    * geometry, no repetition.
    *
-   * It is the same reading `pdf-table-detector.ts#walkPage` does for IMAGES,
+   * It is the same reading `tables/detect/pdf-table-detector.ts#walkPage` does for IMAGES,
    * from the operator stream; here it comes from the marked-content boundaries
    * our glyphs already carry (`glyph-positions.ts`), so it costs nothing extra
    * and holds on every page, including the ones whose operators are never named.

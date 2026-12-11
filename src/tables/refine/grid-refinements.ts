@@ -4,8 +4,8 @@
  * rule added, the banded tables put in place of their grey rows. Also the one scoping rule « the fragments inside a grid's row extent » these refinements and the
  * detector's second opinion share.
  * Not here: building the grids (`tables/detect/vector-grid.ts`), the merges (`tables/detect/merged-cells.ts`), the detector's stages
- * (`extractor/pdf-table-detector.ts`, its caller). Pure: grids, fragments and lines in, grids out.
- * Called by: the detector (`extractor/pdf-table-detector.ts`), through `../index.ts`.
+ * (`../detect/pdf-table-detector.ts`, its caller). Pure: grids, fragments and lines in, grids out.
+ * Called by: the detector (`../detect/pdf-table-detector.ts`).
  */
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";

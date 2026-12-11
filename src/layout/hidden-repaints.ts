@@ -19,7 +19,7 @@
  *  A repaint also covers most of its container: inner width / container width must reach `minWidthRatio`, or the tick mark of a
  *  small round swatch (3.4 pt in 13.7, ratio 0.25) would pass the absolute inset test.
  *  Not here: the three call bounds (`REPAINT_CONTAINMENT_LIMIT_PT`, `REPAINT_MAX_INSET_PT`, `REPAINT_WIDTH_RATIO_LIMIT`), which live
- *  with their caller in `extractor/pdf-table-detector.ts` with their populations; the removal of the edges (the caller drops the
+ *  with their caller in `tables/detect/pdf-table-detector.ts` with their populations; the removal of the edges (the caller drops the
  *  segments of the fills this returns). The two cost caps live here. */
 
 /** A painted rectangle with its colour ("#rrggbb"). The detector's filled rectangle extends it. */

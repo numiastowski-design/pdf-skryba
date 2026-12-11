@@ -1,14 +1,17 @@
 /** The document read ONCE — its pages, its text, its glyphs, its signals —
  *  and the name given to a read that fails.
  *  NOT here: the reading of the file itself (`extractor/pdf-source.ts`,
- *  `extractor/pdf-table-detector.ts`), nor any decision on what was read. */
+ *  `tables/detect/pdf-table-detector.ts`), nor any decision on what was read.
+ *  The one place the table detector meets the column module: it is handed the columns' prose verdict here
+ *  (`proseColumnRules`), so neither module imports the other's rules. */
 
 import { NO_CAP } from "doc-ir/internal";
 import { ReaderError } from "doc-ir";
+import { proseColumnRules } from "../columns";
+import { detectPdfPageSignals, type PageTableGrid, type PdfPageSignals } from "../tables";
 import type { ExtractionCost } from "./extraction-cost";
 import type { GlyphFragment } from "./glyph-positions";
 import { readPdfSource, type PdfSource, type PdfTextRun } from "./pdf-source";
-import { detectPdfPageSignals, type PdfPageSignals } from "./pdf-table-detector";
 
 /** The open document and its text, or a NAMED error. */
 export const openPdfSource = async (
@@ -107,9 +110,14 @@ export const readPageSignals = async (
   try {
     // The detector shares this reading: without it, it reopened the document and re-extracted all its text.
     // The visible marks are kept: the page columns read them (`pdf-page-columns.ts`).
-    return await detectPdfPageSignals(bytes, source, cost, true);
+    return await detectPdfPageSignals(bytes, proseColumnRules, source, cost, true);
   } catch (error) {
     if (error instanceof ReaderError) throw error;
     throw new ReaderError("EXTRACT_FAILED", "PDF page signals could not be read");
   }
 };
+
+/** Table detection alone, from the bytes, with the columns' prose verdict wired in: the first-party entry's
+ *  (`lib/pdf-first-party-reader.ts`), for tools and tests that have no use for the other signals. */
+export const detectPdfTableGrids = async (bytes: Uint8Array): Promise<PageTableGrid[]> =>
+  (await detectPdfPageSignals(bytes, proseColumnRules)).grids;

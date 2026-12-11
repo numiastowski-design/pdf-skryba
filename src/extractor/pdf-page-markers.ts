@@ -1,6 +1,6 @@
 /** What the small BITMAP markers of ONE page attach to: a character-sized picture the document puts in front of a label
  *  (the badges of a legend). They are the document's own pixels, copied as they are.
- *  NOT here: reading those pictures off the page (`extractor/pdf-table-detector.ts`).
+ *  NOT here: reading those pictures off the page (`tables/detect/pdf-table-detector.ts`).
  *  No colour disc is published: a word on a coloured disc or panel is plain text like any other. Colour carries nothing a
  *  search can find, and turning a panel into a picture left its words only in the alt attribute. */
 
@@ -9,7 +9,7 @@ import { computeLineMiddle } from "../layout/grid-band";
 import type { ImageStore } from "./pdf-image-store";
 import type { PositionedItem } from "./pdf-model";
 import type { PdfTextRun } from "./pdf-source";
-import type { InlineImage } from "./pdf-table-detector";
+import type { InlineImage } from "../tables";
 
 /** The MIME type of the pictures taken as they are from the document. */
 const PNG_MIME = "image/png";

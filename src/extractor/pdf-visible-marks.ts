@@ -3,7 +3,7 @@
  *  that nothing visible crosses.
  *  Decides: which painting is visible (not white, not at opacity 0, not the paper, inside its clip) and which box it
  *  shows. A stroke shows its sides, never the area it encloses.
- *  NOT here: the walk over the operators, the graphics state and the layers (`pdf-table-detector.ts#walkPage`, the one
+ *  NOT here: the walk over the operators, the graphics state and the layers (`tables/detect/pdf-table-detector.ts#walkPage`, the one
  *  walker of a page, which calls these functions); what the boxes mean (`columns/page-columns.ts`).
  *  Written limits: the stroke COLOUR is not read by our operator decoding (only the fill colour is), so a white stroke
  *  counts as visible; a stroke's width is not added to its box; a diagonal stroke side counts as its whole box; a
@@ -72,7 +72,7 @@ const pointsOf = (mark: VisibleMark): number => {
 };
 
 /** What a page's marks weigh in memory: one per mark, plus one per fill point. The document's bound is on this weight
- *  (`pdf-table-detector.ts#MAX_DOCUMENT_VISIBLE_WEIGHT`). */
+ *  (`tables/detect/pdf-table-detector.ts#MAX_DOCUMENT_VISIBLE_WEIGHT`). */
 export function markWeight(marks: readonly VisibleMark[]): number {
   let weight = marks.length;
   for (const mark of marks) weight += pointsOf(mark);

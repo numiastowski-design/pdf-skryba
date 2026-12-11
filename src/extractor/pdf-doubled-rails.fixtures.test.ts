@@ -38,7 +38,7 @@ describe("06-homes page 8 — a 5.4-5.8 pt rail invents two words (28/10/2026)",
    * refuses it is the cost elsewhere, on three independent guards: `pdf-small-caps-space.fixtures.test.ts` (219 p2) then reads
    * « D ataType » and « P age »; `tools/bench/words` breaks on 01-osfi (words lost or invented); `tools/structure-truth/bench`
    * breaks on the same document (the structure floor). So the lever is wrong, not the direction: a GLOBAL constant admitting a
-   * 6 pt gap over-merges pages whose narrow columns are real. The written populations of `pdf-table-detector.ts` stand (doubled
+   * 6 pt gap over-merges pages whose narrow columns are real. The written populations of `tables/detect/pdf-table-detector.ts` stand (doubled
    * rails 3.7-3.84 pt, narrowest real column with text 4.73 pt) — these rails at 5.4-5.8 pt sit ABOVE the real column, which is
    * exactly why no single number separates them.
    *

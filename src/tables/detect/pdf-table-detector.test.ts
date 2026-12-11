@@ -5,10 +5,12 @@ import { fileURLToPath } from "node:url";
 import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { detectPdfPageSignals, detectPdfTableGrids, detectPdfTableOrigins, walkPage } from "./pdf-table-detector";
-import { extractPdf } from "./pdf";
-import { applyMatrix, composeMatrix, subpathsToSegments, IDENTITY_MATRIX } from "../layout/geometry";
-import { decodePathSubpaths } from "./pdf-ops";
+import { detectPdfPageSignals, detectPdfTableOrigins, walkPage } from "./pdf-table-detector";
+import { detectPdfTableGrids } from "../../extractor/pdf-open";
+import { proseColumnRules } from "../../columns";
+import { extractPdf } from "../../extractor/pdf";
+import { applyMatrix, composeMatrix, subpathsToSegments, IDENTITY_MATRIX } from "../../layout/geometry";
+import { decodePathSubpaths } from "../../extractor/pdf-ops";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -119,22 +121,24 @@ async function makePdfWithUnalignedTableRows(): Promise<Uint8Array> {
 describe("detectPdfTableOrigins (real synthetic PDFs, pdf-lib — never derived from real customer content)", () => {
   it("classifies a page with a real drawn grid as vector-borders", async () => {
     const bytes = await makePdfWithVectorGrid();
-    expect(await detectPdfTableOrigins(bytes)).toEqual([{ pageIndex: 0, origin: "vector-borders" }]);
+    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([{ pageIndex: 0, origin: "vector-borders" }]);
   });
 
   it("classifies a page with aligned-but-borderless columns as alignment-no-borders", async () => {
     const bytes = await makePdfWithAlignedColumnsOnly();
-    expect(await detectPdfTableOrigins(bytes)).toEqual([{ pageIndex: 0, origin: "alignment-no-borders" }]);
+    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([
+      { pageIndex: 0, origin: "alignment-no-borders" },
+    ]);
   });
 
   it("reports NOTHING for ordinary prose — neither borders, nor alignment, nor even a weak tabularity signal", async () => {
     const bytes = await makePdfWithPlainProseOnly();
-    expect(await detectPdfTableOrigins(bytes)).toEqual([]);
+    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([]);
   });
 
   it("classifies an unparseable table (no borders, no clean recurring column, but a real gap pattern) as no-grid — never silently skipped like prose (§8, correction 04/09/2026)", async () => {
     const bytes = await makePdfWithUnalignedTableRows();
-    expect(await detectPdfTableOrigins(bytes)).toEqual([{ pageIndex: 0, origin: "no-grid" }]);
+    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([{ pageIndex: 0, origin: "no-grid" }]);
   });
 
   it("reports one origin per page, independently, for a multi-page PDF — and NO entry at all for a plain-prose page", async () => {
@@ -146,7 +150,7 @@ describe("detectPdfTableOrigins (real synthetic PDFs, pdf-lib — never derived 
     combined.addPage(gridPage);
     combined.addPage(prosePage);
     const bytes = await combined.save();
-    expect(await detectPdfTableOrigins(bytes)).toEqual([{ pageIndex: 0, origin: "vector-borders" }]);
+    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([{ pageIndex: 0, origin: "vector-borders" }]);
   });
 });
 
@@ -228,7 +232,7 @@ describe("detectPdfTableGrids (§8 jalon 2 — the richer result régime 1 rende
   it("stays consistent with detectPdfTableOrigins's own projection of the same pages", async () => {
     const bytes = await makePdfWithProseAndAlignedTable();
     const grids = await detectPdfTableGrids(bytes);
-    const origins = await detectPdfTableOrigins(bytes);
+    const origins = await detectPdfTableOrigins(bytes, proseColumnRules);
     expect(origins).toEqual(grids.map(({ pageIndex, origin }) => ({ pageIndex, origin })));
   });
 });
@@ -318,7 +322,7 @@ describe("géométrie d'un bulletin réel (fixture de non-régression du 11/09/2
 
 describe("la bande haute se relit en deux blocs (11/09/2026)", () => {
   it("le détecteur rend une coupe BORNÉE au haut de la grille, tirée du bord peint de l'encadré", async () => {
-    const signals = await detectPdfPageSignals(await makePdfWithFramedHeaderBlock());
+    const signals = await detectPdfPageSignals(await makePdfWithFramedHeaderBlock(), proseColumnRules);
     const cut = signals.columnCuts.find((c) => c.pageIndex === 0);
     expect(cut).toBeDefined();
     // The frame's right edge, not an inferred gutter.
@@ -394,14 +398,14 @@ describe("la conservation décide AVANT la détection, pas au rendu (14/09/2026)
    *  cycles against cells): a second opinion, not a stricter threshold. Zero tolerance needs no calibration: the
    *  grids measured hold either no ambiguous cycle or about half of them. */
   it("15-Facture : aucune grille n'est produite — les cycles ne tiennent pas dedans", async () => {
-    const bytes = new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/15-Facture-Libelle-Valeur.pdf")));
-    const signals = await detectPdfPageSignals(bytes);
+    const bytes = new Uint8Array(readFileSync(join(here, "../../../fixtures/pdf/15-Facture-Libelle-Valeur.pdf")));
+    const signals = await detectPdfPageSignals(bytes, proseColumnRules);
     for (const g of signals.grids) expect(g.grid, `page ${g.pageIndex}`).toBeUndefined();
   });
 
   it("05a-Rapport : la grille bordée est conservée — ses cycles tiennent", async () => {
-    const bytes = new Uint8Array(readFileSync(join(here, "../../fixtures/pdf/05a-Rapport-Annuel-Digital.pdf")));
-    const signals = await detectPdfPageSignals(bytes);
+    const bytes = new Uint8Array(readFileSync(join(here, "../../../fixtures/pdf/05a-Rapport-Annuel-Digital.pdf")));
+    const signals = await detectPdfPageSignals(bytes, proseColumnRules);
     const avecGrille = signals.grids.filter((g) => g.grid !== undefined);
     expect(avecGrille).toHaveLength(1);
     expect(avecGrille[0]!.grid!.rowBoundaries.length - 1).toBe(4);
@@ -511,7 +515,7 @@ async function makePdfWithTwoColumnProseAndTwoBoxes(): Promise<Uint8Array> {
 
 describe("a page whose vector regions are all rejected still gets its column cut", () => {
   it("cuts a dense two-column page that holds a diagram of two separate boxes", async () => {
-    const signals = await detectPdfPageSignals(await makePdfWithTwoColumnProseAndTwoBoxes());
+    const signals = await detectPdfPageSignals(await makePdfWithTwoColumnProseAndTwoBoxes(), proseColumnRules);
     expect(signals.grids.find((g) => g.pageIndex === 0)?.origin).toBe("no-grid");
     const cut = signals.columnCuts.find((c) => c.pageIndex === 0);
     expect(cut).toBeDefined();

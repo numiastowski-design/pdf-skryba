@@ -25,7 +25,8 @@
 
 import { readFileSync } from "node:fs";
 
-import { detectPdfPageSignals } from "../src/extractor/pdf-table-detector";
+import { proseColumnRules } from "../src/columns";
+import { detectPdfPageSignals } from "../src/tables";
 import { readPdfSource, type PdfTextRun } from "../src/extractor/pdf-source";
 
 interface Boite {
@@ -76,7 +77,7 @@ async function main(): Promise<void> {
       // read source, which returned no image on a document that carries some.
       // The file is opened twice, which a measuring tool can afford.
       const source = await readPdfSource(bytes);
-      const signals = await detectPdfPageSignals(bytes);
+      const signals = await detectPdfPageSignals(bytes, proseColumnRules);
       source.pages.forEach((page, index) => {
         const boites = (signals.blockImagesByPage.get(index) ?? []).map((b) => ({
           xMin: b.xMin,

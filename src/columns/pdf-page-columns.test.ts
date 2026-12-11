@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { pageColumnsOf } from "./pdf-page-columns";
 import type { PdfSourcePage } from "../extractor/pdf-source";
-import type { PdfPageSignals } from "../extractor/pdf-table-detector";
+import type { PdfPageSignals } from "../tables";
 
 const SIZE = 9;
 const run = (text: string, x: number, y: number, width: number) =>
