@@ -99,16 +99,25 @@ describe("copyPdfPages: some pages of a PDF written as a PDF of their own", () =
   // references: 53 s). Each object is now taken once, by index. Judged by GROWTH, never by a clock: four times the
   // objects take about four times the time; quadratic work would take sixteen. The wide gap keeps the verdict clear of
   // the noise of a loaded machine (a ratio of 3.6 was seen for 2× under the parallel suite, 03/12/2026).
+  // INTERLEAVED (11/12/2026): the three small runs then the three large ones fell in different moments of the parallel
+  // suite, and a run of 436 ms is likelier to be interrupted than one of 100 ms; the ratio went past 8 twice (09/12,
+  // 10/12) while it reads 4.36 alone. Small and large now alternate, five of each, so both see the same load; the
+  // fastest of each is kept. Quadratic work still reads about 16: noise only adds time, the fastest run is the truest.
   it("four times the objects to copy take about four times the time, never sixteen", () => {
-    const timeOf = (count: number): number => {
-      const bytes = manyReferences(count, { present: true });
+    const timeOf = (bytes: Uint8Array): number => {
       const started = performance.now();
       copyPdfPages(bytes, [0]);
       return performance.now() - started;
     };
-    timeOf(10_000);
-    const small = Math.min(timeOf(25_000), timeOf(25_000), timeOf(25_000));
-    const large = Math.min(timeOf(100_000), timeOf(100_000), timeOf(100_000));
+    const smallBytes = manyReferences(25_000, { present: true });
+    const largeBytes = manyReferences(100_000, { present: true });
+    timeOf(manyReferences(10_000, { present: true }));
+    let small = Number.POSITIVE_INFINITY;
+    let large = Number.POSITIVE_INFINITY;
+    for (let round = 0; round < 5; round += 1) {
+      small = Math.min(small, timeOf(smallBytes));
+      large = Math.min(large, timeOf(largeBytes));
+    }
     expect(large / small).toBeLessThan(8);
   }, 60_000);
 });
