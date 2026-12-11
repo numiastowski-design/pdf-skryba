@@ -300,16 +300,25 @@ describe("the boundaries of the reader's modules", () => {
       typeOnlyDoors: [],
       sharedConstants: ["SOME_RULE"],
       givenConstants: ["GIVEN_RULE"],
+      testExceptions: ["probe.test.ts"],
+      publishedRules: ["PUBLISHED_RULE"],
     };
+    const exception = join(SOURCE_ROOT, "probe.test.ts");
+    const firstParty = join(SOURCE_ROOT, "lib", "pdf-first-party-reader.ts");
     const sources: Record<string, string> = { [probe]: `export const f = 1;`, [reader]: `export const g = 1;` };
-    expect(unusedDoors(boundary, [probe, reader], (path) => sources[path] ?? "")).toEqual([
+    const all = [probe, reader, exception, firstParty];
+    expect(unusedDoors(boundary, all, (path) => sources[path] ?? "")).toEqual([
       "lines: the door constant-in:SOME_RULE is used by no file of the module",
       "lines: the door constant-out:GIVEN_RULE is taken by no file outside the module",
       "lines: the door file:lib/extent.ts is used by no file of the module",
+      "lines: the door published:PUBLISHED_RULE is taken by no first-party entry",
+      "lines: the door test:probe.test.ts reads no file of the module past its entry",
     ]);
     sources[probe] = `import { SOME_RULE } from "../x";\nimport { extentOf } from "../lib/extent";`;
     sources[reader] = `import { GIVEN_RULE } from "../lines";`;
-    expect(unusedDoors(boundary, [probe, reader], (path) => sources[path] ?? "")).toEqual([]);
+    sources[exception] = `import { f } from "./lines/pdf-lines";`;
+    sources[firstParty] = `import { PUBLISHED_RULE } from "../lines";`;
+    expect(unusedDoors(boundary, all, (path) => sources[path] ?? "")).toEqual([]);
   });
   // Seal review of 11/12/2026: a rule of a package (`doc-ir/internal#RECT_RULES`) was read inside a module unchecked.
   it("🔴 a rule taken from a package is a declared door of the module", () => {

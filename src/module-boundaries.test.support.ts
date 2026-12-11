@@ -116,8 +116,9 @@ export function staleDoors(boundary: ModuleBoundary): string[] {
   return [...boundary.sharedLowLevel, ...boundary.testExceptions].filter((file) => !all.has(file));
 }
 
-/** The doors of a module no production file uses any more: a constant no module file reads in, a constant no file
- *  outside takes from the entry, a closed-list file no module file imports. A door is used, or it closes. */
+/** The doors of a module no file uses any more: a constant no module file reads in, a constant no file outside takes
+ *  from the entry, a closed-list file no module file imports, a published rule the first-party entry does not take, a
+ *  test exception that reads nothing past the entry. A door is used, or it closes. */
 export function unusedDoors(boundary: ModuleBoundary, files: readonly string[], read?: SourceReader): string[] {
   const prefix = `${boundary.folder}/`;
   const entry = `${prefix}index.ts`;
@@ -132,6 +133,21 @@ export function unusedDoors(boundary: ModuleBoundary, files: readonly string[], 
   const readIn = new Set(inside.flatMap((found) => found.names));
   const reached = new Set(inside.map((found) => found.target));
   const takenOut = new Set(outside.filter((found) => found.target === entry).flatMap((found) => found.names));
+  const published = new Set(
+    files
+      .filter((path) => fromSource(path) === FIRST_PARTY_ENTRY)
+      .flatMap((path) => parse(path).imports)
+      .filter((found) => found.target === entry)
+      .flatMap((found) => found.names),
+  );
+  const pastEntry = (test: string): boolean =>
+    files
+      .filter((path) => fromSource(path) === test)
+      .some((path) =>
+        parse(path).imports.some(
+          (found) => found.target !== undefined && found.target.startsWith(prefix) && found.target !== entry,
+        ),
+      );
   return [
     ...(boundary.sharedConstants ?? [])
       .filter((name) => !readIn.has(name))
@@ -142,7 +158,13 @@ export function unusedDoors(boundary: ModuleBoundary, files: readonly string[], 
     ...boundary.sharedLowLevel
       .filter((file) => !reached.has(file))
       .map((file) => `${boundary.folder}: the door file:${file} is used by no file of the module`),
-  ];
+    ...(boundary.publishedRules ?? [])
+      .filter((name) => !published.has(name))
+      .map((name) => `${boundary.folder}: the door published:${name} is taken by no first-party entry`),
+    ...boundary.testExceptions
+      .filter((file) => !pastEntry(file))
+      .map((file) => `${boundary.folder}: the door test:${file} reads no file of the module past its entry`),
+  ].sort(byCodePoint);
 }
 
 /** Every door of a module, each named by its kind, sorted: the ratchet compares this list whole, so swapping one door
@@ -168,8 +190,8 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "extractor/pdf-source.ts",
   "extractor/text-writing-direction.ts",
   // 11/12/2026, the detector moved in (`detect/pdf-table-detector.ts`): its page walk reads the decoded operators and
-  // the graphics state (`pdf-ops.ts`), the form XObject window (`pdf-form-window.ts`), the inline-image crop and encode
-  // budget (`pdf-image-window.ts`), the visible marks it collects for the page columns (`pdf-visible-marks.ts`), and
+  // the graphics state (`pdf-ops.ts`), the form XObject window (`pdf-form-window.ts`), the inline-image encode budget
+  // (`pdf-image-window.ts`; the crop is the tables' own since 11/12/2026, `detect/picture-crop.ts`), the visible marks it collects for the page columns (`pdf-visible-marks.ts`), and
   // the work counter's type (`extraction-cost.ts`). Decoding, not table rules: each stays where the reader decodes.
   "extractor/extraction-cost.ts",
   "extractor/pdf-form-window.ts",
