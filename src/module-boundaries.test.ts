@@ -17,6 +17,7 @@ import {
   MODULE_BOUNDARIES,
   type ModuleBoundary,
   staleDoors,
+  unusedDoors,
 } from "./module-boundaries.test.support";
 import { fromSource, parsedReader, SOURCE_ROOT, sourceFiles } from "./source-parse.test.support";
 
@@ -107,8 +108,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:lines/index.ts",
   ],
   lines: [
-    "constant-out:MAX_DROP_CAP_CANDIDATES",
-    "constant-out:MIN_DROP_CAP_RATIO",
     "constant-out:PAGE_RUN_RULES",
     "file:extractor/pdf-model.ts",
     "file:extractor/pdf-source.ts",
@@ -133,8 +132,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "type-only:extractor/pdf-visible-marks.ts",
   ],
   "page-plan": [
-    "constant-in:MAX_DROP_CAP_CANDIDATES",
-    "constant-in:MIN_DROP_CAP_RATIO",
     "constant-out:DEFAULT_BAND_LAYOUT",
     "constant-out:DEFAULT_FRAMED_BLOCKS",
     "file:columns/index.ts",
@@ -202,6 +199,7 @@ describe("the boundaries of the reader's modules", () => {
     });
     it(`${boundary.folder}: every door of its closed list exists`, () => {
       expect(staleDoors(boundary)).toEqual([]);
+      expect(unusedDoors(boundary, files)).toEqual([]);
     });
   }
 
@@ -289,6 +287,29 @@ describe("the boundaries of the reader's modules", () => {
     expect(
       verdict(`vi.mock("../headings/heading-sizes");`, { ...headings, testExceptions: ["extractor/probe.test.ts"] }),
     ).toEqual([]);
+  });
+  // Seal review of 11/12/2026: a door left open after its last use (the drop-cap values handed as a function) failed
+  // nothing; a door is used, or it closes.
+  it("🔴 every door is used: a constant read in or given out, a closed-list file", () => {
+    const lines = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "lines")!;
+    const probe = join(SOURCE_ROOT, "lines", "probe.ts");
+    const reader = join(SOURCE_ROOT, "page-plan", "probe.ts");
+    const boundary = {
+      ...lines,
+      sharedLowLevel: ["lib/extent.ts"],
+      typeOnlyDoors: [],
+      sharedConstants: ["SOME_RULE"],
+      givenConstants: ["GIVEN_RULE"],
+    };
+    const sources: Record<string, string> = { [probe]: `export const f = 1;`, [reader]: `export const g = 1;` };
+    expect(unusedDoors(boundary, [probe, reader], (path) => sources[path] ?? "")).toEqual([
+      "lines: the door constant-in:SOME_RULE is used by no file of the module",
+      "lines: the door constant-out:GIVEN_RULE is taken by no file outside the module",
+      "lines: the door file:lib/extent.ts is used by no file of the module",
+    ]);
+    sources[probe] = `import { SOME_RULE } from "../x";\nimport { extentOf } from "../lib/extent";`;
+    sources[reader] = `import { GIVEN_RULE } from "../lines";`;
+    expect(unusedDoors(boundary, [probe, reader], (path) => sources[path] ?? "")).toEqual([]);
   });
   // Seal review of 11/12/2026: a rule of a package (`doc-ir/internal#RECT_RULES`) was read inside a module unchecked.
   it("🔴 a rule taken from a package is a declared door of the module", () => {

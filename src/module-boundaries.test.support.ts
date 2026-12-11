@@ -116,6 +116,35 @@ export function staleDoors(boundary: ModuleBoundary): string[] {
   return [...boundary.sharedLowLevel, ...boundary.testExceptions].filter((file) => !all.has(file));
 }
 
+/** The doors of a module no production file uses any more: a constant no module file reads in, a constant no file
+ *  outside takes from the entry, a closed-list file no module file imports. A door is used, or it closes. */
+export function unusedDoors(boundary: ModuleBoundary, files: readonly string[], read?: SourceReader): string[] {
+  const prefix = `${boundary.folder}/`;
+  const entry = `${prefix}index.ts`;
+  const parse = parsedReader(files, read);
+  const production = files.filter((path) => !isTest(path));
+  const inside = production
+    .filter((path) => fromSource(path).startsWith(prefix))
+    .flatMap((path) => parse(path).imports);
+  const outside = production
+    .filter((path) => !fromSource(path).startsWith(prefix))
+    .flatMap((path) => parse(path).imports);
+  const readIn = new Set(inside.flatMap((found) => found.names));
+  const reached = new Set(inside.map((found) => found.target));
+  const takenOut = new Set(outside.filter((found) => found.target === entry).flatMap((found) => found.names));
+  return [
+    ...(boundary.sharedConstants ?? [])
+      .filter((name) => !readIn.has(name))
+      .map((name) => `${boundary.folder}: the door constant-in:${name} is used by no file of the module`),
+    ...(boundary.givenConstants ?? [])
+      .filter((name) => !takenOut.has(name))
+      .map((name) => `${boundary.folder}: the door constant-out:${name} is taken by no file outside the module`),
+    ...boundary.sharedLowLevel
+      .filter((file) => !reached.has(file))
+      .map((file) => `${boundary.folder}: the door file:${file} is used by no file of the module`),
+  ];
+}
+
 /** Every door of a module, each named by its kind, sorted: the ratchet compares this list whole, so swapping one door
  *  for another fails as surely as adding one. */
 export function doorsOf(boundary: ModuleBoundary): string[] {
@@ -299,10 +328,9 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     typeOnlyDoors: ["extractor/pdf-model.ts", "extractor/pdf-source.ts"],
     packages: ["doc-ir"],
     testExceptions: [],
-    // The drop-cap rule's two values, read by the page plan: the rule lives in ONE place. The page flow's run rules,
-    // read by the page assembly (`extractor/pdf-read.ts`) to hand them to the decoder, which imports no module (seal of
+    // The page flow's run rules, read by the page assembly (`extractor/pdf-read.ts`) to hand them to the decoder, which imports no module (seal of
     // the decoder stage, 11/12/2026): the rules are this module's, the decoder only applies them.
-    givenConstants: ["MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO", "PAGE_RUN_RULES"],
+    givenConstants: ["PAGE_RUN_RULES"],
   },
   {
     // 11/12/2026: the row zones read the columns' verdicts, the tables' coordinate reading, the reading's zone types and
@@ -339,8 +367,6 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],
-    // Read in: the drop-cap rule's two values, kept in ONE place (`lines/pdf-lines.ts`).
-    sharedConstants: ["MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO"],
     // Given out: two options' defaults, the band layout and the framed blocks (`page-plan/pdf-framed-blocks.ts`).
     givenConstants: ["DEFAULT_BAND_LAYOUT", "DEFAULT_FRAMED_BLOCKS"],
   },

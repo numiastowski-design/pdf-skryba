@@ -200,6 +200,10 @@ export const isOverhungBy = (cap: PositionedItem, ink: LineInk | undefined): boo
  *  per line, tens of thousands. */
 export const MAX_DROP_CAP_CANDIDATES = 1_000;
 
+/** The drop cap's size rule, the one place it is decided: a line of `size` is small enough beside `cap`
+ *  (`MIN_DROP_CAP_RATIO`). Handed to the page plan as a function, never the value (seal review of 11/12/2026). */
+export const isCapSizeOver = (cap: PositionedItem, size: number): boolean => size * MIN_DROP_CAP_RATIO <= cap.fontSize;
+
 /** Each drop cap moved to the head of the highest line it overhangs; a line emptied by the move disappears. Past
  *  `MAX_DROP_CAP_CANDIDATES` candidates, no cap moves (the lines come back as given, empty ones left out). */
 export const liftDropCaps = <T extends PositionedItem>(lines: T[][]): T[][] => {

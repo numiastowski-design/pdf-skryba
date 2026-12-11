@@ -1,5 +1,5 @@
 /**
- * The page plan's drop-cap seating is BOUNDED like `pdf-lines.ts#liftDropCaps`: past `MAX_DROP_CAP_CANDIDATES`
+ * The page plan's drop-cap seating is BOUNDED like `pdf-lines.ts#liftDropCaps`: past `MAX_SEATED_CAP_CANDIDATES`
  * candidates in one slice it seats nothing on that slice, because each candidate searches every line of its column.
  * Below the bound the seating is the old one, kept here ONLY as the oracle.
  */
@@ -7,15 +7,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import {
-  inkOfLine,
-  isDropCap,
-  isOverhungBy,
-  MAX_DROP_CAP_CANDIDATES,
-  MIN_DROP_CAP_RATIO,
-  type LineInk,
-} from "../lines";
-import { pagePlanOf, seatDropCaps, type DropCapPlace } from "./pdf-page-plan";
+import { inkOfLine, isCapSizeOver, isDropCap, isOverhungBy, type LineInk } from "../lines";
+import { MAX_SEATED_CAP_CANDIDATES, pagePlanOf, seatDropCaps, type DropCapPlace } from "./pdf-page-plan";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** The seating as it stood before the bound. */
@@ -34,9 +27,7 @@ const oracle = (
     lineIndex: number,
     inks: readonly (LineInk | undefined)[],
   ): number | undefined => {
-    const isSeated = line.some(
-      (run) => run !== cap && run.text.trim() !== "" && run.fontSize * MIN_DROP_CAP_RATIO <= cap.fontSize,
-    );
+    const isSeated = line.some((run) => run !== cap && run.text.trim() !== "" && isCapSizeOver(cap, run.fontSize));
     if (isSeated) return lineIndex;
     const found = inks.findIndex((ink) => isOverhungBy(cap, ink));
     return found < 0 ? undefined : found;
@@ -50,7 +41,7 @@ const oracle = (
     const caps: { cap: PdfTextRun; from: number; to: number | undefined }[] = [];
     for (const [lineIndex, line] of lines.entries())
       for (const cap of line)
-        if (isDropCap(cap, line) && smallestInk * MIN_DROP_CAP_RATIO <= cap.fontSize)
+        if (isDropCap(cap, line) && isCapSizeOver(cap, smallestInk))
           caps.push({ cap, from: lineIndex, to: capTarget(cap, line, lineIndex, inks) });
     for (const { cap, from, to } of caps) {
       if (to === undefined || to === from) continue;
@@ -136,13 +127,13 @@ describe("seatDropCaps at the bound and past it", () => {
   ];
 
   it("at the bound (the cap and bound - 1 fillers) the cap is seated", () => {
-    const seated = seatDropCaps([column(), fillers(MAX_DROP_CAP_CANDIDATES - 1)], 0);
+    const seated = seatDropCaps([column(), fillers(MAX_SEATED_CAP_CANDIDATES - 1)], 0);
     expect(seated.segments[0]![0]!.map((it) => it.text)).toEqual(["C’", "est devenu un ri-"]);
-    expect(seated.dropCaps).toHaveLength(MAX_DROP_CAP_CANDIDATES);
+    expect(seated.dropCaps).toHaveLength(MAX_SEATED_CAP_CANDIDATES);
   });
 
   it("🔴 one candidate past the bound, the slice seats nothing: segments unchanged, no drop cap", () => {
-    const segments = [column(), fillers(MAX_DROP_CAP_CANDIDATES)];
+    const segments = [column(), fillers(MAX_SEATED_CAP_CANDIDATES)];
     expect(seatDropCaps(segments, 0)).toEqual({ segments, dropCaps: [] });
   });
 

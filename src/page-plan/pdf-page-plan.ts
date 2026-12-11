@@ -16,14 +16,7 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 
 import { readingBands, readingSegments, readingZones, type DeclaredZone, type ReadSegment } from "../reading";
 import type { ColumnCut } from "../columns";
-import {
-  inkOfLine,
-  isDropCap,
-  isOverhungBy,
-  MAX_DROP_CAP_CANDIDATES,
-  MIN_DROP_CAP_RATIO,
-  type LineInk,
-} from "../lines";
+import { inkOfLine, isCapSizeOver, isDropCap, isOverhungBy, type LineInk } from "../lines";
 import type { ImageCandidate } from "../extractor/pdf-model";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "../extractor/pdf-source";
@@ -139,12 +132,16 @@ interface CapInColumn {
   readonly to: number | undefined;
 }
 
+/** The seating's own work cap: past this many candidates in one slice, nothing is seated on it. Copied on 11/12/2026
+ *  from `lines/pdf-lines.ts#MAX_DROP_CAP_CANDIDATES` (same value); it bounds this module's own loop. */
+export const MAX_SEATED_CAP_CANDIDATES = 1_000;
+
 /** Shape is not enough, size decides too: `isDropCap` only tests the shape (one or two letters), because
  *  `liftDropCaps` then rules out on position. Without the size condition the plan lists one-letter words of body
  *  text as drop caps. « Some line of the column is small enough beside it » is « the SMALLEST line is », so the
  *  smallest ink size is taken once per column instead of every line being swept for each candidate. */
 const isCapOfColumn = (cap: PdfTextRun, line: readonly PdfTextRun[], smallestInk: number): boolean =>
-  isDropCap(cap, line) && smallestInk * MIN_DROP_CAP_RATIO <= cap.fontSize;
+  isDropCap(cap, line) && isCapSizeOver(cap, smallestInk);
 
 /** The smallest size among the inked lines of a column; infinite when none is inked (then nothing is a drop cap). */
 const smallestInkOf = (inks: readonly (LineInk | undefined)[]): number => {
@@ -168,9 +165,7 @@ const capTarget = (
   lineIndex: number,
   inks: readonly (LineInk | undefined)[],
 ): number | undefined => {
-  const isSeated = line.some(
-    (run) => run !== cap && run.text.trim() !== "" && run.fontSize * MIN_DROP_CAP_RATIO <= cap.fontSize,
-  );
+  const isSeated = line.some((run) => run !== cap && run.text.trim() !== "" && isCapSizeOver(cap, run.fontSize));
   if (isSeated) return lineIndex;
   const found = inks.findIndex((ink) => isOverhungBy(cap, ink));
   return found < 0 ? undefined : found;
@@ -207,7 +202,7 @@ const capsOfColumn = (
  * A line emptied by a move disappears, exactly as `liftDropCaps` drops it: a paragraph of one letter is what we
  * are removing. The reported `opensLine` is the line's index AFTER that removal.
  *
- * BOUNDED as `liftDropCaps`: each candidate searches every line of its column, so past `MAX_DROP_CAP_CANDIDATES`
+ * BOUNDED as `liftDropCaps`: each candidate searches every line of its column, so past `MAX_SEATED_CAP_CANDIDATES`
  * candidates in the slice nothing is seated on it — the segments come back as given (copied, empty lines dropped as on
  * the normal path), with no drop cap.
  */
@@ -255,7 +250,7 @@ const hasTooManyCandidates = (segments: readonly (readonly PdfTextRun[][])[]): b
     const smallestInk = smallestInkOf(lines.map(inkOfLine));
     for (const line of lines)
       for (const cap of line)
-        if (isCapOfColumn(cap, line, smallestInk) && ++candidates > MAX_DROP_CAP_CANDIDATES) return true;
+        if (isCapOfColumn(cap, line, smallestInk) && ++candidates > MAX_SEATED_CAP_CANDIDATES) return true;
   }
   return false;
 };
