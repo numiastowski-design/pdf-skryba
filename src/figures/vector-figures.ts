@@ -107,7 +107,7 @@ interface Found {
   frames: readonly Box[];
 }
 
-/** Above this share of the page, a box is the page itself. The same value as `tables/detect/rules.ts#PAPER_SHARE`. */
+/** Above this share of the page, a box is the page itself. The same value as `columns/rules.ts#PAPER_SHARE`. */
 const BACKGROUND_SHARE = 0.8;
 /** Bounds against a hostile page: past these, no figure on the page. `MAX_ARTIFACT_RUNS` bounds the labels of one ink
  *  group too: past it, the group is no figure. */

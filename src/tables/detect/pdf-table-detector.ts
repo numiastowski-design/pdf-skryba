@@ -1,7 +1,8 @@
 /** The adapter of table detection to our reader: turns the decoded operators and text runs of a page into the segments
  *  and fragments the pure geometry accepts (`layout/geometry.ts`), combines the detection stages into page grids, and
- *  takes a few page-level decisions that need those operators: the OCR text layer (`FULL_PAGE_IMAGE_COVERAGE`), inline
- *  image or block (`INLINE_IMAGE_MAX_HEIGHT_RATIO`, PNG encoding of the inline ones), the bounded column cut above the
+ *  applies a few page-level verdicts that need those operators, with the thresholds of their families handed in
+ *  (`PageSignalRules`): the OCR text layer, inline image or block (PNG encoding of the inline ones), the paper under the
+ *  visible marks; and takes its own: the bounded column cut above the
  *  grids (`boundedCutAboveGrids`), the boxes-in-voids rule, and the second opinion on a grid (`gridHoldsItsContent`).
  *  NOT here: the tolerances and what counts as a grid (`layout/geometry.ts`), nor how a grid becomes a table block
  *  (`tables/render/pdf-table-render.ts`).
@@ -48,7 +49,6 @@ import {
 } from "doc-ir/internal";
 import { findDominantTextSize } from "../../layout/text-size";
 import { SIZE_STEP_PT } from "../rules";
-import { PAPER_SHARE } from "./rules";
 import {
   buildGridFromAlignedRows,
   detectAlignedColumns,
@@ -78,23 +78,8 @@ import {
   type MarkBox,
   type VisibleMark,
 } from "../../extractor/pdf-visible-marks";
-import { proseColumnCut, type ProseColumnRules } from "./prose-column-cut";
-
-/**
- * Share of the page area that a SINGLE image must cover to count as "the page is a scan".
- *
- * **Starting value to calibrate, NOT a measurement.** The reasoning: an archive scan is drawn edge to edge or with a
- * margin of a few millimetres, so 90 to 100%; a logo, a stamp or a signature weigh a few percent; a generous decorative
- * illustration rarely exceeds 60%.
- *
- * This threshold is NOT the real protection against the false positive — the condition "no visible text on the page" is.
- * An invisible watermark (text rendering mode 3, ISO 32000-1 §9.3.6) laid over a perfectly readable contract satisfies
- * "invisible text exists"; it does not satisfy "all the text is invisible".
- *
- * Known limit: a scan emitted in STRIPS (several images per page) has no single image above the threshold, and is
- * therefore not detected. Handling the union of the areas would require handling overlaps — not done.
- */
-const FULL_PAGE_IMAGE_COVERAGE = 0.8;
+import type { PageSignalRules, WalkRules } from "./page-signal-rules";
+import { proseColumnCut } from "./prose-column-cut";
 
 /** A painted image, identified by its resource name and its footprint in page coordinates. */
 interface ImageBox {
@@ -112,11 +97,6 @@ interface ImageBox {
   /** The window its clip cuts in it, when it cuts one (`./picture-crop.ts`): the box above is already that window. */
   crop?: PictureCrop;
 }
-
-/** Beyond this height, expressed in multiples of the page's body text, an image is no longer a marker within a sentence
- *  but a block. Starting value to calibrate, from a single document: legend badges at 1.03 times the body, a signature
- *  image at 6.5. */
-const INLINE_IMAGE_MAX_HEIGHT_RATIO = 2;
 
 /** A filled rectangle inside a strictly larger one of the SAME colour, within this many pt on each edge, is an invisible
  *  repaint: its edges are not row boundaries (`layout/hidden-repaints.ts`). Starting value to calibrate, between the
@@ -545,6 +525,7 @@ function withoutHiddenRepaintHorizontals(walker: PageWalker): LineSegment[] {
  *  `isLayerVisible` is the optional-content verdict of the document (`HidePolicy.isLayerVisible`): text inside a group
  *  that is switched off is invisible, so it counts as neither visible nor invisible text here. */
 export function walkPage(
+  { paperShare, fullPageImageCoverage }: WalkRules,
   ops: readonly PdfOperator[],
   pageWidth: number,
   pageHeight: number,
@@ -566,7 +547,7 @@ export function walkPage(
     artifactDepth: 0,
     layers: new HiddenLayerStack(),
     pageArea: Math.abs(pageWidth * pageHeight),
-    paperArea: PAPER_SHARE * Math.abs(pageWidth * pageHeight),
+    paperArea: paperShare * Math.abs(pageWidth * pageHeight),
     pageWidth: Math.abs(pageWidth),
     pageHeight: Math.abs(pageHeight),
     segments: [],
@@ -621,7 +602,7 @@ export function walkPage(
     ...(walker.visible === undefined ? {} : { visible: walker.visible }),
     visibleOverflow: walker.visibleOverflow,
     hasOcrLayer:
-      walker.invisibleTextOps > 0 && walker.visibleTextOps === 0 && walker.maxImageCoverage >= FULL_PAGE_IMAGE_COVERAGE,
+      walker.invisibleTextOps > 0 && walker.visibleTextOps === 0 && walker.maxImageCoverage >= fullPageImageCoverage,
   };
 }
 
@@ -669,9 +650,9 @@ export interface PdfPageSignals {
    *  zero opacity, degenerate path — are only observable through them. */
   filledByPage: Map<number, FilledRect[]>;
   /** The images the SIZE OF A CHARACTER, already encoded as PNG, with their footprint: the markers placed within a text
-   *  line. Large images are NOT here — see `INLINE_IMAGE_MAX_HEIGHT_RATIO`. */
+   *  line. Large images are NOT here — see `PageSignalRules.inlineImageMaxHeightRatio`. */
   inlineImagesByPage: Map<number, InlineImage[]>;
-  /** The images taller than `INLINE_IMAGE_MAX_HEIGHT_RATIO` body sizes, per page: footprint and object number, not yet
+  /** The images taller than `PageSignalRules.inlineImageMaxHeightRatio` body sizes, per page: footprint and object number, not yet
    *  read. Absent for a page without any. */
   blockImagesByPage: Map<number, BlockImage[]>;
   /** Per page, the large images the detector left out because our reader gave no reference for them, counted by
@@ -681,7 +662,7 @@ export interface PdfPageSignals {
    *  any. */
   boxesByPage: Map<number, CellRect[]>;
   /** What the eye sees painted on each page with text (`walkPage(...).visible`), for the page columns
-   *  (`columns/pdf-page-columns.ts`). Filled only when asked (`keepVisibleMarks`): production keeps nothing it does not read.
+   *  (`columns/pdf-page-columns.ts`). Filled only when asked (`keepMarks`): production keeps nothing it does not read.
    *  Absent for a page without any. */
   visibleByPage: Map<number, VisibleMark[]>;
   /** The pages whose marks passed `MAX_VISIBLE_MARKS`: they have no column. */
@@ -689,7 +670,7 @@ export interface PdfPageSignals {
 }
 
 /** Bound on what the visible marks of one document weigh at once (`markWeight`: one per mark, one per fill point;
- *  `detectPdfPageSignals`, `keepVisibleMarks`): ten pages at the per-page caps. Starting value: the densest real document
+ *  `detectPdfPageSignals`, `keepMarks`): ten pages at the per-page caps. Starting value: the densest real document
  *  seen keeps far less (d55, 36 pages). */
 const MAX_DOCUMENT_VISIBLE_WEIGHT = 10 * (MAX_VISIBLE_MARKS + MAX_PAGE_SHAPE_POINTS);
 
@@ -821,19 +802,19 @@ function blockImageOf(box: ImageBox, ref: string): BlockImage {
   };
 }
 
-/** The page's pictures, sorted by their drawn height: a marker in a line up to `INLINE_IMAGE_MAX_HEIGHT_RATIO` times
- *  `bodySize` (encoded here; 0: none), a block above it (read later by its PDF object, `pdf-embedded-images`; one with no object is counted as dropped, by cause). */
+/** The page's pictures, sorted by their drawn height: a marker in a line up to `maxInlineHeight` points (the images'
+ *  `PageSignalRules.inlineImageMaxHeightRatio` times the body size, encoded here; 0: none), a block above it (read later by its PDF object, `pdf-embedded-images`; one with no object is counted as dropped, by cause). */
 function classifyImages(
   images: ImageSignals,
   pageIndex: number,
   page: PdfSourcePage,
   imageBoxes: readonly ImageBox[],
-  bodySize: number,
+  maxInlineHeight: number,
 ): void {
   const inlineImages: InlineImage[] = [];
   const blockImages: BlockImage[] = [];
   for (const [order, box] of imageBoxes.entries()) {
-    if (box.yMax - box.yMin > INLINE_IMAGE_MAX_HEIGHT_RATIO * bodySize) {
+    if (box.yMax - box.yMin > maxInlineHeight) {
       // A BLOCK, NOT A MARKER: read from the PDF structure by its object (`pdf-embedded-images`), never re-encoded here.
       const ref = page.findImageReference(box.name);
       if (ref === undefined) recordDroppedImage(images, pageIndex, page, box, order);
@@ -854,8 +835,8 @@ function classifyImages(
  *  lines exists. Table detection alone, from the bytes, is the first-party `detectPdfTableGrids`
  *  (`extractor/pdf-open.ts`), which wires the column rules. */
 export async function detectPdfPageSignals(
-  /** The column module's prose-column verdict, handed in (`ProseColumnRules`). */
-  proseColumns: ProseColumnRules,
+  /** The other families' verdicts, handed in (`PageSignalRules`). */
+  rules: PageSignalRules,
   /** The caller's single read of the boundary: document already opened, runs already read, so a PDF is not analysed
    *  twice. Required since 11/12/2026, and the bytes no longer asked: the detector reads no document itself, since a
    *  reading takes the page reading's rules, which the page assembly hands the decoder (`extractor/pdf-read.ts`);
@@ -864,8 +845,9 @@ export async function detectPdfPageSignals(
   /** Work counter, fed at the call sites — see `extraction-cost`. */
   cost?: ExtractionCost,
   /** Keep each page's visible marks, for the page columns. Off by default: nothing in production reads them yet. */
-  keepVisibleMarks = false,
+  keepMarks = false,
 ): Promise<PdfPageSignals> {
+  const { proseColumns, inlineImageMaxHeightRatio: inlineRatio } = rules;
   // THE BOUNDARY IS THE ONLY READING: runs that already carry their weight and their rotation, and operators that are
   // already decoded.
   const grids: PageTableGrid[] = [];
@@ -902,7 +884,7 @@ export async function detectPdfPageSignals(
           images,
           pageIndex,
           page,
-          walkPage(page.operators, page.width, page.height, page.isLayerVisible).imageBoxes,
+          walkPage(rules, page.operators, page.width, page.height, page.isLayerVisible).imageBoxes,
           0,
         );
       continue;
@@ -932,7 +914,7 @@ export async function detectPdfPageSignals(
       hasOcrLayer,
       visible,
       visibleOverflow,
-    } = walkPage(page.operators, page.width, page.height, page.isLayerVisible, { collectVisible: keepVisibleMarks });
+    } = walkPage(rules, page.operators, page.width, page.height, page.isLayerVisible, { collectVisible: keepMarks });
     if (filled.length > 0) filledByPage.set(pageIndex, filled);
     // A document-wide cap on the marks kept: past it, the next pages have no column (memory stays bounded however
     // many vector pages a document holds).
@@ -946,10 +928,10 @@ export async function detectPdfPageSignals(
 
     // IMAGES THE SIZE OF A CHARACTER: badges on a legend line, right before their labels. They are neither paths nor
     // text: nothing but their PIXELS describes them, so we copy them. The threshold is relative to the page's body text
-    // (`INLINE_IMAGE_MAX_HEIGHT_RATIO`). Large images do not go through this encoder: they are blocks, read from the PDF
+    // (`PageSignalRules.inlineImageMaxHeightRatio`). Large images do not go through this encoder: they are blocks, read from the PDF
     // structure.
     const body = findDominantTextSize(allFragments, SIZE_STEP_PT);
-    if (body !== undefined && body > 0) classifyImages(images, pageIndex, page, imageBoxes, body);
+    if (body !== undefined && body > 0) classifyImages(images, pageIndex, page, imageBoxes, inlineRatio * body);
     if (hasOcrLayer) ocrLayerPages.push(pageIndex);
     const classified = rawSegments
       .map(classifyLineSegment)

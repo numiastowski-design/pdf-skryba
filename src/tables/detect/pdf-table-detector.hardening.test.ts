@@ -1,5 +1,6 @@
 /** Defects of the PDF walk found by the high review: unbounded marked-content scans, spread-argument
  *  overflow, unbounded save stack, ignored form XObject boundaries. */
+import { PAGE_SIGNAL_RULES } from "../../extractor/pdf-open";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GRAPHICS_STATE_MAX_DEPTH } from "../../extractor/pdf-ops";
@@ -25,13 +26,14 @@ const translate = (e: number, f: number) => ({ operator: "transform", operands: 
 const bmc = (tag: string) => ({ operator: "beginMarkedContent", operands: [tag] });
 const emc = { operator: "endMarkedContent", operands: null };
 const origins = (ops: { operator: string; operands: unknown }[]) =>
-  walkPage(ops, 595, 842).filled.map((f) => [f.xMin, f.yMin]);
+  walkPage(PAGE_SIGNAL_RULES, ops, 595, 842).filled.map((f) => [f.xMin, f.yMin]);
 
 describe("D2 - walkPage flags artifact images with an O(1) check", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("an image inside a nested Artifact region is an artifact; outside and after the pops it is not", () => {
     const { imageBoxes } = walkPage(
+      PAGE_SIGNAL_RULES,
       [image("before"), bmc("Artifact"), bmc("Span"), image("inside"), emc, image("still-inside"), emc, image("after")],
       595,
       842,
@@ -46,6 +48,7 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
 
   it("an Artifact opened by beginMarkedContentProps counts too", () => {
     const { imageBoxes } = walkPage(
+      PAGE_SIGNAL_RULES,
       [{ operator: "beginMarkedContentProps", operands: ["Artifact", {}] }, image("a"), emc, image("b")],
       595,
       842,
@@ -54,7 +57,12 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
   });
 
   it("an unbalanced extra endMarkedContent does not break the count", () => {
-    const { imageBoxes } = walkPage([emc, bmc("Artifact"), image("a"), emc, emc, image("b")], 595, 842);
+    const { imageBoxes } = walkPage(
+      PAGE_SIGNAL_RULES,
+      [emc, bmc("Artifact"), image("a"), emc, emc, image("b")],
+      595,
+      842,
+    );
     expect(imageBoxes.map((b) => b.isArtifact)).toEqual([true, false]);
   });
 
@@ -73,7 +81,7 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
       ...Array.from({ length: 100_000 }, () => bmc("Span")),
       ...Array.from({ length: 5_000 }, (_, i) => image(`i${i}`)),
     ];
-    const { imageBoxes } = walkPage(ops, 595, 842);
+    const { imageBoxes } = walkPage(PAGE_SIGNAL_RULES, ops, 595, 842);
     vi.restoreAllMocks();
     expect(imageBoxes).toHaveLength(5_000);
     expect(imageBoxes.every((b) => !b.isArtifact)).toBe(true);
@@ -82,7 +90,7 @@ describe("D2 - walkPage flags artifact images with an O(1) check", () => {
 
   it("deep nesting with the Artifact at the bottom still flags every image", () => {
     const ops = [bmc("Artifact"), ...Array.from({ length: 100_000 }, () => bmc("Span")), image("deep")];
-    expect(walkPage(ops, 595, 842).imageBoxes.map((b) => b.isArtifact)).toEqual([true]);
+    expect(walkPage(PAGE_SIGNAL_RULES, ops, 595, 842).imageBoxes.map((b) => b.isArtifact)).toEqual([true]);
   });
 });
 
@@ -92,6 +100,7 @@ describe("D4 - walkPage on a huge single path does not overflow the call stack",
 
   it("a stroked polyline of 130_000 segments yields 130_000 segments", () => {
     const walk = walkPage(
+      PAGE_SIGNAL_RULES,
       [{ operator: "constructPath", operands: { paintOperator: 20, paint: "stroke", subpaths: [zigzag] } }],
       595,
       842,
@@ -102,6 +111,7 @@ describe("D4 - walkPage on a huge single path does not overflow the call stack",
 
   it("a filled path of 130_001 points yields its segments and one filled box with the right bbox", () => {
     const walk = walkPage(
+      PAGE_SIGNAL_RULES,
       [{ operator: "constructPath", operands: { paintOperator: 23, paint: "fill", subpaths: [zigzag] } }],
       595,
       842,
@@ -191,6 +201,7 @@ describe("D3 - paintFormXObjectBegin / End isolate the graphics state of the for
 
   it("a fill colour set inside the form does not survive it", () => {
     const { filled } = walkPage(
+      PAGE_SIGNAL_RULES,
       [begin(null), { operator: "setFillRGBColor", operands: ["#ff0000"] }, end, rect(0, 0)],
       595,
       842,
@@ -209,11 +220,11 @@ describe("walkPage - text of a switched-off layer is not visible text (Rien d'in
 
   it("a scan with an OCR layer plus normal text inside an OFF layer is an OCR page", () => {
     // Failure value: false (the OFF layer's text counted as visible, the OCR layer would be published).
-    expect(walkPage(scanWithLayerText, 595, 842, isLayerVisible).hasOcrLayer).toBe(true);
+    expect(walkPage(PAGE_SIGNAL_RULES, scanWithLayerText, 595, 842, isLayerVisible).hasOcrLayer).toBe(true);
   });
 
   it("the same text in a layer that is ON is visible: not an OCR page", () => {
-    expect(walkPage(scanWithLayerText, 595, 842, () => true).hasOcrLayer).toBe(false);
+    expect(walkPage(PAGE_SIGNAL_RULES, scanWithLayerText, 595, 842, () => true).hasOcrLayer).toBe(false);
   });
 });
 
@@ -221,7 +232,8 @@ describe("walkPage - marked-content operators without operands", () => {
   it("a BDC/BMC whose args are null neither throws nor hides anything", () => {
     const nullBdc = { operator: "beginMarkedContentProps", operands: null };
     const nullBmc = { operator: "beginMarkedContent", operands: null };
-    const run = () => walkPage([nullBdc, nullBmc, image("a"), emc, emc, image("b")], 595, 842, () => false);
+    const run = () =>
+      walkPage(PAGE_SIGNAL_RULES, [nullBdc, nullBmc, image("a"), emc, emc, image("b")], 595, 842, () => false);
     expect(run).not.toThrow();
     expect(run().imageBoxes.map((b) => [b.name, b.isArtifact])).toEqual([
       ["a", false],

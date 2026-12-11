@@ -1,5 +1,6 @@
 /** The VISIBLE marks of a page (`walkPage(...).visible`): what a reader's eye sees painted, inside its clip, for the page
  *  columns (`columns/page-columns.ts`). Each case has a failure value distinct from the expected one. */
+import { PAGE_SIGNAL_RULES } from "./pdf-open";
 import { describe, expect, it } from "vitest";
 
 import { walkPage } from "../tables";
@@ -36,7 +37,7 @@ const restore: Op = { operator: "restore", operands: null };
 const round = (marks: { xMin: number; xMax: number; yMin: number; yMax: number; kind: string }[]) =>
   marks.map((m) => [m.kind, Math.round(m.xMin), Math.round(m.yMin), Math.round(m.xMax), Math.round(m.yMax)]);
 const visibleOf = (ops: Op[], isLayerVisible?: (group: unknown) => boolean) =>
-  round(walkPage(ops, 600, 800, isLayerVisible, { collectVisible: true }).visible ?? []);
+  round(walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, isLayerVisible, { collectVisible: true }).visible ?? []);
 
 describe("walkPage: the visible marks of a page (04/12/2026, page columns)", () => {
   it("a coloured fill is one mark, its box", () => {
@@ -134,13 +135,13 @@ describe("walkPage: visible marks after the code review (04/12/2026)", () => {
 
   it("the marks are not collected unless asked: production pays nothing for them", () => {
     // Failure value: one fill mark kept for a page nothing reads.
-    expect(walkPage([path("fill", 10, 20, 100, 50)], 600, 800).visible).toBeUndefined();
+    expect(walkPage(PAGE_SIGNAL_RULES, [path("fill", 10, 20, 100, 50)], 600, 800).visible).toBeUndefined();
   });
 
   it("past the cap the page's marks are dropped and the page flagged, never a truncated list", () => {
     const many = Array.from({ length: 30_001 }, (_, index) => ({ x: index * 0.01, y: index % 2 }));
     const huge: Op = { operator: "constructPath", operands: { paintOperator: 0, paint: "stroke", subpaths: [many] } };
-    const walk = walkPage([huge], 600, 800, undefined, { collectVisible: true });
+    const walk = walkPage(PAGE_SIGNAL_RULES, [huge], 600, 800, undefined, { collectVisible: true });
     // Failure value: 30 000 marks kept.
     expect(walk.visible).toBeUndefined();
     expect(walk.visibleOverflow).toBe(true);
@@ -185,7 +186,8 @@ describe("walkPage: a stroke on its clip's edge (09/12/2026, 06 p100)", () => {
 });
 
 describe("walkPage: what a figure needs to be drawn again (08/12/2026)", () => {
-  const marksOf = (ops: Op[]) => walkPage(ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];
+  const marksOf = (ops: Op[]) =>
+    walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];
 
   it("a fill of two rectangles keeps its colour and each rectangle apart", () => {
     const bars: Op = {
@@ -253,7 +255,7 @@ describe("walkPage: a bound on the fill points one page keeps (review 10/12/2026
     // Each square holds 5 points: one fill more than the budget allows.
     const count = Math.floor(MAX_PAGE_SHAPE_POINTS / 5) + 1;
     const ops = [fillColour("#ff0000"), ...Array.from({ length: count }, (_, i) => path("fill", i % 500, 1, 1, 1))];
-    const visible = walkPage(ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];
+    const visible = walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];
     // Failure value: every fill keeps its shapes (points without bound).
     expect(visible).toHaveLength(count);
     expect(visible[0]?.shapes).toBeDefined();

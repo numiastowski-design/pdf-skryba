@@ -59,11 +59,7 @@ describe("the guard of the modules' run-time reach", () => {
   it("🔴 (2) a file of no module that holds decisions is reached by one module at most", () => {
     const verdict = (
       declarations: string,
-      {
-        file = "extractor/probe-rule.ts",
-        typeOnly = false,
-        allowed = {} as Readonly<Record<string, readonly string[]>>,
-      } = {},
+      { file = "extractor/probe-rule.ts", typeOnly = false, allowed = {} } = {},
     ): string[] => {
       const specifier = `../${file.replace(/\.ts$/, "")}`;
       const { files, read } = inMemory({

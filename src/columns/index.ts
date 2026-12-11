@@ -9,6 +9,7 @@ export {
   proseColumnRules,
 } from "./column-discriminant";
 export { documentColumnCuts, type ColumnEvidence } from "./document-cuts";
+export { PAPER_SHARE } from "./rules";
 export { findDocumentColumnCuts } from "./gutter";
 export type { ColumnLine, ColumnText } from "./page-columns";
 export { isArticleDocument, isProseColumn } from "./pdf-article-verdict";

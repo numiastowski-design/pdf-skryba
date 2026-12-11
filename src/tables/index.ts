@@ -36,6 +36,7 @@ export {
   type PageTableGrid,
   type PdfPageSignals,
 } from "./detect/pdf-table-detector";
+export type { PageSignalRules } from "./detect/page-signal-rules";
 export type { ProseColumnRules } from "./detect/prose-column-cut";
 export { fragmentsInRowExtent, refineGrids } from "./refine/grid-refinements";
 export { documentWordsOf } from "./render/document-words";

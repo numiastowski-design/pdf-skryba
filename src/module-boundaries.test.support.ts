@@ -262,6 +262,9 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir/internal"],
     testExceptions: [],
+    // Given out: the paper share, read by the page assembly (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`) to hand it to the
+    // table detector's page walk, which collects the visible marks for the columns (seal review of 11/12/2026).
+    givenConstants: ["PAPER_SHARE"],
     typeOnlyDoors: ["reading/index.ts", "tables/index.ts"],
   },
   {
@@ -464,5 +467,9 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir"],
     testExceptions: [],
+    // Given out: the scan page and the inline-or-block verdicts, read by the page assembly
+    // (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`) to hand them to the table detector's page walk (seal review of
+    // 11/12/2026).
+    givenConstants: ["FULL_PAGE_IMAGE_COVERAGE", "INLINE_IMAGE_MAX_HEIGHT_RATIO"],
   },
 ];

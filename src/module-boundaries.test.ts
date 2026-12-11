@@ -57,6 +57,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
   ],
   superscript: ["file:layout/line-moves.ts"],
   columns: [
+    "constant-out:PAPER_SHARE",
     "file:extractor/pdf-source.ts",
     "file:layout/mode.ts",
     "file:layout/text-size.ts",
@@ -181,6 +182,8 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "type-only:extractor/pdf-model.ts",
   ],
   images: [
+    "constant-out:FULL_PAGE_IMAGE_COVERAGE",
+    "constant-out:INLINE_IMAGE_MAX_HEIGHT_RATIO",
     "file:columns/index.ts",
     "file:extractor/pdf-model.ts",
     "file:extractor/pdf-source.ts",

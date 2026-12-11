@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { readDetectorSource } from "../../extractor/pdf-open";
+import { readDetectorSource, PAGE_SIGNAL_RULES } from "../../extractor/pdf-open";
 import { fileURLToPath } from "node:url";
 
 import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
@@ -9,20 +9,20 @@ import { describe, expect, it } from "vitest";
 import type { PdfTableDetection } from "doc-ir";
 
 import { detectPdfPageSignals, walkPage } from "./pdf-table-detector";
-import type { ProseColumnRules } from "./prose-column-cut";
 import { detectPdfTableGrids } from "../../extractor/pdf-open";
-import { proseColumnRules } from "../../columns";
 import { extractPdf } from "../../extractor/pdf";
 import { applyMatrix, composeMatrix, subpathsToSegments, IDENTITY_MATRIX } from "../../layout/geometry";
 import { decodePathSubpaths } from "../../extractor/pdf-ops";
 
 /** The table origin of each candidate page, the render-time `grid`/`lineRange` left out: a projection of the signals,
  *  kept here since 11/12/2026 (no production caller). */
-const detectPdfTableOrigins = async (bytes: Uint8Array, rules: ProseColumnRules): Promise<PdfTableDetection[]> =>
-  (await detectPdfPageSignals(rules, await readDetectorSource(bytes))).grids.map(({ pageIndex, origin }) => ({
-    pageIndex,
-    origin,
-  }));
+const detectPdfTableOrigins = async (bytes: Uint8Array): Promise<PdfTableDetection[]> =>
+  (await detectPdfPageSignals(PAGE_SIGNAL_RULES, await readDetectorSource(bytes))).grids.map(
+    ({ pageIndex, origin }) => ({
+      pageIndex,
+      origin,
+    }),
+  );
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -133,24 +133,22 @@ async function makePdfWithUnalignedTableRows(): Promise<Uint8Array> {
 describe("detectPdfTableOrigins (real synthetic PDFs, pdf-lib — never derived from real customer content)", () => {
   it("classifies a page with a real drawn grid as vector-borders", async () => {
     const bytes = await makePdfWithVectorGrid();
-    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([{ pageIndex: 0, origin: "vector-borders" }]);
+    expect(await detectPdfTableOrigins(bytes)).toEqual([{ pageIndex: 0, origin: "vector-borders" }]);
   });
 
   it("classifies a page with aligned-but-borderless columns as alignment-no-borders", async () => {
     const bytes = await makePdfWithAlignedColumnsOnly();
-    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([
-      { pageIndex: 0, origin: "alignment-no-borders" },
-    ]);
+    expect(await detectPdfTableOrigins(bytes)).toEqual([{ pageIndex: 0, origin: "alignment-no-borders" }]);
   });
 
   it("reports NOTHING for ordinary prose — neither borders, nor alignment, nor even a weak tabularity signal", async () => {
     const bytes = await makePdfWithPlainProseOnly();
-    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([]);
+    expect(await detectPdfTableOrigins(bytes)).toEqual([]);
   });
 
   it("classifies an unparseable table (no borders, no clean recurring column, but a real gap pattern) as no-grid — never silently skipped like prose (§8, correction 04/09/2026)", async () => {
     const bytes = await makePdfWithUnalignedTableRows();
-    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([{ pageIndex: 0, origin: "no-grid" }]);
+    expect(await detectPdfTableOrigins(bytes)).toEqual([{ pageIndex: 0, origin: "no-grid" }]);
   });
 
   it("reports one origin per page, independently, for a multi-page PDF — and NO entry at all for a plain-prose page", async () => {
@@ -162,7 +160,7 @@ describe("detectPdfTableOrigins (real synthetic PDFs, pdf-lib — never derived 
     combined.addPage(gridPage);
     combined.addPage(prosePage);
     const bytes = await combined.save();
-    expect(await detectPdfTableOrigins(bytes, proseColumnRules)).toEqual([{ pageIndex: 0, origin: "vector-borders" }]);
+    expect(await detectPdfTableOrigins(bytes)).toEqual([{ pageIndex: 0, origin: "vector-borders" }]);
   });
 });
 
@@ -244,7 +242,7 @@ describe("detectPdfTableGrids (§8 jalon 2 — the richer result régime 1 rende
   it("stays consistent with detectPdfTableOrigins's own projection of the same pages", async () => {
     const bytes = await makePdfWithProseAndAlignedTable();
     const grids = await detectPdfTableGrids(bytes);
-    const origins = await detectPdfTableOrigins(bytes, proseColumnRules);
+    const origins = await detectPdfTableOrigins(bytes);
     expect(origins).toEqual(grids.map(({ pageIndex, origin }) => ({ pageIndex, origin })));
   });
 });
@@ -335,7 +333,7 @@ describe("géométrie d'un bulletin réel (fixture de non-régression du 11/09/2
 describe("la bande haute se relit en deux blocs (11/09/2026)", () => {
   it("le détecteur rend une coupe BORNÉE au haut de la grille, tirée du bord peint de l'encadré", async () => {
     const signals = await detectPdfPageSignals(
-      proseColumnRules,
+      PAGE_SIGNAL_RULES,
       await readDetectorSource(await makePdfWithFramedHeaderBlock()),
     );
     const cut = signals.columnCuts.find((c) => c.pageIndex === 0);
@@ -414,13 +412,13 @@ describe("la conservation décide AVANT la détection, pas au rendu (14/09/2026)
    *  grids measured hold either no ambiguous cycle or about half of them. */
   it("15-Facture : aucune grille n'est produite — les cycles ne tiennent pas dedans", async () => {
     const bytes = new Uint8Array(readFileSync(join(here, "../../../fixtures/pdf/15-Facture-Libelle-Valeur.pdf")));
-    const signals = await detectPdfPageSignals(proseColumnRules, await readDetectorSource(bytes));
+    const signals = await detectPdfPageSignals(PAGE_SIGNAL_RULES, await readDetectorSource(bytes));
     for (const g of signals.grids) expect(g.grid, `page ${g.pageIndex}`).toBeUndefined();
   });
 
   it("05a-Rapport : la grille bordée est conservée — ses cycles tiennent", async () => {
     const bytes = new Uint8Array(readFileSync(join(here, "../../../fixtures/pdf/05a-Rapport-Annuel-Digital.pdf")));
-    const signals = await detectPdfPageSignals(proseColumnRules, await readDetectorSource(bytes));
+    const signals = await detectPdfPageSignals(PAGE_SIGNAL_RULES, await readDetectorSource(bytes));
     const avecGrille = signals.grids.filter((g) => g.grid !== undefined);
     expect(avecGrille).toHaveLength(1);
     expect(avecGrille[0]!.grid!.rowBoundaries.length - 1).toBe(4);
@@ -449,6 +447,7 @@ describe("walkPage — la couleur de remplissage fait partie de l'état graphiqu
 
   it("une couleur posée dans un save/restore ne survit pas au restore", () => {
     const { filled } = walkPage(
+      PAGE_SIGNAL_RULES,
       [
         { operator: "setFillRGBColor", operands: ["#ffffff"] },
         rect(89, 268),
@@ -488,6 +487,7 @@ describe("walkPage — a fill at ca 0 is no fill", () => {
 
   it("a rectangle filled under ca 0 records no fill; ca comes back with restore", () => {
     const { filled } = walkPage(
+      PAGE_SIGNAL_RULES,
       [
         { operator: "save", operands: null },
         { operator: "setGState", operands: [[["ca", 0]]] },
@@ -502,7 +502,12 @@ describe("walkPage — a fill at ca 0 is no fill", () => {
   });
 
   it("a partial opacity still records the fill: only exactly 0 is decided", () => {
-    const { filled } = walkPage([{ operator: "setGState", operands: [[["ca", 0.5]]] }, rect(51, 278)], 595, 842);
+    const { filled } = walkPage(
+      PAGE_SIGNAL_RULES,
+      [{ operator: "setGState", operands: [[["ca", 0.5]]] }, rect(51, 278)],
+      595,
+      842,
+    );
     expect(filled).toHaveLength(1);
   });
 });
@@ -531,7 +536,7 @@ async function makePdfWithTwoColumnProseAndTwoBoxes(): Promise<Uint8Array> {
 describe("a page whose vector regions are all rejected still gets its column cut", () => {
   it("cuts a dense two-column page that holds a diagram of two separate boxes", async () => {
     const signals = await detectPdfPageSignals(
-      proseColumnRules,
+      PAGE_SIGNAL_RULES,
       await readDetectorSource(await makePdfWithTwoColumnProseAndTwoBoxes()),
     );
     expect(signals.grids.find((g) => g.pageIndex === 0)?.origin).toBe("no-grid");

@@ -107,7 +107,7 @@ const MAX_CORRIDORS = 200;
  *  (`page-columns.fixtures` in the extractor: the densest page seen, d55 p26, spent 253 627 on 08/12/2026). */
 export const MAX_COLUMN_WORK = 20_000_000;
 const EDGE_SLACK_PT = 0.5;
-/** Above this share of the page, a table region is the page itself, not a table (as `tables/detect/rules.ts#PAPER_SHARE`). */
+/** Above this share of the page, a table region is the page itself, not a table (as `columns/rules.ts#PAPER_SHARE`). */
 const PAGE_WIDE_SHARE = 0.8;
 
 const NONE: PageColumns = { corridors: [], columns: [] };

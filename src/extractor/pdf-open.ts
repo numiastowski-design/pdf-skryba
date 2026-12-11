@@ -7,8 +7,9 @@
 
 import { NO_CAP } from "doc-ir/internal";
 import { ReaderError } from "doc-ir";
-import { proseColumnRules } from "../columns";
-import { detectPdfPageSignals, type PageTableGrid, type PdfPageSignals } from "../tables";
+import { PAPER_SHARE, proseColumnRules } from "../columns";
+import { FULL_PAGE_IMAGE_COVERAGE, INLINE_IMAGE_MAX_HEIGHT_RATIO } from "../images";
+import { detectPdfPageSignals, type PageSignalRules, type PageTableGrid, type PdfPageSignals } from "../tables";
 import type { ExtractionCost } from "./extraction-cost";
 import type { GlyphFragment } from "./glyph-positions";
 import { readPdfSource } from "./pdf-read";
@@ -99,6 +100,15 @@ export const createGlyphReader =
     return page === undefined || page.glyphsUnavailableReason !== undefined ? [] : page.glyphs;
   };
 
+/** The other families' verdicts the table detector's page walk applies (seal review of 11/12/2026): the walk collects
+ *  for every family, each threshold stays its family's. */
+export const PAGE_SIGNAL_RULES: PageSignalRules = {
+  proseColumns: proseColumnRules,
+  paperShare: PAPER_SHARE,
+  fullPageImageCoverage: FULL_PAGE_IMAGE_COVERAGE,
+  inlineImageMaxHeightRatio: INLINE_IMAGE_MAX_HEIGHT_RATIO,
+};
+
 /** The table and scan signals of the pages. The same pass finds the tables AND the pages carrying an invisible OCR layer,
  *  which make the PDF a scan, so a crash here refuses the document: « nothing found » would read an OCR-layer scan as
  *  digital and publish the layer. The crash's own text is dropped. */
@@ -107,7 +117,7 @@ export const readPageSignals = async (source: PdfSource, cost: ExtractionCost): 
   try {
     // The detector shares this reading: without it, it reopened the document and re-extracted all its text.
     // The visible marks are kept: the page columns read them (`pdf-page-columns.ts`).
-    return await detectPdfPageSignals(proseColumnRules, source, cost, true);
+    return await detectPdfPageSignals(PAGE_SIGNAL_RULES, source, cost, true);
   } catch (error) {
     if (error instanceof ReaderError) throw error;
     throw new ReaderError("EXTRACT_FAILED", "PDF page signals could not be read");
@@ -123,4 +133,4 @@ export const readDetectorSource = (bytes: Uint8Array, cost?: ExtractionCost): Pr
 /** Table detection alone, from the bytes, with the columns' prose verdict wired in: the first-party entry's
  *  (`lib/pdf-first-party-reader.ts`), for tools and tests that have no use for the other signals. */
 export const detectPdfTableGrids = async (bytes: Uint8Array): Promise<PageTableGrid[]> =>
-  (await detectPdfPageSignals(proseColumnRules, await readDetectorSource(bytes))).grids;
+  (await detectPdfPageSignals(PAGE_SIGNAL_RULES, await readDetectorSource(bytes))).grids;

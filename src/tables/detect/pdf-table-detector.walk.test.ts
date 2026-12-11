@@ -3,6 +3,7 @@
  * thickness, the fill itself), how the graphics state, forms and marked content move the matrix, and what the walk counts
  * to decide an OCR layer. The hardening and detector tests cover the stacks and the real documents.
  */
+import { PAGE_SIGNAL_RULES } from "../../extractor/pdf-open";
 import { describe, expect, it } from "vitest";
 
 import { walkPage } from "./pdf-table-detector";
@@ -22,7 +23,8 @@ const matrix = (a: number, b: number, c: number, d: number, e: number, f: number
   operator: "transform",
   operands: { a, b, c, d, e, f },
 });
-const walk = (ops: Op[], isLayerVisible?: (g: unknown) => boolean) => walkPage(ops, 600, 800, isLayerVisible);
+const walk = (ops: Op[], isLayerVisible?: (g: unknown) => boolean) =>
+  walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, isLayerVisible);
 const thicknesses = (ops: Op[]): number[] => [
   ...new Set(walk(ops).segments.map((s) => Math.round((s.thickness ?? 0) * 1000) / 1000)),
 ];
@@ -374,7 +376,9 @@ describe("walkPage: the OCR layer verdict", () => {
   });
 
   it("a page with no area never reads an image as covering it", () => {
-    expect(walkPage([matrix(100, 0, 0, 100, 0, 0), fullPageImage, ...shown(3)], 0, 800).hasOcrLayer).toBe(false);
+    expect(
+      walkPage(PAGE_SIGNAL_RULES, [matrix(100, 0, 0, 100, 0, 0), fullPageImage, ...shown(3)], 0, 800).hasOcrLayer,
+    ).toBe(false);
   });
 
   it("text in a switched-off layer counts for neither side; a layer that is on counts", () => {
