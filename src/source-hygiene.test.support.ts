@@ -107,12 +107,27 @@ export function renameViolations(files: readonly string[], read?: SourceReader):
 
 const EXTENSION = /\.(?:[cm]?[jt]sx?|json)$/;
 
-/** Whether `path` exists with each of its segments written in its exact case (Windows ignores the case, tsc does not). */
+/** Each folder's entries, read once: the check below runs for every import of the tree. */
+const entriesOf = new Map<string, ReadonlySet<string>>();
+const listed = (folder: string): ReadonlySet<string> => {
+  let entries = entriesOf.get(folder);
+  if (entries === undefined) {
+    entries = new Set(readdirSync(folder));
+    entriesOf.set(folder, entries);
+  }
+  return entries;
+};
+
+/** Whether `path` exists with each of its segments under the repository written in its exact case (Windows ignores the
+ *  case, tsc does not). */
 function existsWithExactCase(path: string): boolean {
   if (!existsSync(path)) return false;
-  const parent = dirname(path);
-  if (parent === path) return true;
-  return readdirSync(parent).includes(relative(parent, path)) && existsWithExactCase(parent);
+  for (let child = path, parent = dirname(path); child !== REPOSITORY_ROOT && parent !== child;) {
+    if (!listed(parent).has(relative(parent, child))) return false;
+    child = parent;
+    parent = dirname(parent);
+  }
+  return true;
 }
 
 /** Each relative specifier written with an extension, or reaching no file in its exact case. */
