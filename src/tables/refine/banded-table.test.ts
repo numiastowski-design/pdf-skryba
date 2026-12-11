@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { findBandedTables } from "./banded-table";
 import type { Fragment } from "../../layout/geometry";
-import type { PaintedBox } from "../../layout/hidden-repaints";
+import type { PaintedBox } from "../detect/hidden-repaints";
 
 const GREY = "0.8";
 const box = (xMin: number, xMax: number, yMin: number, yMax: number, color = GREY): PaintedBox => ({

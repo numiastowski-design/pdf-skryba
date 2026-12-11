@@ -8,7 +8,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { findMode } from "../layout/mode";
-import { SAME_LINE_PT } from "../layout/tolerances";
+import { SAME_LINE_PT } from "./rules";
 import { bandedSplit, mostFrequentStart } from "./pdf-bands";
 import type { PositionedItem } from "../extractor/pdf-model";
 

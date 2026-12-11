@@ -8,7 +8,7 @@
  *  NOT here: the scale of a single page (`headings/page-scale.ts`), nor anything else about a single page
  *  (`extractor/pdf.ts`). */
 
-import type { PaintedBox } from "../layout/hidden-repaints";
+import type { PaintedBox } from "../tables";
 import { detectColumnGutter, documentColumnCuts, type ColumnEvidence } from "../columns";
 import { decideDocumentHeadings, pageBodySizesOf, type HeadingLevel } from "../headings";
 import type { GridBand } from "../layout/grid-band";

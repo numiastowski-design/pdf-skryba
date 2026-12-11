@@ -63,7 +63,7 @@ const startSquare = (piece: readonly PositionedItem[], square: number): number =
 /** Two lines whose baselines are this close, and whose items do not overlap, are one row of the grid. The value of the
  *  development tool (`scripts/grid-to-storage.ts#SAME_LINE_PT`). THE TWO POPULATIONS: the labels of a CV's left column
  *  stand 1.2 to 1.9 pt off the first line of their text (« Mission » 707.5 under 709.4, « remarquables/succès » 603.6
- *  over 602.4); the reader's own line tolerance (`layout/tolerances.ts#SAME_LINE_PT`, 1 pt) leaves them two lines.
+ *  over 602.4); the line tolerance the families use (`lines/`, `reading/rules.ts#SAME_LINE_PT`, 1 pt) leaves them two lines.
  *  Starting value to calibrate: the nearest pair of side-by-side lines that are NOT one row is not measured yet. */
 const ROW_PT = 2;
 

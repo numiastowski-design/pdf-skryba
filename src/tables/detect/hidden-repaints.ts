@@ -10,6 +10,7 @@
  *  container and under the band: the band would be visible). No hidden fill of the measured corpus had such an intervening
  *  fill; this guard carries that very criterion. A fill of another colour painted after both covers the band and changes
  *  nothing.
+ *  Moved into the tables from `layout/` on 11/12/2026 (counter-review): only the table detector applies it.
  *  WRITTEN LIMIT: the between-guard is symmetric in paint order, so a band painted FIRST, overlapped by another colour, then
  *  covered whole by its same-colour container, is kept visible although nothing of it shows. That is the conservative side
  *  (a kept edge is the behaviour without the rule); no such order exists in the measured corpus (containers paint first).

@@ -11,7 +11,7 @@ import { computeMaximum, computeMinimum } from "../../lib/extent";
 import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
 import { findBandedTables } from "./banded-table";
 import { withHeaderRowAbove, withRowBelow } from "./header-above-grid";
-import type { PaintedBox } from "../../layout/hidden-repaints";
+import type { PaintedBox } from "../detect/hidden-repaints";
 import { foldGridRowEdges, foldGridShadingEdges } from "./shading-edges";
 import { mergeDoubledBoundaries } from "./straddled-boundaries";
 import { SAME_LINE_PT } from "../rules";

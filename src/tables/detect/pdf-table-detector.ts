@@ -62,7 +62,7 @@ import { pictureWindow } from "./picture-crop";
 import { withoutUnderlines } from "./underlines";
 import { buildGridsFromVectorLines, removeImageFrames } from "./vector-grid";
 import { fragmentsInRowExtent, refineGrids } from "../refine/grid-refinements";
-import { findHiddenRepaintFills, type PaintedBox } from "../../layout/hidden-repaints";
+import { findHiddenRepaintFills, type PaintedBox } from "./hidden-repaints";
 import {
   imageMark,
   MAX_VISIBLE_MARKS,
@@ -99,7 +99,7 @@ interface ImageBox {
 }
 
 /** A filled rectangle inside a strictly larger one of the SAME colour, within this many pt on each edge, is an invisible
- *  repaint: its edges are not row boundaries (`layout/hidden-repaints.ts`). Starting value to calibrate, between the
+ *  repaint: its edges are not row boundaries (`./hidden-repaints.ts`). Starting value to calibrate, between the
  *  overshoot of a band past its container (0.12 pt) and the inset of a band in its frame (2.88 pt). */
 const REPAINT_CONTAINMENT_LIMIT_PT = 0.3;
 

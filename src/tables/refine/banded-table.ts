@@ -20,7 +20,7 @@
  */
 import { computeMaximum } from "../../lib/extent";
 import type { Fragment, TableGrid } from "doc-ir/internal";
-import type { PaintedBox } from "../../layout/hidden-repaints";
+import type { PaintedBox } from "../detect/hidden-repaints";
 import { itemsBetween } from "../../lib/sorted-window";
 import { SAME_LINE_PT, SAME_POSITION_PT } from "../rules";
 

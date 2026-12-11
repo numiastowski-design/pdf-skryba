@@ -47,7 +47,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:layout/baseline-lines.ts",
     "file:layout/dominant-size.ts",
     "file:layout/first-word-width.ts",
-    "file:layout/hidden-repaints.ts",
     "file:layout/text-size.ts",
     "file:lib/extent.ts",
     "file:lib/sorted-window.ts",

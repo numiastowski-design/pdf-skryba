@@ -286,7 +286,6 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "cut-words/index.ts",
   "layout/dominant-size.ts",
   "layout/first-word-width.ts",
-  "layout/hidden-repaints.ts",
   "layout/text-size.ts",
   "lib/extent.ts",
   "images/index.ts",
