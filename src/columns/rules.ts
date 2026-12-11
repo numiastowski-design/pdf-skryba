@@ -23,3 +23,10 @@ export const SIZE_STEP_PT = 0.25;
  *  Moved, value unchanged, from the decoder stage then the tables on 11/12/2026: a layout judgement, the columns'. Starting value to calibrate: the page backgrounds seen cover the whole
  *  page (1.0); the largest real panel seen, a half page. `figures/vector-figures.ts#BACKGROUND_SHARE` holds its own. */
 export const PAPER_SHARE = 0.8;
+
+/** A single line with text on both sides of a painted cell edge is ENOUGH to cut the band above a grid there
+ *  (`./column-discriminant.ts#cutAlongInkedEdges`), and this is not a low threshold out of optimism. What proves the
+ *  separation is the INK — a really painted cell edge —, not the number of lines. The count only answers "is there
+ *  anything to untangle", and a single straddling line is already a wrong sentence published (a field label glued to
+ *  the value of the neighbouring block). Moved, value unchanged, from the table detector on 11/12/2026. */
+export const MIN_STRADDLING_LINES = 1;

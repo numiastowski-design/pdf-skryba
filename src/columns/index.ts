@@ -1,7 +1,7 @@
 /** The column module, its ONE entry (10/12/2026): where a page or a document cuts into columns, the column zones of a
  *  page and the article verdict. Its thresholds are its own (`./rules.ts` and beside each file); nothing outside reads
  *  them. Held by `../module-boundaries.test.ts`. */
-export { detectColumnGutter, paperAreaOf, readProseColumns } from "./column-discriminant";
+export { cutAlongInkedEdges, detectColumnGutter, paperAreaOf, readProseColumns } from "./column-discriminant";
 export { documentColumnCuts, type ColumnEvidence } from "./document-cuts";
 export { findDocumentColumnCuts } from "./gutter";
 export type { ColumnLine, ColumnText } from "./page-columns";

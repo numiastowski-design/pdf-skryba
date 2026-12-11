@@ -7,7 +7,7 @@
 
 import { NO_CAP } from "doc-ir/internal";
 import { ReaderError } from "doc-ir";
-import { paperAreaOf, readProseColumns } from "../columns";
+import { cutAlongInkedEdges, paperAreaOf, readProseColumns } from "../columns";
 import { FULL_PAGE_IMAGE_COVERAGE, INLINE_IMAGE_MAX_HEIGHT_RATIO } from "../images";
 import { detectPdfPageSignals, type PageSignalRules, type PageTableGrid, type PdfPageSignals } from "../tables";
 import type { ExtractionCost } from "./extraction-cost";
@@ -104,6 +104,7 @@ export const createGlyphReader =
  *  for every family, each threshold stays its family's. */
 export const PAGE_SIGNAL_RULES: PageSignalRules = {
   readProseColumns,
+  cutAlongInkedEdges,
   paperAreaOf,
   fullPageImageCoverage: FULL_PAGE_IMAGE_COVERAGE,
   inlineImageMaxHeightRatio: INLINE_IMAGE_MAX_HEIGHT_RATIO,

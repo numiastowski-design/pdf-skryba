@@ -1,5 +1,6 @@
 {
   "columns": [
+    "function cutAlongInkedEdges",
     "function cutAt",
     "function declaredZones",
     "function detectColumnGutter",

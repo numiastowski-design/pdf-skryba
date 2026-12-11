@@ -6,7 +6,7 @@
 import type { Fragment } from "doc-ir/internal";
 import { findMode } from "../util";
 import { findDominantTextSize } from "../layout";
-import { PAPER_SHARE, SIZE_STEP_PT } from "./rules";
+import { MIN_STRADDLING_LINES, PAPER_SHARE, SIZE_STEP_PT } from "./rules";
 
 // Four stages. Stage 0 is `buildGridFromVectorLines` (`tables/detect/vector-grid.ts`), which decides alone when the document
 // draws its grid; the other three live here, on geometry only.
@@ -314,3 +314,24 @@ export function readProseColumns(fragmentsByLine: readonly Fragment[][]): ProseC
  *  Handed to the table detector's page walk through the page assembly (11/12/2026: an area, not the share). */
 export const paperAreaOf = (pageWidth: number, pageHeight: number): number =>
   PAPER_SHARE * Math.abs(pageWidth * pageHeight);
+
+/** The cut of a band of lines among painted cell edges, sorted from the left: an edge no inked fragment crosses, that
+ *  `MIN_STRADDLING_LINES` lines at least have inked text on both sides of; the edge the most lines straddle, the
+ *  leftmost on a tie (arbitrary, but deterministic). The edges are the tables' ink (`tables/detect/pdf-table-detector.ts#
+ *  boundedCutAboveGrids`); the choice is the columns' (11/12/2026). */
+export function cutAlongInkedEdges(lines: readonly Fragment[][], edges: readonly number[]): number | undefined {
+  const inked = (line: readonly Fragment[]): Fragment[] => line.filter((fragment) => fragment.text.trim().length > 0);
+  let best: { cut: number; straddling: number } | undefined;
+  for (const cut of edges) {
+    if (lines.some((line) => inked(line).some((fragment) => fragment.x < cut && fragment.x + fragment.width > cut)))
+      continue;
+    const straddling = lines.filter(
+      (line) =>
+        inked(line).some((fragment) => fragment.x + fragment.width / 2 < cut) &&
+        inked(line).some((fragment) => fragment.x + fragment.width / 2 >= cut),
+    ).length;
+    if (straddling < MIN_STRADDLING_LINES) continue;
+    if (best === undefined || straddling > best.straddling) best = { cut, straddling };
+  }
+  return best?.cut;
+}

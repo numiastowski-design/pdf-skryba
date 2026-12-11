@@ -17,6 +17,10 @@ export interface ProseColumnReading {
 export interface PageSignalRules {
   /** The columns' prose reading of a page's lines (`ProseColumnReading`): a reading, not their rules (11/12/2026). */
   readonly readProseColumns: (fragmentsByLine: readonly Fragment[][]) => ProseColumnReading;
+  /** The columns' cut over a band of lines, chosen among the painted cell edges the tables found above a grid
+   *  (`columns/column-discriminant.ts#cutAlongInkedEdges`, 11/12/2026): no fragment crosses it, a line at least has
+   *  text on both sides; undefined when none holds. */
+  readonly cutAlongInkedEdges: (lines: readonly Fragment[][], edges: readonly number[]) => number | undefined;
   /** Above this area a fill is the paper, no mark: the columns' judgement of a page of these sides
    *  (`columns/column-discriminant.ts#paperAreaOf`, 11/12/2026: an area, not their share). */
   readonly paperAreaOf: (pageWidth: number, pageHeight: number) => number;

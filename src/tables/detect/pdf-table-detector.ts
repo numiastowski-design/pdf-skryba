@@ -678,12 +678,12 @@ export interface PdfPageSignals {
  *   1. the cut is BOUNDED above the highest grid — below it, the lines of a table have text on both sides and the zone
  *      would swallow it;
  *   2. no fragment of the band may CROSS the cut;
- *   3. at least `MIN_STRADDLING_LINES` line of the band must carry text on BOTH sides, without which there is nothing to
- *      untangle.
- *
- * On a tie, the smallest x coordinate wins: arbitrary, but deterministic.
+ *   3. a line of the band at least must carry text on BOTH sides, without which there is nothing to untangle.
+ * Guard 1 and the ink are the tables' (the painted cells); guards 2 and 3 and the choice among the edges are the
+ * columns' (`columns/column-discriminant.ts#cutAlongInkedEdges`, handed in by the page assembly, 11/12/2026).
  */
 function boundedCutAboveGrids(
+  cutAlongInkedEdges: PageSignalRules["cutAlongInkedEdges"],
   classified: readonly ClassifiedLine[],
   fragmentsByLine: readonly Fragment[][],
   grids: readonly TableGrid[],
@@ -706,27 +706,9 @@ function boundedCutAboveGrids(
     (a, b) => a - b,
   );
 
-  let best: { cut: number; straddling: number } | undefined;
-  for (const cut of edges) {
-    const inked = (line: readonly Fragment[]): Fragment[] => line.filter((fragment) => fragment.text.trim().length > 0);
-    if (band.some((line) => inked(line).some((fragment) => fragment.x < cut && fragment.x + fragment.width > cut)))
-      continue;
-    const straddling = band.filter(
-      (line) =>
-        inked(line).some((fragment) => fragment.x + fragment.width / 2 < cut) &&
-        inked(line).some((fragment) => fragment.x + fragment.width / 2 >= cut),
-    ).length;
-    if (straddling < MIN_STRADDLING_LINES) continue;
-    if (best === undefined || straddling > best.straddling) best = { cut, straddling };
-  }
-  return best === undefined ? undefined : { cut: best.cut, above: gridTop };
+  const cut = cutAlongInkedEdges(band, edges);
+  return cut === undefined ? undefined : { cut, above: gridTop };
 }
-
-/** A single straddling line is ENOUGH, and this is not a low threshold out of optimism. What proves the separation here
- *  is the INK — a really painted cell edge —, not the number of lines. The count only answers "is there anything to
- *  untangle", and a single straddling line is already a wrong sentence published (a field label glued to the value of
- *  the neighbouring block). */
-const MIN_STRADDLING_LINES = 1;
 
 /**
  * A GRID WHOSE RUNS DO NOT FIT IS NOT A GRID.
@@ -946,7 +928,7 @@ export async function detectPdfPageSignals(
     if (vectorGrids.length > 0) {
       const regions = vectorGrids.map((grid) => ({ grid, merge: detectMergedCells(gridLines, grid) }));
       grids.push({ pageIndex, origin: "vector-borders", grid: regions[0]!.grid, merge: regions[0]!.merge, regions });
-      const bounded = boundedCutAboveGrids(gridLines, fragmentsByLine, vectorGrids);
+      const bounded = boundedCutAboveGrids(rules.cutAlongInkedEdges, gridLines, fragmentsByLine, vectorGrids);
       if (bounded !== undefined) columnCuts.push({ pageIndex, ...bounded });
       continue;
     }

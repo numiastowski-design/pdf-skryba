@@ -6,6 +6,7 @@ import {
   detectColumnGutter,
   hasRepeatedSecondRhythm,
   looksLikeTextColumns,
+  cutAlongInkedEdges,
   once,
   paperAreaOf,
   readProseColumns,
@@ -49,5 +50,22 @@ describe("paperAreaOf — the paper of a page, as the columns judge it (11/12/20
     // Failure value: the whole page (480 000), the share forgotten.
     expect(paperAreaOf(600, 800)).toBe(384_000);
     expect(paperAreaOf(600, -800)).toBe(384_000);
+  });
+});
+
+describe("cutAlongInkedEdges — the column cut over a band, among painted cell edges (11/12/2026: the columns' choice)", () => {
+  const line = (...xs: [number, number][]): Fragment[] => xs.map(([x, width]) => frag("text", x, 700, width));
+
+  it("takes the edge most lines straddle, and refuses one a fragment crosses", () => {
+    const band = [line([50, 100], [300, 100]), line([50, 100], [300, 100]), line([50, 300])];
+    // 200 is crossed by the third line's fragment (50..350): refused. Failure value: 200 kept.
+    expect(cutAlongInkedEdges(band, [200])).toBeUndefined();
+    expect(cutAlongInkedEdges([band[0]!, band[1]!], [200, 250])).toBe(200);
+  });
+
+  it("needs one line with text on both sides: a band on one side has nothing to untangle", () => {
+    expect(cutAlongInkedEdges([line([50, 100]), line([50, 100])], [200])).toBeUndefined();
+    // Blank fragments are not ink: they neither cross nor straddle.
+    expect(cutAlongInkedEdges([[frag("   ", 150, 700, 100), ...line([50, 50], [300, 50])]], [200])).toBe(200);
   });
 });
