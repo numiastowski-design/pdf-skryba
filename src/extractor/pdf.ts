@@ -194,7 +194,7 @@ const withLinkSpans = (
 };
 
 /**
- * Letter-spaced runs take the glyphs' text before anything reads the runs (`pdf-letter-spacing.ts`). The glyphs are read
+ * Letter-spaced runs take the glyphs' text before anything reads the runs (`letter-spacing/pdf-letter-spacing.ts`). The glyphs are read
  * once per page, by the caller. `originalOf` leads back to the reader's own run: the bold keys and the conservation check
  * both read that one.
  * Then each run a link covers becomes a copy carrying its link spans (`pdf-links.ts`), led back to the reader's run too;
@@ -233,7 +233,7 @@ interface DocumentSignals {
   /** The small round fills of each page that may be painted bullets (`lists/pdf-drawn-bullets.ts`), kept when the other
    *  marks are dropped. */
   readonly bulletsByPage: Map<number, VisibleMark[]>;
-  /** The finished page each page's crop marks draw, when all four corners say it alike (`pdf-trim-marks.ts`). */
+  /** The finished page each page's crop marks draw, when all four corners say it alike (`furniture/pdf-trim-marks.ts`). */
   readonly trimByPage: Map<number, MarkBox>;
   /** The vector figures of each page (`pdf-vector-figures.ts`), drawn from the marks before they are dropped. */
   readonly figuresByPage: Map<number, PageVectorFigure[]>;
@@ -336,7 +336,7 @@ interface DocumentRead {
   readonly bandsByPage: ReturnType<typeof computeGridBand>[][];
   readonly scale: DocumentScale;
   readonly images: DocumentImages;
-  /** The boxed blocks of a column: flat (the default) or one of the two variants in option (`pdf-framed-blocks.ts`). */
+  /** The boxed blocks of a column: flat (the default) or one of the two variants in option (`page-plan/pdf-framed-blocks.ts`). */
   readonly framed: FramedBlocks;
   /** What a band of N ≥ 2 columns becomes: one table of one row × N cells, or one row per rank of numbered
    *  item under the default `item-cells` (`pdf-image-anchors.ts#DEFAULT_BAND_LAYOUT`). */
@@ -709,7 +709,7 @@ export const extractPdf = async (
   const { originalOf } = enriched;
   const sourceRun: DocumentRead["sourceRun"] = (run) => originalOf.get(run) ?? run;
   const detected = await readSignals(source, cost);
-  // Text wholly outside the finished page its crop marks draw is dropped before the layout reads it (`pdf-trim-marks.ts`).
+  // Text wholly outside the finished page its crop marks draw is dropped before the layout reads it (`furniture/pdf-trim-marks.ts`).
   const { items, removedByPage: trimmedByPage } = dropOutsideTrim(enriched.items, detected.trimByPage);
 
   // THE VERTICAL REACH OF THE DETECTED GRIDS, measured once: the furniture detection uses it never to take a table header

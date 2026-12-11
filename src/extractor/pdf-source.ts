@@ -78,7 +78,7 @@ export interface PdfTextRun {
   /** Italic, from the font (`pdf-font-objects.ts#classifyItalic`) or the text matrix's shear (`glyph-runs.ts`), resolved by
    *  `resolveRunWeights`. Absent or false: upright, or unknown. */
   isItalic?: boolean;
-  /** The run was written letter-spaced and was recomposed from its glyphs (`pdf-letter-spacing.ts`). Kept on
+  /** The run was written letter-spaced and was recomposed from its glyphs (`letter-spacing/pdf-letter-spacing.ts`). Kept on
    *  purpose although no rule reads it. */
   isLetterSpaced?: true;
   hasEOL: boolean;

@@ -179,7 +179,7 @@ describe("ce qui reste ouvert, et qu'il ne faut pas croire fermé", () => {
   it("les étiquettes pivotées restent sur une ligne, séparées par un espace", async () => {
     // Rotated labels are still read as one horizontal line — rotation is a
     // separate work item. Since 21/09/2026 the 98 pt gaps between them are word
-    // breaks (`pdf-lines.ts#WORD_GAP_EM`), so they are no longer glued.
+    // breaks (`lines/pdf-lines.ts#WORD_GAP_EM`), so they are no longer glued.
     const textes = await textesDeLaPage(0);
     expect(textes).toContain("2023 2024 2025");
   });
