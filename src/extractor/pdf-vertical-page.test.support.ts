@@ -5,7 +5,7 @@
  *  (`90ms-RKSJ-H`), so only those codes are lost and the horizontal line stays (`font`); a page in `textless` shows no
  *  text at all, only a drawing, which the reader counts as a scanned page. The vertical font has no
  *  program, only a `/ToUnicode`: our reader names its glyphs from it.
- *  NOT here: what the reader does with these pages (`pdf-source.ts`, `pdf.ts#pdfTextUnreadNotices`).
+ *  NOT here: what the reader does with these pages (`pdf-source.ts`, `pdf-notices.ts#pdfTextUnreadNotices`).
  *  A TWIN, on purpose: the application's private repository holds the same code
  *  (`src/readers/pdf-vertical-page.test.support.ts`), because a public repository cannot lend it a test support. A fix
  *  to one goes to the other; the application's repository holds the two equal by a test.

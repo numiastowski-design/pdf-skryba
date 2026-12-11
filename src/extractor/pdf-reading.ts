@@ -15,7 +15,8 @@ import type { ExtractOptions } from "../model";
 // The PDF shape, not the union of the three: naming the union would pull the declared formats' types into the
 // published PDF package.
 import type { PdfConservationSource } from "../model";
-import { extractPdf as extractPages, pdfImageUnreadNotices, pdfPartUnreadNotices, pdfTextUnreadNotices } from "./pdf";
+import { extractPdf as extractPages } from "./pdf";
+import { pdfImageUnreadNotices, pdfPartUnreadNotices, pdfTextUnreadNotices } from "./pdf-notices";
 import type { PdfDocumentFacts } from "../model";
 import { pdfPageTabs } from "./pdf-page-tabs";
 

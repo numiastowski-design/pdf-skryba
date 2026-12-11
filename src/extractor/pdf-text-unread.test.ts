@@ -53,7 +53,8 @@ vi.mock("./glyph-positions", async (importOriginal) => {
 
 import { GlyphBuilderAbstention, readGlyphs } from "./glyph-positions";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
-import { extractPdf, pdfTextUnreadNotices } from "./pdf";
+import { extractPdf } from "./pdf";
+import { pdfTextUnreadNotices } from "./pdf-notices";
 import { classifyTextUnreadReason } from "./pdf-source";
 import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 import { pdfWithUnreadPages, pdfWithVerticalPages } from "./pdf-vertical-page.test.support";

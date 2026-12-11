@@ -15,7 +15,8 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { extractPdf, pdfPartUnreadNotices } from "./pdf";
+import { extractPdf } from "./pdf";
+import { pdfPartUnreadNotices } from "./pdf-notices";
 import { agreedTargets, publishedWords, type TargetKind } from "./pdf-document-fuzz.test.support";
 import { MAX_NESTING_DEPTH } from "./pdf-objects/bounds";
 import { openPdfObjects } from "./pdf-objects/document";
