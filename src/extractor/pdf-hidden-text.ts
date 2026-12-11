@@ -22,6 +22,14 @@ import type { GlyphFragment } from "./glyph-positions";
  *  codes (`(AAAA…) Tj`), which would exhaust the memory of a hosted function. */
 export const MAX_FILTERED_GLYPHS = 100_000;
 
+/** The most glyphs of a DOCUMENT that are read, all pages together (global review of 11/12/2026): past it, every later
+ *  page is cut as a page past `MAX_FILTERED_GLYPHS` is, and says so. A form drawn by many pages is decoded once but
+ *  paints on each, so a 13 KB file of 40 pages painting one 50 000-glyph form cost 92 s, linear in the pages. Starting
+ *  value, to be calibrated, between two populations: the real documents — the largest of the 120 of the reference set
+ *  paints 265 080 glyphs on 113 pages, close to four times below — and that hostile file, two million glyphs at 40 pages.
+ *  Counted where the glyphs are made (`pdf-glyph-source.ts#appendStringGlyphs`), in the document's memo. */
+export const MAX_DOCUMENT_GLYPHS = 1_000_000;
+
 /** Are the mode 3 glyphs of this page dropped? Only when the page also paints visible text (`glyphs` is `readGlyphs`'s
  *  output, `hiddenReason` set): a page whose every glyph is invisible is an OCR layer over a scan. The ONE rule, for the
  *  pages whose runs are built from glyphs (`glyph-runs.ts`). */

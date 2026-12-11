@@ -136,7 +136,7 @@ export function readPageOperators(
 ): PdfOperator[] {
   const out: PdfOperator[] = [];
   const bytes = pageContentOf(doc, page);
-  const context: PageContext = { doc, memo, budget: { painted: 0, cut: false, forms: 0 } };
+  const context: PageContext = { doc, memo, budget: { painted: 0, cut: false, forms: 0, document: memo.glyphs } };
   emitContentStream(
     context,
     {

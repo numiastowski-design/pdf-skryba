@@ -33,7 +33,7 @@ import type { TableBudget } from "./pdf-fonts/table-budget";
 import { findUnicodeCodeForm, splitUnicodeCodes } from "./pdf-fonts/predefined-cmaps";
 import { readFontWidths } from "./pdf-fonts/widths";
 import { GRAPHICS_STATE_MAX_DEPTH } from "./pdf-ops";
-import { MAX_FILTERED_GLYPHS } from "./pdf-hidden-text";
+import { MAX_DOCUMENT_GLYPHS, MAX_FILTERED_GLYPHS } from "./pdf-hidden-text";
 
 /** A painted glyph, reduced to what the position layer reads. `undefined` text = we abstain. */
 export interface DecodedGlyph {
@@ -130,10 +130,17 @@ export interface GlyphMemo {
   readonly cmaps: FontTextMemo;
   /** The entries of the font tables kept so far, ALL fonts together (`MAX_FONT_TABLE_ENTRIES_PER_DOCUMENT`). */
   readonly tables: TableBudget;
+  /** The glyphs painted so far, ALL pages together (`MAX_DOCUMENT_GLYPHS`). */
+  readonly glyphs: { painted: number };
 }
 
 /** An empty memo: one per DOCUMENT, so the font-table budget is the document's. */
-export const createGlyphMemo = (): GlyphMemo => ({ fonts: new Map(), cmaps: new Map(), tables: { entries: 0 } });
+export const createGlyphMemo = (): GlyphMemo => ({
+  fonts: new Map(),
+  cmaps: new Map(),
+  tables: { entries: 0 },
+  glyphs: { painted: 0 },
+});
 
 /** The functions of a font, built once per font dictionary. */
 export function buildFontCodeReader(
@@ -215,6 +222,8 @@ export interface GlyphBudget {
   cut: boolean;
   /** Form XObjects expanded so far (`MAX_FORM_CALLS_PER_PAGE`). */
   forms: number;
+  /** The document's count, shared by its pages (`GlyphMemo.glyphs`, `MAX_DOCUMENT_GLYPHS`). */
+  readonly document: { painted: number };
 }
 
 /** Counts one more form expansion on the page, and refuses the page past the ceiling. */
@@ -247,16 +256,17 @@ export function appendStringGlyphs(
   // content node whatever its length (a 70 KB bomb of `(AAAA…) Tj` paints sixty million codes). Only the codes the page
   // may still paint are decoded, plus two: the one that says the page is cut, and the neighbour a surrogate half pairs
   // with (`MAX_CODE_BYTES` each, so a pair split by the prefix lies past both).
-  const room = MAX_FILTERED_GLYPHS - budget.painted;
+  const room = Math.min(MAX_FILTERED_GLYPHS - budget.painted, MAX_DOCUMENT_GLYPHS - budget.document.painted);
   const prefixLength = (Math.max(room, 0) + 2) * MAX_CODE_BYTES;
   const codes = state.codesOf(bytes.length > prefixLength ? bytes.subarray(0, prefixLength) : bytes);
 
   for (const [index, code] of codes.entries()) {
-    if (budget.painted >= MAX_FILTERED_GLYPHS) {
+    if (budget.painted >= MAX_FILTERED_GLYPHS || budget.document.painted >= MAX_DOCUMENT_GLYPHS) {
       budget.cut = true;
       return;
     }
     budget.painted += 1;
+    budget.document.painted += 1;
     let unicode = state.text(code);
     if (unicode === "") {
       const ownHalf = state.declared(code);
@@ -450,7 +460,13 @@ export function openGlyphSource(bytes: Uint8Array): GlyphSource {
       if (page === undefined) throw new PdfObjectsRefusal("page-missing");
       const into: ShownGlyphs[] = [];
       walkContentStream(
-        { doc, into, memo, budget: { painted: 0, cut: false, forms: 0 }, silent: createSilentCalls() },
+        {
+          doc,
+          into,
+          memo,
+          budget: { painted: 0, cut: false, forms: 0, document: memo.glyphs },
+          silent: createSilentCalls(),
+        },
         compileProgram(readContentOperators(pageContentOf(doc, page)), compileGlyphOperator),
         page.resources,
         0,

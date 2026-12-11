@@ -147,7 +147,7 @@ export function readPageOperators(
   const context: PageContext = {
     doc,
     memo,
-    budget: { painted: 0, cut: false, forms: 0 },
+    budget: { painted: 0, cut: false, forms: 0, document: memo.glyphs },
     silent: { shallow: createSilentCalls(), deep: createSilentCalls() },
   };
   emitContentStream(

@@ -178,7 +178,9 @@ function unnamedRules(file: ts.SourceFile): string[] {
 function mentionsRule(node: ts.Node): boolean {
   if (ts.isTypeNode(node)) return false;
   if (ts.isFunctionLike(node) && "body" in node && node.body !== undefined)
-    return node.parameters.some((parameter) => parameter.initializer !== undefined && mentionsRule(parameter.initializer));
+    return node.parameters.some(
+      (parameter) => parameter.initializer !== undefined && mentionsRule(parameter.initializer),
+    );
   if (ts.isIdentifier(node)) {
     const parent = node.parent;
     const isName =
@@ -216,13 +218,18 @@ function ruleCarriers(file: ts.SourceFile): string[] {
         if (declaration.initializer !== undefined && mentionsRule(declaration.initializer))
           carriers.push(declaration.name.text);
       }
-    else if ((ts.isClassDeclaration(statement) || ts.isFunctionDeclaration(statement)) && statement.name !== undefined) {
+    else if (
+      (ts.isClassDeclaration(statement) || ts.isFunctionDeclaration(statement)) &&
+      statement.name !== undefined
+    ) {
       if (RULE_NAME.test(statement.name.text) || !isExported(statement, statement.name.text)) continue;
       const carries = ts.isFunctionDeclaration(statement)
         ? mentionsRule(statement)
         : statement.members.some(
             (member) =>
-              (ts.isPropertyDeclaration(member) && member.initializer !== undefined && mentionsRule(member.initializer)) ||
+              (ts.isPropertyDeclaration(member) &&
+                member.initializer !== undefined &&
+                mentionsRule(member.initializer)) ||
               (ts.isFunctionLike(member) && mentionsRule(member)),
           );
       if (carries) carriers.push(statement.name.text);

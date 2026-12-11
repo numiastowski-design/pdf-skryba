@@ -131,7 +131,7 @@ export function oracleGlyphsOfPage(bytes: Uint8Array, index: number): readonly S
   if (page === undefined) throw new PdfObjectsRefusal("page-missing");
   const into: ShownGlyphs[] = [];
   walkContentStream(
-    { doc, into, memo: createGlyphMemo(), budget: { painted: 0, cut: false, forms: 0 } },
+    { doc, into, memo: createGlyphMemo(), budget: { painted: 0, cut: false, forms: 0, document: { painted: 0 } } },
     readContentOperators(pageContentOf(doc, page)),
     page.resources,
     0,

@@ -558,8 +558,8 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   },
   {
     file: "extractor/pdf-hidden-text.ts",
-    reason: "cap against hostile input: glyphs filtered per page",
-    items: ["MAX_FILTERED_GLYPHS", "100000"],
+    reason: "caps against hostile input: glyphs filtered per page, and per document (a form drawn by many pages)",
+    items: ["MAX_FILTERED_GLYPHS", "100000", "MAX_DOCUMENT_GLYPHS", "1000000"],
   },
   {
     file: "extractor/pdf-image-pixels.ts",
