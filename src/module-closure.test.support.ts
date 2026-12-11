@@ -90,8 +90,13 @@ export const DECODER_STAGE: readonly string[] = [
 ];
 
 /** Files of no module, outside the decoder, that hold decisions and are reached by two modules or more, each for a
- *  stated reason. Empty on 11/12/2026: every such file then was the decoder's. A new entry is a decision, not a fix. */
-export const SHARED_DECISION_FILES: readonly string[] = [];
+ *  stated reason (a number that decides nothing). A new entry is a decision, not a fix. */
+export const SHARED_DECISION_FILES: readonly string[] = [
+  // `/ 2`: the centre of a box, geometry, no threshold.
+  "layout/grid-band.ts",
+  // `/\s/g`: the blanks a character count leaves out, no threshold.
+  "layout/text-size.ts",
+];
 
 export const isDecoder = (file: string): boolean =>
   DECODER_STAGE.some((entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry));
@@ -195,7 +200,10 @@ export function sharedDecisionViolations(
     for (const file of reach.outside) reachedBy.set(file, [...(reachedBy.get(file) ?? []), folder]);
   return [...reachedBy]
     .filter(([file, by]) => by.length >= 2 && !allowed.includes(file))
-    .map(([file, by]) => ({ file, by, rules: parse(join(SOURCE_ROOT, file)).rules }))
+    .map(([file, by]) => {
+      const { rules, numbers } = parse(join(SOURCE_ROOT, file));
+      return { file, by, rules: rules.length > 0 ? rules : numbers };
+    })
     .filter(({ rules }) => rules.length > 0)
     .map(
       ({ file, by, rules }) =>

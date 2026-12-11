@@ -28,6 +28,14 @@ export interface ParsedSource {
   readonly looseLoads: readonly string[];
   /** The top-level SCREAMING_CASE constants holding a number or a regular expression: the file's own decisions. */
   readonly rules: readonly string[];
+  /** Each rule renamed to another kind of name in an import or an export, « RULE to name ». */
+  readonly renames: readonly string[];
+  /** Whether the file has a default export. */
+  readonly defaultExport: boolean;
+  /** Every number written in the file but 0 and 1, outside types and indices, and « a regular expression » per regex:
+   *  a decision in whatever form it is written (seal review of 11/12/2026: class fields, enums, values built by a call,
+   *  a threshold inside a function). Written limit: a string (a character class) is not read. */
+  readonly numbers: readonly string[];
 }
 
 /** A file's text, for a guard's own tests. */
@@ -139,9 +147,28 @@ function declaredRules(file: ts.SourceFile): string[] {
 
 /** The imports, re-exports, loose loads and rules of a source. */
 export function parseSource(path: string, source: string, known: ReadonlySet<string> = new Set()): ParsedSource {
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const imports: Import[] = [];
   const looseLoads: string[] = [];
+  const renames: string[] = [];
+  const numbers = new Set<string>();
+  let defaultExport = false;
+  const noteNumber = (node: ts.Node): void => {
+    if (ts.isRegularExpressionLiteral(node)) numbers.add("a regular expression");
+    if (!ts.isNumericLiteral(node) || Number(node.text) === 0 || Number(node.text) === 1) return;
+    const { parent } = node;
+    if (ts.isLiteralTypeNode(parent) || (ts.isElementAccessExpression(parent) && parent.argumentExpression === node))
+      return;
+    numbers.add(node.text);
+  };
+  const noteRename = (element: ts.ImportSpecifier | ts.ExportSpecifier): void => {
+    const from = element.propertyName?.text;
+    if (from !== undefined && RULE_NAME.test(from) && !RULE_NAME.test(element.name.text))
+      renames.push(`${from} to ${element.name.text}`);
+  };
+  const isDefault = (node: ts.Node): boolean =>
+    (ts.isExportAssignment(node) && node.isExportEquals !== true) ||
+    (ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) === true);
   const lineOf = (node: ts.Node): string => String(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1);
   const add = (literal: ts.Expression | undefined, names: string[], typeOnly = false): void => {
     if (literal === undefined || !ts.isStringLiteral(literal)) return;
@@ -161,6 +188,9 @@ export function parseSource(path: string, source: string, known: ReadonlySet<str
     }
   };
   const visit = (node: ts.Node): void => {
+    if (isDefault(node)) defaultExport = true;
+    noteNumber(node);
+    if (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) noteRename(node);
     if (ts.isImportDeclaration(node)) {
       const { names, typeOnly } = importedNames(node);
       add(node.moduleSpecifier, names, typeOnly);
@@ -183,10 +213,17 @@ export function parseSource(path: string, source: string, known: ReadonlySet<str
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return { imports, looseLoads, rules: declaredRules(file) };
+  return { imports, looseLoads, rules: declaredRules(file), renames, defaultExport, numbers: [...numbers] };
 }
 
-const NOTHING: ParsedSource = { imports: [], looseLoads: [], rules: [] };
+const NOTHING: ParsedSource = {
+  imports: [],
+  looseLoads: [],
+  rules: [],
+  renames: [],
+  defaultExport: false,
+  numbers: [],
+};
 
 /** Each file parsed once for all the guards (review of 11/12/2026: nine parses of ~490 files, about 25 s, run beside
  *  the suite's timing tests). A file that does not exist reads as empty. */

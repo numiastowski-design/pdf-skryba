@@ -11,3 +11,7 @@ export const ASCENT_EM = 0.78;
 
 /** Starting value to calibrate: two baselines this close are one row. */
 export const SAME_ROW_PT = 1;
+
+/** Font sizes are compared rounded to this many points (one body comes out at 6.499 and 6.501). Copied on 11/12/2026
+ *  from `layout/mode.ts`, where it was shared by six families; now this family's own. */
+export const SIZE_STEP_PT = 0.25;

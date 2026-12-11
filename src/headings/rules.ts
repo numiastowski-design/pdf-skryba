@@ -6,3 +6,7 @@
 
 /** Two left edges within this many PDF points are the same alignment. */
 export const SAME_LINE_PT = 1;
+
+/** Font sizes are compared rounded to this many points (one body comes out at 6.499 and 6.501). Copied on 11/12/2026
+ *  from `layout/mode.ts`, where it was shared by six families; now this family's own. */
+export const SIZE_STEP_PT = 0.25;

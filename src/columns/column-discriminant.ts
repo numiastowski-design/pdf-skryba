@@ -6,6 +6,7 @@
 import type { Fragment } from "doc-ir/internal";
 import { findMode } from "../layout/mode";
 import { findDominantTextSize } from "../layout/text-size";
+import { SIZE_STEP_PT } from "./rules";
 
 // Four stages. Stage 0 is `buildGridFromVectorLines` (`tables/detect/vector-grid.ts`), which decides alone when the document
 // draws its grid; the other three live here, on geometry only.
@@ -71,7 +72,7 @@ export function detectColumnGutter(
   if (!(right - left <= COLUMN_GUTTER_MAX_SPAN)) return undefined;
   const width = Math.ceil(right - left);
   if (width <= 0) return undefined;
-  const bodySize = findDominantTextSize(allFragments);
+  const bodySize = findDominantTextSize(allFragments, SIZE_STEP_PT);
   const minGutterWidth =
     bodySize !== undefined && bodySize > 0 ? GUTTER_MIN_WIDTH_RATIO * bodySize : GUTTER_MIN_WIDTH_FALLBACK;
 

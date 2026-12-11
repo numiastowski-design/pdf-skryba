@@ -14,6 +14,7 @@ import { measureCellPadding, recomposeCellText } from "./cell-text";
 import type { Fragment, MergedCell, MergeMap, TableGrid } from "doc-ir/internal";
 import { assignFragmentsToCells } from "../detect/fragment-cells";
 import { findDominantTextSize } from "../../layout/text-size";
+import { SIZE_STEP_PT } from "../rules";
 import { computeImageFrontier as sharedImageFrontier } from "../../images";
 import { countHeaderRows } from "../detect/merged-cells";
 import { joinCutUrlRows } from "./pdf-row-url-join";
@@ -451,7 +452,7 @@ export function renderTableRegion(
   const bottom = grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
   // THE PAGE'S BODY TEXT, measured once over all its cells: it sets the indent threshold at the scale of the source
   // instead of carrying a page size into it.
-  const bodyTextSize = findDominantTextSize(glyphs);
+  const bodyTextSize = findDominantTextSize(glyphs, SIZE_STEP_PT);
 
   // THE TABLE CONTENT COMES FROM THE GLYPHS, NOT FROM THE RUNS. A text run may CROSS cell boundaries (one run carrying
   // the content of three cells), and would be ambiguous. At the glyph level the ambiguity disappears by construction — a

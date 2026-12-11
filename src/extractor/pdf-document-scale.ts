@@ -8,11 +8,15 @@ import { detectColumnGutter, findDocumentColumnCut, findDocumentColumnCuts, rank
 import { findGridCuts } from "../columns";
 import { classifySizes, findBodySize, letterCount, pageBodySizesOf, type HeadingLevel } from "../headings";
 import { isInBand, type GridBand } from "../layout/grid-band";
-import { roundToQuarterPoint } from "../layout/mode";
+import { roundToStep } from "../layout/mode";
 import { detectPageFurniture, detectRepeatedHeadBlocks } from "../furniture";
 import { groupItemsIntoLines } from "../lines";
 import { computeMinimum } from "../lib/extent";
 import { toFragment } from "./pdf-model";
+
+/** Font sizes are compared rounded to this many points. Copied on 11/12/2026 from `layout/mode.ts`; the document's
+ *  scale keeps its own until it joins the headings. */
+const SIZE_STEP_PT = 0.25;
 import type { PdfTextRun } from "./pdf-source";
 import { SAME_LINE_PT } from "../layout/tolerances";
 
@@ -183,7 +187,7 @@ export const decideDocumentScale = (
       if (furniture.has(run) || straddlesGutter.has(run)) continue;
       const characters = run.text.replace(/\s/g, "").length;
       if (characters === 0 || !(run.fontSize > 0)) continue;
-      const size = roundToQuarterPoint(run.fontSize);
+      const size = roundToStep(run.fontSize, SIZE_STEP_PT);
       charsBySizeAll.set(size, (charsBySizeAll.get(size) ?? 0) + characters);
       const middle = run.y + run.fontSize / 2;
       if (isInBand(middle, bands)) continue;
@@ -207,8 +211,9 @@ export const decideDocumentScale = (
   const classes = proseIsRepresentative
     ? proseClasses
     : { body: new Set<number>(), levels: new Map<number, HeadingLevel>() };
-  const headingLevelOf = (size: number): HeadingLevel | undefined => classes.levels.get(roundToQuarterPoint(size));
-  const isBodySize = (size: number): boolean => classes.body.has(roundToQuarterPoint(size));
+  const headingLevelOf = (size: number): HeadingLevel | undefined =>
+    classes.levels.get(roundToStep(size, SIZE_STEP_PT));
+  const isBodySize = (size: number): boolean => classes.body.has(roundToStep(size, SIZE_STEP_PT));
 
   // THE BODY TEXT AREA, measured on the whole DOCUMENT: the margins hold for every page, and a page carrying only a
   // centred title would otherwise define its area as that title. No constant: the leftmost and rightmost edges of the

@@ -81,6 +81,15 @@ describe("the guard of the modules' run-time reach", () => {
     expect(verdict(`const SIZES = new Set([8, 10]);\nexport const f = 1;`)).toHaveLength(1);
     expect(verdict(`const LABELS = { a: "x", b: "y" };\nexport const f = 1;`)).toEqual([]);
     expect(verdict(`const RESEAT = Object.freeze({ gapEm: 0.3 });\nexport const f = 1;`)).toHaveLength(1);
+    // Seal review of 11/12/2026: a decision in any form is a number written in the file, wherever it sits.
+    expect(verdict(`export const f = (x: number): boolean => x > 0.3;`)).toEqual([
+      "extractor/probe-rule.ts: holds 0.3 and is reached by reading, tables",
+    ]);
+    expect(verdict(`export class f { static gap = 4; }`)).toHaveLength(1);
+    expect(verdict(`export enum f { A = 3 }`)).toHaveLength(1);
+    expect(verdict(`const rules = make({ gapEm: 0.25 });\nexport const f = rules;`)).toHaveLength(1);
+    expect(verdict(`export const f = (x: number): number => x * 2 + 1 - 0;`)).toHaveLength(1);
+    expect(verdict(`export const f = (x: number): number => x + 1 - 0;`)).toEqual([]);
     expect(verdict(`const MAX_THING = 3;`, { typeOnly: true })).toEqual([]);
     expect(verdict(`const MAX_THING = 3;`, { allowed: ["extractor/probe-rule.ts"] })).toEqual([]);
     expect(verdict(`const MAX_THING = 3;`, { file: "layout/word-gap.ts" })).toEqual([]);

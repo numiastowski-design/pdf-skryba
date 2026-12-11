@@ -47,6 +47,7 @@ import {
   type TableGrid,
 } from "doc-ir/internal";
 import { findDominantTextSize } from "../../layout/text-size";
+import { SIZE_STEP_PT } from "../rules";
 import {
   buildGridFromAlignedRows,
   detectAlignedColumns,
@@ -826,19 +827,19 @@ function blockImageOf(box: ImageBox, ref: string): BlockImage {
   };
 }
 
-/** The page's pictures, sorted by their drawn height: a marker in a line below `inlineMaxHeight` (encoded here), a block
- *  above it (read later by its PDF object, `pdf-embedded-images`; one with no object is counted as dropped, by cause). */
+/** The page's pictures, sorted by their drawn height: a marker in a line up to `INLINE_IMAGE_MAX_HEIGHT_RATIO` times
+ *  `bodySize` (encoded here; 0: none), a block above it (read later by its PDF object, `pdf-embedded-images`; one with no object is counted as dropped, by cause). */
 function classifyImages(
   images: ImageSignals,
   pageIndex: number,
   page: PdfSourcePage,
   imageBoxes: readonly ImageBox[],
-  inlineMaxHeight: number,
+  bodySize: number,
 ): void {
   const inlineImages: InlineImage[] = [];
   const blockImages: BlockImage[] = [];
   for (const [order, box] of imageBoxes.entries()) {
-    if (box.yMax - box.yMin > inlineMaxHeight) {
+    if (box.yMax - box.yMin > INLINE_IMAGE_MAX_HEIGHT_RATIO * bodySize) {
       // A BLOCK, NOT A MARKER: read from the PDF structure by its object (`pdf-embedded-images`), never re-encoded here.
       const ref = page.findImageReference(box.name);
       if (ref === undefined) recordDroppedImage(images, pageIndex, page, box, order);
@@ -956,9 +957,8 @@ export async function detectPdfPageSignals(
     // text: nothing but their PIXELS describes them, so we copy them. The threshold is relative to the page's body text
     // (`INLINE_IMAGE_MAX_HEIGHT_RATIO`). Large images do not go through this encoder: they are blocks, read from the PDF
     // structure.
-    const body = findDominantTextSize(allFragments);
-    if (body !== undefined && body > 0)
-      classifyImages(images, pageIndex, page, imageBoxes, INLINE_IMAGE_MAX_HEIGHT_RATIO * body);
+    const body = findDominantTextSize(allFragments, SIZE_STEP_PT);
+    if (body !== undefined && body > 0) classifyImages(images, pageIndex, page, imageBoxes, body);
     if (hasOcrLayer) ocrLayerPages.push(pageIndex);
     const classified = rawSegments
       .map(classifyLineSegment)

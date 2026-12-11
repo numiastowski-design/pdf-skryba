@@ -24,9 +24,11 @@ import { fromSource, parsedReader, SOURCE_ROOT, sourceFiles } from "./source-par
  *  decision written here, never a fix (audit of 11/12/2026: a count let one door be swapped for another unseen). */
 const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
   tables: [
+    "constant-in:IDENTITY_MATRIX",
     "constant-in:MAX_PAGE_SHAPE_POINTS",
     "constant-in:MAX_VISIBLE_MARKS",
     "constant-in:NOT_PAINTED_MODES",
+    "constant-in:RECT_RULES",
     "file:cut-words/index.ts",
     "file:extractor/extraction-cost.ts",
     "file:extractor/glyph-positions.ts",
@@ -270,6 +272,20 @@ describe("the boundaries of the reader's modules", () => {
     expect(
       verdict(`vi.mock("../headings/heading-sizes");`, { ...headings, testExceptions: ["extractor/probe.test.ts"] }),
     ).toEqual([]);
+  });
+  // Seal review of 11/12/2026: a rule of a package (`doc-ir/internal#RECT_RULES`) was read inside a module unchecked.
+  it("🔴 a rule taken from a package is a declared door of the module", () => {
+    const tables = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "tables")!;
+    const probe = join(SOURCE_ROOT, "tables", "probe.ts");
+    const verdict = (source: string, boundary = tables): string[] =>
+      boundaryViolations(boundary, [probe], () => source);
+    expect(verdict(`import { MAX_PAYLOAD_BYTES } from "doc-ir";`)).toEqual([
+      "tables/probe.ts: imports the rule MAX_PAYLOAD_BYTES from the package doc-ir; name it in the module's sharedConstants",
+    ]);
+    expect(
+      verdict(`import { MAX_PAYLOAD_BYTES } from "doc-ir";`, { ...tables, sharedConstants: ["MAX_PAYLOAD_BYTES"] }),
+    ).toEqual([]);
+    expect(verdict(`import { rectFromBox } from "doc-ir";`)).toEqual([]);
   });
   // Review of 11/12/2026: a type written `typeof import("…")` reached past an entry unseen (erased at run time, but a
   // door all the same: the file's shape leaks to another module).

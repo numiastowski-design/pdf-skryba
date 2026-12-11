@@ -13,6 +13,8 @@ import {
   LOOSE_LOADS_ALLOWED,
   looseLoadViolations,
   REPOSITORY_ROOT,
+  renameViolations,
+  specifierViolations,
   testImportViolations,
   TOOL_EXCEPTIONS,
   toolViolations,
@@ -66,6 +68,35 @@ describe("the guard of the sources", () => {
   });
 });
 
+// Review of 11/12/2026: `export { MAX_LEVELS as maxLevels }` let a rule out under a name no guard reads as a rule, and a
+// default export did the same; a `.js` specifier reached no file the guards read, and a wrong case passed on Windows.
+describe("the guard of names and paths", () => {
+  const probe = join(SOURCE_ROOT, "headings", "probe.ts");
+  it("🔴 (9) a rule keeps its name: no renaming to another kind of name, no default export", () => {
+    const verdict = (source: string): string[] => renameViolations([probe], () => source);
+    expect(verdict(`export { MAX_LEVELS as maxLevels } from "./heading-sizes";`)).toEqual([
+      "src/headings/probe.ts: renames the rule MAX_LEVELS to maxLevels",
+    ]);
+    expect(verdict(`import { MAX_LEVELS as levels } from "./heading-sizes";`)).toHaveLength(1);
+    expect(verdict(`const A = 3;\nexport default A;`)).toEqual(["src/headings/probe.ts: a default export"]);
+    expect(verdict(`export default function f() {}`)).toHaveLength(1);
+    expect(verdict(`import { EXCEPTIONS as EN_EXCEPTIONS } from "./hyphenation-en";`)).toEqual([]);
+    expect(verdict(`export { reseat as reseatCells } from "./x";`)).toEqual([]);
+  });
+  it("🔴 (10) a relative path is written without extension and reaches a file with its exact case", () => {
+    const verdict = (source: string): string[] => specifierViolations([probe], () => source);
+    expect(verdict(`import { f } from "./heading-sizes.js";`)).toEqual([
+      "src/headings/probe.ts: ./heading-sizes.js carries an extension",
+    ]);
+    expect(verdict(`import data from "../../package.json";`)).toHaveLength(1);
+    expect(verdict(`import { f } from "./Heading-sizes";`)).toEqual([
+      "src/headings/probe.ts: ./Heading-sizes reaches no file with this exact case",
+    ]);
+    expect(verdict(`import { f } from "./heading-sizes";`)).toEqual([]);
+    expect(verdict(`import { f } from "../lines";`)).toEqual([]);
+  });
+});
+
 describe("the sources of the package", () => {
   const sources = sourceFiles(SOURCE_ROOT);
   it("🔴 (4) every load in src/ is a plain string, but for the reasoned list", () => {
@@ -85,6 +116,19 @@ describe("the sources of the package", () => {
   });
   it("🔴 (6) no production file imports a test file", () => {
     expect(testImportViolations(sources)).toEqual([]);
+  });
+  const withTools = [
+    ...sources,
+    ...["tools", "scripts"]
+      .map((folder) => join(REPOSITORY_ROOT, folder))
+      .filter((folder) => existsSync(folder))
+      .flatMap((folder) => sourceFiles(folder)),
+  ];
+  it("🔴 (9) no rule renamed, no default export, in src/, tools/ and scripts/", () => {
+    expect(renameViolations(withTools)).toEqual([]);
+  });
+  it("🔴 (10) every relative path is written without extension, with its exact case, in src/, tools/ and scripts/", () => {
+    expect(specifierViolations(withTools)).toEqual([]);
   });
   it("🔴 (8) tools/ and scripts/ reach a module through its entry, but for the reasoned list", () => {
     const tools = ["tools", "scripts"]

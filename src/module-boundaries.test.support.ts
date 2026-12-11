@@ -64,6 +64,12 @@ export function boundaryViolations(boundary: ModuleBoundary, files: readonly str
         if (target === undefined) {
           if (!boundary.packages.includes(specifier))
             violations.push(`${file}: package « ${specifier} » is not allowed`);
+          for (const name of names.filter(
+            (imported) => RULE_NAME.test(imported) && !(boundary.sharedConstants ?? []).includes(imported),
+          ))
+            violations.push(
+              `${file}: imports the rule ${name} from the package ${specifier}; name it in the module's sharedConstants`,
+            );
           continue;
         }
         if (inModule(target)) continue;
@@ -170,7 +176,15 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     // 11/12/2026, read by the detector's page walk: the text render modes that paint nothing (ISO 32000-1 §9.3.6,
     // a format fact the glyph reading holds), and the visible-mark collector's own two caps, which the walk must stop
     // at and weigh a document with exactly as the collector does (`MAX_DOCUMENT_VISIBLE_WEIGHT`).
-    sharedConstants: ["NOT_PAINTED_MODES", "MAX_VISIBLE_MARKS", "MAX_PAGE_SHAPE_POINTS"],
+    // From the base package (seal review of 11/12/2026): the rectangle rules the IR declares for every reader
+    // (`doc-ir/internal#RECT_RULES`), and the identity matrix, a mathematical constant.
+    sharedConstants: [
+      "NOT_PAINTED_MODES",
+      "MAX_VISIBLE_MARKS",
+      "MAX_PAGE_SHAPE_POINTS",
+      "RECT_RULES",
+      "IDENTITY_MATRIX",
+    ],
     // The work counter is read for its type only.
     typeOnlyDoors: ["extractor/extraction-cost.ts"],
   },

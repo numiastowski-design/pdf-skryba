@@ -4,8 +4,8 @@
  *     is read by no guard;
  *   - a production file imports no test file nor test support;
  *   - the development tools (`tools/`, `scripts/`) reach a module through its entry, as `src/` does. */
-import { readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 
 import type { ModuleBoundary } from "./module-boundaries.test.support";
 import { isTest, parsedReader, SOURCE_ROOT, type SourceReader } from "./source-parse.test.support";
@@ -92,5 +92,41 @@ export function toolViolations(
       .map((target) => `${fromRepository(path)} -> ${target}`)
       .filter((edge) => !exceptions.includes(edge))
       .map((edge) => `${edge}: a tool reaches a module through its entry`),
+  );
+}
+
+/** Each rule renamed to another kind of name, and each default export: a rule leaves only under its own name. */
+export function renameViolations(files: readonly string[], read?: SourceReader): string[] {
+  const parse = parsedReader(files, read);
+  return files.flatMap((path) => {
+    const { renames, defaultExport } = parse(path);
+    const lines = renames.map((rename) => `${fromRepository(path)}: renames the rule ${rename}`);
+    return defaultExport ? [...lines, `${fromRepository(path)}: a default export`] : lines;
+  });
+}
+
+const EXTENSION = /\.(?:[cm]?[jt]sx?|json)$/;
+
+/** Whether `path` exists with each of its segments written in its exact case (Windows ignores the case, tsc does not). */
+function existsWithExactCase(path: string): boolean {
+  if (!existsSync(path)) return false;
+  const parent = dirname(path);
+  if (parent === path) return true;
+  return readdirSync(parent).includes(relative(parent, path)) && existsWithExactCase(parent);
+}
+
+/** Each relative specifier written with an extension, or reaching no file in its exact case. */
+export function specifierViolations(files: readonly string[], read?: SourceReader): string[] {
+  const parse = parsedReader(files, read);
+  return files.flatMap((path) =>
+    parse(path)
+      .imports.filter((found) => found.specifier.startsWith("."))
+      .flatMap((found) => {
+        if (EXTENSION.test(found.specifier))
+          return [`${fromRepository(path)}: ${found.specifier} carries an extension`];
+        const base = resolve(dirname(path), found.specifier);
+        const reached = [`${base}.ts`, join(base, "index.ts")].some((candidate) => existsWithExactCase(candidate));
+        return reached ? [] : [`${fromRepository(path)}: ${found.specifier} reaches no file with this exact case`];
+      }),
   );
 }

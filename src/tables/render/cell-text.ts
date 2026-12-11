@@ -28,7 +28,7 @@ import {
   CELL_RESEAT,
   WORD_GAP_EM,
 } from "./rules";
-import { SAME_LINE_PT } from "../rules";
+import { SAME_LINE_PT, SIZE_STEP_PT } from "../rules";
 
 /** The column boundaries that delimit the cell, in page space. */
 export interface CellBounds {
@@ -464,7 +464,7 @@ const visualLineOf = (line: Fragment[], width: number): VisualLine => {
     start: firstGlyph.x,
     end: lastGlyph.x + lastGlyph.width,
     middle: firstGlyph.y + firstGlyph.height / 2,
-    size: findDominantTextSize(line) ?? 0,
+    size: findDominantTextSize(line, SIZE_STEP_PT) ?? 0,
     firstWordWidth: measureFirstWordWidth(line),
     fragments: line,
     raised: raisedCallsOf(line),

@@ -4,7 +4,8 @@
  *  `extractor/pdf-document-scale.ts#decideDocumentScale`), page furniture and column cuts.
  *  Called by: `extractor/pdf.ts` (each page), `extractor/pdf-document-scale.ts` (`pageBodySizesOf`). Out of
  *  `pdf-document-scale.ts` on 10/12/2026, when the headings became a module. */
-import { roundToQuarterPoint } from "../layout/mode";
+import { roundToStep } from "../layout/mode";
+import { SIZE_STEP_PT } from "./rules";
 import type { PdfTextRun } from "../extractor/pdf-source";
 import { DEFAULT_HEADING_SIZE_RATIO, findBodySize, MAX_LEVEL, type HeadingLevel } from "./heading-sizes";
 
@@ -58,7 +59,7 @@ const lettersBySizeOf = (items: readonly PdfTextRun[]): Map<number, number> => {
   for (const run of items) {
     if (run.isRotated || run.text.trim().length === 0) continue;
     const letters = letterCount(run.text);
-    const size = roundToQuarterPoint(run.fontSize);
+    const size = roundToStep(run.fontSize, SIZE_STEP_PT);
     charsBySize.set(size, (charsBySize.get(size) ?? 0) + letters);
   }
   return charsBySize;
@@ -133,11 +134,11 @@ export const scaleOfPage = (items: readonly PdfTextRun[], scale: DocumentSizes):
     .sort((a, b) => b - a);
   const levels = rankedLevels(titles, scale.headingLevelOf, ratio);
   return {
-    headingLevelOf: (size) => levels.get(roundToQuarterPoint(size)),
+    headingLevelOf: (size) => levels.get(roundToStep(size, SIZE_STEP_PT)),
     isBodySize: (size) => {
-      const quarter = roundToQuarterPoint(size);
+      const quarter = roundToStep(size, SIZE_STEP_PT);
       return quarter < body * ratio && quarter * ratio > body;
     },
-    isSmallSize: (size) => roundToQuarterPoint(size) * ratio <= body,
+    isSmallSize: (size) => roundToStep(size, SIZE_STEP_PT) * ratio <= body,
   };
 };
