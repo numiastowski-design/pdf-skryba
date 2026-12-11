@@ -2,7 +2,6 @@
  *  questions it asks. Its thresholds are its own (`./rules.ts` and beside each file). Held by
  *  `../module-boundaries.test.ts`. */
 export {
-  continuesCentredLine,
   createCentredContainerReader,
   createFirstWordWidthReader,
   hangsFromMarker,

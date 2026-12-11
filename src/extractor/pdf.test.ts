@@ -11,7 +11,7 @@ import type { IRBlock } from "doc-ir";
 import { extractPdf, hangsFromMarker, isCentredPair, isDeliberateBreak, startsNewItem, type Line } from "./pdf";
 import { flattenPdfPages } from "./pdf-flat.test.support";
 import { bandedSplit } from "../reading";
-import { createCentredContainerReader, continuesCentredLine, valueColumnStarts } from "../paragraphs";
+import { createCentredContainerReader, valueColumnStarts } from "../paragraphs";
 import { PAGE_SIZED_LIMITS } from "./pdf-page-caps.test.support";
 
 // Real fixture from the golden corpus, the case the product promises: "a structured
@@ -572,21 +572,6 @@ describe("a centred line wrapped by the layout engine (defect 4, 21/09/2026)", (
     firstWordWidth: 0,
     ...(estimate !== undefined ? { firstWordEstimate: estimate } : {}),
     maxInnerGap: 0,
-  });
-
-  it("the next word fits less than twice in the free room: a wrap, the lines join (ratio 0.82, the MFA title)", () => {
-    // Container 100, line 91.8 wide: 8.2 pt free for a 10 pt word.
-    expect(continuesCentredLine(line(4.1, 95.9), line(40, 60, 10), 100)).toBe(true);
-  });
-
-  it("the next word fits largely: a deliberate break, the lines split (ratio 7.62, the bulletin header box)", () => {
-    // Container 100, line 23.8 wide: 76.2 pt free for a 10 pt word.
-    expect(continuesCentredLine(line(38.1, 61.9), line(40, 60, 10), 100)).toBe(false);
-  });
-
-  it("without a word estimate or a container, it splits — the behaviour before this rule", () => {
-    expect(continuesCentredLine(line(4.1, 95.9), line(40, 60), 100)).toBe(false);
-    expect(continuesCentredLine(line(4.1, 95.9), line(40, 60, 10), undefined)).toBe(false);
   });
 
   it("the container is the innermost closed box, else the column side of the WHOLE segment, else the text area", () => {

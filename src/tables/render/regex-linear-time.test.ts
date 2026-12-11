@@ -1,6 +1,6 @@
 /**
  * Hostile inputs for the tables' cell regexes that were quadratic (sonarjs/super-linear-regex triage, 14/10/2026), the
- * module's own: moved here from `../../regex-linear-time.test.ts` on 11/12/2026, so that no test outside the tables
+ * module's own: moved here from the root `regex-linear-time.test.ts` (now `../../letter-spacing/`) on 11/12/2026, so that no test outside the tables
  * reads their files past the entry. Each case asserts the RESULT and a loose time bound; the time measured before the
  * fix is given per case.
  */
@@ -10,7 +10,7 @@ import type { Fragment } from "../../layout";
 import { recomposeCellText, type CellLine } from "./cell-text";
 import { joinCellLines } from "./pdf-cell-paragraphs";
 
-/** The bound of `../../regex-linear-time.test.ts#LIMIT_MS`, where its two populations are written. */
+/** The bound of `../../letter-spacing/regex-linear-time.test.ts#LIMIT_MS`, where its two populations are written. */
 const LIMIT_MS = 2_000;
 const timed = <T>(fn: () => T): { value: T; ms: number } => {
   const start = performance.now();

@@ -32,8 +32,8 @@
 
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { type Fragment, type TableGrid } from "./geometry";
-import { assignFragmentsToCells } from "../tables";
+import type { Fragment, TableGrid } from "doc-ir/internal";
+import { assignFragmentsToCells } from "./fragment-cells";
 
 // PDF coordinates in practice: bounded, finite. Some fragments deliberately
 // land outside a page-sized range too (a plausible degenerate case: a

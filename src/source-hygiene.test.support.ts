@@ -39,6 +39,9 @@ export const TOOL_EXCEPTIONS: readonly string[] = [
   // Measures the merged rules a grid is decided on, with the tables' own clustering and its default tolerance: the
   // entry no longer hands that function out, since it carries a rule (global review of 11/12/2026).
   "tools/pdf-geometry-probe.ts -> tables/detect/position-clusters.ts",
+  // Builds the grid of the merged rules with the tables' own vector grid: the entry no longer hands it out, no
+  // production outside the tables calls it (counter-review of 11/12/2026, every handed-out value has a reader).
+  "tools/pdf-geometry-probe.ts -> tables/detect/vector-grid.ts",
 ];
 
 /** Every file under a folder, relative to it, with `/` between folders. */

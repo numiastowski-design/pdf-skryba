@@ -1,18 +1,17 @@
+/** The grid geometry of the table detector on synthetic coordinates: segment classes, vector grids, aligned grids,
+ *  fragments into lines, rows and cells. Moved from `layout/geometry.test.ts` on 11/12/2026: the tables' rules are
+ *  tested by their own module, not through its entry. */
 import { describe, expect, it } from "vitest";
 import { classifyLineSegment, type ClassifiedLine, type Fragment, type TableGrid } from "doc-ir/internal";
 import {
-  assignFragmentsToCells,
   buildGridFromAlignedRows,
-  buildGridFromVectorLines,
-  buildGridsFromVectorLines,
-  removeImageFrames,
-  findCellsByIntersection,
   detectAlignedColumns,
-  groupFragmentsIntoRowBands,
-  groupFragmentsIntoVisualLines,
   hasWeakTabularitySignal,
   identifyAlignedTableLines,
-} from "../tables";
+} from "./aligned-grid";
+import { assignFragmentsToCells, groupFragmentsIntoRowBands, groupFragmentsIntoVisualLines } from "./fragment-cells";
+import { findCellsByIntersection } from "./intersection-cells";
+import { buildGridFromVectorLines, buildGridsFromVectorLines, removeImageFrames } from "./vector-grid";
 
 describe("classifyLineSegment", () => {
   it("classifies a horizontal segment", () => {

@@ -40,7 +40,7 @@ import {
   type Matrix2D,
   type TableGrid,
 } from "doc-ir/internal";
-import { buildGridFromVectorLines } from "../src/tables";
+import { buildGridFromVectorLines } from "../src/tables/detect/vector-grid";
 import { clusterPositions } from "../src/tables/detect/position-clusters";
 
 /** Default snapping tolerance. Starting value to calibrate: it is what this

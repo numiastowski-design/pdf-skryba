@@ -12,21 +12,8 @@
  *  page columns (`columns/page-columns.ts`), whose prose-column reading the detector is handed (`ProseColumnReading`).
  *  The boundary is held by `../module-boundaries.test.ts`. */
 
-export {
-  buildGridFromAlignedRows,
-  detectAlignedColumns,
-  hasWeakTabularitySignal,
-  identifyAlignedTableLines,
-} from "./detect/aligned-grid";
-export {
-  assignFragmentsToCells,
-  groupFragmentsIntoRowBands,
-  groupFragmentsIntoVisualLines,
-} from "./detect/fragment-cells";
-export { findCellsByIntersection, isBoxesInVoidsRegion } from "./detect/intersection-cells";
-export { detectMergedCells } from "./detect/merged-cells";
-export { withoutUnderlines } from "./detect/underlines";
-export { buildGridFromVectorLines, buildGridsFromVectorLines, removeImageFrames } from "./detect/vector-grid";
+export { hasWeakTabularitySignal } from "./detect/aligned-grid";
+export { groupFragmentsIntoVisualLines } from "./detect/fragment-cells";
 export {
   detectPdfPageSignals,
   walkPage,
@@ -36,7 +23,6 @@ export {
   type PdfPageSignals,
 } from "./detect/pdf-table-detector";
 export type { PageSignalRules, ProseColumnReading } from "./detect/page-signal-rules";
-export { fragmentsInRowExtent, refineGrids } from "./refine/grid-refinements";
 export { documentWordsOf } from "./render/document-words";
 export { claimingRegions } from "./render/image-claims";
 export { renderTableRegion } from "./render/pdf-table-render";

@@ -2,14 +2,14 @@
  * Hostile inputs for regexes that were quadratic (sonarjs/super-linear-regex triage, 14/10/2026). Each case asserts
  * the RESULT and a loose time bound; the time measured before the fix is given per case.
  * The cases of the PDF reader's own functions: until 19/11/2026 they sat with the publisher's app's cases, in one file.
- * The tables' cell cases are the module's own since 11/12/2026 (`tables/render/regex-linear-time.test.ts`).
- * Run: npx vitest run --project=pdf-serial packages/reader/src/regex-linear-time.test.ts
+ * Each module holds its own cases since 11/12/2026: the letter spacing here, the tables' cells in
+ * `tables/render/regex-linear-time.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 
-import type { GlyphFragment } from "./extractor/glyph-positions";
-import { computeRespacedText } from "./letter-spacing";
-import type { PdfTextRun } from "./extractor/pdf-source";
+import type { GlyphFragment } from "../extractor/glyph-positions";
+import { computeRespacedText } from "./pdf-letter-spacing";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /**
  * Starting value to calibrate (10/11/2026). Two populations:
