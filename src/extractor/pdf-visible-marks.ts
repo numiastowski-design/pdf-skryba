@@ -24,7 +24,7 @@ export interface MarkBox {
 
 export interface VisibleMark extends MarkBox {
   kind: "fill" | "stroke" | "image";
-  /** What a vector figure needs to draw the mark again (`layout/vector-figures.ts`), nothing else reads it. A fill: its
+  /** What a vector figure needs to draw the mark again (`figures/vector-figures.ts`), nothing else reads it. A fill: its
    *  colour and each of its subpaths apart (Word paints every bar of one colour in ONE fill: its box alone drew five bars
    *  as one block, 08/12/2026), absent past `MAX_SHAPE_POINTS`. */
   color?: string;

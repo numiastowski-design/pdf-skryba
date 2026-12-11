@@ -79,7 +79,7 @@ import { DEFAULT_FRAMED_BLOCKS, type FramedBlocks } from "./pdf-framed-blocks";
 export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 
 import { imageLossOf, type ImageLoss } from "./pdf-image-loss";
-import { pageVectorFigures, tableBoxesOf, withoutFigureRuns, type PageVectorFigure } from "./pdf-vector-figures";
+import { pageVectorFigures, tableBoxesOf, withoutFigureRuns, type PageVectorFigure } from "../figures";
 
 /** ONE `pdf-image-unread` notice for the images lost on the pages kept as digital, or none. `replaced`: the pages whose
  *  digital blocks another reading replaced: their images were never to be published, so their losses are not losses. */

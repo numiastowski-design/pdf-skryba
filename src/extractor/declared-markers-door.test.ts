@@ -19,7 +19,7 @@ describe("the doors of the declared marks", () => {
   });
 
   it("no figure and no reference run of the letters control reads an /Artifact mark", () => {
-    expect(codeOf("./pdf-vector-figures.ts")).not.toMatch(/\.isArtifact\b/u);
+    expect(codeOf("../figures/pdf-vector-figures.ts")).not.toMatch(/\.isArtifact\b/u);
     expect(codeOf("./pdf-reference-ours.ts")).not.toMatch(/\.isArtifact\b/u);
   });
 });

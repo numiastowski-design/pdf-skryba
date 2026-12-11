@@ -318,6 +318,20 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     testExceptions: [],
   },
   {
+    // 11/12/2026: the figures read the page's tables for their lines, the runs and marks for types only.
+    folder: "figures",
+    sharedLowLevel: [
+      "extractor/pdf-source.ts",
+      "extractor/pdf-visible-marks.ts",
+      "layout/geometry.ts",
+      "lib/extent.ts",
+      "lib/sorted-window.ts",
+    ],
+    typeOnlyDoors: ["extractor/pdf-source.ts", "extractor/pdf-visible-marks.ts", "layout/geometry.ts"],
+    packages: [],
+    testExceptions: [],
+  },
+  {
     // 10/12/2026.
     folder: "images",
     sharedLowLevel: [

@@ -6,8 +6,8 @@
  * same page: once fed with what the document declares (the teacher), once fed with our own geometric reading (the
  * student), and counts where they part. A development tool: never imported by `src/`, never in the published package.
  *
- * Lesson `figures`: the VECTOR FIGURES (`src/layout/vector-figures.ts`). The teacher takes a chart's words from Word's
- * `/Artifact` marks, the student from `src/layout/figure-labels.ts` (the product's rule; its versions and measures are
+ * Lesson `figures`: the VECTOR FIGURES (`src/figures/vector-figures.ts`). The teacher takes a chart's words from Word's
+ * `/Artifact` marks, the student from `src/figures/figure-labels.ts` (the product's rule; its versions and measures are
  * written there). Counted per page: figures found by each, and the runs they take, by both or by one only.
  *
  *   npx tsx tools/marker-truth.ts figures <list of PDF paths, one per line>
@@ -17,9 +17,9 @@ import { readFileSync } from "node:fs";
 import { createExtractionCost } from "../src/extractor/extraction-cost";
 import { openPdfSource, readPageSignals } from "../src/extractor/pdf-open";
 import type { PdfTextRun } from "../src/extractor/pdf-source";
-import { tableBoxesOf } from "../src/extractor/pdf-vector-figures";
-import { figureLabels } from "../src/layout/figure-labels";
-import { findVectorFigures, type FigureRun } from "../src/layout/vector-figures";
+import { tableBoxesOf } from "../src/figures/pdf-vector-figures";
+import { figureLabels } from "../src/figures/figure-labels";
+import { findVectorFigures, type FigureRun } from "../src/figures/vector-figures";
 
 const figureRun = (run: PdfTextRun, isLabel: boolean): FigureRun & { source: PdfTextRun } => ({
   text: run.text,

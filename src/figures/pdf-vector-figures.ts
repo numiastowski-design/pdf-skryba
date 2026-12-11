@@ -1,23 +1,23 @@
 /**
  * The vector figures of a PDF page, between the reader and the layout (08/12/2026): which figures a page draws
- * (`layout/vector-figures.ts`, from its runs and its visible marks), each drawn once as SVG (`layout/figure-svg.ts`),
+ * (`figures/vector-figures.ts`, from its runs and its visible marks), each drawn once as SVG (`figures/figure-svg.ts`),
  * which runs they take out of the page's text, and the picture each one becomes (`pdf-page-figures.ts`, an image with its
  * words as alternative text).
  *
  * NO DECLARED MARK REACHES THE LAYOUT (owner, 09/12/2026): a figure's labels are the runs that read as labels by their
- * geometry (`layout/figure-labels.ts`), never the `/Artifact` marks the reader still records for the development tools
+ * geometry (`figures/figure-labels.ts`), never the `/Artifact` marks the reader still records for the development tools
  * (`tools/marker-truth.ts`). Guard: `declared-markers-door.test.ts`.
  *
  * NOT here: the rule that finds a figure (layout), which runs read as labels (layout), the drawing (layout), where the
  * picture lands in the page (the image placement of `pdf-image-anchors.ts`, as for any picture).
  */
-import { figureLabels } from "../layout/figure-labels";
-import { figureSvg, figureWords } from "../layout/figure-svg";
+import { figureLabels } from "./figure-labels";
+import { figureSvg, figureWords } from "./figure-svg";
 import type { TableGrid } from "../layout/geometry";
-import type { CellGrid } from "../layout/figure-frames";
-import { findVectorFigures, type Box } from "../layout/vector-figures";
-import type { PdfTextRun } from "./pdf-source";
-import type { VisibleMark } from "./pdf-visible-marks";
+import type { CellGrid } from "./figure-frames";
+import { findVectorFigures, type Box } from "./vector-figures";
+import type { PdfTextRun } from "../extractor/pdf-source";
+import type { VisibleMark } from "../extractor/pdf-visible-marks";
 
 /** One figure of a page, ready to place: its box, its SVG, its words in reading order, and where the runs it draws
  *  start (`originKey`): the page loop meets COPIES of the reader's runs (re-spaced, linked), which keep their origin. */
@@ -32,7 +32,7 @@ export interface PageVectorFigure {
 const originKey = (run: { x: number; y: number }): string => `${run.x.toFixed(2)}|${run.y.toFixed(2)}`;
 
 /** The figures of one page; none when the page has no visible marks kept. `tables`: the tables the page's detector
- *  built, their outer boxes for the label rule and their lines for the shaded cells (`layout/figure-frames.ts`). */
+ *  built, their outer boxes for the label rule and their lines for the shaded cells (`figures/figure-frames.ts`). */
 export function pageVectorFigures(
   runs: readonly PdfTextRun[],
   marks: readonly VisibleMark[],
