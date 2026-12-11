@@ -237,7 +237,6 @@
     "type InlineImage",
     "type PageSignalRules",
     "type PageTableGrid",
-    "type PaintedBox",
     "type PdfPageSignals",
     "type ProseColumnReading"
   ],

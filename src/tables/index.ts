@@ -35,7 +35,6 @@ export {
   type PageTableGrid,
   type PdfPageSignals,
 } from "./detect/pdf-table-detector";
-export type { PaintedBox } from "./detect/hidden-repaints";
 export type { PageSignalRules, ProseColumnReading } from "./detect/page-signal-rules";
 export { fragmentsInRowExtent, refineGrids } from "./refine/grid-refinements";
 export { documentWordsOf } from "./render/document-words";

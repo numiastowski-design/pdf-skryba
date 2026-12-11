@@ -723,7 +723,7 @@ export const extractPdf = async (
     bandsByPage,
     source.pages.map((page) => page.height),
     source.pages.map((page) => page.bottom ?? 0),
-    { fillsByPage: detected.signals.filledByPage, evidence: opts?.columns ?? "gutter" },
+    { evidence: opts?.columns ?? "gutter" },
   );
   const images = await prepareImages(source.document, readItems, detected.signals, cost);
 

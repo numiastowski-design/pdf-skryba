@@ -8,7 +8,6 @@
  *  NOT here: the scale of a single page (`headings/page-scale.ts`), nor anything else about a single page
  *  (`extractor/pdf.ts`). */
 
-import type { PaintedBox } from "../tables";
 import { detectColumnGutter, documentColumnCuts, type ColumnEvidence } from "../columns";
 import { decideDocumentHeadings, pageBodySizesOf, type HeadingLevel } from "../headings";
 import type { GridBand } from "../layout";
@@ -67,10 +66,9 @@ export const decideDocumentScale = (
   pageHeights: readonly number[] = [],
   /** The y of each page's bottom edge in user space (`view[1]`): band tests are made relative to it. */
   pageBottoms: readonly number[] = [],
-  /** `fillsByPage` is no longer read: the option stays so that the calls do not break. `evidence`: the signal that
-   *  says "columns". Both sit in one object with no default value: six positional parameters pass `max-params`, and
-   *  a default in the destructuring is a branch that passes `complexity`. */
-  { evidence }: { fillsByPage: ReadonlyMap<number, readonly PaintedBox[]>; evidence: ColumnEvidence },
+  /** `evidence`: the signal that says "columns", in an object with no default value (a default in the destructuring
+   *  is a branch that passes `complexity`). The fills of each page it once read are gone (11/12/2026). */
+  { evidence }: { evidence: ColumnEvidence },
 ): DocumentScale => {
   // Page furniture is recognised once for the whole document: the proof of a footer is that it comes back at the
   // same place on another page. The rules receive the bands of the detected tables: a table header repeats from

@@ -642,12 +642,6 @@ export interface PdfPageSignals {
   /** Per page, the positions of the runs drawn in BOLD — `positionKey` keys. Absent for a page without any bold, rather
    *  than an empty set. */
   boldByPage: Map<number, Set<string>>;
-  /** The SOLID rectangles of each page, colour included. Absent for a page that carries none.
-   *
-   *  ⚠️ **NO RENDERING READS THEM**: colour bars are not published (`tables/render/pdf-table-render.ts`). They remain
-   *  measured, and this is a written choice rather than an oversight: the two guards of the fill branch of `walkPage` —
-   *  zero opacity, degenerate path — are only observable through them. */
-  filledByPage: Map<number, FilledRect[]>;
   /** The images the SIZE OF A CHARACTER, already encoded as PNG, with their footprint: the markers placed within a text
    *  line. Large images are NOT here — see `PageSignalRules.inlineImageMaxHeightRatio`. */
   inlineImagesByPage: Map<number, InlineImage[]>;
@@ -848,7 +842,6 @@ export async function detectPdfPageSignals(
   const ocrLayerPages: number[] = [];
   const columnCuts: { pageIndex: number; cut: number; above?: number }[] = [];
   const boldByPage = new Map<number, Set<string>>();
-  const filledByPage = new Map<number, FilledRect[]>();
   const inlineImagesByPage = new Map<number, InlineImage[]>();
   const blockImagesByPage = new Map<number, BlockImage[]>();
   const droppedImagesByPage = new Map<number, { slow: number; unreadable: number; places: LostPlace[] }>();
@@ -909,7 +902,6 @@ export async function detectPdfPageSignals(
       visible,
       visibleOverflow,
     } = walkPage(rules, page.operators, page.width, page.height, page.isLayerVisible, { collectVisible: keepMarks });
-    if (filled.length > 0) filledByPage.set(pageIndex, filled);
     // A document-wide cap on the marks kept: past it, the next pages have no column (memory stays bounded however
     // many vector pages a document holds).
     if (!keepsPageMarks(markBudget, visible)) visibleOverflowPages.add(pageIndex);
@@ -1008,7 +1000,6 @@ export async function detectPdfPageSignals(
     ocrLayerPages,
     columnCuts,
     boldByPage,
-    filledByPage,
     inlineImagesByPage,
     blockImagesByPage,
     droppedImagesByPage,
