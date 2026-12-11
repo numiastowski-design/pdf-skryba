@@ -19,7 +19,7 @@ describe("each glyph window is used by the module that owns it, and only there",
   });
 
   it("the letter-spacing re-reading reads the glyphs by their start", () => {
-    const source = sourceOf("pdf-letter-spacing.ts");
+    const source = sourceOf("../letter-spacing/pdf-letter-spacing.ts");
     expect(source).toContain("START_WINDOW");
     expect(source).not.toContain("CENTRE_WINDOW");
   });

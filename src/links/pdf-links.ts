@@ -20,7 +20,7 @@
  *  4. Punctuation glued to a linked word (« / » ending a URL, « . » inside one) carries the link while its own
  *     glyph centre is inside the rectangle, so « (example.com) » keeps its parentheses outside. Spaces and
  *     punctuation BETWEEN two characters of the same link carry it too: « Data Protection Act » is one link.
- *  5. A run whose glyphs do not read as its text (the two readings of `pdf-letter-spacing.ts`) or a rotated run
+ *  5. A run whose glyphs do not read as its text (the two readings of `letter-spacing/pdf-letter-spacing.ts`) or a rotated run
  *     cannot be placed: every link touching it abstains.
  * Only the targets the page may publish are kept (`lib/link-schemes.ts#PUBLISHED_LINK_SCHEME_PATTERN`: http, https, mailto); another
  * target — `javascript:`, `file:`, `tel:`, `ftp:`, internal forms — leaves the text plain.
@@ -33,10 +33,15 @@
  */
 
 import type { GlyphFragment } from "../extractor/glyph-positions";
-import { CENTRE_WINDOW, findRunGlyphs, sortByBaseline } from "../extractor/glyph-window";
+import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../extractor/glyph-window";
 import type { PdfLinkSpan } from "../extractor/pdf-model";
 import { PUBLISHED_LINK_SCHEME_PATTERN } from "../lib/link-schemes";
 import type { PdfLinkAnnotation, PdfTextRun } from "../extractor/pdf-source";
+
+/** The window of a link (`extractor/glyph-window.ts`): the glyph centre inside the run's box, on the run's baseline within
+ *  a quarter em. Moved from `extractor/glyph-window.ts` on 11/12/2026, now this module's own (the baseline reach copied
+ *  that day from the same file, where the letter-spacing window shared it). */
+const CENTRE_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "centre", leftSlackEm: 0, rightTrimEm: 0 };
 
 /** 🔴 SECURITY BOUND: the most kept links one page may carry; beyond it the page gets none (its text is unchanged).
  *  Starting value to calibrate, well above the links of a real page; a hostile page can declare tens of thousands, and

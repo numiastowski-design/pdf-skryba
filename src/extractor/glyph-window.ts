@@ -1,9 +1,9 @@
 /** The glyphs a text run paints, picked from a page's glyphs by position: same baseline, inside the run's width.
  *  NOT here: reading the glyphs (`extractor/glyph-positions.ts`) nor what a caller does with them (links:
- *  `links/pdf-links.ts`; letter-spaced runs: `extractor/pdf-letter-spacing.ts`).
+ *  `links/pdf-links.ts`; letter-spaced runs: `letter-spacing/pdf-letter-spacing.ts`).
  *
- * ONE SELECTION, TWO WINDOWS. Both callers pick the glyphs on the run's baseline (|dy| < 0.25 em, found by bisection
- * on a list sorted by `y`) and then cut them by `x`. They cut differently on purpose:
+ * ONE SELECTION, TWO WINDOWS. Both callers pick the glyphs on the run's baseline (|dy| < `baselineEm`, found by
+ * bisection on a list sorted by `y`) and then cut them by `x`. They cut differently on purpose:
  *
  *  - A LINK (`anchor: "centre"`) asks which glyph a rectangle covers, so the glyph belongs to the run when its CENTRE
  *    lies in [run.x, run.x + width]. Space glyphs are left out of the list by the caller: no run character is placed
@@ -14,7 +14,8 @@
  *    starts exactly at the word's end: the last 0.1 em is the NEXT run's. A centre would take it in.
  *
  * The two windows read space and edge glyphs differently, so merging them would change one of the two outputs: each
- * caller names its own.
+ * caller names its own, in its own module (11/12/2026: `CENTRE_WINDOW` in `links/pdf-links.ts`, `START_WINDOW` in
+ * `letter-spacing/pdf-letter-spacing.ts`, the baseline reach in each). This file holds the selection only, no threshold.
  *
  * Ties: glyphs at exactly the same `x` keep the order of the `y`-sorted list (a stable sort), not the page's order.
  */
@@ -22,6 +23,8 @@
 import type { GlyphFragment } from "./glyph-positions";
 
 export interface GlyphWindowOptions {
+  /** How far off the run's baseline a glyph may stand and still be on it, in em. */
+  readonly baselineEm: number;
   /** Which point of the glyph must fall in the run's width: its centre (`x + width / 2`, run edges inclusive) or its
    *  start (`x`, right edge exclusive). */
   readonly anchor: "centre" | "start";
@@ -32,24 +35,18 @@ export interface GlyphWindowOptions {
   readonly rightTrimEm: number;
 }
 
-/** The window of a link: the glyph centre inside the run's box. */
-export const CENTRE_WINDOW: GlyphWindowOptions = { anchor: "centre", leftSlackEm: 0, rightTrimEm: 0 };
-
-/** The window of letter-spacing: the glyph start from 0.25 em before the run to 0.1 em before its end. */
-export const START_WINDOW: GlyphWindowOptions = { anchor: "start", leftSlackEm: 0.25, rightTrimEm: 0.1 };
-
 /** `glyphs` sorted by `y` (stable): the list `findRunGlyphs` bisects. The caller filters (spaces in or out) first. */
 export const sortByBaseline = (glyphs: readonly GlyphFragment[]): GlyphFragment[] =>
   [...glyphs].sort((a, b) => a.y - b.y);
 
-/** The glyphs of a run, left to right. `byY` is sorted by `y` (`sortByBaseline`). Same baseline: |dy| < 0.25 em. */
+/** The glyphs of a run, left to right. `byY` is sorted by `y` (`sortByBaseline`). Same baseline: |dy| < `baselineEm`. */
 export const findRunGlyphs = (
   run: { readonly x: number; readonly y: number; readonly width: number; readonly fontSize: number },
   byY: readonly GlyphFragment[],
   options: GlyphWindowOptions,
 ): GlyphFragment[] => {
   const em = Math.max(run.fontSize, 1);
-  const baselineReach = 0.25 * em;
+  const baselineReach = options.baselineEm * em;
   const found: GlyphFragment[] = [];
   const right = run.x + run.width;
   const startFrom = run.x - options.leftSlackEm * em;

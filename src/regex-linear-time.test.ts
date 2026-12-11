@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import type { GlyphFragment } from "./extractor/glyph-positions";
 import { joinCellLines } from "./tables/render/pdf-cell-paragraphs";
-import { computeRespacedText } from "./extractor/pdf-letter-spacing";
+import { computeRespacedText } from "./letter-spacing";
 import type { PdfTextRun } from "./extractor/pdf-source";
 import { recomposeCellText } from "./tables/render/cell-text";
 import type { CellLine } from "./tables/render/cell-text";

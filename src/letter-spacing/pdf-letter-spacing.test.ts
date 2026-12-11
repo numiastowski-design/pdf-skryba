@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { GlyphFragment } from "./glyph-positions";
+import type { GlyphFragment } from "../extractor/glyph-positions";
 import { respaceLetterSpacedRuns, computeRespacedText } from "./pdf-letter-spacing";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 const FONT = 20;
 

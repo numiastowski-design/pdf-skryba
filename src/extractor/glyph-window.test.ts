@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { CENTRE_WINDOW, findRunGlyphs, sortByBaseline, START_WINDOW } from "./glyph-window";
+import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "./glyph-window";
 import type { GlyphFragment } from "./glyph-positions";
+
+/** The two windows the callers name, written here by value: each caller holds its own (`links/pdf-links.ts`,
+ *  `letter-spacing/pdf-letter-spacing.ts`; their wiring is held by `./glyph-window.sites.test.ts`). */
+const CENTRE_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "centre", leftSlackEm: 0, rightTrimEm: 0 };
+const START_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "start", leftSlackEm: 0.25, rightTrimEm: 0.1 };
 
 const FONT = 20;
 const RUN = { x: 100, y: 700, width: 100, fontSize: FONT };

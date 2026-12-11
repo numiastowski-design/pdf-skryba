@@ -342,8 +342,8 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     givenConstants: ["DEFAULT_BAND_LAYOUT", "DEFAULT_FRAMED_BLOCKS"],
   },
   {
-    // 11/12/2026: the links read the glyphs of the page and the run types; the centre window and the published schemes
-    // are shared with the page flow and the IR.
+    // 11/12/2026: the links read the glyphs of the page and the run types; the published schemes are shared with the
+    // IR. The centre window became the links' own the same day (`links/pdf-links.ts#CENTRE_WINDOW`): one door fewer.
     folder: "links",
     sharedLowLevel: [
       "extractor/glyph-positions.ts",
@@ -355,7 +355,17 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     typeOnlyDoors: ["extractor/glyph-positions.ts", "extractor/pdf-model.ts", "extractor/pdf-source.ts"],
     packages: [],
     testExceptions: [],
-    sharedConstants: ["CENTRE_WINDOW", "PUBLISHED_LINK_SCHEME_PATTERN"],
+    sharedConstants: ["PUBLISHED_LINK_SCHEME_PATTERN"],
+  },
+  {
+    // 11/12/2026: the letter-spaced runs, moved from `extractor/` (`pdf-letter-spacing.ts`). They pick the glyphs of a
+    // run with the selection the links use too (`extractor/glyph-window.ts`, naming their own window), and read the
+    // glyphs and runs for their types only.
+    folder: "letter-spacing",
+    sharedLowLevel: ["extractor/glyph-positions.ts", "extractor/glyph-window.ts", "extractor/pdf-source.ts"],
+    typeOnlyDoors: ["extractor/glyph-positions.ts", "extractor/pdf-source.ts"],
+    packages: ["doc-ir/internal"],
+    testExceptions: [],
   },
   {
     // 11/12/2026: the cut words read only their packages.

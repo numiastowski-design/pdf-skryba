@@ -146,7 +146,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:rows/index.ts",
   ],
   links: [
-    "constant-in:CENTRE_WINDOW",
     "constant-in:PUBLISHED_LINK_SCHEME_PATTERN",
     "file:extractor/glyph-positions.ts",
     "file:extractor/glyph-window.ts",
@@ -155,6 +154,13 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:lib/link-schemes.ts",
     "type-only:extractor/glyph-positions.ts",
     "type-only:extractor/pdf-model.ts",
+    "type-only:extractor/pdf-source.ts",
+  ],
+  "letter-spacing": [
+    "file:extractor/glyph-positions.ts",
+    "file:extractor/glyph-window.ts",
+    "file:extractor/pdf-source.ts",
+    "type-only:extractor/glyph-positions.ts",
     "type-only:extractor/pdf-source.ts",
   ],
   "cut-words": ["constant-out:CUT_MARK"],

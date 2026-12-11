@@ -2,6 +2,8 @@
  *  both readings agree on the letters.
  *  NOT here: reading the runs or the glyphs (`extractor/pdf-source.ts`, `extractor/glyph-positions.ts`), a table cell's
  *  text, which is already built from the glyphs (`tables/render/cell-text.ts`), nor the conservation check.
+ *  A module of its own since 11/12/2026 (moved from `extractor/`): a repair of the runs' text before any family reads
+ *  them, which no family owns; its pattern and its glyph window are its own.
  *
  * THE DEFECT. A design tool may write « LIVRET » one glyph per `Tj`, a quarter of an em apart. A reading that takes
  * each gap for a space hands back « L I V R E T », which a search for « livret » does not find. The glyphs, rebuilt
@@ -21,9 +23,14 @@
  */
 
 import { collapseBlanks } from "doc-ir/internal";
-import type { GlyphFragment } from "./glyph-positions";
-import { findRunGlyphs, sortByBaseline, START_WINDOW } from "./glyph-window";
-import type { PdfTextRun } from "./pdf-source";
+import type { GlyphFragment } from "../extractor/glyph-positions";
+import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../extractor/glyph-window";
+import type { PdfTextRun } from "../extractor/pdf-source";
+
+/** The window of letter-spacing (`extractor/glyph-window.ts`): the glyph start from 0.25 em before the run to 0.1 em
+ *  before its end, on the run's baseline within a quarter em. Moved from `extractor/glyph-window.ts` on 11/12/2026, now
+ *  this module's own (the baseline reach copied that day from the same file, where the links' window shared it). */
+const START_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "start", leftSlackEm: 0.25, rightTrimEm: 0.1 };
 
 /** At least four single characters in a row, one space apart: what a run reads of a letter-spaced word. Value from the
  *  diagnosis (« S T A M P S », « P a g e »), not calibrated: only the concordance below decides. */

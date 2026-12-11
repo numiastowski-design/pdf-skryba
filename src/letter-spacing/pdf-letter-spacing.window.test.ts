@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { GlyphFragment } from "./glyph-positions";
+import type { GlyphFragment } from "../extractor/glyph-positions";
 import { computeRespacedText } from "./pdf-letter-spacing";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 // Letter-spacing cuts glyphs by their START (START_WINDOW: from 0.25 em before the run), not by their centre.
 const FONT = 20;

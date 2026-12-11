@@ -92,6 +92,9 @@ export const DECODER_STAGE: readonly string[] = [
 /** Files of no module, outside the decoder, that hold decisions and are reached by two modules or more, each for a
  *  stated reason (a number that decides nothing). A new entry is a decision, not a fix. */
 export const SHARED_DECISION_FILES: readonly string[] = [
+  // `/ 2`: the centre of a glyph, geometry, no threshold. Reached by the links and the letter-spaced runs, each naming
+  // its own window and baseline reach since 11/12/2026.
+  "extractor/glyph-window.ts",
   // `/ 2`: the centre of a box, geometry, no threshold.
   "layout/grid-band.ts",
   // `/\s/g`: the blanks a character count leaves out, no threshold.

@@ -46,7 +46,7 @@ import { createEncodeBudget, type EncodeBudget } from "./pdf-image-window";
 import { linesFromItems } from "../lines";
 import { gatherRotatedLines } from "../lines";
 import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../cut-words";
-import { respaceLetterSpacedRuns } from "./pdf-letter-spacing";
+import { respaceLetterSpacedRuns } from "../letter-spacing";
 import { buildPageLinkTie } from "../links";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
