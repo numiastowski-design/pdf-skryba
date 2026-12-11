@@ -1,0 +1,96 @@
+/** What every guard of the modules takes for granted about the sources (audit of 11/12/2026), each held here:
+ *   - a load is a plain string: an `import(...)` of a computed path, or a `require(...)`, escapes every guard;
+ *   - `src/` holds TypeScript sources and the listed data files only: a `.js`, `.mts`, `.cts`, `.tsx` or `.d.ts` file
+ *     is read by no guard;
+ *   - a production file imports no test file nor test support;
+ *   - the development tools (`tools/`, `scripts/`) reach a module through its entry, as `src/` does. */
+import { readdirSync } from "node:fs";
+import { join, relative } from "node:path";
+
+import type { ModuleBoundary } from "./module-boundaries.test.support";
+import { isTest, parsedReader, SOURCE_ROOT, type SourceReader } from "./source-parse.test.support";
+
+export const REPOSITORY_ROOT = join(SOURCE_ROOT, "..");
+
+/** A path relative to the repository, with `/` between folders. */
+export const fromRepository = (path: string): string => relative(REPOSITORY_ROOT, path).replaceAll("\\", "/");
+
+/** Sources that load a computed path, relative to `src/`, each for a stated reason. */
+export const LOOSE_LOADS_ALLOWED: readonly string[] = [
+  // Runs the README's examples, written to a temporary folder as they are printed: their path is known at run time only.
+  "readme-examples.test.ts",
+];
+
+/** The data files of `src/`, relative to it: the size ratchet's baseline and three test fixtures. */
+export const DATA_FILES: readonly string[] = [
+  "extractor/jpeg-reference/libjpeg-turbo.fixture.json",
+  "file-size-baseline.json",
+  "tables/detect/boxes-in-voids.fixture.json",
+  "tables/render/cell-text.superscript.fixture.json",
+];
+
+/** Imports of a development tool past a module's entry, as « tool -> target », each for a stated reason. */
+export const TOOL_EXCEPTIONS: readonly string[] = [
+  // The teacher of the figure labels runs the product's rule on its own inputs, before the page assembles them.
+  "tools/marker-truth.ts -> figures/figure-labels.ts",
+  "tools/marker-truth.ts -> figures/vector-figures.ts",
+];
+
+/** Every file under a folder, relative to it, with `/` between folders. */
+export function everyFile(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(directory, join(entry.parentPath, entry.name)).replaceAll("\\", "/"));
+}
+
+/** The loads of a computed path in the given sources, but for `allowed`. */
+export function looseLoadViolations(
+  files: readonly string[],
+  read?: SourceReader,
+  allowed: readonly string[] = LOOSE_LOADS_ALLOWED,
+): string[] {
+  const parse = parsedReader(files, read);
+  return files
+    .filter((path) => !allowed.includes(relative(SOURCE_ROOT, path).replaceAll("\\", "/")))
+    .flatMap((path) =>
+      parse(path).looseLoads.map((load) => `${fromRepository(path)}, ${load}: a load is a plain string`),
+    );
+}
+
+/** The files that are neither a TypeScript source nor a listed data file. */
+export function foreignFiles(files: readonly string[], data: readonly string[] = DATA_FILES): string[] {
+  return files.filter((file) => (!file.endsWith(".ts") || file.endsWith(".d.ts")) && !data.includes(file));
+}
+
+/** The imports of a test file or test support by a production file. */
+export function testImportViolations(files: readonly string[], read?: SourceReader): string[] {
+  const parse = parsedReader(files, read);
+  return files
+    .filter((path) => !isTest(path))
+    .flatMap((path) =>
+      parse(path)
+        .imports.filter((found) => found.target !== undefined && isTest(found.target))
+        .map((found) => `${fromRepository(path)}: a production file imports the test file ${found.target!}`),
+    );
+}
+
+/** The imports of a development tool that reach a module past its entry, but for `exceptions`. */
+export function toolViolations(
+  boundaries: readonly ModuleBoundary[],
+  files: readonly string[],
+  read?: SourceReader,
+  exceptions: readonly string[] = TOOL_EXCEPTIONS,
+): string[] {
+  const parse = parsedReader(files, read);
+  return files.flatMap((path) =>
+    parse(path)
+      .imports.map((found) => found.target)
+      .filter((target): target is string => target !== undefined)
+      .filter((target) =>
+        boundaries.some(({ folder }) => target.startsWith(`${folder}/`) && target !== `${folder}/index.ts`),
+      )
+      .map((target) => `${fromRepository(path)} -> ${target}`)
+      .filter((edge) => !exceptions.includes(edge))
+      .map((edge) => `${edge}: a tool reaches a module through its entry`),
+  );
+}

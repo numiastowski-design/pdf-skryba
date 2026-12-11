@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { createExtractionCost } from "../src/extractor/extraction-cost";
 import { openPdfSource, readPageSignals } from "../src/extractor/pdf-open";
 import type { PdfTextRun } from "../src/extractor/pdf-source";
-import { tableBoxesOf } from "../src/figures/pdf-vector-figures";
+import { tableBoxesOf } from "../src/figures";
 import { figureLabels } from "../src/figures/figure-labels";
 import { findVectorFigures, type FigureRun } from "../src/figures/vector-figures";
 

@@ -1,43 +1,178 @@
 /** Every module of the reader keeps its boundary, and the doors between modules only go down (owner's order of
  *  10/12/2026: a ratchet that keeps the modules fully sealed at all times).
  *   - each module: its files reach only the module, its closed list and no outside rule; outside reaches it by its entry;
- *   - the RATCHET: each module's doors (closed-list files, test exceptions, shared protocol constants and rules handed to the first-party entry) are exactly its count in `MODULE_DOORS`.
- *     One more is refused: a new door is a decision written here, never a fix. One fewer asks to lower the count. A new
- *     module enters with its own count. */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+ *   - the RATCHET: each module's doors (closed-list files, type-only doors, test exceptions, shared protocol constants
+ *     and rules handed to the first-party entry) are exactly its list in `MODULE_DOORS`. One more is refused: a new
+ *     door is a decision written here, never a fix. One fewer asks to take it out. A new module enters with its list.
+ *  The reach through files of no module is held by `./module-closure.test.ts`, the sources' hygiene by
+ *  `./source-hygiene.test.ts`. */
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import {
   boundaryViolations,
-  fromSource,
+  doorsOf,
   MODULE_BOUNDARIES,
-  SOURCE_ROOT,
-  sourceFiles,
+  type ModuleBoundary,
   staleDoors,
 } from "./module-boundaries.test.support";
+import { fromSource, parsedReader, SOURCE_ROOT, sourceFiles } from "./source-parse.test.support";
 
-/** A relative path a test mocks, in single or double quotes, bare or in `import(...)` (review of 11/12/2026). */
-const MOCKED_PATH = /vi\.(?:do)?[mM]ock\(\s*(?:import\(\s*)?["'](\.[^"']*)["']/g;
-
-/** The doors of each module. Each count only goes down. */
-const MODULE_DOORS: Readonly<Record<string, number>> = {
-  tables: 26,
-  superscript: 1,
-  columns: 6,
-  paragraphs: 11,
-  lists: 4,
-  headings: 4,
-  furniture: 1,
-  reading: 7,
-  images: 7,
-  figures: 5,
-  "cut-words": 1,
-  links: 7,
-  "page-plan": 16,
-  rows: 7,
-  lines: 10,
+/** The doors of each module, each named by its kind (`doorsOf`), sorted. The list only loses entries: a new door is a
+ *  decision written here, never a fix (audit of 11/12/2026: a count let one door be swapped for another unseen). */
+const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
+  tables: [
+    "constant-in:MAX_PAGE_SHAPE_POINTS",
+    "constant-in:MAX_VISIBLE_MARKS",
+    "constant-in:NOT_PAINTED_MODES",
+    "file:cut-words/index.ts",
+    "file:extractor/extraction-cost.ts",
+    "file:extractor/glyph-positions.ts",
+    "file:extractor/glyph-runs.ts",
+    "file:extractor/pdf-form-window.ts",
+    "file:extractor/pdf-image-window.ts",
+    "file:extractor/pdf-model.ts",
+    "file:extractor/pdf-ops.ts",
+    "file:extractor/pdf-source.ts",
+    "file:extractor/pdf-visible-marks.ts",
+    "file:extractor/text-writing-direction.ts",
+    "file:images/index.ts",
+    "file:layout/baseline-lines.ts",
+    "file:layout/dominant-size.ts",
+    "file:layout/first-word-width.ts",
+    "file:layout/hidden-repaints.ts",
+    "file:layout/text-size.ts",
+    "file:lib/extent.ts",
+    "file:lib/sorted-window.ts",
+    "file:links/index.ts",
+    "file:lists/index.ts",
+    "file:superscript/index.ts",
+    "test:regex-linear-time.test.ts",
+    "type-only:extractor/extraction-cost.ts",
+  ],
+  superscript: ["file:layout/line-moves.ts"],
+  columns: [
+    "file:extractor/pdf-source.ts",
+    "file:layout/mode.ts",
+    "file:layout/text-size.ts",
+    "file:lib/extent.ts",
+    "file:reading/index.ts",
+    "file:tables/index.ts",
+    "type-only:reading/index.ts",
+    "type-only:tables/index.ts",
+  ],
+  paragraphs: [
+    "constant-in:CUT_MARK",
+    "file:cut-words/index.ts",
+    "file:extractor/glyph-positions.ts",
+    "file:extractor/pdf-model.ts",
+    "file:extractor/pdf-side-blocks.ts",
+    "file:headings/index.ts",
+    "file:layout/first-word-width.ts",
+    "file:layout/mode.ts",
+    "file:lib/extent.ts",
+    "file:lines/index.ts",
+    "file:lists/index.ts",
+  ],
+  lists: [
+    "file:extractor/pdf-model.ts",
+    "file:extractor/pdf-visible-marks.ts",
+    "file:layout/line-moves.ts",
+    "file:lib/extent.ts",
+  ],
+  headings: [
+    "file:extractor/pdf-model.ts",
+    "file:extractor/pdf-source.ts",
+    "file:layout/mode.ts",
+    "published:DEFAULT_HEADING_SIZE_RATIO",
+  ],
+  furniture: ["file:layout/grid-band.ts"],
+  reading: [
+    "file:columns/index.ts",
+    "file:extractor/pdf-model.ts",
+    "file:extractor/pdf-source.ts",
+    "file:extractor/pdf-word-pieces.ts",
+    "file:layout/mode.ts",
+    "file:lib/extent.ts",
+    "file:lines/index.ts",
+  ],
+  lines: [
+    "constant-out:MAX_DROP_CAP_CANDIDATES",
+    "constant-out:MIN_DROP_CAP_RATIO",
+    "file:extractor/pdf-model.ts",
+    "file:extractor/pdf-source.ts",
+    "file:extractor/text-writing-direction.ts",
+    "file:layout/baseline-lines.ts",
+    "file:layout/dominant-size.ts",
+    "file:lib/extent.ts",
+    "file:lists/index.ts",
+    "file:superscript/index.ts",
+    "type-only:extractor/pdf-model.ts",
+    "type-only:extractor/pdf-source.ts",
+  ],
+  rows: [
+    "file:columns/index.ts",
+    "file:extractor/pdf-source.ts",
+    "file:extractor/pdf-visible-marks.ts",
+    "file:images/index.ts",
+    "file:lib/extent.ts",
+    "file:reading/index.ts",
+    "file:tables/index.ts",
+    "type-only:extractor/pdf-source.ts",
+    "type-only:extractor/pdf-visible-marks.ts",
+  ],
+  "page-plan": [
+    "constant-in:DEFAULT_FRAMED_BLOCKS",
+    "constant-in:MAX_DROP_CAP_CANDIDATES",
+    "constant-in:MIN_DROP_CAP_RATIO",
+    "constant-out:DEFAULT_BAND_LAYOUT",
+    "file:columns/index.ts",
+    "file:extractor/pdf-aside-figures.ts",
+    "file:extractor/pdf-captions.ts",
+    "file:extractor/pdf-framed-blocks.ts",
+    "file:extractor/pdf-model.ts",
+    "file:extractor/pdf-source.ts",
+    "file:images/index.ts",
+    "file:lib/extent.ts",
+    "file:lines/index.ts",
+    "file:paragraphs/index.ts",
+    "file:reading/index.ts",
+    "file:rows/index.ts",
+  ],
+  links: [
+    "constant-in:CENTRE_WINDOW",
+    "constant-in:PUBLISHED_LINK_SCHEME_PATTERN",
+    "file:extractor/glyph-positions.ts",
+    "file:extractor/glyph-window.ts",
+    "file:extractor/pdf-model.ts",
+    "file:extractor/pdf-source.ts",
+    "file:lib/link-schemes.ts",
+    "type-only:extractor/glyph-positions.ts",
+    "type-only:extractor/pdf-model.ts",
+    "type-only:extractor/pdf-source.ts",
+  ],
+  "cut-words": ["constant-out:CUT_MARK"],
+  figures: [
+    "file:extractor/pdf-source.ts",
+    "file:extractor/pdf-visible-marks.ts",
+    "file:layout/geometry.ts",
+    "file:lib/extent.ts",
+    "file:lib/sorted-window.ts",
+    "type-only:extractor/pdf-source.ts",
+    "type-only:extractor/pdf-visible-marks.ts",
+    "type-only:layout/geometry.ts",
+  ],
+  images: [
+    "file:columns/index.ts",
+    "file:extractor/pdf-model.ts",
+    "file:extractor/pdf-source.ts",
+    "file:layout/baseline-lines.ts",
+    "file:layout/grid-band.ts",
+    "file:lib/extent.ts",
+    "file:reading/index.ts",
+  ],
 };
 
 describe("the boundaries of the reader's modules", () => {
@@ -63,20 +198,18 @@ describe("the boundaries of the reader's modules", () => {
   });
 
   for (const boundary of MODULE_BOUNDARIES) {
-    it(`🔴 ${boundary.folder}: the ratchet, its doors only go down`, () => {
-      const doors =
-        boundary.sharedLowLevel.length +
-        boundary.testExceptions.length +
-        (boundary.sharedConstants ?? []).length +
-        (boundary.givenConstants ?? []).length +
-        (boundary.publishedRules ?? []).length;
+    it(`🔴 ${boundary.folder}: the ratchet, its doors are exactly the ones written in MODULE_DOORS`, () => {
       const allowed = MODULE_DOORS[boundary.folder];
-      expect(allowed, `${boundary.folder} has no count in MODULE_DOORS`).toBeDefined();
-      expect(doors, doors > (allowed ?? 0) ? "a new door is a decision: write it here" : "lower its count").toBe(
-        allowed,
-      );
+      expect(allowed, `${boundary.folder} has no list in MODULE_DOORS`).toBeDefined();
+      expect(
+        doorsOf(boundary),
+        "a new door is a decision: write it in MODULE_DOORS; a door gone leaves it too",
+      ).toEqual(allowed);
     });
   }
+  it("MODULE_DOORS lists the modules and nothing else", () => {
+    expect(Object.keys(MODULE_DOORS).sort()).toEqual(MODULE_BOUNDARIES.map((boundary) => boundary.folder).sort());
+  });
   // Review of 11/12/2026: a namespace import, `export *` or a dynamic import of an entry records no names, so the rule
   // check never ran: `H.DEFAULT_HEADING_SIZE_RATIO` reached any file. An entry is taken by name, or for types only.
   it("🔴 outside a module, its entry is taken by name: a namespace, `export *` or dynamic import is refused", () => {
@@ -100,19 +233,56 @@ describe("the boundaries of the reader's modules", () => {
     expect(boundaryViolations(plan, [inside], () => `import type * as L from "../lines";`)).toEqual([]);
     expect(boundaryViolations(links, [outside], () => `import { CENTRE_WINDOW } from "../links";`)).toHaveLength(1);
   });
+  // Audit of 11/12/2026: a count let one door be swapped for another unseen; the ratchet now names each door.
+  it("🔴 the ratchet names each door by its kind: swapping one door for another changes the list", () => {
+    const boundary: ModuleBoundary = {
+      folder: "probe",
+      sharedLowLevel: ["b.ts", "a.ts"],
+      typeOnlyDoors: ["a.ts"],
+      packages: ["package"],
+      testExceptions: ["t.test.ts"],
+      sharedConstants: ["K"],
+      givenConstants: ["K"],
+      publishedRules: ["R"],
+    };
+    expect(doorsOf(boundary)).toEqual([
+      "constant-in:K",
+      "constant-out:K",
+      "file:a.ts",
+      "file:b.ts",
+      "published:R",
+      "test:t.test.ts",
+      "type-only:a.ts",
+    ]);
+    expect(doorsOf({ ...boundary, sharedLowLevel: ["c.ts", "a.ts"] })).not.toEqual(doorsOf(boundary));
+  });
+  // Audit of 11/12/2026: a test's `vi.mock` of a module's inner file reached past the entry, counted by no guard.
+  it("🔴 a test's vi.mock, vi.doMock or vi.importActual of a module file is an import of it", () => {
+    const headings = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "headings")!;
+    const probe = join(SOURCE_ROOT, "extractor", "probe.test.ts");
+    const verdict = (source: string, boundary = headings): string[] =>
+      boundaryViolations(boundary, [probe], () => source);
+    expect(verdict(`vi.mock("../headings/heading-sizes");`)).toEqual([
+      "extractor/probe.test.ts: reaches headings/heading-sizes.ts past the entry headings/index.ts",
+    ]);
+    expect(verdict(`vi.doMock("../headings/heading-sizes", () => ({}));`)).toHaveLength(1);
+    expect(verdict(`const real = await vi.importActual("../headings/heading-sizes");`)).toHaveLength(1);
+    expect(verdict(`vi.mock("../headings");`)).toEqual([]);
+    expect(
+      verdict(`vi.mock("../headings/heading-sizes");`, { ...headings, testExceptions: ["extractor/probe.test.ts"] }),
+    ).toEqual([]);
+  });
   // A move leaves a mock aimed at the old path: it then mocks nothing, silently (10/12/2026, the lists move: a mock of
-  // `../layout/list` survived, caught only because the test called `mockClear`).
+  // `../layout/list` survived, caught only because the test called `mockClear`). A mock is an import since the audit of
+  // 11/12/2026, so every relative import of a test, mock or not, must reach a file.
   it("🔴 every vi.mock of a relative path reaches a file", () => {
+    const parse = parsedReader([]);
     const stale = sourceFiles(SOURCE_ROOT)
       .filter((path) => path.endsWith(".test.ts"))
       .flatMap((path) =>
-        [...readFileSync(path, "utf8").matchAll(MOCKED_PATH)]
-          .map((match) => match[1]!)
-          .filter((specifier) => {
-            const base = resolve(dirname(path), specifier);
-            return ![`${base}.ts`, join(base, "index.ts")].some((candidate) => existsSync(candidate));
-          })
-          .map((specifier) => `${fromSource(path)}: ${specifier}`),
+        parse(path)
+          .imports.filter(({ target }) => target !== undefined && !existsSync(join(SOURCE_ROOT, target)))
+          .map(({ specifier }) => `${fromSource(path)}: ${specifier}`),
       );
     expect(stale).toEqual([]);
   });

@@ -5,13 +5,20 @@
  *       function or type of the module's closed list; and it imports no RULE (a SCREAMING_CASE name) from outside;
  *   (b) a production file outside the module reaches it only through its entry, `<module>/index.ts`, and takes no RULE
  *       from it: a module's thresholds are its own, never handed out;
- *   (c) a test outside the module does the same, but for the module's named exceptions.
+ *   (c) a test outside the module does the same, but for the module's named exceptions; a `vi.mock`, `vi.doMock` or
+ *       `vi.importActual` of a path is an import of it (audit of 11/12/2026).
  *  The modules and their doors are listed here, `MODULE_BOUNDARIES`; `./module-boundaries.test.ts` holds them, and its
- *  ratchet (`MODULE_DOORS`) lets the doors only go down. */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
-
-import ts from "typescript";
+ *  ratchet (`MODULE_DOORS`, each door named by `doorsOf`) lets the doors only go down. */
+import {
+  byCodePoint,
+  fromSource,
+  isTest,
+  parsedReader,
+  RULE_NAME,
+  SOURCE_ROOT,
+  sourceFiles,
+  type SourceReader,
+} from "./source-parse.test.support";
 
 /** One module: its folder under `src/`, and what it may reach outside itself. */
 export interface ModuleBoundary {
@@ -40,117 +47,18 @@ export interface ModuleBoundary {
 /** The one file a module may hand a rule to (`ModuleBoundary.publishedRules`). */
 const FIRST_PARTY_ENTRY = "lib/pdf-first-party-reader.ts";
 
-/** A rule: a named constant, written in SCREAMING_CASE. */
-const RULE_NAME = /^[A-Z][A-Z0-9_]*$/;
-
-export const SOURCE_ROOT = import.meta.dirname;
-
-interface Import {
-  /** The specifier as written. */
-  specifier: string;
-  /** The file it reaches, relative to `src/`, for a relative specifier; undefined for a package. */
-  target: string | undefined;
-  /** The names it brings in. */
-  names: string[];
-  /** Whether the whole declaration is `import type` / `export type`: erased, it loads nothing at run time. */
-  typeOnly: boolean;
-}
-
-const isTest = (name: string): boolean => /\.(test|test\.support)\.ts$/.test(name);
-
-export function sourceFiles(directory: string): string[] {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) return sourceFiles(path);
-    return entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts") ? [path] : [];
-  });
-}
-
-export const fromSource = (path: string): string => relative(SOURCE_ROOT, path).replaceAll("\\", "/");
-
-/** The file a relative specifier reaches: the specifier plus « .ts », or its folder's index, or the specifier itself. */
-function targetOf(file: string, specifier: string): string {
-  const base = resolve(dirname(file), specifier);
-  const found = [`${base}.ts`, join(base, "index.ts"), base].find(
-    (candidate) => existsSync(candidate) && statSync(candidate).isFile(),
-  );
-  return fromSource(found ?? base);
-}
-
-/** The imports and re-exports of a source. */
-function importsOf(path: string, source: string): Import[] {
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
-  const found: Import[] = [];
-  const add = (literal: ts.Expression | undefined, names: string[], typeOnly = false): void => {
-    if (literal === undefined || !ts.isStringLiteral(literal)) return;
-    const specifier = literal.text;
-    found.push({
-      specifier,
-      target: specifier.startsWith(".") ? targetOf(path, specifier) : undefined,
-      names,
-      typeOnly,
-    });
-  };
-  const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node)) {
-      const clause = node.importClause;
-      const names: string[] = [];
-      if (clause?.name !== undefined) names.push(clause.name.text);
-      const bindings = clause?.namedBindings;
-      if (bindings !== undefined && ts.isNamedImports(bindings))
-        for (const element of bindings.elements) names.push((element.propertyName ?? element.name).text);
-      if (bindings !== undefined && ts.isNamespaceImport(bindings)) names.push("*");
-      const allTypes =
-        clause !== undefined &&
-        (clause.phaseModifier === ts.SyntaxKind.TypeKeyword ||
-          (clause.name === undefined &&
-            bindings !== undefined &&
-            ts.isNamedImports(bindings) &&
-            bindings.elements.length > 0 &&
-            bindings.elements.every((element) => element.isTypeOnly)));
-      add(node.moduleSpecifier, names, allTypes);
-    } else if (ts.isExportDeclaration(node)) {
-      const names =
-        node.exportClause !== undefined && ts.isNamedExports(node.exportClause)
-          ? node.exportClause.elements.map((element) => (element.propertyName ?? element.name).text)
-          : ["*"];
-      add(node.moduleSpecifier, names, node.isTypeOnly);
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-      add(node.arguments[0], ["*"]);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
-  return found;
-}
-
-/** Each file's imports, parsed once for all the modules (review of 11/12/2026: nine parses of ~490 files, about 25 s,
- *  run beside the suite's timing tests). */
-const parsed = new Map<string, Import[]>();
-const importsOnDisk = (path: string): Import[] => {
-  const known = parsed.get(path);
-  if (known !== undefined) return known;
-  const found = importsOf(path, readFileSync(path, "utf8").replaceAll("\r\n", "\n"));
-  parsed.set(path, found);
-  return found;
-};
-
 /** What breaks a module's boundary in the given files: one line per offending import. `read`: a file's text, for the
  *  guard's own tests; by default the file on disk. */
-export function boundaryViolations(
-  boundary: ModuleBoundary,
-  files: readonly string[],
-  read?: (path: string) => string,
-): string[] {
+export function boundaryViolations(boundary: ModuleBoundary, files: readonly string[], read?: SourceReader): string[] {
   const prefix = `${boundary.folder}/`;
   const entry = `${prefix}index.ts`;
   const inModule = (fileFromSource: string): boolean => fileFromSource.startsWith(prefix);
   const violations: string[] = [];
+  const parse = parsedReader(files, read);
   for (const path of files) {
     const file = fromSource(path);
     const test = isTest(path);
-    const imports = read === undefined ? importsOnDisk(path) : importsOf(path, read(path));
-    for (const { specifier, target, names, typeOnly } of imports) {
+    for (const { specifier, target, names, typeOnly } of parse(path).imports) {
       if (inModule(file)) {
         if (test) continue;
         if (target === undefined) {
@@ -200,6 +108,20 @@ export function boundaryViolations(
 export function staleDoors(boundary: ModuleBoundary): string[] {
   const all = new Set(sourceFiles(SOURCE_ROOT).map(fromSource));
   return [...boundary.sharedLowLevel, ...boundary.testExceptions].filter((file) => !all.has(file));
+}
+
+/** Every door of a module, each named by its kind, sorted: the ratchet compares this list whole, so swapping one door
+ *  for another fails as surely as adding one. */
+export function doorsOf(boundary: ModuleBoundary): string[] {
+  const kinds: [string, readonly string[] | undefined][] = [
+    ["file", boundary.sharedLowLevel],
+    ["type-only", boundary.typeOnlyDoors],
+    ["test", boundary.testExceptions],
+    ["constant-in", boundary.sharedConstants],
+    ["constant-out", boundary.givenConstants],
+    ["published", boundary.publishedRules],
+  ];
+  return kinds.flatMap(([kind, doors]) => (doors ?? []).map((door) => `${kind}:${door}`)).sort(byCodePoint);
 }
 
 /** The shared low-level files a module file may import, relative to `src/`. A new entry is a decision, not a fix. */

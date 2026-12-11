@@ -1,0 +1,222 @@
+/** The run-time reach of each module through the files that belong to no module (audit of 11/12/2026: the per-file
+ *  boundary of `./module-boundaries.test.support.ts` sees one import at a time, so a module could reach another one, or
+ *  share a threshold with it, through a shared file in between, unseen). Two rules:
+ *   (1) every other module a module reaches at run time through files of no module is named in its closed list, and
+ *       not as a type-only door;
+ *   (2) a file of no module that declares its own decisions (SCREAMING_CASE numbers or regular expressions) is reached
+ *       at run time by one module at most, but for the reasoned list `SHARED_DECISION_FILES`.
+ *  The walk stops at the DECODER STAGE: the reading of the PDF's bytes, glyphs and operators, which every module that
+ *  reads a page shares by design. Its caps bound the work on hostile input; they decide no layout. */
+import { join } from "node:path";
+
+import type { ModuleBoundary } from "./module-boundaries.test.support";
+import {
+  byCodePoint,
+  fromSource,
+  isTest,
+  parsedReader,
+  type ParsedSource,
+  SOURCE_ROOT,
+  type SourceReader,
+} from "./source-parse.test.support";
+
+/** The decoder's entry: the page source the modules read. */
+export const DECODER_ENTRY = "extractor/pdf-source.ts";
+
+/** The rule-less shared files the decoder imports and the modules import directly too: the walk follows them, they are
+ *  not the decoder. */
+export const BESIDE_DECODER: readonly string[] = [
+  "layout/geometry.ts",
+  "layout/mode.ts",
+  "layout/text-size.ts",
+  "lib/extent.ts",
+];
+
+/** The decoder stage, relative to `src/` (an entry ending in « / » is a whole folder). It is exactly the run-time
+ *  closure of `DECODER_ENTRY` without `BESIDE_DECODER`, as measured on 11/12/2026 (64 files) and held by
+ *  `decoderStageDrift`: object and stream parsing (`pdf-objects/`, `codecs/`, decryption), fonts and their maps
+ *  (`pdf-fonts/`, the font bridge), the content operators and graphics state (`pdf-ops*`, forms, paths, colour), the
+ *  glyphs and their runs (`glyph-*`, hidden and circular text, the writing direction, the word gap that splits a run),
+ *  the images' pixels, and the document's own declarations (outline, structure, links, layers). A file enters by
+ *  being imported by the decoder; a decision of layout is never one of them. */
+export const DECODER_STAGE: readonly string[] = [
+  "extractor/codecs/",
+  "extractor/pdf-fonts/",
+  "extractor/pdf-objects/",
+  "extractor/clamped-byte.ts",
+  "extractor/document-cache.ts",
+  "extractor/extraction-cost.ts",
+  "extractor/font-weight.ts",
+  "extractor/glyph-accents.ts",
+  "extractor/glyph-double-draw.ts",
+  "extractor/glyph-positions.ts",
+  "extractor/glyph-runs.ts",
+  "extractor/pdf-ccitt-images.ts",
+  "extractor/pdf-circular-text.ts",
+  "extractor/pdf-colour-ours.ts",
+  "extractor/pdf-decrypt.ts",
+  "extractor/pdf-document-info.ts",
+  "extractor/pdf-flate-images.ts",
+  "extractor/pdf-font-bridge.ts",
+  "extractor/pdf-font-objects.ts",
+  "extractor/pdf-form-program.ts",
+  "extractor/pdf-form-window.ts",
+  "extractor/pdf-glyph-source.ts",
+  "extractor/pdf-hidden-text.ts",
+  "extractor/pdf-image-pixels.ts",
+  "extractor/pdf-image-refusal.ts",
+  "extractor/pdf-images.ts",
+  "extractor/pdf-jpeg-images.ts",
+  "extractor/pdf-layers.ts",
+  "extractor/pdf-links-ours.ts",
+  "extractor/pdf-ops-ours.ts",
+  "extractor/pdf-ops.ts",
+  "extractor/pdf-outline.ts",
+  "extractor/pdf-page-content.ts",
+  "extractor/pdf-paths-ours.ts",
+  "extractor/pdf-reference-ours.ts",
+  "extractor/pdf-smask.ts",
+  "extractor/pdf-source.ts",
+  "extractor/pdf-stencil-images.ts",
+  "extractor/pdf-structure.ts",
+  "extractor/pdf-symbol-page.ts",
+  "extractor/pdf-symbol-verdict.ts",
+  "extractor/pdf-text-string.ts",
+  "extractor/pdf-visible-marks.ts",
+  "extractor/readable-text.ts",
+  "extractor/text-writing-direction.ts",
+  "layout/word-gap.ts",
+];
+
+/** Files of no module, outside the decoder, that hold decisions and are reached by two modules or more, each for a
+ *  stated reason. Empty on 11/12/2026: every such file then was the decoder's. A new entry is a decision, not a fix. */
+export const SHARED_DECISION_FILES: readonly string[] = [];
+
+export const isDecoder = (file: string): boolean =>
+  DECODER_STAGE.some((entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry));
+
+const moduleOf = (boundaries: readonly ModuleBoundary[], file: string): string | undefined =>
+  boundaries.find((boundary) => file.startsWith(`${boundary.folder}/`))?.folder;
+
+type Parse = (path: string) => ParsedSource;
+
+/** The source files a file loads at run time, relative to `src/`. */
+const runTimeTargets = (parse: Parse, file: string): string[] =>
+  parse(join(SOURCE_ROOT, file))
+    .imports.filter((found) => !found.typeOnly && found.target !== undefined && found.target.endsWith(".ts"))
+    .map((found) => found.target!)
+    .filter((target) => !target.startsWith("../"));
+
+interface Reach {
+  /** Each other module reached through a file of no module, with the chain that reached it. */
+  readonly modules: Map<string, string>;
+  /** The files of no module and outside the decoder reached at run time. */
+  readonly outside: Set<string>;
+}
+
+/** What a module's production files reach at run time: the walk crosses the module and the files of no module; it
+ *  stops at another module and at the decoder stage. */
+function reachOf(
+  folder: string,
+  boundaries: readonly ModuleBoundary[],
+  starts: readonly string[],
+  parse: Parse,
+): Reach {
+  const reach: Reach = { modules: new Map(), outside: new Set() };
+  const seen = new Set(starts);
+  const queue: [string, string][] = starts.map((file) => [file, file]);
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    const [file, chain] = next;
+    const fromOutside = moduleOf(boundaries, file) !== folder;
+    for (const target of runTimeTargets(parse, file)) {
+      const owner = moduleOf(boundaries, target);
+      if (owner !== undefined && owner !== folder) {
+        if (fromOutside && !reach.modules.has(owner)) reach.modules.set(owner, `${chain} -> ${target}`);
+        continue;
+      }
+      if (seen.has(target) || isDecoder(target)) continue;
+      seen.add(target);
+      if (owner === undefined) reach.outside.add(target);
+      queue.push([target, owner === undefined ? `${chain} -> ${target}` : target]);
+    }
+  }
+  return reach;
+}
+
+const productionOf = (files: readonly string[]): string[] => files.map(fromSource).filter((file) => !isTest(file));
+
+const reachOfEach = (
+  boundaries: readonly ModuleBoundary[],
+  files: readonly string[],
+  parse: Parse,
+): Map<string, Reach> =>
+  new Map(
+    boundaries.map((boundary) => {
+      const starts = productionOf(files).filter((file) => moduleOf(boundaries, file) === boundary.folder);
+      return [boundary.folder, reachOf(boundary.folder, boundaries, starts, parse)];
+    }),
+  );
+
+/** Rule (1): the modules each module reaches through files of no module and does not name, and the decoder files that
+ *  import a module at run time (the walk does not follow the decoder, so the decoder must reach no module). */
+export function closureViolations(
+  boundaries: readonly ModuleBoundary[],
+  files: readonly string[],
+  read?: SourceReader,
+): string[] {
+  const parse = parsedReader(files, read);
+  const violations: string[] = [];
+  for (const [folder, reach] of reachOfEach(boundaries, files, parse)) {
+    const boundary = boundaries.find((candidate) => candidate.folder === folder)!;
+    for (const [other, chain] of reach.modules) {
+      const entry = `${other}/index.ts`;
+      if (!boundary.sharedLowLevel.includes(entry) || (boundary.typeOnlyDoors ?? []).includes(entry))
+        violations.push(`${folder}: reaches ${entry} at run time through ${chain}; name it in its closed list`);
+    }
+  }
+  for (const file of productionOf(files).filter(isDecoder))
+    for (const target of runTimeTargets(parse, file).filter((found) => moduleOf(boundaries, found) !== undefined))
+      violations.push(`${file}: the decoder stage imports ${target} at run time; it reads no module`);
+  return violations;
+}
+
+/** Rule (2): the files of no module, outside the decoder, that declare decisions and are reached at run time by two
+ *  modules or more, but for `allowed`. */
+export function sharedDecisionViolations(
+  boundaries: readonly ModuleBoundary[],
+  files: readonly string[],
+  read?: SourceReader,
+  allowed: readonly string[] = SHARED_DECISION_FILES,
+): string[] {
+  const parse = parsedReader(files, read);
+  const reachedBy = new Map<string, string[]>();
+  for (const [folder, reach] of reachOfEach(boundaries, files, parse))
+    for (const file of reach.outside) reachedBy.set(file, [...(reachedBy.get(file) ?? []), folder]);
+  return [...reachedBy]
+    .filter(([file, by]) => by.length >= 2 && !allowed.includes(file))
+    .map(([file, by]) => ({ file, by, rules: parse(join(SOURCE_ROOT, file)).rules }))
+    .filter(({ rules }) => rules.length > 0)
+    .map(
+      ({ file, by, rules }) =>
+        `${file}: holds ${rules.join(", ")} and is reached by ${[...by].sort(byCodePoint).join(", ")}`,
+    )
+    .sort(byCodePoint);
+}
+
+/** The gap between `DECODER_STAGE` and the run-time closure of `DECODER_ENTRY` without `BESIDE_DECODER`. */
+export function decoderStageDrift(files: readonly string[]): string[] {
+  const parse = parsedReader(files);
+  const closure = new Set([DECODER_ENTRY]);
+  const queue = [DECODER_ENTRY];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop())
+    for (const target of runTimeTargets(parse, file))
+      if (!closure.has(target) && !BESIDE_DECODER.includes(target)) {
+        closure.add(target);
+        queue.push(target);
+      }
+  const listed = new Set(productionOf(files).filter(isDecoder));
+  return [
+    ...[...closure].filter((file) => !listed.has(file)).map((file) => `${file}: reached by the decoder, not listed`),
+    ...[...listed].filter((file) => !closure.has(file)).map((file) => `${file}: listed, not reached by the decoder`),
+  ].sort(byCodePoint);
+}

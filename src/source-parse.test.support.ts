@@ -1,0 +1,182 @@
+/** What a source of the package imports and declares, read with the TypeScript parser: the one reading shared by the
+ *  guards of `./module-boundaries.test.ts`, `./module-closure.test.ts` and `./source-hygiene.test.ts`. A guard's own
+ *  tests hand in-memory files through a `SourceReader`; every other file is read from disk, parsed once. */
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+
+import ts from "typescript";
+
+export const SOURCE_ROOT = import.meta.dirname;
+
+/** A rule: a named constant, written in SCREAMING_CASE. */
+export const RULE_NAME = /^[A-Z][A-Z0-9_]*$/;
+
+export interface Import {
+  /** The specifier as written. */
+  specifier: string;
+  /** The file it reaches, relative to `src/`, for a relative specifier; undefined for a package. */
+  target: string | undefined;
+  /** The names it brings in. */
+  names: string[];
+  /** Whether the whole declaration is `import type` / `export type`: erased, it loads nothing at run time. */
+  typeOnly: boolean;
+}
+
+export interface ParsedSource {
+  readonly imports: readonly Import[];
+  /** The loads no guard can follow: an `import(...)` of anything but a plain string, and every `require(...)`. */
+  readonly looseLoads: readonly string[];
+  /** The top-level SCREAMING_CASE constants holding a number or a regular expression: the file's own decisions. */
+  readonly rules: readonly string[];
+}
+
+/** A file's text, for a guard's own tests. */
+export type SourceReader = (path: string) => string;
+
+/** Sorts strings by code point, the same on every machine (a locale's order is not). */
+export const byCodePoint = (left: string, right: string): number => Number(left > right) - Number(left < right);
+
+export const isTest = (name: string): boolean => /\.(test|test\.support)\.ts$/.test(name);
+
+export function sourceFiles(directory: string): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts") ? [path] : [];
+  });
+}
+
+export const fromSource = (path: string): string => relative(SOURCE_ROOT, path).replaceAll("\\", "/");
+
+/** The vitest calls whose first argument is a path the test loads or replaces: each is an import of that path. */
+const MOCKING_CALLS = new Set(["importActual", "importMock", "mock", "doMock", "unmock", "doUnmock"]);
+
+const isFile = (path: string, known: ReadonlySet<string>): boolean =>
+  known.has(path) || (existsSync(path) && statSync(path).isFile());
+
+/** The file a relative specifier reaches: the specifier plus « .ts », or its folder's index, or the specifier itself. */
+function targetOf(file: string, specifier: string, known: ReadonlySet<string>): string {
+  const base = resolve(dirname(file), specifier);
+  const found = [`${base}.ts`, join(base, "index.ts"), base].find((candidate) => isFile(candidate, known));
+  return fromSource(found ?? base);
+}
+
+/** The names an import declaration brings in, and whether it is erased (`import type`, or every name typed). */
+function importedNames(node: ts.ImportDeclaration): { names: string[]; typeOnly: boolean } {
+  const clause = node.importClause;
+  const names: string[] = [];
+  if (clause?.name !== undefined) names.push(clause.name.text);
+  const bindings = clause?.namedBindings;
+  if (bindings !== undefined && ts.isNamedImports(bindings))
+    for (const element of bindings.elements) names.push((element.propertyName ?? element.name).text);
+  if (bindings !== undefined && ts.isNamespaceImport(bindings)) names.push("*");
+  const typeOnly =
+    clause !== undefined &&
+    (clause.phaseModifier === ts.SyntaxKind.TypeKeyword ||
+      (clause.name === undefined &&
+        bindings !== undefined &&
+        ts.isNamedImports(bindings) &&
+        bindings.elements.length > 0 &&
+        bindings.elements.every((element) => element.isTypeOnly)));
+  return { names, typeOnly };
+}
+
+/** `vi.mock("…")` and its kin: the vitest call's name, when the callee is one of `MOCKING_CALLS`. */
+function mockingCall(node: ts.CallExpression): boolean {
+  const callee = node.expression;
+  return (
+    ts.isPropertyAccessExpression(callee) &&
+    ts.isIdentifier(callee.expression) &&
+    callee.expression.text === "vi" &&
+    MOCKING_CALLS.has(callee.name.text)
+  );
+}
+
+/** Whether a constant's value is a decision: a number, a regular expression, or arithmetic over numbers and names. */
+function isDecisionValue(node: ts.Expression): boolean {
+  if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node))
+    return isDecisionValue(node.expression);
+  if (ts.isNumericLiteral(node) || ts.isRegularExpressionLiteral(node)) return true;
+  if (ts.isPrefixUnaryExpression(node)) return isDecisionValue(node.operand);
+  if (ts.isNewExpression(node)) return ts.isIdentifier(node.expression) && node.expression.text === "RegExp";
+  if (ts.isBinaryExpression(node))
+    return [node.left, node.right].every((side) => ts.isIdentifier(side) || isDecisionValue(side));
+  return false;
+}
+
+/** The top-level SCREAMING_CASE constants of a source that hold a decision. */
+function declaredRules(file: ts.SourceFile): string[] {
+  return file.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((statement) => [...statement.declarationList.declarations])
+    .filter(
+      (declaration) =>
+        ts.isIdentifier(declaration.name) &&
+        RULE_NAME.test(declaration.name.text) &&
+        declaration.initializer !== undefined &&
+        isDecisionValue(declaration.initializer),
+    )
+    .map((declaration) => (declaration.name as ts.Identifier).text);
+}
+
+/** The imports, re-exports, loose loads and rules of a source. */
+export function parseSource(path: string, source: string, known: ReadonlySet<string> = new Set()): ParsedSource {
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const imports: Import[] = [];
+  const looseLoads: string[] = [];
+  const lineOf = (node: ts.Node): string => String(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1);
+  const add = (literal: ts.Expression | undefined, names: string[], typeOnly = false): void => {
+    if (literal === undefined || !ts.isStringLiteral(literal)) return;
+    const specifier = literal.text;
+    const target = specifier.startsWith(".") ? targetOf(path, specifier, known) : undefined;
+    imports.push({ specifier, target, names, typeOnly });
+  };
+  const visitCall = (node: ts.CallExpression): void => {
+    const [first] = node.arguments;
+    if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      if (first !== undefined && ts.isStringLiteral(first)) add(first, ["*"]);
+      else looseLoads.push(`line ${lineOf(node)}: import(...) of a path that is not a plain string`);
+    } else if (ts.isIdentifier(node.expression) && node.expression.text === "require") {
+      looseLoads.push(`line ${lineOf(node)}: require(...)`);
+    } else if (mockingCall(node)) {
+      add(first, ["*"]);
+    }
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) {
+      const { names, typeOnly } = importedNames(node);
+      add(node.moduleSpecifier, names, typeOnly);
+    } else if (ts.isExportDeclaration(node)) {
+      const names =
+        node.exportClause !== undefined && ts.isNamedExports(node.exportClause)
+          ? node.exportClause.elements.map((element) => (element.propertyName ?? element.name).text)
+          : ["*"];
+      add(node.moduleSpecifier, names, node.isTypeOnly);
+    } else if (ts.isCallExpression(node)) {
+      visitCall(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return { imports, looseLoads, rules: declaredRules(file) };
+}
+
+const NOTHING: ParsedSource = { imports: [], looseLoads: [], rules: [] };
+
+/** Each file parsed once for all the guards (review of 11/12/2026: nine parses of ~490 files, about 25 s, run beside
+ *  the suite's timing tests). A file that does not exist reads as empty. */
+const parsed = new Map<string, ParsedSource>();
+const parsedOnDisk = (path: string): ParsedSource => {
+  const known = parsed.get(path);
+  if (known !== undefined) return known;
+  const found = existsSync(path) ? parseSource(path, readFileSync(path, "utf8").replaceAll("\r\n", "\n")) : NOTHING;
+  parsed.set(path, found);
+  return found;
+};
+
+/** A file's parse: from `read` for the given files when a guard's test hands them, from disk otherwise. */
+export function parsedReader(files: readonly string[], read?: SourceReader): (path: string) => ParsedSource {
+  if (read === undefined) return parsedOnDisk;
+  const known = new Set(files.map((file) => resolve(file)));
+  return (path) => (known.has(resolve(path)) ? parseSource(path, read(path), known) : parsedOnDisk(path));
+}
