@@ -7,7 +7,6 @@
  *  the picture's box is born (`tables/detect/picture-crop.ts`, split from here on 11/12/2026 with its `MIN_CROP_PT`:
  *  its one caller is the tables' page walk), the encoding (`pdf-page-figures.ts`). */
 
-import type { MarkBox } from "./pdf-visible-marks";
 import type { PdfImageData } from "./pdf-images";
 import { MAX_DOCUMENT_BYTES } from "./pdf-objects/bounds";
 
