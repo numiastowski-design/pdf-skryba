@@ -26,6 +26,7 @@ export const LOOSE_LOADS_ALLOWED: readonly string[] = [
 export const DATA_FILES: readonly string[] = [
   "extractor/jpeg-reference/libjpeg-turbo.fixture.json",
   "file-size-baseline.json",
+  "module-api.json",
   "tables/detect/boxes-in-voids.fixture.json",
   "tables/render/cell-text.superscript.fixture.json",
 ];
