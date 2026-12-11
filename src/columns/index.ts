@@ -6,7 +6,7 @@ export {
   hasRepeatedSecondRhythm,
   looksLikeTextColumns,
   measureVerticalRhythm,
-  proseColumnRules,
+  readProseColumns,
 } from "./column-discriminant";
 export { documentColumnCuts, type ColumnEvidence } from "./document-cuts";
 export { PAPER_SHARE } from "./rules";

@@ -11,8 +11,9 @@
  *  segments and fragments, so it stays testable without a PDF. The detection itself writes no page; the inline-image PNGs
  *  and the bounded column cut it computes are published by the stages that read its signals.
  *
- *  The prose-column verdict is NOT decided here: the column rules are the column module's own, handed in by the caller
- *  (`./prose-column-cut.ts`, wired in `extractor/pdf-open.ts`), so the table module never imports the column module. */
+ *  The prose-column verdict is NOT decided here: the columns hand in their reading of a page's lines
+ *  (`./page-signal-rules.ts#ProseColumnReading`, wired in `extractor/pdf-open.ts`), so the table module never imports
+ *  the column module and never holds its rules. */
 
 import { computeMaximum } from "../../util";
 import { type ExtractionCost } from "../../extractor/extraction-cost";
@@ -78,7 +79,6 @@ import {
   type VisibleMark,
 } from "../../extractor/pdf-visible-marks";
 import type { PageSignalRules, WalkRules } from "./page-signal-rules";
-import { proseColumnCut } from "./prose-column-cut";
 
 /** A painted image, identified by its resource name and its footprint in page coordinates. */
 interface ImageBox {
@@ -841,7 +841,7 @@ export async function detectPdfPageSignals(
   /** Keep each page's visible marks, for the page columns. Off by default: nothing in production reads them yet. */
   keepMarks = false,
 ): Promise<PdfPageSignals> {
-  const { proseColumns, inlineImageMaxHeightRatio: inlineRatio } = rules;
+  const { readProseColumns, inlineImageMaxHeightRatio: inlineRatio } = rules;
   // THE BOUNDARY IS THE ONLY READING: runs that already carry their weight and their rotation, and operators that are
   // already decoded.
   const grids: PageTableGrid[] = [];
@@ -947,12 +947,7 @@ export async function detectPdfPageSignals(
       // diagram or a banner box beside two columns of text): the gutter stage runs, and ONLY it (the alignment path stays
       // closed). Same rule as stage 3, no new threshold. WRITTEN LIMIT: a page whose region is an edge frame is accepted
       // as a one-cell table; it does not get this cut.
-      const rejectedCut = proseColumnCut(
-        proseColumns,
-        fragmentsByLine,
-        proseColumns.detectColumnGutter(fragmentsByLine),
-        () => proseColumns.hasRepeatedSecondRhythm(fragmentsByLine),
-      );
+      const rejectedCut = readProseColumns(fragmentsByLine).proseCut();
       if (rejectedCut !== undefined) columnCuts.push({ pageIndex, cut: rejectedCut });
       continue;
     }
@@ -965,14 +960,14 @@ export async function detectPdfPageSignals(
     }
 
     // STAGE 1 — is the page in bands?
-    const gutter = proseColumns.detectColumnGutter(fragmentsByLine);
+    const proseColumns = readProseColumns(fragmentsByLine);
     // STAGE 2 — a repeated second line-spacing rhythm is POSITIVE proof of a table. Its absence is not proof of columns
     // (see `hasRepeatedSecondRhythm`), hence stage 3.
-    const secondRhythm = proseColumns.hasRepeatedSecondRhythm(fragmentsByLine);
+    const secondRhythm = proseColumns.secondRhythm();
 
     // STAGE 3 — positive proof of columns. A page in bands, without a table rhythm, dense enough for a statistic to mean
     // something, and of which BOTH bands carry prose.
-    const proseCut = proseColumnCut(proseColumns, fragmentsByLine, gutter, () => secondRhythm);
+    const proseCut = proseColumns.proseCut();
     if (proseCut !== undefined) {
       columnCuts.push({ pageIndex, cut: proseCut });
       continue;

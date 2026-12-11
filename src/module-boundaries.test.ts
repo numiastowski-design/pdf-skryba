@@ -67,7 +67,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
   sentences: [],
   columns: [
     "constant-out:PAPER_SHARE",
-    "constant-out:proseColumnRules",
     "file:extractor/pdf-source.ts",
     "file:extractor/pdf-visible-marks.ts",
     "file:layout/index.ts",

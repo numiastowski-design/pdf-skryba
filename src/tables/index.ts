@@ -9,7 +9,7 @@
  *   - `ir/`: the folding of a header cut into lines, on the document blocks;
  *   - `rules.ts`: the thresholds two stages or more share; each stage keeps its own in its `rules.ts` (`rules-stages.test.ts`).
  *  NOT here: what a table competes with on a page (`extractor/pdf-page-tables.ts`, `rows/pdf-row-zones.ts`), the
- *  page columns (`columns/page-columns.ts`), whose prose-column verdict the detector is handed (`ProseColumnRules`).
+ *  page columns (`columns/page-columns.ts`), whose prose-column reading the detector is handed (`ProseColumnReading`).
  *  The boundary is held by `../module-boundaries.test.ts`. */
 
 export {
@@ -36,8 +36,7 @@ export {
   type PdfPageSignals,
 } from "./detect/pdf-table-detector";
 export type { PaintedBox } from "./detect/hidden-repaints";
-export type { PageSignalRules } from "./detect/page-signal-rules";
-export type { ProseColumnRules } from "./detect/prose-column-cut";
+export type { PageSignalRules, ProseColumnReading } from "./detect/page-signal-rules";
 export { fragmentsInRowExtent, refineGrids } from "./refine/grid-refinements";
 export { documentWordsOf } from "./render/document-words";
 export { claimingRegions } from "./render/image-claims";

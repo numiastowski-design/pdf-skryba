@@ -285,6 +285,29 @@ export function looksLikeTextColumns(fragmentsByLine: readonly Fragment[][], cut
   return true;
 }
 
-/** The three verdicts the table detector asks for, together (`tables/detect/pdf-table-detector.ts#ProseColumnRules`):
- *  handed to it by its caller, so the table module never imports these rules. */
-export const proseColumnRules = { detectColumnGutter, hasRepeatedSecondRhythm, looksLikeTextColumns } as const;
+/** A page's lines read as prose columns or not, each stage measured at most once (11/12/2026: the table detector is
+ *  handed this reading, never the rules, `tables/detect/page-signal-rules.ts#ProseColumnReading`). */
+export interface ProseColumnReading {
+  /** Stage 1: the abscissa where the page cuts into two bands, if it does. */
+  gutter(): { cut: number } | undefined;
+  /** Stage 2: a repeated second line-spacing rhythm, positive proof of a table. */
+  secondRhythm(): boolean;
+  /** Stage 3: the cut of a page read as two columns of prose — a gutter, no table rhythm, prose in both bands. The
+   *  rhythm is measured only once a gutter exists. */
+  proseCut(): number | undefined;
+}
+
+const once = <T>(measure: () => T): (() => T) => {
+  let measured: { value: T } | undefined;
+  return () => (measured ??= { value: measure() }).value;
+};
+
+export function readProseColumns(fragmentsByLine: readonly Fragment[][]): ProseColumnReading {
+  const gutter = once(() => detectColumnGutter(fragmentsByLine));
+  const secondRhythm = once(() => hasRepeatedSecondRhythm(fragmentsByLine));
+  const proseCut = once(() => {
+    const found = gutter();
+    return found && !secondRhythm() && looksLikeTextColumns(fragmentsByLine, found.cut) ? found.cut : undefined;
+  });
+  return { gutter, secondRhythm, proseCut };
+}

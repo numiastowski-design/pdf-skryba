@@ -2,12 +2,12 @@
  *  and the name given to a read that fails.
  *  NOT here: the reading of the file itself (`extractor/pdf-source.ts`,
  *  `tables/detect/pdf-table-detector.ts`), nor any decision on what was read.
- *  The one place the table detector meets the column module: it is handed the columns' prose verdict here
- *  (`proseColumnRules`), so neither module imports the other's rules. */
+ *  The one place the table detector meets the column module: it is handed the columns' prose reading here
+ *  (`readProseColumns`), so neither module imports the other's rules. */
 
 import { NO_CAP } from "doc-ir/internal";
 import { ReaderError } from "doc-ir";
-import { PAPER_SHARE, proseColumnRules } from "../columns";
+import { PAPER_SHARE, readProseColumns } from "../columns";
 import { FULL_PAGE_IMAGE_COVERAGE, INLINE_IMAGE_MAX_HEIGHT_RATIO } from "../images";
 import { detectPdfPageSignals, type PageSignalRules, type PageTableGrid, type PdfPageSignals } from "../tables";
 import type { ExtractionCost } from "./extraction-cost";
@@ -103,7 +103,7 @@ export const createGlyphReader =
 /** The other families' verdicts the table detector's page walk applies (seal review of 11/12/2026): the walk collects
  *  for every family, each threshold stays its family's. */
 export const PAGE_SIGNAL_RULES: PageSignalRules = {
-  proseColumns: proseColumnRules,
+  readProseColumns,
   paperShare: PAPER_SHARE,
   fullPageImageCoverage: FULL_PAGE_IMAGE_COVERAGE,
   inlineImageMaxHeightRatio: INLINE_IMAGE_MAX_HEIGHT_RATIO,
