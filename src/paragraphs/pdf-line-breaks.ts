@@ -5,6 +5,7 @@
 
 import type { GlyphFragment } from "../extractor/glyph-positions";
 import { measureFirstWordWidth } from "../layout/first-word-width";
+import { itemsBetween } from "../lib/sorted-window";
 import { readMarker } from "../lists";
 import type { Line } from "../extractor/pdf-model";
 import { SAME_LINE_PT } from "./rules";
@@ -12,21 +13,33 @@ import { SAME_LINE_PT } from "./rules";
 /**
  * The exact width of a line's first word: the sum of its glyph advances, up to the first space.
  * Tried then dropped: estimating it pro rata of the characters, which failed on short words.
+ *
+ * Asked once per line: the page's glyphs are sorted ONCE by ordinate and each call reads a window of them (global review
+ * of 11/12/2026: filtering and sorting every glyph per line cost 5.8 s on a 520-row page of 88 400 glyphs). The window
+ * is one point wider than the line on each side and the exact test is applied inside it, so rounding at its edges
+ * keeps no glyph out; ties of abscissa keep the page's order, as before. A glyph at no finite ordinate was never on a
+ * line and is left out of the window.
  */
-export const createFirstWordWidthReader =
-  (glyphs: readonly GlyphFragment[]) =>
+export const createFirstWordWidthReader = (glyphs: readonly GlyphFragment[]) => {
+  const byY = glyphs
+    .map((glyph, order) => ({ glyph, order }))
+    .filter(({ glyph }) => Number.isFinite(glyph.y))
+    .sort((a, b) => a.glyph.y - b.glyph.y);
+  const yOf = (entry: { glyph: GlyphFragment }): number => entry.glyph.y;
   /** `left`: the line's own left edge. On a page of several columns, the glyphs at an ordinate belong to every column
    *  that has a line there; without it the word measured would be the LEFTMOST column's, and the spare room judged on
    *  the wrong word. */
-  (y: number, left?: number): number => {
-    const sameLine = glyphs
+  return (y: number, left?: number): number => {
+    const sameLine = itemsBetween(byY, y - SAME_LINE_PT - 1, y + SAME_LINE_PT + 1, yOf)
       .filter(
-        (glyph) => Math.abs(glyph.y - y) <= SAME_LINE_PT && (left === undefined || glyph.x >= left - SAME_LINE_PT),
+        ({ glyph }) => Math.abs(glyph.y - y) <= SAME_LINE_PT && (left === undefined || glyph.x >= left - SAME_LINE_PT),
       )
-      .sort((a, b) => a.x - b.x);
+      .sort((a, b) => a.glyph.x - b.glyph.x || a.order - b.order)
+      .map(({ glyph }) => glyph);
     // A glyph flagged `isSpace` (code 32) can carry a non-blank text; it still ends the word.
     return measureFirstWordWidth(sameLine.map((glyph) => (glyph.isSpace ? { text: " ", width: glyph.width } : glyph)));
   };
+};
 
 /**
  * Is this line break forced or deliberate: would the next word have fitted.

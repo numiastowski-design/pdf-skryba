@@ -283,6 +283,8 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "layout/mode.ts",
       "lists/index.ts",
       "lib/extent.ts",
+      // 11/12/2026 (global review): the bounded window the first-word reader takes its line from, a search with no rule.
+      "lib/sorted-window.ts",
     ],
     packages: ["doc-ir"],
     testExceptions: [],

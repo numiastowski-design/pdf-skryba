@@ -77,6 +77,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:layout/grid-band.ts",
     "file:layout/mode.ts",
     "file:lib/extent.ts",
+    "file:lib/sorted-window.ts",
     "file:lines/index.ts",
     "file:lists/index.ts",
   ],
