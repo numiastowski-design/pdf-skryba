@@ -172,6 +172,13 @@ export function parseSource(path: string, source: string, known: ReadonlySet<str
       add(node.moduleSpecifier, names, node.isTypeOnly);
     } else if (ts.isCallExpression(node)) {
       visitCall(node);
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
+      // `typeof import("…")`: a door for types (review of 11/12/2026).
+      add(node.argument.literal, ["*"], true);
     }
     ts.forEachChild(node, visit);
   };

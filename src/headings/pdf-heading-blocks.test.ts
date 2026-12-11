@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { formsHeadingBlock as formsBlock } from "./pdf-heading-blocks";
 import type { Line } from "../extractor/pdf-model";
-import { PARAGRAPH_BREAK_GAP_RATIO, paragraphsFromLines } from "../paragraphs";
+import { paragraphsFromLines } from "../paragraphs";
 
 /** A line as the paragraph builder reads it; only text, baseline, size, weight and edges matter here. */
 const line = (text: string, y: number, fontSize: number, left: number, right: number, isBold = true): Line => ({
@@ -19,9 +19,11 @@ const line = (text: string, y: number, fontSize: number, left: number, right: nu
 /** Heading sizes on the festival cover's page: anything above its 11 pt body. */
 const isHeadingSize = (size: number): boolean => size > 11;
 
-/** The paragraph builder's own gap ratio (`paragraphs/pdf-paragraphs.ts#PARAGRAPH_BREAK_GAP_RATIO`). */
+/** The gap ratio `formsBlock` is handed, a value of this test (the paragraphs' own rule stays in their module since
+ *  11/12/2026; its value then, 2.2). */
+const GAP_RATIO = 2.2;
 const formsHeadingBlock = (a: Line, b: Line, isHeading: (size: number) => boolean): boolean =>
-  formsBlock(a, b, isHeading, PARAGRAPH_BREAK_GAP_RATIO);
+  formsBlock(a, b, isHeading, GAP_RATIO);
 
 describe("formsHeadingBlock (01/12/2026)", () => {
   it("🔴 two heading lines of one size and weight, flush RIGHT, one line apart, are one block", () => {

@@ -271,6 +271,17 @@ describe("the boundaries of the reader's modules", () => {
       verdict(`vi.mock("../headings/heading-sizes");`, { ...headings, testExceptions: ["extractor/probe.test.ts"] }),
     ).toEqual([]);
   });
+  // Review of 11/12/2026: a type written `typeof import("…")` reached past an entry unseen (erased at run time, but a
+  // door all the same: the file's shape leaks to another module).
+  it('🔴 a type `import("…")` of a module file is an import of it, for types', () => {
+    const headings = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "headings")!;
+    const probe = join(SOURCE_ROOT, "extractor", "probe.ts");
+    const verdict = (source: string): string[] => boundaryViolations(headings, [probe], () => source);
+    expect(verdict(`export type Sizes = typeof import("../headings/heading-sizes");`)).toEqual([
+      "extractor/probe.ts: reaches headings/heading-sizes.ts past the entry headings/index.ts",
+    ]);
+    expect(verdict(`export type H = typeof import("../headings");`)).toEqual([]);
+  });
   // A move leaves a mock aimed at the old path: it then mocks nothing, silently (10/12/2026, the lists move: a mock of
   // `../layout/list` survived, caught only because the test called `mockClear`). A mock is an import since the audit of
   // 11/12/2026, so every relative import of a test, mock or not, must reach a file.

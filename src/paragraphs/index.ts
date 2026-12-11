@@ -12,10 +12,4 @@ export {
   valueColumnStarts,
   type ContainerBox,
 } from "./pdf-line-breaks";
-// `PARAGRAPH_BREAK_GAP_RATIO` is handed to tests only: the guard refuses it to any production file.
-export {
-  asidePictureReader,
-  PARAGRAPH_BREAK_GAP_RATIO,
-  paragraphsFromLines,
-  paragraphsFromSegment,
-} from "./pdf-paragraphs";
+export { asidePictureReader, paragraphsFromLines, paragraphsFromSegment } from "./pdf-paragraphs";
