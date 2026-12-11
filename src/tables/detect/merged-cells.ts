@@ -27,7 +27,8 @@ import type { ClassifiedLine, MergeMap, TableGrid } from "doc-ir/internal";
 import { measureUnionLength } from "./intervals";
 import { buildMergeMap } from "doc-ir/internal";
 import { splitByOrientation } from "doc-ir/internal";
-import { MIN_COVERAGE, SAME_POSITION_PT } from "../rules";
+import { SAME_POSITION_PT } from "../rules";
+import { MIN_COVERAGE } from "./rules";
 
 /** The share of a band's height a separator must cover to count as drawn. A stroke that covers only a bit of it (the
  *  rest of a neighbouring border, a decorative mark) separates nothing: the question is « does this stroke really

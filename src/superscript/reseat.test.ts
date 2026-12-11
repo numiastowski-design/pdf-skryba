@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { PAGE_FLOW_RESEAT, reseatSuperscripts } from "./reseat";
 
-/** The cells' trailing-call gap (`tables/rules.ts#TRAILING_CALL_GAP_EM`), the value the cell reader passes. */
+/** The cells' trailing-call gap (`tables/render/rules.ts#TRAILING_CALL_GAP_EM`), the value the cell reader passes. */
 const TRAILING_CALL_GAP_EM = 0.3;
 
 type Item = { x: number; y: number; width: number; text: string; size: number };

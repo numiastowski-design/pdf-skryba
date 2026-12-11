@@ -12,7 +12,7 @@ import {
   SUPERSCRIPT_MAX_SIZE_RATIO,
 } from "./rules";
 
-/** The thresholds a reseating reads. A caller with its own reading (the table cells, `tables/rules.ts`) passes its own
+/** The thresholds a reseating reads. A caller with its own reading (the table cells, `tables/render/rules.ts`) passes its own
  *  copies, so tuning one never moves the other; the page flow takes `PAGE_FLOW_RESEAT` (this module's `./rules.ts`). */
 export interface ReseatRules {
   readonly superscriptMaxSizeRatio: number;

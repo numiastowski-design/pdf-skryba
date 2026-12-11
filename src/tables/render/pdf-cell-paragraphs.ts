@@ -42,7 +42,8 @@ import { isCutAcrossLines } from "../../cut-words";
 import type { Fragment } from "doc-ir/internal";
 import { readMarker } from "../../lists";
 import type { Line } from "../../extractor/pdf-model";
-import { DELIBERATE_BREAK_SPARE_EM, PARAGRAPH_BREAK_GAP_RATIO, SAME_LINE_PT } from "../rules";
+import { SAME_LINE_PT } from "../rules";
+import { DELIBERATE_BREAK_SPARE_EM, PARAGRAPH_BREAK_GAP_RATIO } from "./rules";
 
 /**
  * A PIECE THAT IS ONLY A NUMBER — a grade, an amount, a percentage, a count.

@@ -1,7 +1,7 @@
 /**
  * The threshold, in em of the font size, that says whether the gap between two GLYPHS is a word break, in the page flow
  * (`extractor/glyph-runs.ts`, its only reader). The cells use their own copy since 10/12/2026, same value
- * (`tables/rules.ts#WORD_GAP_EM`, passed to `groupGlyphsIntoRuns` for their turned words since 11/12/2026).
+ * (`tables/render/rules.ts#WORD_GAP_EM`, passed to `groupGlyphsIntoRuns` for their turned words since 11/12/2026).
  *
  * Not here: the gap between two FRAGMENTS of a logical line, a different decision with its own measured populations
  * and its own value (`lines/pdf-lines.ts`); the gap that closes a run altogether (`RUN_GAP_EM`); the

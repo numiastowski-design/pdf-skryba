@@ -26,9 +26,9 @@ import {
   SUPERSCRIPT_MIN_RISE_EM,
   CELL_MARKER_RESEAT,
   CELL_RESEAT,
-  SAME_LINE_PT,
   WORD_GAP_EM,
-} from "../rules";
+} from "./rules";
+import { SAME_LINE_PT } from "../rules";
 
 /** The column boundaries that delimit the cell, in page space. */
 export interface CellBounds {
@@ -557,7 +557,7 @@ export function recomposeCellText(
     // that the text continues.
     const isCut = previous !== undefined && isCutWord(previous, line, width, cutWords);
     // A bullet opening the line never continues a sentence: a filled line above it is not its wrap (10-lpc p36,
-    // « our work involves: • carrying out… »). The bullet glyphs only (`../rules.ts#BULLET`), never a dash.
+    // « our work involves: • carrying out… »). The bullet glyphs only (`./rules.ts#BULLET`), never a dash.
     const isWrap = previous?.pendingWrap === true && !BULLET.test(line.text);
     if (previous !== undefined && (isWrap || isCut)) {
       joinWrappedLine(previous, line, opensWrap(line), isCut ? "" : wrapSeparator(previous.lastVisualText, line.text));

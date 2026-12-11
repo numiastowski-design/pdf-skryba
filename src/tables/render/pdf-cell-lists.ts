@@ -17,7 +17,7 @@ import type { Inline, IRBlock } from "doc-ir";
 
 import type { CellLine } from "./cell-text";
 import type { Fragment } from "doc-ir/internal";
-import { BULLET_LEAD_CHARS, MIN_ITEMS } from "../rules";
+import { BULLET_LEAD_CHARS, MIN_ITEMS } from "./rules";
 import { SAME_LINE_PT } from "../rules";
 import { type CellParagraph, cellParagraphs } from "./pdf-cell-paragraphs";
 

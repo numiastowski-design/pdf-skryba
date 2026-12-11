@@ -31,7 +31,7 @@ export interface MarkerReading {
  * right and is not itself a marker. A line to its left, another marker, or text farther away: nothing moves.
  */
 /** The two thresholds of the reseating, passed by each family (11/12/2026: the cells carry their own copy,
- *  `tables/rules.ts#CELL_MARKER_RESEAT`, so tuning the page's lists never moves a cell). */
+ *  `tables/render/rules.ts#CELL_MARKER_RESEAT`, so tuning the page's lists never moves a cell). */
 export interface MarkerReseatRules {
   /** How far, in em of the marker's size, its baseline may stand from the host line's. */
   maxBaselineEm: number;

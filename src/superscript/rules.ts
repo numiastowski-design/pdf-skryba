@@ -1,6 +1,6 @@
 /** The rules of the raised and lowered runs: every threshold the superscript / subscript reading decides with. Their
  *  values are those of `layout/superscript.ts` before the module (10/12/2026); the table cells keep their OWN copies
- *  (`tables/rules.ts`), so the page flow and the cells may now be tuned apart.
+ *  (`tables/render/rules.ts`), so the page flow and the cells may now be tuned apart.
  *  Imports nothing. */
 
 /**

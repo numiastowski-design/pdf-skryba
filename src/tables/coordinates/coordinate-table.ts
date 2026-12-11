@@ -1,7 +1,7 @@
 /** A TABLE READ BY THE COORDINATES OF ITS TEXT (owner's rule, 08/12/2026: ignore the drawn rules, draw our own lines).
  *  No rule is read and no figure is recognised: only where the text stands.
  *  1. A COLUMN SEPARATOR is a stretch of x that no text covers on almost every line (`CROSSING_SHARE`), at least as wide
- *     as a gutter (`../rules.ts#MIN_WIDTH_EM`). A text goes to the column it overlaps most.
+ *     as a gutter (`./rules.ts#MIN_WIDTH_EM`). A text goes to the column it overlaps most.
  *  2. A ROW opens on a line with text in two columns or more. A line with text in one column stays in the row above; the
  *     lines above the first row are no part of the table (a title).
  *  3. Where a cell is SEEN to go on alone over several lines, the whites are of two kinds, between lines and between
@@ -55,7 +55,7 @@
 
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import { firstIndexAtLeast } from "../../lib/sorted-window";
-import { MIN_WIDTH_EM } from "../rules";
+import { MIN_WIDTH_EM } from "./rules";
 import type { PlacedText as ColumnText } from "./coordinate-text";
 
 /** A text of a table; `text`, what it says, is only read to tell a figure (rule 7). */
