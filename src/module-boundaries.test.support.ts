@@ -479,6 +479,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "paragraphs/index.ts",
       "reading/index.ts",
       "rows/index.ts",
+      "lists/index.ts",
     ],
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],

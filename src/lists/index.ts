@@ -3,6 +3,7 @@
  *  and the reseating of a marker set off its line. Its thresholds are its own (`./rules.ts` and beside each file).
  *  Held by `../module-boundaries.test.ts`. */
 export { induceMarkers, readLeadingMarkerToken } from "./induced-markers";
+export { findItemMarker } from "./item-marker";
 export {
   collectOrderedPieces,
   findBulletRuns,

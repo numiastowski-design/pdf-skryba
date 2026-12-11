@@ -25,6 +25,9 @@
       "path": "../lines/tsconfig.json"
     },
     {
+      "path": "../lists/tsconfig.json"
+    },
+    {
       "path": "../model/tsconfig.json"
     },
     {

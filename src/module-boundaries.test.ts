@@ -136,6 +136,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:extractor/pdf-source.ts",
     "file:images/index.ts",
     "file:lines/index.ts",
+    "file:lists/index.ts",
     "file:model/index.ts",
     "file:paragraphs/index.ts",
     "file:reading/index.ts",

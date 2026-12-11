@@ -12,6 +12,7 @@
  *  `reading/pdf-bands.ts`, nor frame membership (`./pdf-framed-blocks.ts`). */
 
 import type { IRBlock } from "doc-ir";
+import { findItemMarker } from "../lists";
 import type { IRTable } from "doc-ir/internal";
 import { computeMaximum, computeMinimum } from "../util";
 import { findAsideFigures } from "./pdf-aside-figures";
@@ -237,20 +238,6 @@ const renderFramedCell = (
   });
   closeRun();
   return { blocks, below };
-};
-
-/** A short marker that can open an item: a number of up to four digits, with an optional `.` or `)`, or a bullet. */
-const ITEM_MARKER = /^(?:\(?\d{1,4}[.)]?|[•·▪◦‣–-])$/u;
-
-/** The marker that opens an item on this line: its first inked fragment is a marker, and the next inked fragment stands
- *  at least one em (the marker's font size) to its right — a blank, not a word space. Starting value to calibrate:
- *  the lot numbers of a catalogue stand about three ems from their text; a word space is a quarter to a third of an
- *  em. */
-const findItemMarker = (line: readonly PdfTextRun[]): PdfTextRun | undefined => {
-  const inked = line.filter((run) => run.text.trim().length > 0);
-  const [first, next] = inked;
-  if (first === undefined || next === undefined || !ITEM_MARKER.test(first.text.trim())) return undefined;
-  return next.x - (first.x + first.width) >= first.fontSize ? first : undefined;
 };
 
 /** The lines of a column cut into items at each marker line. Undefined when the column holds inked text before its first

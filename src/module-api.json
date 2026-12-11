@@ -123,6 +123,7 @@
     "function drawnBulletCandidates",
     "function drawnBulletReader",
     "function findBulletRuns",
+    "function findItemMarker",
     "function findItemTextLeft",
     "function findListRuns",
     "function induceMarkers",
