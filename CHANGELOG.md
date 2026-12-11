@@ -13,6 +13,23 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.10.1] - 2026-12-11
+
+### Fixed
+
+- A table whose shaded header cells are taller than three times their text is no longer published as a chart picture:
+  a fill that lies on the lines of a detected table is the table's own ink when it holds a text (a shaded cell) or is
+  no thicker than a rule (a border drawn as a fill). Since 4.10.0 such a table, with the title above it, came out as
+  an SVG and its words only in the alternative text.
+- A wide gap in the middle of a sentence no longer cuts the paragraph.
+
+### Changed
+
+- The reader is split into modules with one entry each (tables, superscripts, columns, paragraphs, lists, headings,
+  page furniture, reading order, image anchoring, figures, cut words, links, page plan), held by a test. No output
+  changes (0 pages on 120 reference PDFs).
+- Written limit: a narrow table cell may keep one line break too many.
+
 ## [4.10.0] - 2026-12-10
 
 ### Changed
