@@ -43,7 +43,7 @@ export const SUPERSCRIPT_MIN_RISE_EM = 0.2;
 
 /** A call that ENDS its host line in a cell (« m² », « 4² » alone in a cell) starts at or just after the host's right
  *  edge, not inside it, so it is reseated when it starts within this many em (x the host's size) past that edge
- *  (`./render/cell-text.ts` passes it to `superscript/reseat.ts#reseatSuperscripts`). The page flow keeps 0: there, a
+ *  (`./cell-text.ts` passes it to `superscript/reseat.ts#reseatSuperscripts`). The page flow keeps 0: there, a
  *  small raised value of the next column of a tight grid not rebuilt would join the line. Starting value to calibrate:
  *  the population of calls ending their line and that of unrelated raised small items just past a line's end are not
  *  measured yet. Was `layout/superscript.ts#TRAILING_CALL_GAP_EM` (now `superscript/`), used by the cells only; now the tables' own. */

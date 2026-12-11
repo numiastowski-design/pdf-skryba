@@ -15,7 +15,7 @@ const groups = (): Item[][] => [[item("2", 30, 104, 7)], [item("Total", 0, 100, 
 describe("reseatSuperscripts — a call that starts at its host line's right edge", () => {
   it("🔴 by default (the page flow) it is left where it is", () => {
     // FAILS WITH: [["Total", "2"]] (the trailing bound reached the page flow).
-    expect(reseatSuperscripts(groups(), (it) => it.size).map((g) => g.map((it) => it.text))).toEqual([
+    expect(reseatSuperscripts(groups(), (it) => it.size, PAGE_FLOW_RESEAT).map((g) => g.map((it) => it.text))).toEqual([
       ["2"],
       ["Total"],
     ]);
@@ -46,7 +46,7 @@ describe("reseatSuperscripts — the host is the line the call sits over, among 
 
   it("🔴 the call joins the line it sits over, past a foreign column's line", () => {
     // FAILS WITH: [["6"], ["Joint Industry Plan"], ["registration. However"]] — the next line in the list is the only host tried.
-    const out = reseatSuperscripts(interleaved(), (it) => it.size).map((g) => g.map((it) => it.text));
+    const out = reseatSuperscripts(interleaved(), (it) => it.size, PAGE_FLOW_RESEAT).map((g) => g.map((it) => it.text));
     expect(out).toEqual([["Joint Industry Plan"], ["registration. However", "6"]]);
   });
 
@@ -56,7 +56,7 @@ describe("reseatSuperscripts — the host is the line the call sits over, among 
       [item("Joint Industry Plan", 400, 102, 12, 100)],
       [item("registration. However", 200, 100, 12, 100)],
     ];
-    const out = reseatSuperscripts(farBelow(), (it) => it.size).map((g) => g.map((it) => it.text));
+    const out = reseatSuperscripts(farBelow(), (it) => it.size, PAGE_FLOW_RESEAT).map((g) => g.map((it) => it.text));
     expect(out).toEqual([["6"], ["Joint Industry Plan"], ["registration. However"]]);
   });
 
@@ -66,7 +66,7 @@ describe("reseatSuperscripts — the host is the line the call sits over, among 
       [item("near host", 200, 101, 12, 100)],
       [item("far host", 200, 99.5, 12, 100)],
     ];
-    const out = reseatSuperscripts(twoHosts(), (it) => it.size).map((g) => g.map((it) => it.text));
+    const out = reseatSuperscripts(twoHosts(), (it) => it.size, PAGE_FLOW_RESEAT).map((g) => g.map((it) => it.text));
     expect(out).toEqual([["near host", "6"], ["far host"]]);
   });
 });
@@ -82,15 +82,17 @@ describe("reseatSuperscripts — a note number that ends just before its line op
   it("🔴 in the page flow it joins the line it precedes", () => {
     // FAILS WITH: [["1"], ["The Commission notes"]] — an item had to START inside the host to be its call.
     // Compared SORTED, like the cell test above: the function moves the item onto the line, and sorting the line by x
-    // is `groupIntoReseatedLines`'s job (a first expectation on the raw order failed for that reason alone).
-    const out = reseatSuperscripts(opening(), (it) => it.size).map((g) => g.map((it) => it.text).sort());
+    // is the caller's job (`lines/pdf-lines.ts`, `tables/render/cell-text.ts`) (a first expectation on the raw order failed for that reason alone).
+    const out = reseatSuperscripts(opening(), (it) => it.size, PAGE_FLOW_RESEAT).map((g) =>
+      g.map((it) => it.text).sort(),
+    );
     expect(out).toEqual([["1", "The Commission notes"]]);
   });
 
   it("a small raised item well before the line — the previous column's end — stays where it is", () => {
     // 10 pt of white before the host: 1.4 em, more than a gutter. Failure value: joined to a line it never opened.
     const farLeft = (): Item[][] => [[item("1", 47, 102.5, 4.5, 3)], [item("The Commission notes", 60, 100, 7, 140)]];
-    const out = reseatSuperscripts(farLeft(), (it) => it.size).map((g) => g.map((it) => it.text));
+    const out = reseatSuperscripts(farLeft(), (it) => it.size, PAGE_FLOW_RESEAT).map((g) => g.map((it) => it.text));
     expect(out).toEqual([["1"], ["The Commission notes"]]);
   });
 });
@@ -110,7 +112,7 @@ describe("reseatSuperscripts — a drop cap is not a host for the lines above it
   ];
 
   it("🔴 the lines above the drop cap keep their place, in both columns", () => {
-    expect(reseatSuperscripts(page(), (it) => it.size).map((g) => g.map((it) => it.text))).toEqual([
+    expect(reseatSuperscripts(page(), (it) => it.size, PAGE_FLOW_RESEAT).map((g) => g.map((it) => it.text))).toEqual([
       ["est devenu un ri-", "manifestant son attachement"],
       ["tuel. Une semaine", "et en célébrant joyeusement sa"],
       ["C'", "du mois de mars", "vitalité. Une manière de mon-"],
@@ -119,7 +121,7 @@ describe("reseatSuperscripts — a drop cap is not a host for the lines above it
 
   it("a call raised over a word of the drop cap's line still joins it", () => {
     const withCall = [[item("6", 300, 460, 6)], ...page()];
-    const out = reseatSuperscripts(withCall, (it) => it.size)
+    const out = reseatSuperscripts(withCall, (it) => it.size, PAGE_FLOW_RESEAT)
       .filter((g) => g.length > 0)
       .map((g) => g.map((it) => it.text).sort());
     expect(out).toEqual([

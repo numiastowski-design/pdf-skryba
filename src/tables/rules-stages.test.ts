@@ -16,27 +16,55 @@ const sourcesUnder = (dir: string): string[] =>
     return entry.name.endsWith(".ts") && !entry.name.includes(".test") ? [path] : [];
   });
 
-/** Each import of `file`: the module path and the names it takes. */
+/** Each import and `export … from` of `file`: the module path and the names it takes, by their exported name (an alias
+ *  hides nothing). */
 const importsOf = (file: string): { from: string; names: string[] }[] => {
   const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
-  return source.statements.filter(ts.isImportDeclaration).map((statement) => {
-    const bindings = statement.importClause?.namedBindings;
-    const names =
-      bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements.map((e) => e.name.text) : [];
-    return { from: (statement.moduleSpecifier as ts.StringLiteral).text, names };
+  const exportedName = (element: ts.ImportSpecifier | ts.ExportSpecifier): string =>
+    (element.propertyName ?? element.name).text;
+  return source.statements.flatMap((statement) => {
+    if (ts.isImportDeclaration(statement)) {
+      const bindings = statement.importClause?.namedBindings;
+      const names = bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements.map(exportedName) : [];
+      return [{ from: (statement.moduleSpecifier as ts.StringLiteral).text, names }];
+    }
+    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined) {
+      const clause = statement.exportClause;
+      const names = clause !== undefined && ts.isNamedExports(clause) ? clause.elements.map(exportedName) : [];
+      return [{ from: (statement.moduleSpecifier as ts.StringLiteral).text, names }];
+    }
+    return [];
   });
 };
 
-const stageOf = (file: string): string => relative(TABLES, file).split(/[\\/]/)[0] ?? "";
+/** The stage of a file: its first folder under `tables/`; a file at the root (the entry) is no stage. */
+const stageOf = (file: string): string | undefined => {
+  const parts = relative(TABLES, file).split(/[\\/]/);
+  return parts.length > 1 ? parts[0] : undefined;
+};
+const sharedRuleNames = (): string[] => {
+  const source = ts.createSourceFile(
+    "rules.ts",
+    readFileSync(join(TABLES, "rules.ts"), "utf8"),
+    ts.ScriptTarget.Latest,
+  );
+  return source.statements
+    .filter(ts.isVariableStatement)
+    .filter((statement) => statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) === true)
+    .flatMap((statement) => statement.declarationList.declarations.map((d) => (d.name as ts.Identifier).text));
+};
 const files = sourcesUnder(TABLES);
 
 describe("the tables' rules, split by stage", () => {
   it("every rule of `tables/rules.ts` is read by two stages or more", () => {
-    const readers = new Map<string, Set<string>>();
+    const readers = new Map<string, Set<string>>(sharedRuleNames().map((name) => [name, new Set()]));
     for (const file of files)
       for (const { from, names } of importsOf(file))
         if (/^(\.\.\/)+rules$|^\.\/rules$/.test(from) && join(file, "..", from) === join(TABLES, "rules"))
-          for (const name of names) readers.set(name, (readers.get(name) ?? new Set()).add(stageOf(file)));
+          for (const name of names) {
+            const stage = stageOf(file);
+            if (stage !== undefined) readers.set(name, (readers.get(name) ?? new Set()).add(stage));
+          }
     const lonely = [...readers]
       .filter(([, stages]) => stages.size < 2)
       .map(([name, stages]) => `${name}: ${[...stages].join()}`);

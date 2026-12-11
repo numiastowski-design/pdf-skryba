@@ -92,12 +92,22 @@ function mockingCall(node: ts.CallExpression): boolean {
   );
 }
 
-/** Whether a constant's value is a decision: a number, a regular expression, or arithmetic over numbers and names. */
+/** Whether a constant's value is a decision: a number, a regular expression, arithmetic over numbers and names, or such
+ *  values bundled in an object, an array, a `Set` or a `Map` (review of 11/12/2026: the reseating rules travel as one
+ *  object). Written limit: a string is never one (a label and a character class look alike to the parser). */
 function isDecisionValue(node: ts.Expression): boolean {
   if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node))
     return isDecisionValue(node.expression);
   if (ts.isNumericLiteral(node) || ts.isRegularExpressionLiteral(node)) return true;
   if (ts.isPrefixUnaryExpression(node)) return isDecisionValue(node.operand);
+  if (ts.isArrayLiteralExpression(node))
+    return node.elements.some((element) => !ts.isSpreadElement(element) && isDecisionValue(element));
+  if (ts.isObjectLiteralExpression(node))
+    return node.properties.some(
+      (property) => ts.isPropertyAssignment(property) && isDecisionValue(property.initializer),
+    );
+  if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && ["Set", "Map"].includes(node.expression.text))
+    return (node.arguments ?? []).some((argument) => isDecisionValue(argument));
   if (ts.isNewExpression(node)) return ts.isIdentifier(node.expression) && node.expression.text === "RegExp";
   if (ts.isBinaryExpression(node))
     return [node.left, node.right].every((side) => ts.isIdentifier(side) || isDecisionValue(side));

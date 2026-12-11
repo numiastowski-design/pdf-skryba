@@ -67,9 +67,9 @@ export interface GlyphRunOptions {
   /** Do two `Tf` keys name the SAME font object? A producer may declare one font under many resource names; a font is
    *  identified by its object, so `/F1` then `/F2` of one object is no change of font and must not cut a run. Without it, two different keys are two fonts. */
   sameFont?: ((a: string | undefined, b: string | undefined) => boolean) | undefined;
-  /** The gap, in em of the size, between two letters that is a word break. Without it, the page flow's
-   *  (`layout/word-gap.ts#WORD_GAP_EM`); a family that groups glyphs itself passes its own (the cells' turned words,
-   *  `tables/render/pdf-rotated-words.ts`, 11/12/2026). */
+  /** The gap, in em of the size, between two letters that is a word break. Required by `groupGlyphsIntoRuns` (the
+   *  cells' turned words pass their own, `tables/render/pdf-rotated-words.ts`); `groupPageGlyphsIntoRuns` and the
+   *  operator path for tests, `readRunsFromOperators`, take the page flow's (`layout/word-gap.ts`), 11/12/2026. */
   wordGapEm?: number | undefined;
 }
 
@@ -251,9 +251,16 @@ const isOutsideView = (glyph: GlyphFragment, view: GlyphRunOptions["view"]): boo
   view !== undefined &&
   (glyph.x + glyph.width < view[0] || glyph.x > view[2] || glyph.y < view[1] || glyph.y > view[3]);
 
+/** The page flow's runs: `groupGlyphsIntoRuns` with the page's word gap (`layout/word-gap.ts#WORD_GAP_EM`). */
+export const groupPageGlyphsIntoRuns = (glyphs: readonly GlyphFragment[], options: GlyphRunOptions): PdfTextRun[] =>
+  groupGlyphsIntoRuns(glyphs, { ...options, wordGapEm: WORD_GAP_EM });
+
 /** The glyphs in paint order → text runs. `glyphs` must be what a viewer shows (hidden ones already left out) and
  *  already merged for overpaint (`buildGlyphFragments`): an header painted four times is one run. */
-export function groupGlyphsIntoRuns(glyphs: readonly GlyphFragment[], options: GlyphRunOptions = {}): PdfTextRun[] {
+export function groupGlyphsIntoRuns(
+  glyphs: readonly GlyphFragment[],
+  options: GlyphRunOptions & { wordGapEm: number },
+): PdfTextRun[] {
   const runs: PdfTextRun[] = [];
   let open: OpenRun | undefined;
   // The blanks seen since the last letter run, to be written if a letter run follows on the same line.
@@ -293,7 +300,7 @@ export function groupGlyphsIntoRuns(glyphs: readonly GlyphFragment[], options: G
 
   const { view } = options;
   const sameFont = options.sameFont ?? ((a, b) => a === b);
-  const wordGapEm = options.wordGapEm ?? WORD_GAP_EM;
+  const { wordGapEm } = options;
   for (const glyph of glyphs) {
     if (isOutsideView(glyph, view)) continue;
 
@@ -384,5 +391,8 @@ export function readRunsFromOperators(
     isLayerVisible: () => true,
     shouldDropModeHidden: shouldDropModeHidden(readGlyphs(ops, () => true, options.fontScaleOf, options.symbolFontOf)),
   };
-  return groupGlyphsIntoRuns(buildGlyphFragments(ops, hide, options.fontScaleOf, options.symbolFontOf), options);
+  return groupGlyphsIntoRuns(buildGlyphFragments(ops, hide, options.fontScaleOf, options.symbolFontOf), {
+    ...options,
+    wordGapEm: options.wordGapEm ?? WORD_GAP_EM,
+  });
 }

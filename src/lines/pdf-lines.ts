@@ -6,8 +6,8 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef } from "doc-ir";
 import { groupByBaseline } from "../layout/baseline-lines";
 import { findDominantSizeByCharacters } from "../layout/dominant-size";
-import { reseatListMarkers } from "../lists";
-import { isRaisedCall, reseatSuperscripts } from "../superscript";
+import { reseatPageListMarkers } from "../lists";
+import { isRaisedCall, reseatPageSuperscripts } from "../superscript";
 import type { Line, PositionedItem, TextRun } from "../extractor/pdf-model";
 
 /** Two items of the page are on the same visual line when their baselines are less than this many points apart.
@@ -25,7 +25,7 @@ const reseatedPageLines = <T extends PositionedItem>(items: readonly T[]): T[][]
     items.filter((item) => item.text.length > 0),
     SAME_LINE_TOLERANCE,
   );
-  return reseatListMarkers(reseatSuperscripts(grouped, sizeOf), sizeOf).map((group) =>
+  return reseatPageListMarkers(reseatPageSuperscripts(grouped, sizeOf), sizeOf).map((group) =>
     [...group].sort((a, b) => a.x - b.x),
   );
 };

@@ -186,14 +186,13 @@ describe("the boundaries of the reader's modules", () => {
     });
   }
 
-  it("every folder holding an index.ts and a rules.ts is a listed module", () => {
+  // Review of 11/12/2026: the test asked for a rules.ts too, and 7 of the 15 modules have none; a module born like
+  // `lines/` or `rows/` would have had no guard at all. Any folder with an entry is a module.
+  it("every folder holding an index.ts is a listed module", () => {
     const folders = readdirSync(SOURCE_ROOT, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
-      .filter((name) => {
-        const inside = readdirSync(join(SOURCE_ROOT, name));
-        return inside.includes("index.ts") && inside.includes("rules.ts");
-      });
+      .filter((name) => readdirSync(join(SOURCE_ROOT, name)).includes("index.ts"));
     expect(folders.filter((name) => !MODULE_BOUNDARIES.some((boundary) => boundary.folder === name))).toEqual([]);
   });
 

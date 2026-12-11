@@ -5,9 +5,17 @@ import { fileURLToPath } from "node:url";
 import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
-import { detectPdfPageSignals, detectPdfTableOrigins, walkPage } from "./pdf-table-detector";
+import type { PdfTableDetection } from "doc-ir";
+
+import { detectPdfPageSignals, walkPage } from "./pdf-table-detector";
+import type { ProseColumnRules } from "./prose-column-cut";
 import { detectPdfTableGrids } from "../../extractor/pdf-open";
 import { proseColumnRules } from "../../columns";
+
+/** The table origin of each candidate page, the render-time `grid`/`lineRange` left out: a projection of the signals,
+ *  kept here since 11/12/2026 (no production caller). */
+const detectPdfTableOrigins = async (bytes: Uint8Array, rules: ProseColumnRules): Promise<PdfTableDetection[]> =>
+  (await detectPdfPageSignals(bytes, rules)).grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
 import { extractPdf } from "../../extractor/pdf";
 import { applyMatrix, composeMatrix, subpathsToSegments, IDENTITY_MATRIX } from "../../layout/geometry";
 import { decodePathSubpaths } from "../../extractor/pdf-ops";

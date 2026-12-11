@@ -26,7 +26,7 @@ import {
   type PdfPathOperand,
 } from "../../extractor/pdf-ops";
 import { formWindow } from "../../extractor/pdf-form-window";
-import type { PdfTableDetection, PdfTableOrigin, PictureRefusal } from "doc-ir";
+import type { PdfTableOrigin, PictureRefusal } from "doc-ir";
 import { createEncodeBudget, encodeWindow, pictureCrop } from "../../extractor/pdf-image-window";
 import type { EncodeBudget, PictureCrop } from "../../extractor/pdf-image-window";
 import { readPdfSource, type PdfSource, type PdfSourcePage } from "../../extractor/pdf-source";
@@ -856,7 +856,8 @@ function classifyImages(
 
 /** The two-stage detector, orchestrated per page: the vector-line prefilter first (reads the grid FROM the document when
  *  real borders are drawn, highest confidence), x/y clustering on text alignment as the fallback when no usable grid of
- *  lines exists. `detectPdfTableOrigins` below is a thin projection of this, so the two never drift apart. */
+ *  lines exists. Table detection alone, from the bytes, is the first-party `detectPdfTableGrids`
+ *  (`extractor/pdf-open.ts`), which wires the column rules. */
 export async function detectPdfPageSignals(
   bytes: Uint8Array,
   /** The column module's prose-column verdict, handed in (`ProseColumnRules`). */
@@ -1057,14 +1058,4 @@ export async function detectPdfPageSignals(
     visibleByPage,
     visibleOverflowPages,
   };
-}
-
-/** The table origin of each candidate page, without the render-time `grid`/`lineRange` data. Table detection alone,
- *  from the bytes, is the first-party `detectPdfTableGrids` (`extractor/pdf-open.ts`), which wires the column rules. */
-export async function detectPdfTableOrigins(
-  bytes: Uint8Array,
-  proseColumns: ProseColumnRules,
-): Promise<PdfTableDetection[]> {
-  const { grids } = await detectPdfPageSignals(bytes, proseColumns);
-  return grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
 }

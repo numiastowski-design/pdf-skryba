@@ -38,7 +38,8 @@ export const BESIDE_DECODER: readonly string[] = [
  *  (`pdf-fonts/`, the font bridge), the content operators and graphics state (`pdf-ops*`, forms, paths, colour), the
  *  glyphs and their runs (`glyph-*`, hidden and circular text, the writing direction, the word gap that splits a run),
  *  the images' pixels, and the document's own declarations (outline, structure, links, layers). A file enters by
- *  being imported by the decoder; a decision of layout is never one of them. */
+ *  being imported by the decoder. One decision lives here: the word gap that splits a run (`layout/word-gap.ts`), the
+ *  decoder's own; a family that groups glyphs itself passes its own (`GlyphRunOptions.wordGapEm`). */
 export const DECODER_STAGE: readonly string[] = [
   "extractor/codecs/",
   "extractor/pdf-fonts/",

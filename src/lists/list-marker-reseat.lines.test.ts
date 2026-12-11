@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { groupByBaseline } from "../layout/baseline-lines";
-import { reseatListMarkers } from "./list-marker-reseat";
+import { PAGE_FLOW_MARKER_RESEAT, reseatListMarkers } from "./list-marker-reseat";
 
 interface Run {
   text: string;
@@ -19,7 +19,7 @@ const run = (text: string, x: number, y: number, size: number, width = size * 0.
   size,
 });
 const linesOf = (runs: Run[]): string[] =>
-  reseatListMarkers(groupByBaseline(runs, 1), (r: Run) => r.size).map((line) =>
+  reseatListMarkers(groupByBaseline(runs, 1), (r: Run) => r.size, PAGE_FLOW_MARKER_RESEAT).map((line) =>
     [...line]
       .sort((a, b) => a.x - b.x)
       .map((r) => r.text)

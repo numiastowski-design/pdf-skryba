@@ -7,7 +7,7 @@
  *   - `render/`: a grid and its glyphs turned into document blocks (cell text, lists and paragraphs in a cell);
  *   - `coordinates/`: a table read from the coordinates of its text alone, without rules;
  *   - `ir/`: the folding of a header cut into lines, on the document blocks;
- *   - `rules.ts`: the thresholds the tables decide with, their own.
+ *   - `rules.ts`: the thresholds two stages or more share; each stage keeps its own in its `rules.ts` (`rules-stages.test.ts`).
  *  NOT here: what a table competes with on a page (`extractor/pdf-page-tables.ts`, `rows/pdf-row-zones.ts`), the
  *  page columns (`columns/page-columns.ts`), whose prose-column verdict the detector is handed (`ProseColumnRules`).
  *  The boundary is held by `../module-boundaries.test.ts`. */

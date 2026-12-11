@@ -75,6 +75,11 @@ describe("the guard of the modules' run-time reach", () => {
     expect(verdict(`const WORD = /a+/u;\nexport const f = 1;`)).toHaveLength(1);
     expect(verdict(`const HALF = 1 / 2;\nexport const f = 1;`)).toHaveLength(1);
     expect(verdict(`const NAME = "x";\nexport const f = 1;`)).toEqual([]);
+    // Review of 11/12/2026: thresholds bundled in an object, an array or a set are decisions too.
+    expect(verdict(`const RESEAT = { gapEm: 0.3, maxEm: 4 } as const;\nexport const f = 1;`)).toHaveLength(1);
+    expect(verdict(`const STEPS = [0.5, 1, 2];\nexport const f = 1;`)).toHaveLength(1);
+    expect(verdict(`const SIZES = new Set([8, 10]);\nexport const f = 1;`)).toHaveLength(1);
+    expect(verdict(`const LABELS = { a: "x", b: "y" };\nexport const f = 1;`)).toEqual([]);
     expect(verdict(`const MAX_THING = 3;`, { typeOnly: true })).toEqual([]);
     expect(verdict(`const MAX_THING = 3;`, { allowed: ["extractor/probe-rule.ts"] })).toEqual([]);
     expect(verdict(`const MAX_THING = 3;`, { file: "layout/word-gap.ts" })).toEqual([]);

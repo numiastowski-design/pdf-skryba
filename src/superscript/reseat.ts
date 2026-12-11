@@ -80,12 +80,20 @@ const findSizeUnder = <T extends SuperscriptReading>(
   return sizeOf(host.reduce((best, hostItem) => (measureGap(hostItem) < measureGap(best) ? hostItem : best)));
 };
 
+/** The page flow's reseating, with this module's own thresholds (`PAGE_FLOW_RESEAT`): the rules never leave the module,
+ *  and no family takes them by forgetting to pass its own (11/12/2026, the review of the seal lot). */
+export const reseatPageSuperscripts = <T extends SuperscriptReading>(
+  groups: T[][],
+  sizeOf: (item: T) => number,
+): T[][] => reseatSuperscripts(groups, sizeOf, PAGE_FLOW_RESEAT);
+
 /** Moves each raised, smaller item onto the line below and each lowered, smaller item onto the line above it. Decided
- *  against the ORIGINAL grouping, applied afterwards: a reseated item never travels twice. `sizeOf` is the item's text size in points. */
+ *  against the ORIGINAL grouping, applied afterwards: a reseated item never travels twice. `sizeOf` is the item's text size in points.
+ *  `rules`: the caller's own thresholds (the cells', `tables/render/rules.ts#CELL_RESEAT`). */
 export const reseatSuperscripts = <T extends SuperscriptReading>(
   groups: T[][],
   sizeOf: (item: T) => number,
-  rules: ReseatRules = PAGE_FLOW_RESEAT,
+  rules: ReseatRules,
 ): T[][] => {
   const { trailingGapEm } = rules;
   // The host is the line the item sits over, not the next one of the list: on a page of several columns the lines

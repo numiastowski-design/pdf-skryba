@@ -33,7 +33,7 @@ import {
   type HidePolicy,
   type SymbolFontOf,
 } from "./glyph-positions";
-import { groupGlyphsIntoRuns } from "./glyph-runs";
+import { groupPageGlyphsIntoRuns } from "./glyph-runs";
 import { shouldDropModeHidden } from "./pdf-hidden-text";
 import { hasReadableRuns } from "./readable-text";
 import { openGlyphSource, type GlyphMemo } from "./pdf-glyph-source";
@@ -834,7 +834,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const runs =
     glyphsUnavailable === undefined
       ? joinCircularText(
-          groupGlyphsIntoRuns(glyphs, {
+          groupPageGlyphsIntoRuns(glyphs, {
             pageObjectId,
             view: [x0, y0, x1, y1],
             normalize: normalizeUnicode,

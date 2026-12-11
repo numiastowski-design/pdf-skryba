@@ -38,8 +38,9 @@ export interface MarkerReseatRules {
   /** How far, in em, the host line's text may start to the marker's right. */
   maxGapEm: number;
 }
-/** The page flow's own values. */
-const PAGE_FLOW_MARKER_RESEAT: MarkerReseatRules = { maxBaselineEm: 0.3, maxGapEm: 4 };
+/** The page flow's own values, used by `reseatPageListMarkers`: no default elsewhere, so no family takes them by
+ *  forgetting to pass its own (11/12/2026, the review of the seal lot). */
+export const PAGE_FLOW_MARKER_RESEAT: MarkerReseatRules = { maxBaselineEm: 0.3, maxGapEm: 4 };
 
 const isLoneMarker = (text: string | undefined): boolean =>
   text !== undefined && text.trim() !== "" && text.replace(BULLET, "") === "";
@@ -66,11 +67,15 @@ const findMarkerHost = <T extends MarkerReading>(
   return undefined;
 };
 
+/** The page flow's reseating of lone list markers, with this module's own values (`PAGE_FLOW_MARKER_RESEAT`). */
+export const reseatPageListMarkers = <T extends MarkerReading>(groups: T[][], sizeOf: (item: T) => number): T[][] =>
+  reseatListMarkers(groups, sizeOf, PAGE_FLOW_MARKER_RESEAT);
+
 /** Moves each lone list marker onto the adjacent line whose first item starts to its right at nearly its baseline. */
 export const reseatListMarkers = <T extends MarkerReading>(
   groups: T[][],
   sizeOf: (item: T) => number,
-  rules: MarkerReseatRules = PAGE_FLOW_MARKER_RESEAT,
+  rules: MarkerReseatRules,
 ): T[][] => {
   const moves: Move<T>[] = [];
   for (const [groupIndex, group] of groups.entries()) {

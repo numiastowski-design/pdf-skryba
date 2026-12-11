@@ -1,5 +1,5 @@
 /** Which run of a line is a raised note call or ordinal suffix, published as a `sup` inline by the page flow
- *  (`lines/pdf-lines.ts`); and a note NUMBER that opens its note. Moved here from `lines/pdf-lines.ts` on
+ *  (`lines/pdf-lines.ts`); and a note NUMBER that opens its note. Moved here from `extractor/pdf-lines.ts` (now `lines/`) on
  *  10/12/2026 with the thresholds it reads.
  *  Not here: hanging the run back on its line (`./reseat.ts`), the table cells' calls (`tables/render/cell-text.ts`). */
 import {
@@ -48,7 +48,7 @@ export const isRaisedCall = <T extends CallReading>(item: T, host: T | undefined
  * published as a plain number that no paragraph rule could tell from a first word. A leading DIGIT run that ends within
  * that same gap before the host is the note's number, and is marked like a call. So is ONE lowercase letter (10/12/2026:
  * the table notes « a », « b », « e » of the SSHRC report read « aAwards data… »); a raised word or capital still
- * follows nothing (`extractor/pdf-lines.sup.test.ts`).
+ * follows nothing (`lines/pdf-lines.sup.test.ts`).
  */
 const opensAsNoteNumber = (item: CallReading, host: CallReading, size: number): boolean =>
   /^(?:\d+|\p{Ll})$/u.test(item.text.trim()) &&
