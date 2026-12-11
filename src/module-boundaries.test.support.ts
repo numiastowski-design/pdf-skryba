@@ -116,6 +116,40 @@ export function staleDoors(boundary: ModuleBoundary): string[] {
   return [...boundary.sharedLowLevel, ...boundary.testExceptions].filter((file) => !all.has(file));
 }
 
+/** The values a module's entry hands out that carry a rule under another name (global review of 11/12/2026: an alias, a
+ *  spread into an object, a class static, a parameter default). The entry's re-exports are followed through the module;
+ *  a carrier the entry does not hand out stays the module's own use. Written limit: a function that RETURNS a rule
+ *  from its body is not seen (a body that applies a rule is how a rule is used). */
+export function ruleCarrierViolations(
+  boundary: ModuleBoundary,
+  files: readonly string[],
+  read?: SourceReader,
+): string[] {
+  const prefix = `${boundary.folder}/`;
+  const parse = parsedReader(files, read);
+  const pathOf = new Map(files.map((path) => [fromSource(path), path]));
+  const violations = new Set<string>();
+  const seen = new Set<string>();
+  const handOut = (file: string, names: readonly string[], isEntry: boolean): void => {
+    const path = pathOf.get(file);
+    if (path === undefined || seen.has(`${file}:${names.join(",")}`)) return;
+    seen.add(`${file}:${names.join(",")}`);
+    const parsed = parse(path);
+    for (const carrier of parsed.ruleCarriers)
+      if (isEntry || names.includes("*") || names.includes(carrier))
+        violations.add(`${file}: ${carrier} carries a rule and leaves the module by its entry`);
+    for (const found of parsed.imports)
+      if (!found.typeOnly && found.target !== undefined && found.target.startsWith(prefix))
+        handOut(
+          found.target,
+          isEntry || names.includes("*") ? found.names : found.names.filter((name) => names.includes(name)),
+          false,
+        );
+  };
+  handOut(`${prefix}index.ts`, ["*"], true);
+  return [...violations].sort(byCodePoint);
+}
+
 /** The doors of a module no file uses any more: a constant no module file reads in, a constant no file outside takes
  *  from the entry, a closed-list file no module file imports, a published rule the first-party entry does not take, a
  *  test exception that reads nothing past the entry. A door is used, or it closes. */

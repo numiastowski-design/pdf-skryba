@@ -8,7 +8,6 @@ import {
   buildGridsFromVectorLines,
   removeImageFrames,
   findCellsByIntersection,
-  clusterPositions,
   detectAlignedColumns,
   groupFragmentsIntoRowBands,
   groupFragmentsIntoVisualLines,
@@ -41,25 +40,6 @@ describe("classifyLineSegment", () => {
 
   it("discards a degenerate point (both axes within tolerance)", () => {
     expect(classifyLineSegment({ x1: 10, y1: 10, x2: 10.1, y2: 10.1 })).toBeUndefined();
-  });
-});
-
-describe("clusterPositions", () => {
-  it("returns an empty array for no input", () => {
-    expect(clusterPositions([])).toEqual([]);
-  });
-
-  it("keeps far-apart values distinct", () => {
-    expect(clusterPositions([10, 100, 500])).toEqual([10, 100, 500]);
-  });
-
-  it("merges near-duplicates into their average", () => {
-    expect(clusterPositions([100, 101, 99.5])).toEqual([100.16666666666667]);
-  });
-
-  it("respects a custom tolerance", () => {
-    expect(clusterPositions([100, 110], 5)).toEqual([100, 110]);
-    expect(clusterPositions([100, 110], 15)).toEqual([105]);
   });
 });
 

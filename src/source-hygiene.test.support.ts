@@ -35,6 +35,9 @@ export const TOOL_EXCEPTIONS: readonly string[] = [
   // The teacher of the figure labels runs the product's rule on its own inputs, before the page assembles them.
   "tools/marker-truth.ts -> figures/figure-labels.ts",
   "tools/marker-truth.ts -> figures/vector-figures.ts",
+  // Measures the merged rules a grid is decided on, with the tables' own clustering and its default tolerance: the
+  // entry no longer hands that function out, since it carries a rule (global review of 11/12/2026).
+  "tools/pdf-geometry-probe.ts -> tables/detect/position-clusters.ts",
 ];
 
 /** Every file under a folder, relative to it, with `/` between folders. */

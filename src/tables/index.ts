@@ -25,7 +25,6 @@ export {
 } from "./detect/fragment-cells";
 export { findCellsByIntersection, isBoxesInVoidsRegion } from "./detect/intersection-cells";
 export { detectMergedCells } from "./detect/merged-cells";
-export { clusterPositions } from "./detect/position-clusters";
 export { withoutUnderlines } from "./detect/underlines";
 export { buildGridFromVectorLines, buildGridsFromVectorLines, removeImageFrames } from "./detect/vector-grid";
 export {

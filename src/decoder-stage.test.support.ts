@@ -770,6 +770,11 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     ],
   },
   {
+    file: "extractor/pdf-objects/lzw-table.ts",
+    reason: "§7.4.4.2: the LZW table holds 4 096 codes, a format fact that also caps its growth on a hostile stream",
+    items: ["4096"],
+  },
+  {
     file: "extractor/pdf-objects/streams.ts",
     reason:
       "stream filter facts (ISO 32000-1 §7.4): ASCIIHex, ASCII85, RunLength, LZW code widths, predictors, the inflate chunk",

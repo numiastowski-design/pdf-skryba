@@ -38,6 +38,8 @@ export interface ParsedSource {
   readonly numbers: readonly string[];
   /** Top-level constants holding a decision under a name that is not SCREAMING_CASE. */
   readonly unnamedRules: readonly string[];
+  /** Exported values under a name that is not a rule's which carry a rule (`ruleCarriers`). */
+  readonly ruleCarriers: readonly string[];
 }
 
 /** A file's text, for a guard's own tests. */
@@ -171,6 +173,64 @@ function unnamedRules(file: ts.SourceFile): string[] {
     .map((declaration) => (declaration.name as ts.Identifier).text);
 }
 
+/** Whether a node names a rule (a SCREAMING_CASE identifier) where a value is read: not as a property's name, not in
+ *  a type, not inside a nested function body (a function that applies a rule is how a rule is used). */
+function mentionsRule(node: ts.Node): boolean {
+  if (ts.isTypeNode(node)) return false;
+  if (ts.isFunctionLike(node) && "body" in node && node.body !== undefined)
+    return node.parameters.some((parameter) => parameter.initializer !== undefined && mentionsRule(parameter.initializer));
+  if (ts.isIdentifier(node)) {
+    const parent = node.parent;
+    const isName =
+      (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+      (ts.isPropertyAssignment(parent) && parent.name === node) ||
+      (ts.isPropertyDeclaration(parent) && parent.name === node);
+    return !isName && RULE_NAME.test(node.text);
+  }
+  return ts.forEachChild(node, (child) => (mentionsRule(child) ? true : undefined)) ?? false;
+}
+
+/** The exported top-level values under a name that is not a rule's which carry a rule (global review of 11/12/2026: an
+ *  alias, a spread into an object, a class static or a parameter default took a rule out of its module unseen). */
+function ruleCarriers(file: ts.SourceFile): string[] {
+  const exportedLocally = new Set(
+    file.statements
+      .filter(ts.isExportDeclaration)
+      .filter((statement) => statement.moduleSpecifier === undefined && statement.exportClause !== undefined)
+      .flatMap((statement) =>
+        ts.isNamedExports(statement.exportClause!)
+          ? statement.exportClause.elements.map((element) => (element.propertyName ?? element.name).text)
+          : [],
+      ),
+  );
+  const isExported = (node: ts.Node, name: string): boolean =>
+    exportedLocally.has(name) ||
+    (ts.canHaveModifiers(node) &&
+      (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword));
+  const carriers: string[] = [];
+  for (const statement of file.statements) {
+    if (ts.isVariableStatement(statement))
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || RULE_NAME.test(declaration.name.text)) continue;
+        if (!isExported(statement, declaration.name.text)) continue;
+        if (declaration.initializer !== undefined && mentionsRule(declaration.initializer))
+          carriers.push(declaration.name.text);
+      }
+    else if ((ts.isClassDeclaration(statement) || ts.isFunctionDeclaration(statement)) && statement.name !== undefined) {
+      if (RULE_NAME.test(statement.name.text) || !isExported(statement, statement.name.text)) continue;
+      const carries = ts.isFunctionDeclaration(statement)
+        ? mentionsRule(statement)
+        : statement.members.some(
+            (member) =>
+              (ts.isPropertyDeclaration(member) && member.initializer !== undefined && mentionsRule(member.initializer)) ||
+              (ts.isFunctionLike(member) && mentionsRule(member)),
+          );
+      if (carries) carriers.push(statement.name.text);
+    }
+  }
+  return carriers;
+}
+
 /** The imports, re-exports, loose loads and rules of a source. */
 export function parseSource(path: string, source: string, known: ReadonlySet<string> = new Set()): ParsedSource {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -244,6 +304,7 @@ export function parseSource(path: string, source: string, known: ReadonlySet<str
     looseLoads,
     rules: declaredRules(file),
     unnamedRules: unnamedRules(file),
+    ruleCarriers: ruleCarriers(file),
     renames,
     defaultExport,
     numbers: [...numbers],
@@ -258,6 +319,7 @@ const NOTHING: ParsedSource = {
   defaultExport: false,
   numbers: [],
   unnamedRules: [],
+  ruleCarriers: [],
 };
 
 /** Each file parsed once for all the guards (review of 11/12/2026: nine parses of ~490 files, about 25 s, run beside

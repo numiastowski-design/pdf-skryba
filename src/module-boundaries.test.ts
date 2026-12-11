@@ -16,6 +16,7 @@ import {
   doorsOf,
   MODULE_BOUNDARIES,
   type ModuleBoundary,
+  ruleCarrierViolations,
   staleDoors,
   unusedDoors,
 } from "./module-boundaries.test.support";
@@ -204,6 +205,7 @@ describe("the boundaries of the reader's modules", () => {
     it(`${boundary.folder}: every door of its closed list exists`, () => {
       expect(staleDoors(boundary)).toEqual([]);
       expect(unusedDoors(boundary, files)).toEqual([]);
+      expect(ruleCarrierViolations(boundary, files)).toEqual([]);
     });
   }
 
@@ -294,6 +296,33 @@ describe("the boundaries of the reader's modules", () => {
   });
   // Seal review of 11/12/2026: a door left open after its last use (the drop-cap values handed as a function) failed
   // nothing; a door is used, or it closes.
+  // Global review of 11/12/2026: four forms took a superscript rule out under another name, and no guard bit.
+  it("🔴 an entry hands out no value that carries a rule under another name", () => {
+    const superscript = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "superscript")!;
+    const entry = join(SOURCE_ROOT, "superscript", "index.ts");
+    const inner = join(SOURCE_ROOT, "superscript", "probe.ts");
+    const verdict = (source: string, entrySource = `export * from "./probe";`): string[] => {
+      const sources: Record<string, string> = { [entry]: entrySource, [inner]: source };
+      return ruleCarrierViolations(superscript, [entry, inner], (path) => sources[path] ?? "");
+    };
+    expect(verdict(`export const raisedSize = MAX_RISE_EM;`)).toEqual([
+      "superscript/probe.ts: raisedSize carries a rule and leaves the module by its entry",
+    ]);
+    expect(verdict(`export const limits = { ...{ rise: MIN_RISE_EM } };`)).toHaveLength(1);
+    expect(verdict(`export class Limits { static readonly gap = GAP_EM; }`)).toHaveLength(1);
+    expect(verdict(`export function ratioFor(ratio = MAX_SIZE_RATIO): number { return ratio; }`)).toHaveLength(1);
+    expect(verdict(``, `export const raisedSize = MAX_RISE_EM;`)).toEqual([
+      "superscript/index.ts: raisedSize carries a rule and leaves the module by its entry",
+    ]);
+    // Named re-export, renamed or not.
+    expect(
+      verdict(`export const raisedSize = MAX_RISE_EM;`, `export { raisedSize as size } from "./probe";`),
+    ).toHaveLength(1);
+    // A function that applies a rule in its body is how a rule is used; a carrier the entry does not hand out stays in.
+    expect(verdict(`export const isRaised = (rise: number): boolean => rise > MAX_RISE_EM;`)).toEqual([]);
+    expect(verdict(`export const raisedSize = MAX_RISE_EM;`, `export { isRaised } from "./probe";`)).toEqual([]);
+  });
+
   it("🔴 every door is used: a constant read in or given out, a closed-list file", () => {
     const lines = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "lines")!;
     const probe = join(SOURCE_ROOT, "lines", "probe.ts");

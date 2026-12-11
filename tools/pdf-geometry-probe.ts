@@ -40,7 +40,8 @@ import {
   type Matrix2D,
   type TableGrid,
 } from "../src/layout/geometry";
-import { buildGridFromVectorLines, clusterPositions } from "../src/tables";
+import { buildGridFromVectorLines } from "../src/tables";
+import { clusterPositions } from "../src/tables/detect/position-clusters";
 
 /** Default snapping tolerance. Starting value to calibrate: it is what this
  *  probe serves to establish, not what it assumes. */
