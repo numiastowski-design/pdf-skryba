@@ -181,7 +181,7 @@ const innermostBox = (boxes: readonly ContainerBox[], line: Line, next: Line): C
  *     lines read together with this pair), bounded by the document's body
  *     text area. Judged on the segment, not the pair: a pair can sit left of a
  *     cut its paragraph does not respect;
- *  4. else the document's body text area (see `DocumentScale.bodyTextArea`).
+ *  4. else the document's body text area (`./body-text-area.ts`).
  * Undefined when not even the text area is known, or when the first line's
  * value is in a column the next line does not start in.
  */

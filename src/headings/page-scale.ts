@@ -1,7 +1,7 @@
 /** The scale of ONE page, decided on its own sizes within the document's: its heading levels, its body band, its small
  *  text; and the sizes that are the body of some page of the document.
  *  NOT here: the document's own classes (`./heading-sizes.ts#classifySizes`, called by
- *  `extractor/pdf-document-scale.ts#decideDocumentScale`), page furniture and column cuts.
+ *  `./document-headings.ts#decideDocumentHeadings`), page furniture and column cuts.
  *  Called by: `extractor/pdf.ts` (each page), `extractor/pdf-document-scale.ts` (`pageBodySizesOf`). Out of
  *  `pdf-document-scale.ts` on 10/12/2026, when the headings became a module. */
 import { roundToStep } from "../layout/mode";
@@ -117,7 +117,7 @@ export const scaleOfPage = (items: readonly PdfTextRun[], scale: DocumentSizes):
   //
   // AND A SIZE THAT IS THE BODY OF A PAGE OF THE DOCUMENT IS A HEADING ON NO PAGE (`pageBodySizes`). On pages in four
   // columns, almost every line of the true body size may overlap the gutter and drop out of the document's distribution
-  // (`decideDocumentScale`, third exclusion), so a smaller size becomes the document's body and the true one a heading
+  // (`./document-headings.ts`, third exclusion), so a smaller size becomes the document's body and the true one a heading
   // class: a page set in it would come out as headings, sentence by sentence. A size that carries the body of a whole
   // page is not a heading style; the page reads it as paragraphs.
   // TRIED THEN DROPPED: "a size of the document's body BAND (`isBodySize`) is never a heading": real sections set just

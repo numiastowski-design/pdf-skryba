@@ -72,6 +72,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:extractor/pdf-model.ts",
     "file:headings/index.ts",
     "file:layout/first-word-width.ts",
+    "file:layout/grid-band.ts",
     "file:layout/mode.ts",
     "file:lib/extent.ts",
     "file:lines/index.ts",
@@ -86,6 +87,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
   headings: [
     "file:extractor/pdf-model.ts",
     "file:extractor/pdf-source.ts",
+    "file:layout/grid-band.ts",
     "file:layout/mode.ts",
     "published:DEFAULT_HEADING_SIZE_RATIO",
   ],

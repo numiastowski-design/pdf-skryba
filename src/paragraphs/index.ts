@@ -12,4 +12,5 @@ export {
   valueColumnStarts,
   type ContainerBox,
 } from "./pdf-line-breaks";
+export { bodyTextAreaOf } from "./body-text-area";
 export { asidePictureReader, paragraphsFromLines, paragraphsFromSegment } from "./pdf-paragraphs";

@@ -215,7 +215,8 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
   },
   {
     // 10/12/2026. The lists and the headings are reached through their entries. The side blocks moved in on 11/12/2026
-    // (`paragraphs/pdf-side-blocks.ts`, read by the paragraphs alone): one door fewer.
+    // (`paragraphs/pdf-side-blocks.ts`, read by the paragraphs alone): one door fewer. The body text area moved in the
+    // same day (`paragraphs/body-text-area.ts`, from `extractor/pdf-document-scale.ts`): it leaves the grid bands out.
     folder: "paragraphs",
     sharedLowLevel: [
       "extractor/glyph-positions.ts",
@@ -223,6 +224,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "extractor/pdf-model.ts",
       "cut-words/index.ts",
       "layout/first-word-width.ts",
+      "layout/grid-band.ts",
       "headings/index.ts",
       "layout/mode.ts",
       "lists/index.ts",
@@ -246,9 +248,10 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     testExceptions: [],
   },
   {
-    // 10/12/2026.
+    // 10/12/2026. The document's heading classes moved in on 11/12/2026 (`headings/document-headings.ts`, from
+    // `extractor/pdf-document-scale.ts`): they leave the grid bands out of the size distribution.
     folder: "headings",
-    sharedLowLevel: ["extractor/pdf-model.ts", "extractor/pdf-source.ts", "layout/mode.ts"],
+    sharedLowLevel: ["extractor/pdf-model.ts", "extractor/pdf-source.ts", "layout/grid-band.ts", "layout/mode.ts"],
     packages: [],
     testExceptions: [],
     publishedRules: ["DEFAULT_HEADING_SIZE_RATIO"],
