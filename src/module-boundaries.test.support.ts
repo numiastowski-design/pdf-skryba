@@ -540,14 +540,12 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "extractor/pdf-images.ts",
       "extractor/pdf-objects/bounds.ts",
     ],
-    packages: ["doc-ir"],
+    // The base package's internals since 11/12/2026: the PNG encoder of the markers, which the images encode
+    // themselves since the sorting of a page's pictures moved in from the table detector.
+    packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],
-    // Given out: the scan page and the inline-or-block verdicts, read by the page assembly
-    // (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`) to hand them to the table detector's page walk (seal review of
-    // 11/12/2026).
     // The inline-image encode window moved in on 11/12/2026 (`pdf-image-window.ts`): it reads the decoder's document byte
     // cap to bound what it encodes. A cost bound of the decoder, not an image rule.
     sharedConstants: ["MAX_DOCUMENT_BYTES"],
-    givenConstants: ["FULL_PAGE_IMAGE_COVERAGE", "INLINE_IMAGE_MAX_HEIGHT_RATIO"],
   },
 ];

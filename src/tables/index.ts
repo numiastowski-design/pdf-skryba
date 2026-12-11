@@ -14,14 +14,7 @@
 
 export { hasWeakTabularitySignal } from "./detect/aligned-grid";
 export { groupFragmentsIntoVisualLines } from "./detect/fragment-cells";
-export {
-  detectPdfPageSignals,
-  walkPage,
-  type BlockImage,
-  type InlineImage,
-  type PageTableGrid,
-  type PdfPageSignals,
-} from "./detect/pdf-table-detector";
+export { detectPdfPageSignals, walkPage, type PageTableGrid, type PdfPageSignals } from "./detect/pdf-table-detector";
 export type { PageSignalRules, ProseColumnReading } from "./detect/page-signal-rules";
 export { documentWordsOf } from "./render/document-words";
 export { claimingRegions } from "./render/image-claims";

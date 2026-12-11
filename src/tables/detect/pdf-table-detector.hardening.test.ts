@@ -1,5 +1,6 @@
 /** Defects of the PDF walk found by the high review: unbounded marked-content scans, spread-argument
  *  overflow, unbounded save stack, ignored form XObject boundaries. */
+import { isOcrLayerPage } from "../../images";
 import { PAGE_SIGNAL_RULES } from "../../extractor/pdf-open";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -220,11 +221,11 @@ describe("walkPage - text of a switched-off layer is not visible text (Rien d'in
 
   it("a scan with an OCR layer plus normal text inside an OFF layer is an OCR page", () => {
     // Failure value: false (the OFF layer's text counted as visible, the OCR layer would be published).
-    expect(walkPage(PAGE_SIGNAL_RULES, scanWithLayerText, 595, 842, isLayerVisible).hasOcrLayer).toBe(true);
+    expect(isOcrLayerPage(walkPage(PAGE_SIGNAL_RULES, scanWithLayerText, 595, 842, isLayerVisible).scan)).toBe(true);
   });
 
   it("the same text in a layer that is ON is visible: not an OCR page", () => {
-    expect(walkPage(PAGE_SIGNAL_RULES, scanWithLayerText, 595, 842, () => true).hasOcrLayer).toBe(false);
+    expect(isOcrLayerPage(walkPage(PAGE_SIGNAL_RULES, scanWithLayerText, 595, 842, () => true).scan)).toBe(false);
   });
 });
 

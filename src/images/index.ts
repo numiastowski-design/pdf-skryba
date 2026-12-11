@@ -7,7 +7,17 @@
  *  NOT here: what the bands of a page become (`page-plan/pdf-image-anchors.ts`). */
 export { computeImageFrontier } from "./image-frontier";
 export { createEncodeBudget, encodeWindow, type EncodeBudget, type PictureCrop } from "./pdf-image-window";
-export { FULL_PAGE_IMAGE_COVERAGE, INLINE_IMAGE_MAX_HEIGHT_RATIO } from "./rules";
+export {
+  createImageSignals,
+  isOcrLayerPage,
+  sortBarePageImages,
+  sortTextPageImages,
+  type BlockImage,
+  type ImageSignals,
+  type InlineImage,
+  type PageScanMeasures,
+  type PlacedImage,
+} from "./pdf-page-images";
 export { groupVisualLines, interleaveRegions } from "./pdf-region-order";
 export { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "./pdf-zone-images";
 export {

@@ -3,6 +3,7 @@
  * thickness, the fill itself), how the graphics state, forms and marked content move the matrix, and what the walk counts
  * to decide an OCR layer. The hardening and detector tests cover the stacks and the real documents.
  */
+import { isOcrLayerPage } from "../../images";
 import { PAGE_SIGNAL_RULES } from "../../extractor/pdf-open";
 import { describe, expect, it } from "vitest";
 
@@ -323,8 +324,9 @@ describe("walkPage: the OCR layer verdict", () => {
   const cover = (fraction: number): Op =>
     matrix(Math.sqrt(fraction * 600 * 800), 0, 0, Math.sqrt(fraction * 600 * 800), 0, 0);
   const verdict = (text: Op[], fraction: number, isLayerVisible?: (g: unknown) => boolean): boolean =>
-    walk([cover(fraction), fullPageImage, { operator: "restore", operands: null }, ...text], isLayerVisible)
-      .hasOcrLayer;
+    isOcrLayerPage(
+      walk([cover(fraction), fullPageImage, { operator: "restore", operands: null }, ...text], isLayerVisible).scan,
+    );
 
   it("invisible text, no visible text and an image over 80 % of the page: an OCR layer", () => {
     expect(verdict(shown(3), 0.9)).toBe(true);
@@ -348,18 +350,20 @@ describe("walkPage: the OCR layer verdict", () => {
       fullPageImage,
       ...shown(3),
     ]);
-    expect(halves.hasOcrLayer).toBe(false);
+    expect(isOcrLayerPage(halves.scan)).toBe(false);
   });
 
   it("a rendering mode set without its operand reads as 0 (visible)", () => {
     expect(
-      walk([
-        cover(0.9),
-        fullPageImage,
-        { operator: "setTextRenderingMode", operands: [3] },
-        { operator: "setTextRenderingMode", operands: [] },
-        { operator: "showText", operands: [[]] },
-      ]).hasOcrLayer,
+      isOcrLayerPage(
+        walk([
+          cover(0.9),
+          fullPageImage,
+          { operator: "setTextRenderingMode", operands: [3] },
+          { operator: "setTextRenderingMode", operands: [] },
+          { operator: "showText", operands: [[]] },
+        ]).scan,
+      ),
     ).toBe(false);
   });
 
@@ -372,12 +376,14 @@ describe("walkPage: the OCR layer verdict", () => {
       { operator: "restore", operands: null },
       { operator: "showText", operands: [[]] },
     ];
-    expect(walk(ops).hasOcrLayer).toBe(false);
+    expect(isOcrLayerPage(walk(ops).scan)).toBe(false);
   });
 
   it("a page with no area never reads an image as covering it", () => {
     expect(
-      walkPage(PAGE_SIGNAL_RULES, [matrix(100, 0, 0, 100, 0, 0), fullPageImage, ...shown(3)], 0, 800).hasOcrLayer,
+      isOcrLayerPage(
+        walkPage(PAGE_SIGNAL_RULES, [matrix(100, 0, 0, 100, 0, 0), fullPageImage, ...shown(3)], 0, 800).scan,
+      ),
     ).toBe(false);
   });
 

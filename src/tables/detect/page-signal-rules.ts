@@ -24,11 +24,7 @@ export interface PageSignalRules {
   /** Above this area a fill is the paper, no mark: the columns' judgement of a page of these sides
    *  (`columns/column-discriminant.ts#paperAreaOf`, 11/12/2026: an area, not their share). */
   readonly paperAreaOf: (pageWidth: number, pageHeight: number) => number;
-  /** The share of the page one image covers on a scan (`images/rules.ts#FULL_PAGE_IMAGE_COVERAGE`). */
-  readonly fullPageImageCoverage: number;
-  /** Above this many body sizes an image is a block (`images/rules.ts#INLINE_IMAGE_MAX_HEIGHT_RATIO`). */
-  readonly inlineImageMaxHeightRatio: number;
 }
 
 /** The verdicts the walk itself applies. */
-export type WalkRules = Pick<PageSignalRules, "paperAreaOf" | "fullPageImageCoverage">;
+export type WalkRules = Pick<PageSignalRules, "paperAreaOf">;

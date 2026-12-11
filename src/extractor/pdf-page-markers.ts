@@ -9,7 +9,7 @@ import { computeLineMiddle } from "../layout";
 import type { ImageStore } from "./pdf-image-store";
 import type { PositionedItem } from "../model";
 import type { PdfTextRun } from "./pdf-source";
-import type { InlineImage } from "../tables";
+import type { InlineImage } from "../images";
 
 /** The MIME type of the pictures taken as they are from the document. */
 const PNG_MIME = "image/png";

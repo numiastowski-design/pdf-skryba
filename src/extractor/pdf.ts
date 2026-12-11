@@ -42,7 +42,7 @@ import { describePdf } from "./pdf-facts";
 import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
 import { scaleOfPage } from "../headings";
 import { createImageStore, type ImageStore } from "./pdf-image-store";
-import { createEncodeBudget, type EncodeBudget } from "../images";
+import { createEncodeBudget, type BlockImage, type EncodeBudget } from "../images";
 import { linesFromItems } from "../lines";
 import { gatherRotatedLines } from "../lines";
 import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../cut-words";
@@ -50,7 +50,7 @@ import { respaceLetterSpacedRuns } from "../letter-spacing";
 import { buildPageLinkTie } from "../links";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
-import type { BlockImage, PageTableGrid, PdfPageSignals } from "../tables";
+import type { PageTableGrid, PdfPageSignals } from "../tables";
 import type { MarkBox, VisibleMark } from "./pdf-visible-marks";
 import { dropOutsideTrim, findTrimBox, withTrimRemovals } from "../furniture";
 import {

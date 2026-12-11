@@ -24,7 +24,8 @@ import { findPageFigures } from "./pdf-page-figures";
 import { type PdfSource, type PdfSourcePage, type PdfTextRun } from "./pdf-source";
 import { readPdfSource } from "./pdf-read";
 import type { EmbeddedImageReader } from "./pdf-embedded-images";
-import { detectPdfPageSignals, type BlockImage } from "../tables";
+import { detectPdfPageSignals } from "../tables";
+import type { BlockImage } from "../images";
 
 const box = (name: string, ref: string, xMin = 0): BlockImage => ({
   xMin,

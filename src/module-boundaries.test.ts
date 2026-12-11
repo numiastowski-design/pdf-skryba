@@ -179,8 +179,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
   ],
   images: [
     "constant-in:MAX_DOCUMENT_BYTES",
-    "constant-out:FULL_PAGE_IMAGE_COVERAGE",
-    "constant-out:INLINE_IMAGE_MAX_HEIGHT_RATIO",
     "file:columns/index.ts",
     "file:extractor/pdf-images.ts",
     "file:extractor/pdf-objects/bounds.ts",

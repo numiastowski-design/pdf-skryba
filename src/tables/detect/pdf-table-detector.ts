@@ -19,6 +19,8 @@ import { computeMaximum } from "../../util";
 import { type ExtractionCost } from "../../extractor/extraction-cost";
 import { NOT_PAINTED_MODES } from "../../extractor/glyph-positions";
 import { toFragment, type LostPlace } from "../../model";
+
+type ImageBox = PlacedImage;
 import {
   GraphicsStateStack,
   HiddenLayerStack,
@@ -28,14 +30,22 @@ import {
   type PdfPathOperand,
 } from "../../extractor/pdf-ops";
 import { formWindow } from "../../extractor/pdf-form-window";
-import type { PdfTableOrigin, PictureRefusal } from "doc-ir";
-import { createEncodeBudget, encodeWindow, type EncodeBudget, type PictureCrop } from "../../images";
-import type { PdfSource, PdfSourcePage } from "../../extractor/pdf-source";
+import type { PdfTableOrigin } from "doc-ir";
+import {
+  createImageSignals,
+  isOcrLayerPage,
+  sortBarePageImages,
+  sortTextPageImages,
+  type BlockImage,
+  type InlineImage,
+  type PageScanMeasures,
+  type PlacedImage,
+} from "../../images";
+import type { PdfSource } from "../../extractor/pdf-source";
 import {
   applyMatrix,
   classifyLineSegment,
   composeMatrix,
-  encodePng,
   IDENTITY_MATRIX,
   positionKey,
   subpathsToSegments,
@@ -80,23 +90,6 @@ import {
 } from "../../extractor/pdf-visible-marks";
 import type { PageSignalRules, WalkRules } from "./page-signal-rules";
 
-/** A painted image, identified by its resource name and its footprint in page coordinates. */
-interface ImageBox {
-  name: string;
-  xMin: number;
-  xMax: number;
-  yMin: number;
-  yMax: number;
-  /** The drawn length of the image's OWN horizontal edge, in points: the unit square's x axis through the CTM,
-   *  `hypot(a, b)` (an image is painted in the unit square, ISO 32000-1 §8.9.4). Equals `xMax - xMin` for an upright
-   *  image; for a quarter-turned one the box width is its drawn HEIGHT, while the published bytes are never rotated. */
-  drawnWidth: number;
-  /** Painted inside an `/Artifact` marked-content sequence — see `walkPage`. */
-  isArtifact: boolean;
-  /** The window its clip cuts in it, when it cuts one (`./picture-crop.ts`): the box above is already that window. */
-  crop?: PictureCrop;
-}
-
 /** A filled rectangle inside a strictly larger one of the SAME colour, within this many pt on each edge, is an invisible
  *  repaint: its edges are not row boundaries (`./hidden-repaints.ts`). Starting value to calibrate, between the
  *  overshoot of a band past its container (0.12 pt) and the inset of a band in its frame (2.88 pt). */
@@ -110,56 +103,6 @@ const REPAINT_MAX_INSET_PT = 8;
 /** A hidden repaint is also at least this fraction of its container's width. Starting value to calibrate, in the middle
  *  of the gap between the tick mark of a small swatch (0.25) and the narrowest real repaint (0.83). */
 const REPAINT_WIDTH_RATIO_LIMIT = 0.5;
-
-/**
- * The PIXELS of a page image, encoded as PNG. Returns `undefined` as soon as anything is missing — absent object,
- * unhandled pixel format, inconsistent dimensions: a half-read image would be published as an image, hence "plausible and
- * wrong". The reading of the image XObject lives in `./pdf-images`; only the encoding is here.
- */
-function encodeImageObject(
-  page: PdfSourcePage,
-  box: ImageBox,
-  budget: EncodeBudget,
-): Uint8Array | "over-budget" | undefined {
-  const whole = page.readImage(box.name);
-  if (whole === undefined) return undefined;
-  // ONCE per picture and window, under the document's budget (`pdf-image-window.ts#encodeWindow`): a marker drawn 10 pt
-  // tall may hold 25 Mpx, re-encoded at every placement before 07/12/2026.
-  return encodeWindow(
-    whole,
-    box.crop,
-    "png",
-    (image) => encodePng(image.width, image.height, image.format, image.data),
-    budget,
-  );
-}
-
-/** An image placed INSIDE a text line, ready to be published. */
-export interface InlineImage {
-  xMin: number;
-  xMax: number;
-  yMin: number;
-  yMax: number;
-  png: Uint8Array;
-}
-
-/** A large image of the page: its footprint and the number of its PDF object. */
-export interface BlockImage {
-  xMin: number;
-  xMax: number;
-  yMin: number;
-  yMax: number;
-  ref: string;
-  /** The resource name on ITS page, to re-read its pixels (`PdfSourcePage.readImage`) when the embedded-image reader
-   *  cannot copy its stream. */
-  name: string;
-  /** See `ImageBox.drawnWidth`. */
-  drawnWidth: number;
-  /** See `ImageBox.isArtifact`. */
-  isArtifact: boolean;
-  /** See `ImageBox.crop`. */
-  crop?: PictureCrop;
-}
 
 /** A FILLED rectangle with its colour. Data bars are nothing but a run of these, and nothing in the text signals them.
  *  The colour arrives as a hex STRING (`"#f80a0a"`), never as three numbers. */
@@ -177,9 +120,9 @@ interface PageWalk {
   /** The painted images of the page, with their footprint and object name.
    *  None is read yet: only their POSITION is known here. */
   imageBoxes: ImageBox[];
-  /** The page carries text AND all that text is invisible AND an image
-   *  covers the page. All three together, never one alone. */
-  hasOcrLayer: boolean;
+  /** What says « scan »: the text operators shown and not shown, the largest share of the page one image covers. The
+   *  verdict is the images' (`images/pdf-page-images.ts#isOcrLayerPage`). */
+  scan: PageScanMeasures;
   /** What the eye sees painted, cut to its clip: fills, stroke sides, images, shadings (`./pdf-visible-marks`). Nothing
    *  of a switched-off layer. Only when asked (`collectVisible`): undefined otherwise, and undefined past
    *  `MAX_VISIBLE_MARKS` (then `visibleOverflow`), never a truncated list. */
@@ -524,7 +467,7 @@ function withoutHiddenRepaintHorizontals(walker: PageWalker): LineSegment[] {
  *  `isLayerVisible` is the optional-content verdict of the document (`HidePolicy.isLayerVisible`): text inside a group
  *  that is switched off is invisible, so it counts as neither visible nor invisible text here. */
 export function walkPage(
-  { paperAreaOf, fullPageImageCoverage }: WalkRules,
+  { paperAreaOf }: WalkRules,
   ops: readonly PdfOperator[],
   pageWidth: number,
   pageHeight: number,
@@ -600,8 +543,11 @@ export function walkPage(
     imageBoxes: walker.imageBoxes,
     ...(walker.visible === undefined ? {} : { visible: walker.visible }),
     visibleOverflow: walker.visibleOverflow,
-    hasOcrLayer:
-      walker.invisibleTextOps > 0 && walker.visibleTextOps === 0 && walker.maxImageCoverage >= fullPageImageCoverage,
+    scan: {
+      visibleTextOps: walker.visibleTextOps,
+      invisibleTextOps: walker.invisibleTextOps,
+      maxImageCoverage: walker.maxImageCoverage,
+    },
   };
 }
 
@@ -643,9 +589,9 @@ export interface PdfPageSignals {
    *  than an empty set. */
   boldByPage: Map<number, Set<string>>;
   /** The images the SIZE OF A CHARACTER, already encoded as PNG, with their footprint: the markers placed within a text
-   *  line. Large images are NOT here — see `PageSignalRules.inlineImageMaxHeightRatio`. */
+   *  line. Large images are NOT here — see `images/pdf-page-images.ts`. */
   inlineImagesByPage: Map<number, InlineImage[]>;
-  /** The images taller than `PageSignalRules.inlineImageMaxHeightRatio` body sizes, per page: footprint and object number, not yet
+  /** The images taller than the images' ratio of body sizes (`images/pdf-page-images.ts`), per page: footprint and object number, not yet
    *  read. Absent for a page without any. */
   blockImagesByPage: Map<number, BlockImage[]>;
   /** Per page, the large images the detector left out because our reader gave no reference for them, counted by
@@ -732,74 +678,6 @@ function gridHoldsItsContent(grid: TableGrid, fragmentsByLine: readonly Fragment
   return ambiguous.length === 0 && outside.length === 0;
 }
 
-/** The image signals of the document, filled page by page. */
-type ImageSignals = Pick<PdfPageSignals, "inlineImagesByPage" | "blockImagesByPage" | "droppedImagesByPage"> & {
-  /** The budget of the markers we encode ourselves, for the whole document. Apart from the one of the large pictures
-   *  (`pdf.ts`), read later: each phase is bounded by `MAX_DOCUMENT_BYTES`. */
-  encodeBudget: EncodeBudget;
-};
-
-/** A large image of the page, without its object: counted as dropped, by cause, and named by its ORDER among the page's
- *  pictures — this is the very case where our reader gave no object (`findImageReference`), so there is no object number to give,
- *  and the resource name is written by the file (document content, never in a notice). The cause comes from the
- *  boundary, which read the dictionary. */
-function recordDroppedImage(
-  images: ImageSignals,
-  pageIndex: number,
-  page: PdfSourcePage,
-  box: ImageBox,
-  order: number,
-  why: PictureRefusal | undefined = undefined,
-): void {
-  const dropped = images.droppedImagesByPage.get(pageIndex) ?? { slow: 0, unreadable: 0, places: [] };
-  dropped[page.findImageFailure(box.name) ?? "unreadable"] += 1;
-  dropped.places.push({ id: `#${String(order + 1)}`, why: why ?? page.findImageRefusal(box.name) ?? "bytes" });
-  images.droppedImagesByPage.set(pageIndex, dropped);
-}
-
-/** A large image with its PDF object: its footprint, its object and its resource name. */
-function blockImageOf(box: ImageBox, ref: string): BlockImage {
-  return {
-    xMin: box.xMin,
-    xMax: box.xMax,
-    yMin: box.yMin,
-    yMax: box.yMax,
-    ref,
-    name: box.name,
-    drawnWidth: box.drawnWidth,
-    isArtifact: box.isArtifact,
-    ...(box.crop === undefined ? {} : { crop: box.crop }),
-  };
-}
-
-/** The page's pictures, sorted by their drawn height: a marker in a line up to `maxInlineHeight` points (the images'
- *  `PageSignalRules.inlineImageMaxHeightRatio` times the body size, encoded here; 0: none), a block above it (read later by its PDF object, `pdf-embedded-images`; one with no object is counted as dropped, by cause). */
-function classifyImages(
-  images: ImageSignals,
-  pageIndex: number,
-  page: PdfSourcePage,
-  imageBoxes: readonly ImageBox[],
-  maxInlineHeight: number,
-): void {
-  const inlineImages: InlineImage[] = [];
-  const blockImages: BlockImage[] = [];
-  for (const [order, box] of imageBoxes.entries()) {
-    if (box.yMax - box.yMin > maxInlineHeight) {
-      // A BLOCK, NOT A MARKER: read from the PDF structure by its object (`pdf-embedded-images`), never re-encoded here.
-      const ref = page.findImageReference(box.name);
-      if (ref === undefined) recordDroppedImage(images, pageIndex, page, box, order);
-      else blockImages.push(blockImageOf(box, ref));
-      continue;
-    }
-    const png = encodeImageObject(page, box, images.encodeBudget);
-    if (png === "over-budget") recordDroppedImage(images, pageIndex, page, box, order, "too-large");
-    else if (png !== undefined)
-      inlineImages.push({ xMin: box.xMin, xMax: box.xMax, yMin: box.yMin, yMax: box.yMax, png });
-  }
-  if (inlineImages.length > 0) images.inlineImagesByPage.set(pageIndex, inlineImages);
-  if (blockImages.length > 0) images.blockImagesByPage.set(pageIndex, blockImages);
-}
-
 /** The two-stage detector, orchestrated per page: the vector-line prefilter first (reads the grid FROM the document when
  *  real borders are drawn, highest confidence), x/y clustering on text alignment as the fallback when no usable grid of
  *  lines exists. Table detection alone, from the bytes, is the first-party `detectPdfTableGrids`
@@ -817,27 +695,19 @@ export async function detectPdfPageSignals(
   /** Keep each page's visible marks, for the page columns. Off by default: nothing in production reads them yet. */
   keepMarks = false,
 ): Promise<PdfPageSignals> {
-  const { readProseColumns, inlineImageMaxHeightRatio: inlineRatio } = rules;
+  const { readProseColumns } = rules;
   // THE BOUNDARY IS THE ONLY READING: runs that already carry their weight and their rotation, and operators that are
   // already decoded.
   const grids: PageTableGrid[] = [];
   const ocrLayerPages: number[] = [];
   const columnCuts: { pageIndex: number; cut: number; above?: number }[] = [];
   const boldByPage = new Map<number, Set<string>>();
-  const inlineImagesByPage = new Map<number, InlineImage[]>();
-  const blockImagesByPage = new Map<number, BlockImage[]>();
-  const droppedImagesByPage = new Map<number, { slow: number; unreadable: number; places: LostPlace[] }>();
   const boxesByPage = new Map<number, CellRect[]>();
   const visibleByPage = new Map<number, VisibleMark[]>();
   const visibleOverflowPages = new Set<number>();
   const markBudget = createDocumentMarkBudget();
 
-  const images: ImageSignals = {
-    inlineImagesByPage,
-    blockImagesByPage,
-    droppedImagesByPage,
-    encodeBudget: createEncodeBudget(),
-  };
+  const images = createImageSignals();
   for (const [pageIndex, page] of source.pages.entries()) {
     const allFragments = page.runs.map(toFragment);
     if (!page.hasText) {
@@ -849,12 +719,11 @@ export async function detectPdfPageSignals(
       // DOCUMENT's body size. Ugly and visible (a thin rule published as a picture) rather than wrong and invisible. A
       // scan's page has no decoded operator (`pdf-open.ts`): it walks nothing and pays nothing.
       if (page.operators.length > 0)
-        classifyImages(
+        sortBarePageImages(
           images,
           pageIndex,
           page,
           walkPage(rules, page.operators, page.width, page.height, page.isLayerVisible).imageBoxes,
-          0,
         );
       continue;
     }
@@ -880,7 +749,7 @@ export async function detectPdfPageSignals(
       segments: rawSegments,
       filled,
       imageBoxes,
-      hasOcrLayer,
+      scan,
       visible,
       visibleOverflow,
     } = walkPage(rules, page.operators, page.width, page.height, page.isLayerVisible, { collectVisible: keepMarks });
@@ -895,8 +764,8 @@ export async function detectPdfPageSignals(
     // (`PageSignalRules.inlineImageMaxHeightRatio`). Large images do not go through this encoder: they are blocks, read from the PDF
     // structure.
     const body = findDominantTextSize(allFragments, SIZE_STEP_PT);
-    if (body !== undefined && body > 0) classifyImages(images, pageIndex, page, imageBoxes, inlineRatio * body);
-    if (hasOcrLayer) ocrLayerPages.push(pageIndex);
+    sortTextPageImages(images, pageIndex, page, imageBoxes, body);
+    if (isOcrLayerPage(scan)) ocrLayerPages.push(pageIndex);
     const classified = rawSegments
       .map(classifyLineSegment)
       .filter((line): line is ClassifiedLine => line !== undefined);
@@ -982,9 +851,9 @@ export async function detectPdfPageSignals(
     ocrLayerPages,
     columnCuts,
     boldByPage,
-    inlineImagesByPage,
-    blockImagesByPage,
-    droppedImagesByPage,
+    inlineImagesByPage: images.inlineImagesByPage,
+    blockImagesByPage: images.blockImagesByPage,
+    droppedImagesByPage: images.droppedImagesByPage,
     boxesByPage,
     visibleByPage,
     visibleOverflowPages,
