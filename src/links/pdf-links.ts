@@ -32,11 +32,11 @@
  * (a scan read by another reader) has no link.
  */
 
-import type { GlyphFragment } from "./glyph-positions";
-import { CENTRE_WINDOW, findRunGlyphs, sortByBaseline } from "./glyph-window";
-import type { PdfLinkSpan } from "./pdf-model";
+import type { GlyphFragment } from "../extractor/glyph-positions";
+import { CENTRE_WINDOW, findRunGlyphs, sortByBaseline } from "../extractor/glyph-window";
+import type { PdfLinkSpan } from "../extractor/pdf-model";
 import { PUBLISHED_LINK_SCHEME_PATTERN } from "../lib/link-schemes";
-import type { PdfLinkAnnotation, PdfTextRun } from "./pdf-source";
+import type { PdfLinkAnnotation, PdfTextRun } from "../extractor/pdf-source";
 
 /** 🔴 SECURITY BOUND: the most kept links one page may carry; beyond it the page gets none (its text is unchanged).
  *  Starting value to calibrate, well above the links of a real page; a hostile page can declare tens of thousands, and

@@ -21,12 +21,12 @@ import type { GlyphFragment } from "../../extractor/glyph-positions";
 import { gatherRotatedWords } from "./pdf-rotated-words";
 import { cellTextBlocks } from "./pdf-cell-lists";
 import { joinCellLines } from "./pdf-cell-paragraphs";
-import { fillBetween } from "../../extractor/pdf-links";
+import { fillBetween } from "../../links";
 
 const SPACE = /\s/u;
 
 /**
- * A cell paragraph's inlines, cut at its links and its raised calls. The links are the ones `extractor/pdf-links.ts` tied to the
+ * A cell paragraph's inlines, cut at its links and its raised calls. The links are the ones `links/pdf-links.ts` tied to the
  * GLYPHS (`hrefOf`), the calls the ones the lines read as raised (`raised`, `./cell-text.ts#CellLine.raised`), never
  * a second geometry: each non-space character of `text` is led back to the glyph that paints it by ORDER alone —
  * `fragments` are the paragraph's glyphs in reading order, and `text` is their texts joined, whitespace aside
@@ -594,7 +594,7 @@ function combTable(comb: string, grid: TableGrid): TableBlock {
   };
 }
 
-/** The glyphs a link is tied to (`extractor/pdf-links.ts#buildPageLinkTie`), by identity: the cell's lines keep the same objects. */
+/** The glyphs a link is tied to (`links/pdf-links.ts#buildPageLinkTie`), by identity: the cell's lines keep the same objects. */
 function linkTargetsOf(glyphs: readonly GlyphFragment[]): Map<Fragment, string> {
   const hrefOf = new Map<Fragment, string>();
   for (const glyph of glyphs) if (glyph.href !== undefined) hrefOf.set(glyph, glyph.href);

@@ -47,7 +47,7 @@ import { linesFromItems } from "./pdf-lines";
 import { gatherRotatedLines } from "./pdf-rotated-lines";
 import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../cut-words";
 import { respaceLetterSpacedRuns } from "./pdf-letter-spacing";
-import { buildPageLinkTie } from "./pdf-links";
+import { buildPageLinkTie } from "../links";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
 import type { BlockImage, PageTableGrid, PdfPageSignals } from "./pdf-table-detector";

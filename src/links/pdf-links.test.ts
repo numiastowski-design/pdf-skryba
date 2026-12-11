@@ -5,11 +5,11 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { GlyphFragment } from "./glyph-positions";
-import { linesFromGroups } from "./pdf-lines";
+import type { GlyphFragment } from "../extractor/glyph-positions";
+import { linesFromGroups } from "../extractor/pdf-lines";
 import { fillBetween, findPageLinkSpans, buildPageLinkTie, PDF_MAX_LINKS_PER_PAGE } from "./pdf-links";
 import { paragraphsFromLines } from "../paragraphs";
-import type { PdfLinkAnnotation, PdfTextRun } from "./pdf-source";
+import type { PdfLinkAnnotation, PdfTextRun } from "../extractor/pdf-source";
 
 const ADVANCE = 5;
 const SIZE = 10;

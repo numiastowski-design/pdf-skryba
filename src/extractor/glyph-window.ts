@@ -1,6 +1,6 @@
 /** The glyphs a text run paints, picked from a page's glyphs by position: same baseline, inside the run's width.
  *  NOT here: reading the glyphs (`extractor/glyph-positions.ts`) nor what a caller does with them (links:
- *  `extractor/pdf-links.ts`; letter-spaced runs: `extractor/pdf-letter-spacing.ts`).
+ *  `links/pdf-links.ts`; letter-spaced runs: `extractor/pdf-letter-spacing.ts`).
  *
  * ONE SELECTION, TWO WINDOWS. Both callers pick the glyphs on the run's baseline (|dy| < 0.25 em, found by bisection
  * on a list sorted by `y`) and then cut them by `x`. They cut differently on purpose:

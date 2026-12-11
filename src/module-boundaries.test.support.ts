@@ -201,7 +201,7 @@ export function staleDoors(boundary: ModuleBoundary): string[] {
 const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "extractor/glyph-positions.ts",
   "extractor/glyph-runs.ts",
-  "extractor/pdf-links.ts",
+  "links/index.ts",
   "extractor/pdf-model.ts",
   "extractor/pdf-source.ts",
   "extractor/text-writing-direction.ts",
@@ -317,6 +317,22 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: [],
     testExceptions: [],
+  },
+  {
+    // 11/12/2026: the links read the glyphs of the page and the run types; the centre window and the published schemes
+    // are shared with the page flow and the IR.
+    folder: "links",
+    sharedLowLevel: [
+      "extractor/glyph-positions.ts",
+      "extractor/glyph-window.ts",
+      "extractor/pdf-model.ts",
+      "extractor/pdf-source.ts",
+      "lib/link-schemes.ts",
+    ],
+    typeOnlyDoors: ["extractor/glyph-positions.ts", "extractor/pdf-model.ts", "extractor/pdf-source.ts"],
+    packages: [],
+    testExceptions: [],
+    sharedConstants: ["CENTRE_WINDOW", "PUBLISHED_LINK_SCHEME_PATTERN"],
   },
   {
     // 11/12/2026: the cut words read only their packages.

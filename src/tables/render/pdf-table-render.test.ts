@@ -169,7 +169,7 @@ describe("the outside and straddle guards look at text, not at spaces", () => {
 });
 
 /**
- * A LINK IN A TABLE CELL (07/10/2026). The glyphs a link is tied to (`extractor/pdf-links.ts`) carry its `href`; the
+ * A LINK IN A TABLE CELL (07/10/2026). The glyphs a link is tied to (`links/pdf-links.ts`) carry its `href`; the
  * cell's inlines are cut at those glyphs, and a space between two glyphs of the same link takes it (rule 4).
  */
 describe("a glyph tied to a link carries it into its cell", () => {
