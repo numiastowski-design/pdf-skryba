@@ -32,7 +32,7 @@
  */
 
 import { itemsBetween } from "../lib/sorted-window";
-import { chartInkOver, closedFrames } from "./figure-frames";
+import { chartInkOver, closedFrames, type CellGrid } from "./figure-frames";
 
 /** A text run as the figures read it. */
 export interface FigureRun {
@@ -266,11 +266,13 @@ function refusal(
   return undefined;
 }
 
-/** The vector figures of one page, in no order. Every run whose centre lies in a figure is drawn by it. */
+/** The vector figures of one page, in no order. Every run whose centre lies in a figure is drawn by it. `grids`: the
+ *  lines of the page's detected tables, whose shaded cells are never a chart's ink (`./figure-frames.ts`). */
 export function findVectorFigures<R extends FigureRun>(
   runs: readonly R[],
   marks: readonly FigureMark[],
   page: { width: number; height: number },
+  grids: readonly CellGrid[] = [],
 ): VectorFigure<R>[] {
   const inked = runs.filter((run) => run.text.trim() !== "");
   const pageBox = { xMin: 0, xMax: page.width, yMin: 0, yMax: page.height };
@@ -309,7 +311,7 @@ export function findVectorFigures<R extends FigureRun>(
     box: union(entries.map((entry) => entry.box)),
     frames: entries.flatMap((entry) => entry.frames),
   }));
-  const hasChartInk = chartInkOver(marks);
+  const hasChartInk = chartInkOver(marks, grids);
   return merged.flatMap((entry) => {
     if (refusal(entry, inked, marks, pageBox, hasChartInk) !== undefined) return [];
     const drawn = drawable.filter((mark) => centreIn(mark, entry.box));

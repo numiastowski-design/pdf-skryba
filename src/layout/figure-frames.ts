@@ -107,9 +107,38 @@ function subpathBoxes(mark: FrameMark): Box[] {
   }));
 }
 
+/** The lines of a table the page's detector built (the fields of `layout/geometry.ts#TableGrid`). */
+export interface CellGrid {
+  colBoundaries: readonly number[];
+  rowBoundaries: readonly number[];
+}
+
+/** A fill's edge this close to a table line lies on it. Starting value to calibrate: the shaded header cell of
+ *  dgf-0ae56b31d68a p4 lies 0.5 pt inside its lines. */
+const ON_LINE_PT = 1;
+const onLine = (value: number, lines: readonly number[]): boolean =>
+  lines.some((line) => Math.abs(line - value) <= ON_LINE_PT);
+/** A fill whose four edges lie on the lines of one detected table is a SHADED CELL, however tall (11/12/2026: a grey
+ *  header cell of two lines, 27.7 pt for a text of 7.6 pt, read as a bar, and its table and title were published as a
+ *  picture, dgf-0ae56b31d68a p4 and dgf-b5189db8e606 p6, since 4.10.0). A bar standing on a chart's gridlines lies on at
+ *  most its base line. */
+const isShadedCell = (fill: Box, grids: readonly CellGrid[]): boolean =>
+  grids.some(
+    (grid) =>
+      onLine(fill.xMin, grid.colBoundaries) &&
+      onLine(fill.xMax, grid.colBoundaries) &&
+      onLine(fill.yMin, grid.rowBoundaries) &&
+      onLine(fill.yMax, grid.rowBoundaries),
+  );
+
 /** Does the box hold a chart's ink: an oblique stroke (a line chart), or a filled shape taller than a cell of text of
- *  this size (a bar)? Gridlines and shaded cells alone make a table, not a chart. */
-export function holdsChartInk(box: Box, marks: readonly FrameMark[], textSize: number): boolean {
+ *  this size (a bar)? Gridlines and shaded cells alone make a table, not a chart. `grids`: the page's detected tables. */
+export function holdsChartInk(
+  box: Box,
+  marks: readonly FrameMark[],
+  textSize: number,
+  grids: readonly CellGrid[] = [],
+): boolean {
   return marks.some((mark) => {
     if (mark.kind === "stroke")
       return (
@@ -120,21 +149,26 @@ export function holdsChartInk(box: Box, marks: readonly FrameMark[], textSize: n
       );
     return (
       mark.kind === "fill" &&
-      subpathBoxes(mark).some((fill) => fill.yMax - fill.yMin > CELL_HEIGHT_EM * textSize && inside(fill, box))
+      subpathBoxes(mark).some(
+        (fill) => fill.yMax - fill.yMin > CELL_HEIGHT_EM * textSize && inside(fill, box) && !isShadedCell(fill, grids),
+      )
     );
   });
 }
 
 /** `holdsChartInk` over fixed marks, asked once per box and text size: a page's runs share few sizes, and each answer
  *  reads every mark (review of 10/12/2026: thousands of runs each read thousands of marks). */
-export function chartInkOver(marks: readonly FrameMark[]): (box: Box, textSize: number) => boolean {
+export function chartInkOver(
+  marks: readonly FrameMark[],
+  grids: readonly CellGrid[] = [],
+): (box: Box, textSize: number) => boolean {
   const answers = new Map<Box, Map<number, boolean>>();
   return (box, textSize) => {
     const bySize = answers.get(box) ?? new Map<number, boolean>();
     answers.set(box, bySize);
     const known = bySize.get(textSize);
     if (known !== undefined) return known;
-    const answer = holdsChartInk(box, marks, textSize);
+    const answer = holdsChartInk(box, marks, textSize, grids);
     bySize.set(textSize, answer);
     return answer;
   };

@@ -14,6 +14,7 @@
 import { figureLabels } from "../layout/figure-labels";
 import { figureSvg, figureWords } from "../layout/figure-svg";
 import type { TableGrid } from "../layout/geometry";
+import type { CellGrid } from "../layout/figure-frames";
 import { findVectorFigures, type Box } from "../layout/vector-figures";
 import type { PdfTextRun } from "./pdf-source";
 import type { VisibleMark } from "./pdf-visible-marks";
@@ -30,16 +31,16 @@ export interface PageVectorFigure {
 /** A run's origin, the key a copy of it shares. */
 const originKey = (run: { x: number; y: number }): string => `${run.x.toFixed(2)}|${run.y.toFixed(2)}`;
 
-/** The figures of one page; none when the page has no visible marks kept. `tables`: the outer boxes of the tables the
- *  page's detector built, which the label rule reads. */
+/** The figures of one page; none when the page has no visible marks kept. `tables`: the tables the page's detector
+ *  built, their outer boxes for the label rule and their lines for the shaded cells (`layout/figure-frames.ts`). */
 export function pageVectorFigures(
   runs: readonly PdfTextRun[],
   marks: readonly VisibleMark[],
   page: { width: number; height: number },
-  tables: readonly Box[] = [],
+  tables: readonly (Box & CellGrid)[] = [],
 ): PageVectorFigure[] {
   if (marks.length === 0) return [];
-  const labels = figureLabels(runs, marks, tables, page);
+  const labels = figureLabels(runs, marks, tables, page, tables);
   const figureRuns = runs.map((run) => ({
     text: run.text,
     x: run.x,
@@ -50,7 +51,7 @@ export function pageVectorFigures(
     isRotated: run.isRotated,
     isBold: run.weight === "bold",
   }));
-  return findVectorFigures(figureRuns, marks, page).map((figure) => ({
+  return findVectorFigures(figureRuns, marks, page, tables).map((figure) => ({
     box: figure.box,
     svg: figureSvg(figure),
     words: figureWords(figure),
@@ -72,8 +73,10 @@ export function withoutFigureRuns(
   return runs.filter((run) => !isDrawnByFigure(figures, run));
 }
 
-/** The outer boxes of the tables the page's detector built (`PageTableGrid`), for the label rule. */
-export function tableBoxesOf(entry: { grid?: TableGrid; regions?: readonly { grid: TableGrid }[] } | undefined): Box[] {
+/** The tables the page's detector built (`PageTableGrid`): each one's outer box and its lines. */
+export function tableBoxesOf(
+  entry: { grid?: TableGrid; regions?: readonly { grid: TableGrid }[] } | undefined,
+): (Box & CellGrid)[] {
   const grids = entry?.regions?.map((region) => region.grid) ?? (entry?.grid === undefined ? [] : [entry.grid]);
   return grids
     .filter((grid) => grid.colBoundaries.length > 0 && grid.rowBoundaries.length > 0)
@@ -82,5 +85,7 @@ export function tableBoxesOf(entry: { grid?: TableGrid; regions?: readonly { gri
       xMax: Math.max(...grid.colBoundaries),
       yMin: Math.min(...grid.rowBoundaries),
       yMax: Math.max(...grid.rowBoundaries),
+      colBoundaries: grid.colBoundaries,
+      rowBoundaries: grid.rowBoundaries,
     }));
 }

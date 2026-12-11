@@ -22,7 +22,7 @@
  */
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { itemsBetween } from "../lib/sorted-window";
-import { CELL_HEIGHT_EM, chartInkOver } from "./figure-frames";
+import { CELL_HEIGHT_EM, chartInkOver, type CellGrid } from "./figure-frames";
 import type { Box, FigureMark } from "./vector-figures";
 
 /** A text run as the label rule reads it. */
@@ -70,17 +70,19 @@ function fillBoxesOf(marks: readonly FigureMark[], page: { width: number; height
     .sort((a, b) => a.yMin - b.yMin);
 }
 
-/** The runs of a page that read as a figure's labels. `tables`: the outer boxes of the tables the page's detector built. */
+/** The runs of a page that read as a figure's labels. `tables`: the outer boxes of the tables the page's detector built;
+ *  `grids`: their lines, whose shaded cells are never a chart's ink (`./figure-frames.ts`). */
 export function figureLabels<R extends LabelRun>(
   runs: readonly R[],
   marks: readonly FigureMark[],
   tables: readonly Box[],
   page: { width: number; height: number },
+  grids: readonly CellGrid[] = [],
 ): Set<R> {
   // Each run looks at its neighbours only: the prose lines and the cells sorted by height (review of 10/12/2026).
   const fills = fillBoxesOf(marks, page);
   const prose = runs.filter((run) => wordsOf(run) >= PROSE_WORDS).sort((a, b) => a.y - b.y);
-  const hasChartInk = chartInkOver(marks);
+  const hasChartInk = chartInkOver(marks, grids);
   const isInProse = (run: R): boolean =>
     itemsBetween(
       prose,

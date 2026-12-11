@@ -14,3 +14,36 @@ describe("chartInkOver: one answer per box and text size (review 10/12/2026)", (
     expect(performance.now() - started).toBeLessThan(40);
   });
 });
+
+describe("chartInkOver: a shaded cell of a detected table is never a bar (11/12/2026)", () => {
+  // dgf-0ae56b31d68a p4 (private bench), in production since 4.10.0: the grey header cell « Comparaison », two lines of
+  // 7.6 pt text in 27.7 pt, is taller than three times its text, so it read as a bar; the table and its title were
+  // published as a picture. Its four edges lie on the lines of the table the detector built.
+  const grid = { colBoundaries: [52, 236.2, 300, 544.3], rowBoundaries: [790.4, 768.6, 740.9, 700] };
+  const table = { xMin: 52, xMax: 544.3, yMin: 700, yMax: 790.4 };
+  const fill = (xMin: number, xMax: number, yMin: number, yMax: number) => ({
+    kind: "fill",
+    xMin,
+    xMax,
+    yMin,
+    yMax,
+    shapes: [
+      [
+        { x: xMin, y: yMin },
+        { x: xMax, y: yMin },
+        { x: xMax, y: yMax },
+        { x: xMin, y: yMax },
+      ],
+    ],
+  });
+  const headerCell = fill(52.5, 236.2, 740.9, 768.6);
+
+  it("the header cell on the table's lines is no chart ink; without the grid it was", () => {
+    expect(chartInkOver([headerCell])(table, 7.6)).toBe(true);
+    expect(chartInkOver([headerCell], [grid])(table, 7.6)).toBe(false);
+  });
+
+  it("a bar off the table's lines stays chart ink", () => {
+    expect(chartInkOver([fill(100, 120, 705, 760)], [grid])(table, 7.6)).toBe(true);
+  });
+});
