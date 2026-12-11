@@ -79,7 +79,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "type-only:model/index.ts",
   ],
   paragraphs: [
-    "constant-in:CUT_MARK",
     "file:cut-words/index.ts",
     "file:extractor/glyph-positions.ts",
     "file:headings/index.ts",
@@ -166,7 +165,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "type-only:extractor/glyph-positions.ts",
     "type-only:extractor/pdf-source.ts",
   ],
-  "cut-words": ["constant-out:CUT_MARK"],
+  "cut-words": [],
   figures: [
     "file:extractor/pdf-source.ts",
     "file:extractor/pdf-visible-marks.ts",

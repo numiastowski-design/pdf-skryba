@@ -74,6 +74,10 @@ export const isCutAcrossLines = (previous: string, line: string): boolean =>
  *  extraction. */
 export const CUT_MARK = "\u00AD";
 
+/** The junction of a word the paper cut: its final hyphen becomes the cut mark, resolved once the whole document is
+ *  read (`resolveCutHyphens`). The mark stays this module's: the paragraphs call this, never write it. */
+export const markCutWord = (text: string): string => `${text.slice(0, -1)}${CUT_MARK}`;
+
 const WORD = /[\p{L}\p{M}]+/gu;
 const LETTER_OR_MARK = /^[\p{L}\p{M}]$/u;
 
@@ -195,7 +199,7 @@ const mergeChainInlines = (chain: readonly ProseBlock[]): ProseInline[] => {
       const original = block.inlines[inlineIndex]!;
       const inline =
         blockIndex < chain.length - 1 && inlineIndex === lastInlineIndex
-          ? { ...original, text: `${original.text.slice(0, -1)}${CUT_MARK}` }
+          ? { ...original, text: markCutWord(original.text) }
           : original;
       const lastGathered = gathered[gathered.length - 1];
       if (

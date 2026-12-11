@@ -2,7 +2,7 @@
  *  body of 10). The verdict comes from the page; here it is a given function. */
 import { describe, expect, it } from "vitest";
 
-import { CUT_MARK } from "../cut-words";
+import { markCutWord } from "../cut-words";
 import { paragraphsFromSegment, type SegmentReading } from "./pdf-paragraphs";
 
 const item = (text: string, y: number, fontSize: number) => ({ text, x: 0, y, width: 100, fontSize });
@@ -89,7 +89,7 @@ describe("paragraphsFromSegment — a word cut across two lines carries the cut 
       reading(() => false),
     );
     expect(blocks).toEqual([
-      { kind: "paragraph", inlines: [{ text: `éditorialiste au jour${CUT_MARK}nal Le Temps` }] },
+      { kind: "paragraph", inlines: [{ text: `éditorialiste au ${markCutWord("jour-")}nal Le Temps` }] },
     ]);
   });
 });

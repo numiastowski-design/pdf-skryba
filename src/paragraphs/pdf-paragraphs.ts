@@ -21,7 +21,7 @@ import { formsHeadingBlock, type HeadingLevel } from "../headings";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../util";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
-import { CUT_MARK, isCutAcrossLines } from "../cut-words";
+import { isCutAcrossLines, markCutWord } from "../cut-words";
 import { findMode } from "../util";
 import { SAME_LINE_PT } from "./rules";
 import { induceMarkers, readLeadingMarkerToken } from "../lists";
@@ -246,7 +246,7 @@ const copyOfRun = (run: TextRun): TextRun => ({
  *  (`cut-words/cut-word.ts#resolveCutHyphens`). */
 const markCutJunction = (previous: TextRun | undefined, next: TextRun | undefined, separator: boolean): void => {
   if (separator && previous !== undefined && isCutAcrossLines(previous.text, next?.text ?? ""))
-    previous.text = `${previous.text.slice(0, -1)}${CUT_MARK}`;
+    previous.text = markCutWord(previous.text);
 };
 
 /** Appends a line's runs to the paragraph being gathered. The junction adds its space to the PREVIOUS piece, never to

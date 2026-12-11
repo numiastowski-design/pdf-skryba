@@ -4,7 +4,7 @@
  *  hyphenated form elsewhere, which says the hyphen is the word's own). Otherwise the hyphen stays. */
 import { describe, expect, it } from "vitest";
 
-import { CUT_MARK, selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "./cut-word";
+import { CUT_MARK, markCutWord, selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "./cut-word";
 import type { IRBlock } from "doc-ir";
 
 const para = (text: string): IRBlock => ({ kind: "paragraph", inlines: [{ text }] });
@@ -313,5 +313,12 @@ describe("joinCutParagraphs — cost (review 10/11/2026)", () => {
     expect(Date.now() - started).toBeLessThan(3000);
     expect(out).toHaveLength(1);
     expect(out[0]?.kind === "paragraph" ? out[0].inlines.map((i) => i.text).join("").length : 0).toBe(40_000 * 3 + 3);
+  });
+});
+
+describe("markCutWord — the junction of a word the paper cut", () => {
+  it("replaces the final hyphen by the cut mark, which the document pass resolves", () => {
+    // Failure value: the hyphen kept (« exam- »), the word published cut.
+    expect(markCutWord("exam-")).toBe(`exam${CUT_MARK}`);
   });
 });

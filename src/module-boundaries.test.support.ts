@@ -394,8 +394,6 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir"],
     testExceptions: [],
-    // The soft hyphen a join writes in place of a cut word's hyphen, read again by `cut-words/cut-word.ts#resolveCutHyphens`.
-    sharedConstants: ["CUT_MARK"],
   },
   {
     // 10/12/2026.
@@ -522,8 +520,6 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     sharedLowLevel: [],
     packages: ["doc-ir", "doc-ir/internal", "doc-ir/language"],
     testExceptions: [],
-    // The soft hyphen a join writes in place of a cut word's hyphen, written by the paragraphs, read again here.
-    givenConstants: ["CUT_MARK"],
   },
   {
     // 11/12/2026: the figures read the page's tables for their lines, the runs and marks for types only.

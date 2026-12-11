@@ -25,9 +25,9 @@
   "cut-words": [
     "function isCutAcrossLines",
     "function joinCutParagraphs",
+    "function markCutWord",
     "function resolveCutHyphens",
-    "function selectHyphenationLanguage",
-    "value CUT_MARK"
+    "function selectHyphenationLanguage"
   ],
   "figures": [
     "function pageVectorFigures",
