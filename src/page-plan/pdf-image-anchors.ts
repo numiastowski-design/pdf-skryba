@@ -16,7 +16,7 @@ import type { IRTable } from "doc-ir/internal";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findAsideFigures } from "../extractor/pdf-aside-figures";
 import { findCaptions, mergeCaption } from "../extractor/pdf-captions";
-import { buildContentsRows } from "../extractor/pdf-contents-rows";
+import { buildContentsRows } from "../rows";
 import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "../images";
 import type { ReadSegment } from "../reading";
 import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "../extractor/pdf-framed-blocks";
@@ -25,7 +25,7 @@ import { groupItemsIntoLines } from "../lines";
 import type { ImageAnchor, PageRegion } from "../extractor/pdf-model";
 import type { PagePlanReader } from "./pdf-page-plan";
 import { chunksBreakDeclaredOrder, computeLineRanks, interleaveImages, measureExtent, readTaggedPage } from "../images";
-import { groupIntoRows, mergeRowTables, rowPlaceOf } from "../extractor/pdf-row-zones";
+import { groupIntoRows, mergeRowTables, rowPlaceOf } from "../rows";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** What the bands of a page become. `rows`: a band of N >= 2 columns is one table of one row x N cells (`rowBlocks`).

@@ -1,6 +1,6 @@
 /** The rules the column files share: a run's box from its baseline, and two baselines that are one row. Moved from
  *  `columns/pdf-page-columns.ts` on 10/12/2026 when the columns became a module; the row zones keep their own copies
- *  (`extractor/pdf-row-rules.ts`), so the two may now be tuned apart.
+ *  (`rows/pdf-row-rules.ts`), so the two may now be tuned apart.
  *  Not here: a rule only one column file uses (it stays beside its code).
  *  Imports nothing. */
 

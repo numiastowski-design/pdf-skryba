@@ -60,8 +60,8 @@ import type { DeclaredZone, RowForm, RowPlace } from "../reading";
 import { cellOfLines } from "../images";
 import { formedRow } from "./pdf-formed-rows";
 import { zoneReading, type ZoneReading } from "./pdf-row-forms";
-import type { PdfSourcePage, PdfTextRun } from "./pdf-source";
-import type { VisibleMark } from "./pdf-visible-marks";
+import type { PdfSourcePage, PdfTextRun } from "../extractor/pdf-source";
+import type { VisibleMark } from "../extractor/pdf-visible-marks";
 import type { PdfPageSignals } from "../tables";
 
 type Run = PdfSourcePage["runs"][number];

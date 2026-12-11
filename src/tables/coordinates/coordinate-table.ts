@@ -51,7 +51,7 @@
  *  figures table); a header on three lines is three rows.
  *  Decides: the cuts, the rows, where the table starts. NOT here: the zones (`columns/pdf-zone-tree.ts`), the reading.
  *  PURE: no I/O, no clock, no randomness.
- *  Called by: the row zones (`extractor/pdf-row-zones.ts`), through `../index.ts`. */
+ *  Called by: the row zones (`rows/pdf-row-zones.ts`), through `../index.ts`. */
 
 import { computeMaximum, computeMinimum } from "../../lib/extent";
 import { firstIndexAtLeast } from "../../lib/sorted-window";
@@ -74,7 +74,7 @@ export interface CoordinateTable {
   /** The rows (0 = the first) that are no part of the table (rule 3 ter), in order; absent when none. */
   lone?: number[];
   /** The rows were read by the rules the PDF draws (rule 7): a table the PDF draws, published as a table
-   *  (`extractor/pdf-row-forms.ts`); absent: rows read by the coordinates of the text alone. */
+   *  (`rows/pdf-row-forms.ts`); absent: rows read by the coordinates of the text alone. */
   ruled?: true;
 }
 
@@ -191,7 +191,7 @@ function isBeyondWordSpaces(lines: readonly Line[], separator: number): boolean 
   return widest === undefined || widest >= WORD_SPACE_EM;
 }
 
-/** Whether a cut drawn elsewhere (a zone's, `extractor/pdf-row-zones.ts`) only passes between words of some texts
+/** Whether a cut drawn elsewhere (a zone's, `rows/pdf-row-zones.ts`) only passes between words of some texts
  *  (rule 1 bis). */
 export function isWordSpaceCut(texts: readonly ColumnText[], cut: number): boolean {
   return !isBeyondWordSpaces(linesOf(texts), cut);

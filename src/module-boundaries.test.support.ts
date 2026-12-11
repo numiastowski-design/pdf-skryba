@@ -362,6 +362,23 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     givenConstants: ["MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO"],
   },
   {
+    // 11/12/2026: the row zones read the columns' verdicts, the tables' coordinate reading, the reading's zone types and
+    // the images' cell lines, each through its entry; the run and mark types from the decoder.
+    folder: "rows",
+    sharedLowLevel: [
+      "columns/index.ts",
+      "extractor/pdf-source.ts",
+      "extractor/pdf-visible-marks.ts",
+      "images/index.ts",
+      "lib/extent.ts",
+      "reading/index.ts",
+      "tables/index.ts",
+    ],
+    typeOnlyDoors: ["extractor/pdf-source.ts", "extractor/pdf-visible-marks.ts"],
+    packages: ["doc-ir", "doc-ir/internal"],
+    testExceptions: [],
+  },
+  {
     // 11/12/2026: the plan and the page read with its images assemble what the other modules decide, so they hold the
     // most doors; each only goes down.
     folder: "page-plan",
@@ -369,16 +386,15 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
       "columns/index.ts",
       "extractor/pdf-aside-figures.ts",
       "extractor/pdf-captions.ts",
-      "extractor/pdf-contents-rows.ts",
       "extractor/pdf-framed-blocks.ts",
       "lines/index.ts",
       "extractor/pdf-model.ts",
-      "extractor/pdf-row-zones.ts",
       "extractor/pdf-source.ts",
       "images/index.ts",
       "lib/extent.ts",
       "paragraphs/index.ts",
       "reading/index.ts",
+      "rows/index.ts",
     ],
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],

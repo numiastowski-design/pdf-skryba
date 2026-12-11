@@ -65,7 +65,7 @@ import { createPagePlanReader, type PagePlan } from "../page-plan";
 import type { DeclaredZone } from "../reading";
 import { pageColumnCut, type ColumnCut } from "../columns";
 import { drawnBulletCandidates, drawnBulletReader } from "../lists";
-import { documentZones } from "./pdf-row-zones";
+import { documentZones } from "../rows";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
 
 /** The PDF path is read from `./pdf`: tests and neighbours already import these

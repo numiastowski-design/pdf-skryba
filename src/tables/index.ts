@@ -8,7 +8,7 @@
  *   - `coordinates/`: a table read from the coordinates of its text alone, without rules;
  *   - `ir/`: the folding of a header cut into lines, on the document blocks;
  *   - `rules.ts`: the thresholds the tables decide with, their own.
- *  NOT here: what a table competes with on a page (`extractor/pdf-page-tables.ts`, `extractor/pdf-row-zones.ts`), the
+ *  NOT here: what a table competes with on a page (`extractor/pdf-page-tables.ts`, `rows/pdf-row-zones.ts`), the
  *  page columns (`columns/page-columns.ts`), whose prose-column verdict the detector is handed (`ProseColumnRules`).
  *  The boundary is held by `../module-boundaries.test.ts`. */
 

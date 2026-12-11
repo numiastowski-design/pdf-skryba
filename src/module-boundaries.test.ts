@@ -35,7 +35,8 @@ const MODULE_DOORS: Readonly<Record<string, number>> = {
   figures: 5,
   "cut-words": 1,
   links: 7,
-  "page-plan": 17,
+  "page-plan": 16,
+  rows: 7,
   lines: 10,
 };
 

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
 import { buildContentsRows } from "./pdf-contents-rows";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 const SIZE = 10;
 const run = (text: string, x: number, y: number): PdfTextRun => ({

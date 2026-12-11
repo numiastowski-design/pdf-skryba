@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
-import type { PdfSourcePage } from "./pdf-source";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfSourcePage } from "../extractor/pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 import { mergeRowTables, rowPlaceOf, tableZones } from "./pdf-row-zones";
 
 const run = (x: number, y: number, width: number) => ({ text: "text", x, y, width, fontSize: 9, isRotated: false });

@@ -20,7 +20,7 @@
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
-import type { PdfTextRun } from "./pdf-source";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** A page number as a contents list prints it. */
 const PAGE_NUMBER = /^(?:p\.?|page)?\s*(\d{1,4})$/iu;

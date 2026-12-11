@@ -451,7 +451,7 @@ const readBands = <T extends PositionedItem>(
   );
 };
 
-/** How the rows of a table without rules are published (`extractor/pdf-row-forms.ts`): paragraphs in order, or layouts. */
+/** How the rows of a table without rules are published (`rows/pdf-row-forms.ts`): paragraphs in order, or layouts. */
 export type RowForm = "paragraphs" | "layouts";
 
 /** A column zone the page columns declared (`columns/page-columns.ts`): its height, and the column lines across it. */
@@ -463,9 +463,9 @@ export interface DeclaredZone {
   steps?: readonly (readonly CutStep[] | undefined)[];
   /** Per band, the zones inside it (`columns/pdf-zone-tree.ts`); absent: no band holds zones. */
   inner?: readonly (readonly DeclaredZone[] | undefined)[];
-  /** The zone is one row of a zone of rows (`extractor/pdf-row-zones.ts`): the group its rows share. */
+  /** The zone is one row of a zone of rows (`rows/pdf-row-zones.ts`): the group its rows share. */
   rows?: number;
-  /** How the rows of a table without rules are published (`extractor/pdf-row-forms.ts`); absent: as a table. */
+  /** How the rows of a table without rules are published (`rows/pdf-row-forms.ts`); absent: as a table. */
   form?: RowForm;
 }
 
