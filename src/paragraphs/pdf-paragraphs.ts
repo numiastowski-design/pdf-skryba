@@ -18,7 +18,7 @@
  */
 
 import { formsHeadingBlock, type HeadingLevel } from "../headings";
-import { sideBlocksBelowTheirNeighbours } from "../extractor/pdf-side-blocks";
+import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
 import { CUT_MARK, isCutAcrossLines } from "../cut-words";
@@ -423,7 +423,7 @@ export const paragraphsFromLines = (
   /** The left edge of the picture this line runs beside, or nothing (`fallsShortBesideAPicture`). Lines returning the
    *  same edge are measured against each other. Absent, the segment's margin decides for every line, as before. */
   asidePicture?: (line: Line) => number | undefined,
-  /** Does a small block set beside a bigger one move below it (`pdf-side-blocks.ts`)? Off on a page read in columns or
+  /** Does a small block set beside a bigger one move below it (`./pdf-side-blocks.ts`)? Off on a page read in columns or
    *  as a table (the owner, 01/12/2026): there the « bigger » lines are a neighbouring column, not a title. */
   movesSideBlocks = true,
   /** The right edge of the container the segment is set in (`SegmentReading.containerRight`). Absent, the segment's

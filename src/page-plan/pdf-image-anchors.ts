@@ -694,7 +694,7 @@ export function readPageWithImages(
    *  ⚠️ WRITTEN LIMIT: no effect on a TAGGED page, which keeps its reading in the declared order. */
   rendering: BandRendering,
   /** The blocks of a segment. `movesSideBlocks: false` when the segment is read as a table cell (text beside a picture):
-   *  no small block moves below its neighbours there (`pdf-side-blocks.ts`). */
+   *  no small block moves below its neighbours there (`paragraphs/pdf-side-blocks.ts`). */
   toBlocks: (segment: PdfTextRun[][], reading?: { readonly movesSideBlocks: boolean }) => IRBlock[],
   /** The rank the document's own structure tree gives a cycle, when the page
    *  is tagged and its tree accounts for all of its text — see

@@ -70,7 +70,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:cut-words/index.ts",
     "file:extractor/glyph-positions.ts",
     "file:extractor/pdf-model.ts",
-    "file:extractor/pdf-side-blocks.ts",
     "file:headings/index.ts",
     "file:layout/first-word-width.ts",
     "file:layout/mode.ts",

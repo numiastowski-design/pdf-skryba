@@ -214,14 +214,13 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     typeOnlyDoors: ["reading/index.ts", "tables/index.ts"],
   },
   {
-    // 10/12/2026. The lists and the headings are reached through their entries; the side blocks
-    // (`extractor/pdf-side-blocks.ts`) stay a door.
+    // 10/12/2026. The lists and the headings are reached through their entries. The side blocks moved in on 11/12/2026
+    // (`paragraphs/pdf-side-blocks.ts`, read by the paragraphs alone): one door fewer.
     folder: "paragraphs",
     sharedLowLevel: [
       "extractor/glyph-positions.ts",
       "lines/index.ts",
       "extractor/pdf-model.ts",
-      "extractor/pdf-side-blocks.ts",
       "cut-words/index.ts",
       "layout/first-word-width.ts",
       "headings/index.ts",
