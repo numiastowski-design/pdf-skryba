@@ -298,8 +298,8 @@ const IGNORED_TEXT_OPERATORS = new Set(["setTextRenderingMode", "beginText", "en
 export const MIN_VISIBLE_HEIGHT = 0.25;
 
 /** Text rendering modes that paint NOTHING themselves: 3 (neither fill nor stroke) and 7 (add to the clip only) - ISO
- *  32000-1 §9.3.6, Table 106. ONE set for "does this page have visible text": the scan/OCR-layer verdict of
- *  `tables/detect/pdf-table-detector.ts` and the filter of `pdf-hidden-text.ts` both count only glyphs outside it, so they cannot
+ *  32000-1 §9.3.6, Table 106. ONE set for "does this page have visible text": the scan/OCR-layer verdict
+ *  (`images/pdf-page-images.ts#isOcrLayerPage`, on the counts of `tables/detect/page-walk.ts`) and the filter of `pdf-hidden-text.ts` both count only glyphs outside it, so they cannot
  *  disagree on a page (a scan with an OCR layer and some mode 7 text is an OCR page for both). */
 export const NOT_PAINTED_MODES: ReadonlySet<number> = new Set([3, 7]);
 
@@ -321,7 +321,7 @@ export interface HidePolicy {
   /** Whether an optional-content group (`pdf-layers.ts`, ISO 32000-1 §8.11) is shown. */
   isLayerVisible: (group: unknown) => boolean;
   /** Drop mode 3 glyphs. False on a page whose every glyph is invisible: that is an OCR layer over a scan, which
-   *  stays published (the `hasOcrLayer` verdict of `tables/detect/pdf-table-detector.ts`). */
+   *  stays published (`images/pdf-page-images.ts#isOcrLayerPage`). */
   shouldDropModeHidden: boolean;
 }
 

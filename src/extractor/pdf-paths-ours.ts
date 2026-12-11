@@ -6,7 +6,7 @@
  *  form reproduce the reference reader this one replaced, kept for identical output.
  *  A clipping operator (`W`, `W*`) only FLAGS the painting that follows (`clip: true`, §8.5.4): the clipped area itself is
  *  computed by whoever reads it (`tables/detect/page-walk.ts#walkPage`, for the visible boxes of a page).
- *  NOT here: the colour and the transformation of the path (`tables/detect/pdf-table-detector.ts`, `glyph-positions.ts`). */
+ *  NOT here: the colour and the transformation of the path (`tables/detect/page-walk.ts`, `glyph-positions.ts`). */
 
 import type { PdfValue } from "./pdf-objects/objects";
 import { decodePathSubpaths, type PdfPathOperand } from "./pdf-ops";

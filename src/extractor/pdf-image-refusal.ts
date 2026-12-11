@@ -11,7 +11,7 @@
  *  same — a truncated stream, a zlib error, a budget spent — is `bytes`, the honest residue. `bytes` means « look,
  *  the shape is one we read »; it never means « we do not know what this is ».
  *  NOT here: the counting and the notice (`extractor/pdf.ts`), where the places come from
- *  (`extractor/pdf-page-figures.ts`, `tables/detect/pdf-table-detector.ts`), the words shown to a human. */
+ *  (`extractor/pdf-page-figures.ts`, `images/pdf-page-images.ts`), the words shown to a human. */
 
 import type { PictureRefusal } from "doc-ir";
 import { findJpegFormatRefusal, readJpegFrame } from "jpeg-skryba";

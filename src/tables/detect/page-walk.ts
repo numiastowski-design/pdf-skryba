@@ -5,7 +5,7 @@
  *  say « scan ». It decides nothing of its own beyond what a segment, a fill or a page background is.
  *  Moved out of `./pdf-table-detector.ts` on 11/12/2026 (global split, finding 4): the detector keeps the cascade of
  *  table stages; this file only measures.
- *  NOT here: the scan and image verdicts (`images/pdf-page-images.ts`), the paper share (handed in, `WalkRules`), any
+ *  NOT here: the scan and image verdicts (`images/pdf-page-images.ts`), the paper (its area handed in, `WalkRules.paperAreaOf`), any
  *  grid. Called by `./pdf-table-detector.ts#detectPdfPageSignals`, by the visible-marks tests and the first-party tools
  *  (`lib/pdf-first-party-reader.ts`). */
 
@@ -45,8 +45,6 @@ import {
 } from "../../extractor/pdf-visible-marks";
 import type { WalkRules } from "./page-signal-rules";
 
-type ImageBox = PlacedImage;
-
 /** A filled rectangle inside a strictly larger one of the SAME colour, within this many pt on each edge, is an invisible
  *  repaint: its edges are not row boundaries (`./hidden-repaints.ts`). Starting value to calibrate, between the
  *  overshoot of a band past its container (0.12 pt) and the inset of a band in its frame (2.88 pt). */
@@ -76,7 +74,7 @@ interface PageWalk {
   filled: FilledRect[];
   /** The painted images of the page, with their footprint and object name.
    *  None is read yet: only their POSITION is known here. */
-  imageBoxes: ImageBox[];
+  imageBoxes: PlacedImage[];
   /** What says « scan »: the text operators shown and not shown, the largest share of the page one image covers. The
    *  verdict is the images' (`images/pdf-page-images.ts#isOcrLayerPage`). */
   scan: PageScanMeasures;
@@ -181,7 +179,7 @@ interface PageWalker extends MarkCollector {
   /** For each pure fill (no stroke), the range of `segments` its four edges produced, so the edges of a hidden repaint can be
    *  dropped at the end of the page, once every fill is known. */
   fillEdges: { fill: FilledRect; from: number; to: number }[];
-  imageBoxes: ImageBox[];
+  imageBoxes: PlacedImage[];
   visibleTextOps: number;
   invisibleTextOps: number;
   maxImageCoverage: number;

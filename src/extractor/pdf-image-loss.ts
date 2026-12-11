@@ -1,4 +1,4 @@
-/** The images a PDF page loses, by either path: dropped by the detector (`tables/detect/pdf-table-detector.ts`), or unreadable once
+/** The images a PDF page loses, by either path: dropped when a page's pictures are sorted (`images/pdf-page-images.ts`), or unreadable once
  *  placed (`pdf-page-figures.ts`). Their sum per page feeds the `pdf-image-unread` notice (`pdf.ts`). */
 import type { LostPlace } from "../model";
 import type { PdfPageSignals } from "../tables";

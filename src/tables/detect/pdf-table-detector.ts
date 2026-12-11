@@ -9,8 +9,9 @@
  *  (`layout/geometry.ts`), how a grid becomes a table block (`tables/render/pdf-table-render.ts`).
  *
  *  THIS IS THE COUPLED SIDE OF THE BOUNDARY, and it is deliberate: the pure geometry never sees an operator, only
- *  segments and fragments, so it stays testable without a PDF. The detection itself writes no page; the inline-image PNGs
- *  and the bounded column cut it computes are published by the stages that read its signals.
+ *  segments and fragments, so it stays testable without a PDF. The detection itself writes no page; the bounded column cut it
+ *  computes, and the inline-image PNGs the images encode during its pass, are published by the stages that read its
+ *  signals.
  *
  *  The prose-column verdict is NOT decided here: the columns hand in their reading of a page's lines
  *  (`./page-signal-rules.ts#ProseColumnReading`, wired in `extractor/pdf-open.ts`), so the table module never imports
