@@ -89,7 +89,13 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:layout/mode.ts",
     "published:DEFAULT_HEADING_SIZE_RATIO",
   ],
-  furniture: ["file:layout/grid-band.ts"],
+  furniture: [
+    "file:extractor/pdf-source.ts",
+    "file:extractor/pdf-visible-marks.ts",
+    "file:layout/grid-band.ts",
+    "type-only:extractor/pdf-source.ts",
+    "type-only:extractor/pdf-visible-marks.ts",
+  ],
   reading: [
     "file:columns/index.ts",
     "file:extractor/pdf-model.ts",

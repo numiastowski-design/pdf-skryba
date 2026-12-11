@@ -256,7 +256,10 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
   {
     // 10/12/2026.
     folder: "furniture",
-    sharedLowLevel: ["layout/grid-band.ts"],
+    // The crop marks moved in on 11/12/2026 (`furniture/pdf-trim-marks.ts`): they read the marks and the runs, for their
+    // types only.
+    sharedLowLevel: ["extractor/pdf-source.ts", "extractor/pdf-visible-marks.ts", "layout/grid-band.ts"],
+    typeOnlyDoors: ["extractor/pdf-source.ts", "extractor/pdf-visible-marks.ts"],
     packages: [],
     testExceptions: [],
   },

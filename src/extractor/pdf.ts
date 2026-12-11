@@ -52,7 +52,7 @@ import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
 import type { BlockImage, PageTableGrid, PdfPageSignals } from "../tables";
 import type { MarkBox, VisibleMark } from "./pdf-visible-marks";
-import { dropOutsideTrim, findTrimBox, withTrimRemovals } from "./pdf-trim-marks";
+import { dropOutsideTrim, findTrimBox, withTrimRemovals } from "../furniture";
 import {
   createCentredContainerReader,
   createFirstWordWidthReader,

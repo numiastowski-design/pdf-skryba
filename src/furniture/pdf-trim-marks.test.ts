@@ -2,8 +2,8 @@
 import { describe, expect, it } from "vitest";
 
 import { findTrimBox, isOutsideTrim, withTrimRemovals } from "./pdf-trim-marks";
-import type { PdfTextRun } from "./pdf-source";
-import type { VisibleMark } from "./pdf-visible-marks";
+import type { PdfTextRun } from "../extractor/pdf-source";
+import type { VisibleMark } from "../extractor/pdf-visible-marks";
 
 const stroke = (xMin: number, xMax: number, yMin: number, yMax: number): VisibleMark => ({
   kind: "stroke",

@@ -4,16 +4,18 @@
  *  column peeking past the bleed clip (« Marie-e Antoinette »), never the page's own text.
  *  Decides: where the finished page is, or that it cannot tell (`undefined`); which runs lie wholly outside it; that
  *  their text joins the deliberate removals (`withTrimRemovals`).
- *  NOT here: the marks themselves (`pdf-visible-marks.ts`, through `tables/detect/pdf-table-detector.ts#walkPage`); when the runs are
- *  dropped (`pdf.ts`, before the layout reads them). A dropped run is a deliberate removal: the conservation check does
+ *  NOT here: the marks themselves (`extractor/pdf-visible-marks.ts`, through `tables/detect/pdf-table-detector.ts#walkPage`);
+ *  when the runs are dropped (`extractor/pdf.ts`, before the layout reads them).
+ *  In the furniture module since 11/12/2026 (moved from `extractor/`): text in the bleed or the slug is page furniture of
+ *  the printer, left out of the page as running headers are, so its five rules are this module's own. A dropped run is a deliberate removal: the conservation check does
  *  not count it lost.
  *  Two readings must agree, else it abstains: each edge of the finished page is given by the marks of two corners (left by
  *  top-left and bottom-left, top by top-left and top-right...), and all four corners must carry their two marks. A page
  *  whose TrimBox is declared smaller than its MediaBox is already cut to it by the reader; this reads the pages exported
  *  with the marks but no TrimBox (`sd-3776780`: TrimBox = MediaBox, marks 26.5 pt in, bleed 5 mm). */
 
-import type { MarkBox, VisibleMark } from "./pdf-visible-marks";
-import type { PdfTextRun } from "./pdf-source";
+import type { MarkBox, VisibleMark } from "../extractor/pdf-visible-marks";
+import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** A crop mark is a hairline: its box is no thicker than this, in points. Starting value to calibrate (`sd-3776780`:
  *  0 pt, a stroke's width is not in its box). */
