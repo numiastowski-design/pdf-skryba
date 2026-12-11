@@ -4,6 +4,7 @@ import { PAGE_SIGNAL_RULES } from "./pdf-open";
 import { describe, expect, it } from "vitest";
 
 import { walkPage } from "../tables";
+import { createDocumentMarkBudget, keepsPageMarks, marksLeft, type VisibleMark } from "./pdf-visible-marks";
 
 type Op = { operator: string; operands: unknown };
 const square = (x: number, y: number, w: number, h: number) => [
@@ -260,5 +261,23 @@ describe("walkPage: a bound on the fill points one page keeps (review 10/12/2026
     expect(visible).toHaveLength(count);
     expect(visible[0]?.shapes).toBeDefined();
     expect(visible[count - 1]?.shapes).toBeUndefined();
+  });
+});
+
+describe("the mark budgets the collector keeps (11/12/2026: its caps stay its own)", () => {
+  const mark: VisibleMark = { kind: "stroke", xMin: 0, xMax: 1, yMin: 0, yMax: 1 };
+
+  it("marksLeft: one past the page cap, less what the page already holds", () => {
+    // Failure value: the cap itself (20 000) when nothing is held — the walk would stop one mark early.
+    expect(marksLeft([])).toBe(20_001);
+    expect(marksLeft([mark, mark])).toBe(19_999);
+  });
+
+  it("keepsPageMarks: a page is refused only when it would pass the document's weight, not when it reaches it", () => {
+    const budget = createDocumentMarkBudget();
+    // Ten pages at both page caps: 10 × (20 000 + 40 000). Failure value: refused at exactly the cap (`>=`).
+    expect(keepsPageMarks(budget, Array<VisibleMark>(600_000).fill(mark))).toBe(true);
+    expect(keepsPageMarks(budget, undefined)).toBe(true);
+    expect(keepsPageMarks(budget, [mark])).toBe(false);
   });
 });

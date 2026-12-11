@@ -43,9 +43,10 @@ export const DEFAULT_BAND_LAYOUT: BandLayout = "item-cells";
 
 /** What the bands of a page become, and how the boxed blocks of a cell are published. */
 export interface BandRendering {
-  layout: BandLayout;
-  /** The boxed blocks of a column (`pdf-framed-blocks.ts#FramedBlocks`). Absent: the default. */
-  framed?: FramedBlocks;
+  /** Absent: the default, `DEFAULT_BAND_LAYOUT`, applied here and nowhere else. */
+  layout?: BandLayout | undefined;
+  /** The boxed blocks of a column (`pdf-framed-blocks.ts#FramedBlocks`). Absent: the default, applied here. */
+  framed?: FramedBlocks | undefined;
   /** The closed rectangles drawn on the page — the candidate frames. Absent or empty: nothing is framed. */
   frames?: readonly ContainerBox[];
 }
@@ -664,7 +665,7 @@ function readColumnsWithImages(
     const pending = inCells.filter((anchor) => !emitted.has(anchor));
     const { segments, pictures } = addPictureCells(plan.bands(chunk), zones, pending);
     for (const [band, anchorsOfCell] of pictures) pictureCells.set(band, anchorsOfCell);
-    const columns = renderBands(segments, toBlocksWithImages, rendering.layout, cuts, extras);
+    const columns = renderBands(segments, toBlocksWithImages, rendering.layout ?? DEFAULT_BAND_LAYOUT, cuts, extras);
     return [...columns, ...placeLiftedFigures(chunk)];
   };
   const out = interleaveImages(rest, spanning, readChunk, figures);

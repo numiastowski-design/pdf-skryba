@@ -300,17 +300,11 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],
     // 11/12/2026, read by the detector's page walk: the text render modes that paint nothing (ISO 32000-1 §9.3.6,
-    // a format fact the glyph reading holds), and the visible-mark collector's own two caps, which the walk must stop
-    // at and weigh a document with exactly as the collector does (`MAX_DOCUMENT_VISIBLE_WEIGHT`).
+    // a format fact the glyph reading holds). The collector's mark caps stay its own: the walk asks it how many marks
+    // are left and whether a page's marks still fit the document (`marksLeft`, `keepsPageMarks`).
     // From the base package (seal review of 11/12/2026): the rectangle rules the IR declares for every reader
     // (`doc-ir/internal#RECT_RULES`), and the identity matrix, a mathematical constant.
-    sharedConstants: [
-      "NOT_PAINTED_MODES",
-      "MAX_VISIBLE_MARKS",
-      "MAX_PAGE_SHAPE_POINTS",
-      "RECT_RULES",
-      "IDENTITY_MATRIX",
-    ],
+    sharedConstants: ["NOT_PAINTED_MODES", "RECT_RULES", "IDENTITY_MATRIX"],
     // The work counter is read for its type only.
     typeOnlyDoors: ["extractor/extraction-cost.ts"],
   },
@@ -491,8 +485,6 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],
-    // Given out: two options' defaults, the band layout and the framed blocks (`page-plan/pdf-framed-blocks.ts`).
-    givenConstants: ["DEFAULT_BAND_LAYOUT", "DEFAULT_FRAMED_BLOCKS"],
   },
   {
     // 11/12/2026: the links read the glyphs of the page and the run types; the published schemes are shared with the

@@ -168,9 +168,7 @@
     "type BandLayout",
     "type FramedBlocks",
     "type PagePlan",
-    "type PagePlanReader",
-    "value DEFAULT_BAND_LAYOUT",
-    "value DEFAULT_FRAMED_BLOCKS"
+    "type PagePlanReader"
   ],
   "paragraphs": [
     "function asidePictureReader",

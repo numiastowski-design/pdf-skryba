@@ -89,11 +89,10 @@ export interface PageContext {
   isBold: (item: PositionedItem) => boolean;
   /** The vertical reach of the grids DETECTED on this page — rendered or not. */
   bands: readonly GridBand[];
-  /** How the boxed blocks of a column come out (`page-plan/pdf-framed-blocks.ts`): flat by default, the two variants in option. */
-  framed: FramedBlocks;
-  /** What a band of N ≥ 2 columns becomes (`pdf-image-anchors.ts#DEFAULT_BAND_LAYOUT`): one table of one row × N
-   *  cells, or one row per rank of numbered item (`item-cells`, the default). */
-  bandLayout: BandLayout;
+  /** How the boxed blocks of a column come out, as the caller asked; absent, the page plan's default. */
+  framed: FramedBlocks | undefined;
+  /** What a band of N ≥ 2 columns becomes, as the caller asked; absent, the page plan's default. */
+  bandLayout: BandLayout | undefined;
   /** The tabular regions detected on this page, if any. */
   regions: readonly { grid: TableGrid; merge?: MergeMap }[] | undefined;
   /** The heading level of a size, decided for this PAGE on its own sizes (`headings/page-scale.ts#scaleOfPage`). */

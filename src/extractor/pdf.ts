@@ -74,8 +74,7 @@ export type { ImageAnchor, ImageCandidate, Line, PageRegion, PdfExtractResult, T
 export { isCentredPair, isDeliberateBreak, hangsFromMarker, startsNewItem } from "../paragraphs";
 export { readPageWithImages } from "../page-plan";
 export { interleaveImages, interleaveRegions, placeImages } from "../images";
-import { DEFAULT_BAND_LAYOUT, type BandLayout } from "../page-plan";
-import { DEFAULT_FRAMED_BLOCKS, type FramedBlocks } from "../page-plan";
+import type { BandLayout, FramedBlocks } from "../page-plan";
 export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 
 import { imageLossOf, type ImageLoss } from "./pdf-image-loss";
@@ -336,11 +335,12 @@ interface DocumentRead {
   readonly bandsByPage: ReturnType<typeof computeGridBand>[][];
   readonly scale: DocumentScale;
   readonly images: DocumentImages;
-  /** The boxed blocks of a column: flat (the default) or one of the two variants in option (`page-plan/pdf-framed-blocks.ts`). */
-  readonly framed: FramedBlocks;
-  /** What a band of N ≥ 2 columns becomes: one table of one row × N cells, or one row per rank of numbered
-   *  item under the default `item-cells` (`pdf-image-anchors.ts#DEFAULT_BAND_LAYOUT`). */
-  readonly bandLayout: BandLayout;
+  /** The boxed blocks of a column, as the caller asked; absent, the page plan applies its default
+   *  (`page-plan/pdf-framed-blocks.ts`). */
+  readonly framed: FramedBlocks | undefined;
+  /** What a band of N ≥ 2 columns becomes, as the caller asked; absent, the page plan applies its default
+   *  (`page-plan/pdf-image-anchors.ts`). */
+  readonly bandLayout: BandLayout | undefined;
 }
 
 /**
@@ -737,8 +737,8 @@ export const extractPdf = async (
     bandsByPage,
     scale,
     images,
-    framed: opts?.framed ?? DEFAULT_FRAMED_BLOCKS,
-    bandLayout: opts?.bands ?? DEFAULT_BAND_LAYOUT,
+    framed: opts?.framed,
+    bandLayout: opts?.bands,
   };
   const laidOut = layoutPages(doc, opts?.onPagePlan !== undefined);
   const laid: LaidOutPages = withTrimRemovals(laidOut, trimmedByPage);

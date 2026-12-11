@@ -28,8 +28,6 @@ import { fromSource, parsedReader, SOURCE_ROOT, sourceFiles } from "./source-par
 const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
   tables: [
     "constant-in:IDENTITY_MATRIX",
-    "constant-in:MAX_PAGE_SHAPE_POINTS",
-    "constant-in:MAX_VISIBLE_MARKS",
     "constant-in:NOT_PAINTED_MODES",
     "constant-in:RECT_RULES",
     "file:cut-words/index.ts",
@@ -136,8 +134,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "type-only:model/index.ts",
   ],
   "page-plan": [
-    "constant-out:DEFAULT_BAND_LAYOUT",
-    "constant-out:DEFAULT_FRAMED_BLOCKS",
     "file:columns/index.ts",
     "file:extractor/pdf-source.ts",
     "file:images/index.ts",

@@ -64,13 +64,13 @@ import { fragmentsInRowExtent, refineGrids } from "../refine/grid-refinements";
 import { findHiddenRepaintFills, type PaintedBox } from "./hidden-repaints";
 import {
   imageMark,
-  MAX_VISIBLE_MARKS,
-  MAX_PAGE_SHAPE_POINTS,
   cutToClip,
   narrowClip,
   paintedPathMarks,
   addMarks,
-  markWeight,
+  createDocumentMarkBudget,
+  keepsPageMarks,
+  marksLeft,
   type MarkCollector,
   segmentInClip,
   shadingMark,
@@ -451,7 +451,7 @@ function recordPath(walker: PageWalker, args: unknown): void {
   const state = walker.stack.current;
   // The painting shows under the OLD clip; a `W` before it narrows the clip only after it (§8.5.4).
   if (walker.visible !== undefined && paint !== undefined && PAINT_OPS.has(paint) && !walker.layers.isHidden)
-    addMarks(walker, paintedPathMarks(path, state, walker.paperArea, MAX_VISIBLE_MARKS - walker.visible.length + 1));
+    addMarks(walker, paintedPathMarks(path, state, walker.paperArea, marksLeft(walker.visible)));
   const { clip } = state;
   if (path.clip === true) state.clip = narrowClip(path, state);
   if (paint === undefined || !PAINT_OPS.has(paint)) return;
@@ -668,11 +668,6 @@ export interface PdfPageSignals {
   visibleOverflowPages: Set<number>;
 }
 
-/** Bound on what the visible marks of one document weigh at once (`markWeight`: one per mark, one per fill point;
- *  `detectPdfPageSignals`, `keepMarks`): ten pages at the per-page caps. Starting value: the densest real document
- *  seen keeps far less (d55, 36 pages). */
-const MAX_DOCUMENT_VISIBLE_WEIGHT = 10 * (MAX_VISIBLE_MARKS + MAX_PAGE_SHAPE_POINTS);
-
 /**
  * A COLUMN CUT IN THE BAND ABOVE THE TABLES, drawn from the INK.
  *
@@ -860,7 +855,7 @@ export async function detectPdfPageSignals(
   const boxesByPage = new Map<number, CellRect[]>();
   const visibleByPage = new Map<number, VisibleMark[]>();
   const visibleOverflowPages = new Set<number>();
-  let keptWeight = 0;
+  const markBudget = createDocumentMarkBudget();
 
   const images: ImageSignals = {
     inlineImagesByPage,
@@ -917,12 +912,8 @@ export async function detectPdfPageSignals(
     if (filled.length > 0) filledByPage.set(pageIndex, filled);
     // A document-wide cap on the marks kept: past it, the next pages have no column (memory stays bounded however
     // many vector pages a document holds).
-    const weight = visible === undefined ? 0 : markWeight(visible);
-    if (keptWeight + weight > MAX_DOCUMENT_VISIBLE_WEIGHT) visibleOverflowPages.add(pageIndex);
-    else if (visible !== undefined && visible.length > 0) {
-      keptWeight += weight;
-      visibleByPage.set(pageIndex, visible);
-    }
+    if (!keepsPageMarks(markBudget, visible)) visibleOverflowPages.add(pageIndex);
+    else if (visible !== undefined && visible.length > 0) visibleByPage.set(pageIndex, visible);
     if (visibleOverflow) visibleOverflowPages.add(pageIndex);
 
     // IMAGES THE SIZE OF A CHARACTER: badges on a legend line, right before their labels. They are neither paths nor

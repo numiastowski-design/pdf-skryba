@@ -78,6 +78,30 @@ export function markWeight(marks: readonly VisibleMark[]): number {
   return weight;
 }
 
+/** Bound on what the visible marks of one document weigh at once (`markWeight`: one per mark, one per fill point):
+ *  ten pages at the per-page caps. Starting value: the densest real document seen keeps far less (d55, 36 pages). */
+const MAX_DOCUMENT_VISIBLE_WEIGHT = 10 * (MAX_VISIBLE_MARKS + MAX_PAGE_SHAPE_POINTS);
+
+/** How many more marks a page walk may take before its page passes `MAX_VISIBLE_MARKS` (one past, so the overflow is
+ *  seen). */
+export const marksLeft = (visible: readonly VisibleMark[]): number => MAX_VISIBLE_MARKS - visible.length + 1;
+
+/** The weight of the marks a document keeps so far (`keepsPageMarks`). */
+export interface DocumentMarkBudget {
+  kept: number;
+}
+
+export const createDocumentMarkBudget = (): DocumentMarkBudget => ({ kept: 0 });
+
+/** Whether a page's marks still fit the document's weight; if so they are counted in. Past it, the page keeps no marks
+ *  (memory stays bounded however many vector pages a document holds). */
+export function keepsPageMarks(budget: DocumentMarkBudget, visible: readonly VisibleMark[] | undefined): boolean {
+  const weight = visible === undefined ? 0 : markWeight(visible);
+  if (budget.kept + weight > MAX_DOCUMENT_VISIBLE_WEIGHT) return false;
+  budget.kept += weight;
+  return true;
+}
+
 /** Adds marks under the caps: past `MAX_VISIBLE_MARKS` the page's marks are dropped and the page flagged, never kept
  *  truncated (a truncated list would show whites that are not there); past `MAX_PAGE_SHAPE_POINTS` a fill loses its
  *  shapes. */
