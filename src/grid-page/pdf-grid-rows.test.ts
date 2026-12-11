@@ -2,7 +2,7 @@
  *  only, with the x ranges of a CV page (years at 71, titles at 142, a square of 14.17 pt). */
 import { describe, expect, it } from "vitest";
 
-import type { PositionedItem } from "./pdf-model";
+import type { PositionedItem } from "../extractor/pdf-model";
 import { gridSections } from "./pdf-grid-rows";
 
 const item = (x: number, x1: number, text: string, y = 0): PositionedItem => ({

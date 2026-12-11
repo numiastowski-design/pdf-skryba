@@ -168,6 +168,13 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "type-only:extractor/pdf-visible-marks.ts",
     "type-only:layout/geometry.ts",
   ],
+  "grid-page": [
+    "file:extractor/pdf-model.ts",
+    "file:lib/extent.ts",
+    "file:lines/index.ts",
+    "file:lists/index.ts",
+    "type-only:extractor/pdf-model.ts",
+  ],
   images: [
     "file:columns/index.ts",
     "file:extractor/pdf-model.ts",

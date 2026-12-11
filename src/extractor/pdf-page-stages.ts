@@ -31,7 +31,7 @@ import type { GlyphFragment } from "./glyph-positions";
 import type { ColumnCut } from "../columns";
 import type { GridBand } from "./pdf-document-scale";
 import type { FramedBlocks } from "../page-plan";
-import { cutsLeaveGrid, gridPageBlocks } from "./pdf-grid-page";
+import { cutsLeaveGrid, gridPageBlocks } from "../grid-page";
 import { readPageWithImages, type BandLayout } from "../page-plan";
 import { placeImages } from "../images";
 import type { ContainerBox } from "../paragraphs";
@@ -260,9 +260,9 @@ const flowingPage: PageStage = {
 };
 
 /**
- * A TRIAL of 09/12/2026 (branch `essai-quadrillage-app`): a page read on its 5 mm grid (`pdf-grid-page.ts`), where two
+ * A TRIAL of 09/12/2026 (branch `essai-quadrillage-app`): a page read on its 5 mm grid (`grid-page/pdf-grid-page.ts`), where two
  * pieces of a line an empty square apart stand side by side. It abstains on what the flowing stage alone knows how to
- * read — a page with column cuts (save a column of labels, `pdf-grid-page.ts#cutsLeaveGrid`), pictures or boxed
+ * read — a page with column cuts (save a column of labels, `grid-page/pdf-grid-page.ts#cutsLeaveGrid`), pictures or boxed
  * blocks — and on a page where no line holds two
  * pieces, which the flowing stage reads as before. A TAGGED page goes this way too: its order is then the geometry's,
  * top to bottom, not the one its tags declare (a Word CV declares its left column before its right one).

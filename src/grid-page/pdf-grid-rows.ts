@@ -1,11 +1,13 @@
 /** Where the lines of a page fall on a grid of 5 mm squares: the rows whose pieces stand an empty square apart become
  *  sections of side-by-side cells, every other line a section of one column. A TRIAL of 09/12/2026 (branch
  *  `essai-quadrillage-app`), carried over from the development tool `scripts/grid-to-storage.ts`.
+ *  In the grid-page module since 11/12/2026 (moved from `extractor/`): `GRID_SQUARE_PT`, `MAX_CELLS` and `ROW_PT` are its
+ *  own, read by no other family.
  *  NOT here: which page is read this way (`./pdf-grid-page.ts`), nor the paragraphs of a cell (`paragraphs/pdf-paragraphs.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import { readMarker } from "../lists";
-import type { PositionedItem } from "./pdf-model";
+import type { PositionedItem } from "../extractor/pdf-model";
 
 /** A square of a Rhodia pad, 5 mm. Starting value of the trial; the page's left edge is taken at x = 0. */
 export const GRID_SQUARE_PT = (5 * 72) / 25.4;

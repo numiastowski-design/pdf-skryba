@@ -1,14 +1,15 @@
 /** A page read on its 5 mm grid (`./pdf-grid-rows.ts`): its lines fall into sections, a section of one column gives its
  *  paragraphs, a section of side-by-side cells gives a `columns` block of the paragraphs of each cell; and which column
  *  cuts leave a page to the grid (`cutsLeaveGrid`). A TRIAL of 09/12/2026 (branch `essai-quadrillage-app`).
- *  NOT here: the other conditions of a page going this way (`./pdf-page-stages.ts#gridPage`), the paragraphs themselves
+ *  In the grid-page module since 11/12/2026 (moved from `extractor/`), with its rows: `LABEL_COLUMN_SHARE` is its own.
+ *  NOT here: the other conditions of a page going this way (`extractor/pdf-page-stages.ts#gridPage`), the paragraphs themselves
  *  (`paragraphs/pdf-paragraphs.ts`). */
 
 import { computeMaximum, computeMinimum } from "../lib/extent";
 import type { IRBlock } from "doc-ir";
 import { gridSections } from "./pdf-grid-rows";
 import { groupItemsIntoLines } from "../lines";
-import type { PositionedItem } from "./pdf-model";
+import type { PositionedItem } from "../extractor/pdf-model";
 
 /** A cut this far into the page's text, or less (a share of its width, from its left edge), parts a column of labels from
  *  their text. THE TWO POPULATIONS (09/12/2026, the cut pages of 121 PDFs, the grid let on every one and each page looked

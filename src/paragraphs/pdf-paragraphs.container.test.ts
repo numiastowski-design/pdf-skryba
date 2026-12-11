@@ -1,4 +1,4 @@
-/** A segment set in a container wider than its own lines (a section of a page read on its grid, `pdf-grid-page.ts`):
+/** A segment set in a container wider than its own lines (a section of a page read on its grid, `grid-page/pdf-grid-page.ts`):
  *  its widest line is judged against the container's right edge, not against itself. Trial of 09/12/2026. */
 import { describe, expect, it } from "vitest";
 

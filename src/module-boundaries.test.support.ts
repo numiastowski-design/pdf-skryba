@@ -381,6 +381,15 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     testExceptions: [],
   },
   {
+    // 11/12/2026: the page read on its 5 mm grid, moved from `extractor/` (`pdf-grid-page.ts`, `pdf-grid-rows.ts`). It
+    // groups the lines, reads a list marker, and reads the items for their type only.
+    folder: "grid-page",
+    sharedLowLevel: ["extractor/pdf-model.ts", "lib/extent.ts", "lines/index.ts", "lists/index.ts"],
+    typeOnlyDoors: ["extractor/pdf-model.ts"],
+    packages: ["doc-ir"],
+    testExceptions: [],
+  },
+  {
     // 10/12/2026.
     folder: "images",
     sharedLowLevel: [

@@ -636,7 +636,7 @@ export interface SegmentReading {
   drawnBulletBefore?: ((line: Line) => boolean) | undefined;
   /** The right edge of the container the segment is set in, when it reaches further than the segment's own lines: a
    *  section of a page read on its grid is set in the page's text, not in its widest line (trial of 09/12/2026,
-   *  `pdf-grid-page.ts`). Absent, the segment's widest line sets the margin. */
+   *  `grid-page/pdf-grid-page.ts`). Absent, the segment's widest line sets the margin. */
   containerRight?: number | undefined;
 }
 
