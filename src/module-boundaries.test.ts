@@ -95,7 +95,6 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:columns/index.ts",
     "file:extractor/pdf-model.ts",
     "file:extractor/pdf-source.ts",
-    "file:extractor/pdf-word-pieces.ts",
     "file:layout/mode.ts",
     "file:lib/extent.ts",
     "file:lines/index.ts",

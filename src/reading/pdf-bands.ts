@@ -8,7 +8,7 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 import { findMode } from "../layout/mode";
 import type { PositionedItem } from "../extractor/pdf-model";
 import { groupItemsIntoLines } from "../lines";
-import { wordHeads } from "../extractor/pdf-word-pieces";
+import { wordHeads } from "./pdf-word-pieces";
 import { SAME_LINE_PT } from "./rules";
 
 /**
@@ -523,7 +523,7 @@ export const readingZones = <T extends PositionedItem>(
       const steps = zone.steps?.[index];
       return steps === undefined ? zone.cuts[index]! : cutAt(steps, y);
     };
-    // A piece of a word goes where its first piece goes (`extractor/pdf-word-pieces.ts`).
+    // A piece of a word goes where its first piece goes (`./pdf-word-pieces.ts`).
     const bandOf = (piece: T): number => {
       const item = heads.get(piece) ?? piece;
       return order.filter((index) => item.x + item.width / 2 >= cutOf(index, item.y)).length;

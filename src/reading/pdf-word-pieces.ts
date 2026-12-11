@@ -4,10 +4,12 @@
  *  word: each piece is given the FIRST piece of its word, whose column it takes (`reading/pdf-bands.ts#readingZones`).
  *  Tried then dropped: a text across a cut goes to the column where it starts (a header a point wider than its figures,
  *  « Concessional | concessional », went to the column on its left: about twenty headers moved on 117 documents).
- *  Decides: which pieces are one word. NOT here: the lines (`./pdf-lines.ts`), the columns (`reading/pdf-bands.ts`).
+ *  Decides: which pieces are one word. NOT here: the lines (`lines/pdf-lines.ts`), the columns (`./pdf-bands.ts`).
+ *  In the reading module since 11/12/2026 (moved from `extractor/`): its one caller is `./pdf-bands.ts#readingZones`, so
+ *  `GLUED_EM` is this module's own.
  *  PURE: no I/O, no clock, no randomness. */
 
-import type { PositionedItem } from "./pdf-model";
+import type { PositionedItem } from "../extractor/pdf-model";
 import { groupItemsIntoLines } from "../lines";
 
 /** Starting value to calibrate: measured on 117 documents (08/12/2026), among the texts that run over a table's cut,

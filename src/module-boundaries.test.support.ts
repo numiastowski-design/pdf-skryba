@@ -263,14 +263,14 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
   },
   {
     // 10/12/2026. The columns hand the zone tree's `cutAt`; the columns read this module for its types only, so no
-    // cycle runs between the two entries.
+    // cycle runs between the two entries. The pieces of one word moved in on 11/12/2026 (`reading/pdf-word-pieces.ts`,
+    // read by the bands alone): one door fewer.
     folder: "reading",
     sharedLowLevel: [
       "columns/index.ts",
       "lines/index.ts",
       "extractor/pdf-model.ts",
       "extractor/pdf-source.ts",
-      "extractor/pdf-word-pieces.ts",
       "layout/mode.ts",
       "lib/extent.ts",
     ],
