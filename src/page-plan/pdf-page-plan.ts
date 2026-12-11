@@ -16,16 +16,17 @@ import { computeMaximum, computeMinimum } from "../lib/extent";
 
 import { readingBands, readingSegments, readingZones, type DeclaredZone, type ReadSegment } from "../reading";
 import type { ColumnCut } from "../columns";
-import { inkOfLine, isDropCap, isOverhungBy, type LineInk } from "../extractor/pdf-lines";
+import {
+  inkOfLine,
+  isDropCap,
+  isOverhungBy,
+  MAX_DROP_CAP_CANDIDATES,
+  MIN_DROP_CAP_RATIO,
+  type LineInk,
+} from "../extractor/pdf-lines";
 import type { ImageCandidate } from "../extractor/pdf-model";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "../extractor/pdf-source";
-
-/** The plan's own copies, value unchanged, of `extractor/pdf-lines.ts#MIN_DROP_CAP_RATIO` and `#MAX_DROP_CAP_CANDIDATES`
- *  (11/12/2026, when the plan became a module: tuning the line reading's drop caps never moves the plan's cuts). A drop
- *  cap is this many times the body of the lines it overhangs; past this many candidates in a slice, no cap moves. */
-const MIN_DROP_CAP_RATIO = 2;
-const MAX_DROP_CAP_CANDIDATES = 1_000;
 
 /** Where one reading segment stands on the page, on BOTH axes. All four absent when it carries no inked item. */
 export interface SegmentExtent {

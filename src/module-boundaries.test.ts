@@ -35,7 +35,7 @@ const MODULE_DOORS: Readonly<Record<string, number>> = {
   figures: 5,
   "cut-words": 1,
   links: 7,
-  "page-plan": 15,
+  "page-plan": 17,
 };
 
 describe("the boundaries of the reader's modules", () => {
@@ -66,6 +66,7 @@ describe("the boundaries of the reader's modules", () => {
         boundary.sharedLowLevel.length +
         boundary.testExceptions.length +
         (boundary.sharedConstants ?? []).length +
+        (boundary.givenConstants ?? []).length +
         (boundary.publishedRules ?? []).length;
       const allowed = MODULE_DOORS[boundary.folder];
       expect(allowed, `${boundary.folder} has no count in MODULE_DOORS`).toBeDefined();
@@ -85,6 +86,17 @@ describe("the boundaries of the reader's modules", () => {
     expect(verdict(`const H = await import("../headings");`)).toHaveLength(1);
     expect(verdict(`import type * as H from "../headings";`)).toEqual([]);
     expect(verdict(`import { formsHeadingBlock } from "../headings";`)).toEqual([]);
+  });
+  // Review of 11/12/2026 (medium): inward, `import * as L` from a closed-list file recorded « * » and let `L.SOME_RULE`
+  // through; and one list of constants opened both ways, so a constant a module READS could be taken from its entry.
+  it("🔴 inside a module, a closed-list file is taken by name too; a constant read in is not given out", () => {
+    const plan = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "page-plan")!;
+    const links = MODULE_BOUNDARIES.find((boundary) => boundary.folder === "links")!;
+    const inside = join(SOURCE_ROOT, "page-plan", "probe.ts");
+    const outside = join(SOURCE_ROOT, "extractor", "probe.ts");
+    expect(boundaryViolations(plan, [inside], () => `import * as L from "../extractor/pdf-lines";`)).toHaveLength(1);
+    expect(boundaryViolations(plan, [inside], () => `import type * as L from "../extractor/pdf-lines";`)).toEqual([]);
+    expect(boundaryViolations(links, [outside], () => `import { CENTRE_WINDOW } from "../links";`)).toHaveLength(1);
   });
   // A move leaves a mock aimed at the old path: it then mocks nothing, silently (10/12/2026, the lists move: a mock of
   // `../layout/list` survived, caught only because the test called `mockClear`).

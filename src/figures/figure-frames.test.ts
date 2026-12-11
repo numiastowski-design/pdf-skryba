@@ -40,10 +40,25 @@ describe("chartInkOver: a shaded cell of a detected table is never a bar (11/12/
 
   it("the header cell on the table's lines is no chart ink; without the grid it was", () => {
     expect(chartInkOver([headerCell])(table, 7.6)).toBe(true);
-    expect(chartInkOver([headerCell], [grid])(table, 7.6)).toBe(false);
+    expect(chartInkOver([headerCell], [grid], [{ x: 78, y: 754 }])(table, 7.6)).toBe(false);
   });
 
   it("a bar off the table's lines stays chart ink", () => {
     expect(chartInkOver([fill(100, 120, 705, 760)], [grid])(table, 7.6)).toBe(true);
+  });
+
+  // Review of 11/12/2026 (medium): the detector lets the sides of filled rectangles vote table lines, so the bars of a
+  // chart can make a « table » whose lines frame each bar. A shaded cell HOLDS its text; a bar holds none.
+  // The same page draws its table's borders as filled rectangles 0.7 pt wide, one row high, on the table's lines.
+  it("a fill at most a rule's thickness across, on the table's lines, is a ruling, text or not", () => {
+    const border = fill(235.5, 236.2, 740.9, 768.6);
+    expect(chartInkOver([border], [], [])(table, 7.6)).toBe(true);
+    expect(chartInkOver([border], [grid], [])(table, 7.6)).toBe(false);
+  });
+
+  it("a fill on the table's lines that holds no text stays chart ink; holding a text, it is a cell", () => {
+    const label = { x: 78, y: 754 };
+    expect(chartInkOver([headerCell], [grid], [])(table, 7.6)).toBe(true);
+    expect(chartInkOver([headerCell], [grid], [label])(table, 7.6)).toBe(false);
   });
 });

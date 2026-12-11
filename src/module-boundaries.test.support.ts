@@ -26,6 +26,9 @@ export interface ModuleBoundary {
   /** SCREAMING_CASE names the module may take from its closed list because they are a shared PROTOCOL, not a
    *  threshold (a marker character both sides must write the same). Each one is a door. */
   readonly sharedConstants?: readonly string[];
+  /** SCREAMING_CASE names OTHER files may take from the module's entry, for the same reason (a protocol, an option's
+   *  default). Apart from `sharedConstants`, which open inward only (review of 11/12/2026). Each one is a door. */
+  readonly givenConstants?: readonly string[];
   /** Rules the module hands to the package's FIRST-PARTY entry (`lib/pdf-first-party-reader.ts`) and to no other file,
    *  because a tool of the application must read the reader's own value. Each one is a door. */
   readonly publishedRules?: readonly string[];
@@ -160,6 +163,8 @@ export function boundaryViolations(
           violations.push(`${file}: imports ${target}, outside the module and the closed list`);
           continue;
         }
+        if (!typeOnly && names.includes("*"))
+          violations.push(`${file}: takes every name of ${target} at once; name what it takes`);
         if (!typeOnly && (boundary.typeOnlyDoors ?? []).includes(target))
           violations.push(`${file}: imports ${target} at run time; ${boundary.folder} reads it for types only`);
         for (const name of names.filter(
@@ -178,7 +183,7 @@ export function boundaryViolations(
           for (const name of names.filter(
             (imported) =>
               RULE_NAME.test(imported) &&
-              !(boundary.sharedConstants ?? []).includes(imported) &&
+              !(boundary.givenConstants ?? []).includes(imported) &&
               !(file === FIRST_PARTY_ENTRY && (boundary.publishedRules ?? []).includes(imported)),
           ))
             violations.push(`${file}: takes the rule ${name} from ${entry}; a module's rules are its own`);
@@ -339,8 +344,10 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     ],
     packages: ["doc-ir", "doc-ir/internal"],
     testExceptions: [],
-    // The defaults of two options, not thresholds.
-    sharedConstants: ["DEFAULT_BAND_LAYOUT", "DEFAULT_FRAMED_BLOCKS"],
+    // Read in: an option's default, and the drop-cap rule's two values, kept in ONE place (`extractor/pdf-lines.ts`).
+    sharedConstants: ["DEFAULT_FRAMED_BLOCKS", "MAX_DROP_CAP_CANDIDATES", "MIN_DROP_CAP_RATIO"],
+    // Given out: an option's default.
+    givenConstants: ["DEFAULT_BAND_LAYOUT"],
   },
   {
     // 11/12/2026: the links read the glyphs of the page and the run types; the centre window and the published schemes
@@ -365,7 +372,7 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     packages: ["doc-ir", "doc-ir/internal", "doc-ir/language"],
     testExceptions: [],
     // The soft hyphen a join writes in place of a cut word's hyphen, written by the paragraphs, read again here.
-    sharedConstants: ["CUT_MARK"],
+    givenConstants: ["CUT_MARK"],
   },
   {
     // 11/12/2026: the figures read the page's tables for their lines, the runs and marks for types only.

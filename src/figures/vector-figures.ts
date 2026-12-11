@@ -311,7 +311,8 @@ export function findVectorFigures<R extends FigureRun>(
     box: union(entries.map((entry) => entry.box)),
     frames: entries.flatMap((entry) => entry.frames),
   }));
-  const hasChartInk = chartInkOver(marks, grids);
+  const centres = inked.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize }));
+  const hasChartInk = chartInkOver(marks, grids, centres);
   return merged.flatMap((entry) => {
     if (refusal(entry, inked, marks, pageBox, hasChartInk) !== undefined) return [];
     const drawn = drawable.filter((mark) => centreIn(mark, entry.box));

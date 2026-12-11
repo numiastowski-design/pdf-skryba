@@ -82,7 +82,8 @@ export function figureLabels<R extends LabelRun>(
   // Each run looks at its neighbours only: the prose lines and the cells sorted by height (review of 10/12/2026).
   const fills = fillBoxesOf(marks, page);
   const prose = runs.filter((run) => wordsOf(run) >= PROSE_WORDS).sort((a, b) => a.y - b.y);
-  const hasChartInk = chartInkOver(marks, grids);
+  const centres = runs.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize }));
+  const hasChartInk = chartInkOver(marks, grids, centres);
   const isInProse = (run: R): boolean =>
     itemsBetween(
       prose,
