@@ -200,23 +200,32 @@ describe("findVectorFigures: bounded against a hostile page (review 10/12/2026)"
     expect(findVectorFigures(runs, [heavy(marks[0]!), heavy(marks[1]!), marks[2]!], PAGE)).toEqual([]);
   });
 
+  /** The fastest of three runs, in milliseconds. A wall-clock bound is read on the BEST run (11/12/2026): alone these
+   *  two cases take 17 to 34 ms and 58 to 66 ms, and they failed only under the load of the full suite or on a cold
+   *  first call; a transient pause no longer counts, and the failure values (more than a second) stay far above. */
+  const fastestOf = (work: () => void): number =>
+    Math.min(
+      ...Array.from({ length: 3 }, () => {
+        const started = performance.now();
+        work();
+        return performance.now() - started;
+      }),
+    );
+
   it("grows a chart's labels through 6 000 chained runs in a few milliseconds", () => {
     const { runs, marks } = chart();
     // A column of short runs 10 pt apart from the chart's foot down, listed farthest first: one label added per round.
     const chain = Array.from({ length: 6000 }, (_, i) => run("x", 160, 280 - (6000 - i) * 10, { isLabel: false }));
-    const started = performance.now();
-    findVectorFigures([...runs, ...chain], marks, PAGE);
     // Failure value: one label added per round over every run, 18 million tests, more than a second.
-    expect(performance.now() - started).toBeLessThan(250);
+    expect(fastestOf(() => findVectorFigures([...runs, ...chain], marks, PAGE))).toBeLessThan(250);
   });
 
   it("abstains on a page whose candidates would each group the same 1 900 marks again", () => {
     // Twelve label groups 40 pt apart under one band of 1 900 rules: each candidate's region holds them all.
     const labels = Array.from({ length: 12 }, (_, i) => run("v", 20 + i * 40, 290));
     const rules = Array.from({ length: 1900 }, (_, i) => rule(10, 295 + i * 0.01, 500, 295 + i * 0.01));
-    const started = performance.now();
     expect(findVectorFigures(labels, rules, PAGE)).toEqual([]);
     // Failure value: twelve groupings of 1 900 marks, about a second.
-    expect(performance.now() - started).toBeLessThan(300);
+    expect(fastestOf(() => findVectorFigures(labels, rules, PAGE))).toBeLessThan(300);
   });
 });
