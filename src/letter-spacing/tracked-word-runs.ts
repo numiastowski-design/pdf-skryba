@@ -31,7 +31,16 @@ const TRACKED_WORD: TrackedWordRules = { minGaps: 2, evenEm: 0.05, maxEm: 1 };
 
 /** The window that finds the run's glyphs AND the nearest ones on each side: starts from 2 em before the run to 2 em
  *  past its end, on its baseline within a quarter em. Past 2 em a bound is wider than any tracking (`maxEm`) anyway. */
-const LINE_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "start", leftSlackEm: 2, rightTrimEm: -2 };
+/** The most glyphs one baseline band may hold for a run to be re-read (`layout/glyph-window.ts#maxBandGlyphs`): a line
+ *  holds a few hundred; past this the run keeps its text. Bound of the review of 12/12/2026, not a calibrated value. */
+export const MAX_BAND_GLYPHS = 10_000;
+const LINE_WINDOW: GlyphWindowOptions = {
+  baselineEm: 0.25,
+  anchor: "start",
+  leftSlackEm: 2,
+  rightTrimEm: -2,
+  maxBandGlyphs: MAX_BAND_GLYPHS,
+};
 
 /** Which glyph starts belong to the run itself: the letter-spacing window (`./pdf-letter-spacing.ts#START_WINDOW`). */
 const RUN_LEFT_SLACK_EM = 0.25;
@@ -47,6 +56,10 @@ const isInk = (glyph: GlyphFragment): boolean => glyph.text.trim().length > 0 &&
  *  disagree. `byY`: the page's glyphs sorted by `y`, asked for only once the run passes the filter. */
 export const readTrackedWordText = (run: PdfTextRun, byY: () => readonly GlyphFragment[]): string | undefined => {
   if (run.isRotated || !CUT_TRACKED_PATTERN.test(run.text)) return undefined;
+  // The glyphs are compared to the run in NFKC, so the repair is NFKC too: a run whose own text is not (a ligature, a
+  // full-width letter) would change more than its spaces, and abstains (review of 12/12/2026).
+  const runText = collapseBlanks(run.text).trim();
+  if (runText !== runText.normalize("NFKC")) return undefined;
   const em = Math.max(run.fontSize, 1);
   const line = findRunGlyphs(run, byY(), LINE_WINDOW);
   const isOwn = line.map(
@@ -58,9 +71,11 @@ export const readTrackedWordText = (run: PdfTextRun, byY: () => readonly GlyphFr
   const firstInk = own.find(isInk);
   if (firstInk === undefined) return undefined;
   const builderSize = firstInk.height;
+  // The run's own glyphs stand together in `line`, sorted by x; a glyph at no finite x would break that order and the
+  // indices below, and the concordance with the run's text then abstains.
   const offset = isOwn.indexOf(true);
   const asBuilt = joinOwn(own, (i, gap) => gap > RUN_WORD_GAP_EM * builderSize);
-  if (asBuilt.normalize("NFKC") !== collapseBlanks(run.text).trim().normalize("NFKC")) return undefined;
+  if (asBuilt.normalize("NFKC") !== runText) return undefined;
   const repaired = joinOwn(own, (i, gap) => gap > RUN_WORD_GAP_EM * builderSize && !isTracked[offset + i]);
   return repaired === asBuilt ? undefined : repaired.normalize("NFKC");
 };

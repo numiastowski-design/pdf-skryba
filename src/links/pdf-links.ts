@@ -41,7 +41,16 @@ import type { PdfLinkAnnotation, PdfTextRun } from "../extractor/pdf-source";
 /** The window of a link (`layout/glyph-window.ts`): the glyph centre inside the run's box, on the run's baseline within
  *  a quarter em. Moved from `extractor/glyph-window.ts` on 11/12/2026, now this module's own (the baseline reach copied
  *  that day from the same file, where the letter-spacing window shared it). */
-const CENTRE_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "centre", leftSlackEm: 0, rightTrimEm: 0 };
+/** The most glyphs one baseline band may hold for a run to be tied to its links (`layout/glyph-window.ts#maxBandGlyphs`):
+ *  a line holds a few hundred; past this the run carries no link. Bound of the review of 12/12/2026. */
+const MAX_BAND_GLYPHS = 10_000;
+const CENTRE_WINDOW: GlyphWindowOptions = {
+  baselineEm: 0.25,
+  anchor: "centre",
+  leftSlackEm: 0,
+  rightTrimEm: 0,
+  maxBandGlyphs: MAX_BAND_GLYPHS,
+};
 
 /** 🔴 SECURITY BOUND: the most kept links one page may carry; beyond it the page gets none (its text is unchanged).
  *  Starting value to calibrate, well above the links of a real page; a hostile page can declare tens of thousands, and

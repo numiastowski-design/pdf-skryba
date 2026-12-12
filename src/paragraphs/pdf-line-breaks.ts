@@ -99,7 +99,7 @@ const goesOnInLowercase = (line: Line, next: Line): boolean =>
   !endsSentence(line.text) && LOWERCASE_FIRST_WORD.test(next.text);
 /** A line whose first letter is lowercase, after any opening blank and one opening quote or bracket (« « désescalade »,
  *  14-policing p112). */
-const OPENS_LOWERCASE = /^\s*[«“"‘(]?[\s\u00a0\u202f]*\p{Ll}/u;
+const OPENS_LOWERCASE = /^\s*(?:[«“"‘(]\s*)?\p{Ll}/u;
 
 /** A change of size between two lines opens a paragraph, unless `previous` ENDS at `line`'s size: its text goes on at
  *  that size. A list item opening with a run-in label set smaller (02-policing p99, « THE IMPORTANCE OF DE-ESCALATION AS

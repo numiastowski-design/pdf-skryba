@@ -26,12 +26,18 @@ import { collapseBlanks } from "doc-ir/internal";
 import type { GlyphFragment } from "../extractor/glyph-positions";
 import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../layout";
 import type { PdfTextRun } from "../extractor/pdf-source";
-import { readTrackedWordText } from "./tracked-word-runs";
+import { MAX_BAND_GLYPHS, readTrackedWordText } from "./tracked-word-runs";
 
 /** The window of letter-spacing (`layout/glyph-window.ts`): the glyph start from 0.25 em before the run to 0.1 em
  *  before its end, on the run's baseline within a quarter em. Moved from `extractor/glyph-window.ts` on 11/12/2026, now
  *  this module's own (the baseline reach copied that day from the same file, where the links' window shared it). */
-const START_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "start", leftSlackEm: 0.25, rightTrimEm: 0.1 };
+const START_WINDOW: GlyphWindowOptions = {
+  baselineEm: 0.25,
+  anchor: "start",
+  leftSlackEm: 0.25,
+  rightTrimEm: 0.1,
+  maxBandGlyphs: MAX_BAND_GLYPHS,
+};
 
 /** At least four single characters in a row, one space apart: what a run reads of a letter-spaced word. Value from the
  *  diagnosis (« S T A M P S », « P a g e »), not calibrated: only the concordance below decides. */

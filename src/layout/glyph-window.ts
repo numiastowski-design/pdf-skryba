@@ -33,6 +33,10 @@ export interface GlyphWindowOptions {
   /** Cut from the run's right edge, in em: the last `rightTrimEm` of the run belong to the next run (`start` anchor
    *  only). */
   readonly rightTrimEm: number;
+  /** The most glyphs the baseline band may hold: past it, the window abstains and gives no glyph. The band is scanned
+   *  across the whole page width before the cut by `x`, so without a bound a page of 100 000 glyphs on one baseline,
+   *  cut into short runs, costs runs × band (review of 12/12/2026). Each caller names its own. */
+  readonly maxBandGlyphs: number;
 }
 
 /** `glyphs` sorted by `y` (stable): the list `findRunGlyphs` bisects. The caller filters (spaces in or out) first. */
@@ -58,6 +62,7 @@ export const findRunGlyphs = (
   };
   const first = findFirstAbove(byY, run.y - baselineReach);
   for (let index = first; index < byY.length && byY[index]!.y < run.y + baselineReach; index++) {
+    if (index - first >= options.maxBandGlyphs) return [];
     const glyph = byY[index]!;
     if (isInWindow(glyph)) found.push(glyph);
   }
