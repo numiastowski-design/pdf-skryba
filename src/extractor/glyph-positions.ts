@@ -62,7 +62,7 @@
  */
 
 import { ReaderError } from "doc-ir";
-import { symbolFontText } from "doc-ir/internal";
+import { symbolTableText, type SymbolTable } from "./pdf-symbol-verdict";
 import { applyMatrix, composeMatrix, IDENTITY_MATRIX, translateMatrix, type Matrix2D } from "doc-ir/internal";
 import {
   GRAPHICS_STATE_MAX_DEPTH,
@@ -189,9 +189,9 @@ export interface GlyphFragment {
  *  `undefined` for any other font. Called once per font name per walk. */
 export type FontScaleOf = (fontName: string) => number | undefined;
 
-/** Is the font under this name the Symbol font, whose private-use points are translated to the characters they draw
- *  (`symbolFontText` of `doc-ir`)? Called once per font name per walk. */
-export type SymbolFontOf = (fontName: string) => boolean;
+/** The symbol table of the font under this name (`symbolFontText`, `wingdingsFontText` of `doc-ir`), or none. Called
+ *  once per font name per walk. */
+export type SymbolFontOf = (fontName: string) => SymbolTable | undefined;
 
 interface GlyphLike {
   unicode?: string;
@@ -467,7 +467,7 @@ interface GlyphWalk {
   readonly fontScales: Map<string, number | undefined>;
   readonly symbolFontOf: SymbolFontOf | undefined;
   /** `symbolFontOf` answers, by font name. */
-  readonly symbolFonts: Map<string, boolean>;
+  readonly symbolFonts: Map<string, SymbolTable | undefined>;
   /** Mode 7: a clip text is visible only through what is painted through it. Three values say it: the
    *  current `q`/`Q` depth, the number of paints since the page began, and the clip glyphs not yet judged. */
   depth: number;
@@ -781,19 +781,11 @@ function readFontScale(walk: GlyphWalk, fontName: string): number | undefined {
 }
 
 /** Is the font the Symbol font, asked of the caller once per font name per walk. */
-function isSymbolFontInWalk(walk: GlyphWalk, fontName: string): boolean {
-  if (walk.symbolFontOf === undefined) return false;
-  let answer = walk.symbolFonts.get(fontName);
-  if (answer === undefined) {
-    answer = walk.symbolFontOf(fontName);
-    walk.symbolFonts.set(fontName, answer);
-  }
-  return answer;
+function symbolTableInWalk(walk: GlyphWalk, fontName: string): SymbolTable | undefined {
+  if (walk.symbolFontOf === undefined) return undefined;
+  if (!walk.symbolFonts.has(fontName)) walk.symbolFonts.set(fontName, walk.symbolFontOf(fontName));
+  return walk.symbolFonts.get(fontName);
 }
-
-/** The glyph's Unicode text, its private-use points translated when the font is Symbol. */
-const readGlyphUnicode = (unicode: string | undefined, inSymbolFont: boolean): string =>
-  inSymbolFont ? symbolFontText(unicode ?? "") : (unicode ?? "");
 
 /** 🔴 WE ABSTAIN RATHER THAN PUBLISH AN INVENTED CHARACTER. When nothing says what a code paints — a glyph named `g03`,
  *  a CID without `/ToUnicode` — reading the CODE as if it were a character gives U+0003 for `g03`: a CONTROL character.
@@ -812,8 +804,11 @@ const withoutControls = (text: string): string => text.replace(CONTROL_CHARACTER
  *  (`read: "not-ours"`) — a stand-in with no text, placed and marked like the others so the filter of the
  *  published text can judge it (`isUnreadFontKept`); `undefined` for a glyph that places nothing (no text, or only
  *  invented control characters). */
-function readPlacedText(shown: GlyphLike, inSymbolFont: boolean): { text: string; isFontUnread?: true } | undefined {
-  const unicode = readGlyphUnicode(shown.unicode, inSymbolFont);
+function readPlacedText(
+  shown: GlyphLike,
+  table: SymbolTable | undefined,
+): { text: string; isFontUnread?: true } | undefined {
+  const unicode = symbolTableText(shown.unicode ?? "", table);
   if (unicode.length === 0) return shown.read === "not-ours" ? { text: "", ...UNREAD_FONT_MARK } : undefined;
   const kept = withoutControls(unicode);
   return kept.length === 0 ? undefined : { text: glyphText(kept) };
@@ -850,7 +845,7 @@ function showGlyphs(
   if (!Array.isArray(items)) return;
   const { ctm, fontSize, fontName, rise, textRenderMode, horizontalScaling } = walk.stack.current;
   const fontScale = readFontScale(walk, fontName);
-  const inSymbolFont = isSymbolFontInWalk(walk, fontName);
+  const symbolTable = symbolTableInWalk(walk, fontName);
   const mcid = walk.markedContent.innermostMcid;
   const isArtifact = walk.markedContent.isInArtifact;
   for (const item of items) {
@@ -877,7 +872,7 @@ function showGlyphs(
     const nextOrigin = applyMatrix(composeMatrix(textSpaceParameters, composeMatrix(nextTextMatrix, ctm)), 0, 0);
     const width = Math.hypot(nextOrigin.x - origin.x, nextOrigin.y - origin.y);
 
-    const placed = readPlacedText(shown, inSymbolFont);
+    const placed = readPlacedText(shown, symbolTable);
     if (placed !== undefined) {
       const riseShift = measureRiseShift(rise, textSpaceParameters, composeMatrix(walk.textMatrix, ctm), origin);
       const height = Math.hypot(textRenderingMatrix.c, textRenderingMatrix.d);

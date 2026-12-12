@@ -25,10 +25,12 @@ import { SAME_LINE_PT } from "./rules";
  * decides alone: the indent carries the signal and the marker confirms.
  *
  * And when the character IS there, it can be wrong (see the written limits below): a symbol font writes its bullet as
- * « x » or as a private code point, and only the font would tell. The font is not read here.
+ * « x » or as a private code point, and only the font would tell. The font is not read here; the glyph reader
+ * translates the Symbol and Wingdings fonts before (`extractor/pdf-symbol-verdict.ts`, 12/12/2026).
  */
-/** The bullet characters the list reader knows, once. « → » since 10/12/2026: Word's arrow bullet, glossary 04 p28. */
-const BULLET_CHARS = "•▪◦‣·●⁃→";
+/** The bullet characters the list reader knows, once. « → » since 10/12/2026: Word's arrow bullet, glossary 04 p28.
+ *  « ◼ » since 12/12/2026: Word's square bullet painted in Wingdings, now read as what it draws (47-GrandSoissons p4). */
+const BULLET_CHARS = "•▪◦‣·●⁃→◼";
 /** A line opening on a bullet. Its behaviour, with the four other marker patterns below, is frozen as a matrix in
  *  `./list.markers.test.ts`: one line per example, one column per rule, so a drift shows as a cell. */
 export const BULLET = new RegExp(`^\\s*[${BULLET_CHARS}]\\s*`, "u");
@@ -84,6 +86,9 @@ const MIN_ITEMS = 2;
  *    Also tried: the private-use range U+E000–U+F8FF as the test, which PyMuPDF4LLM does with U+F0B7 and U+F0A7
  *    hard-coded. No new reading, 17 lines on the corpus, all bullets, 0 false; but it catches only the Wingdings
  *    shape, not the « x », and it publishes a list in place of lines that are already right.
+ *    REOPENED 12/12/2026 for Wingdings, when a document INVENTED text for it: 47-GrandSoissons writes ■ and ● in a font
+ *    named « Wing » as the codes of « n » and « l », nine letters on the page. The glyph reader now translates every
+ *    Wingdings code by the N4384 table (`doc-ir` `wingdingsFontText`) and ◼ joined the bullets. SymbolMT « x » stays.
  *
  * 2. **A DISC DRAWN IN VECTOR, not written.** One document marks 37 lines with a filled circle of 3.7 to 3.8 pt; all 37
  *    sit 8.2 to 8.4 pt to the left of their line, on its baseline band (dy 2.1 to 2.6 pt): geometry clean enough to
@@ -233,8 +238,8 @@ const BULLET_RUN_MAX_DRIFT_PT = SAME_LINE_PT;
 /** How much farther than the list's own line pitch a tail may start, in points: the same noise. Starting value to calibrate. */
 const BULLET_TAIL_MAX_GAP_SLACK_PT = 1;
 
-const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●"]);
-const ANY_BULLET_LEAD = /[•▪◦‣●]/u;
+const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●", "◼"]);
+const ANY_BULLET_LEAD = /[•▪◦‣●◼]/u;
 
 /** The pieces of a line `readBlockLayout` needs: its text, left edge, baseline (decreasing down the page) and its first two items. */
 export interface BlockLine {
