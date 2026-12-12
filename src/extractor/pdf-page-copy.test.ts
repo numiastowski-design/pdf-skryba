@@ -95,7 +95,9 @@ describe("copyPdfPages: some pages of a PDF written as a PDF of their own", () =
         const subtype = stream?.kind === "stream" ? stream.dictionary.get("Subtype") : undefined;
         if (stream?.kind !== "stream" || subtype?.kind !== "name" || subtype.value !== "Image") continue;
         const mask = stream.dictionary.get("ImageMask");
-        out.push(`${mask?.kind === "bool" && mask.value} ${Buffer.from(doc.readRawStreamBytes(stream)).toString("hex")}`);
+        out.push(
+          `${mask?.kind === "bool" && mask.value} ${Buffer.from(doc.readRawStreamBytes(stream)).toString("hex")}`,
+        );
       }
       return out;
     };

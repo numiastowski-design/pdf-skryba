@@ -221,7 +221,9 @@ export const copyPdfPages = (
   options: { withoutPictures?: boolean } = {},
 ): Uint8Array => {
   const chunks: Uint8Array[] = [];
-  new PageCopy(openPdfObjects(bytes), options.withoutPictures === true).write(pageIndices, (chunk) => chunks.push(chunk));
+  new PageCopy(openPdfObjects(bytes), options.withoutPictures === true).write(pageIndices, (chunk) =>
+    chunks.push(chunk),
+  );
   return joined(chunks);
 };
 
