@@ -31,6 +31,8 @@ export interface ReferenceTextRun {
 /** The shape the PDF reader's second reading produces, beside the shape the declared formats produce. A PDF keeps a
  *  geometry-based shape because it declares no reading order of its own. */
 export interface PdfConservationSource {
+  /** Each page's runs, their spaces as the reader repaired them (a letter-spaced « p e ut » reads « peut », since
+   *  4.10.3): the check never puts back a space the reader took out. Their letters are the drawn ones. */
   runs: readonly (readonly ConservationRun[])[];
   deliberateRemovals: readonly string[];
   /** 0-based pages whose text is not document text the check can trust: scanned pages, invisible OCR layers. */
