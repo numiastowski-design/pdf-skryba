@@ -11,6 +11,14 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.12.0] - 2026-12-12
+
+### Fixed
+
+- A glyph written in the Wingdings font is read as the character it draws (`doc-ir` 0.6.0, `wingdingsFontText`, the
+  table of ISO/IEC JTC1/SC2/WG2 N4384), never as the letter its code stands for: Word's square and round bullets
+  came out as « n » and « l ». The square bullet ◼ now opens a bulleted list like the other bullets.
+
 ## [Unreleased]
 
 ## [4.11.0] - 2026-12-12

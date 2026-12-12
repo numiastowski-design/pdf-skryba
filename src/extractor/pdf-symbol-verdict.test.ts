@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readFontFacts } from "./pdf-font-objects";
-import { isDeclaredSymbolFont } from "./pdf-symbol-verdict";
+import { declaredSymbolTable, isDeclaredSymbolFont } from "./pdf-symbol-verdict";
 import { openPdfObjects } from "./pdf-objects/document";
 
 /** A one-page PDF whose `/F1` is the given font. */
@@ -36,6 +36,21 @@ function fontOf(font: string) {
   if (dict === undefined) throw new Error("police absente");
   return readFontFacts(doc, dict);
 }
+
+describe("declaredSymbolTable: Symbol, Wingdings or none, by the dictionary's /BaseFont (12/12/2026)", () => {
+  it("🔴 the font 47-GrandSoissons names « Wing » is Wingdings", () => {
+    expect(declaredSymbolTable(fontOf("<< /Type /Font /Subtype /TrueType /BaseFont /Wing >>"))).toBe("wingdings");
+  });
+
+  it("a subset Wingdings is Wingdings, a SymbolMT is Symbol, Helvetica and an absent font are none", () => {
+    expect(
+      declaredSymbolTable(fontOf("<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Wingdings-Regular >>")),
+    ).toBe("wingdings");
+    expect(declaredSymbolTable(fontOf("<< /Type /Font /Subtype /Type1 /BaseFont /SymbolMT >>"))).toBe("symbol");
+    expect(declaredSymbolTable(fontOf("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"))).toBeUndefined();
+    expect(declaredSymbolTable(undefined)).toBeUndefined();
+  });
+});
 
 describe("symbolVerdictOf: the verdict comes from the dictionary", () => {
   it("🔴 recognises a subset SymbolMT — the one that was invisible to the product", () => {

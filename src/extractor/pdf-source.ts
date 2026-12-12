@@ -38,7 +38,7 @@ import { shouldDropModeHidden } from "./pdf-hidden-text";
 import { hasReadableRuns } from "./readable-text";
 import { openGlyphSource, type GlyphMemo } from "./pdf-glyph-source";
 import { readPageFontFacts } from "./pdf-symbol-page";
-import { isDeclaredSymbolFont, type FontFacts } from "./pdf-symbol-verdict";
+import { declaredSymbolTable, type FontFacts, type SymbolTable } from "./pdf-symbol-verdict";
 import { readOutline, type PdfOutlineEntry } from "./pdf-outline";
 import { readDocumentInfo } from "./pdf-document-info";
 import { readPageLinkAnnotations } from "./pdf-links-ours";
@@ -620,9 +620,9 @@ const createFontScaleReader =
     return typeof scale === "number" && Number.isFinite(scale) && scale !== 0 ? scale : undefined;
   };
 
-/** Is the font under this key the Symbol font? A font that cannot be read is not Symbol (ignorance, never a verdict). */
+/** The symbol table of the font under this key, if any. A font that cannot be read has none (ignorance, never a verdict). */
 const createSymbolFontReader =
-  (symbolVerdict: (name: string) => boolean): SymbolFontOf =>
+  (symbolVerdict: (name: string) => SymbolTable | undefined): SymbolFontOf =>
   (name) =>
     symbolVerdict(name);
 
@@ -664,10 +664,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
 
   const fonts = readPageFontFacts(ctx.ourDoc, entry);
   const fontObjectOf = (name: string): FontFacts | undefined => fonts.get(name);
-  const symbolVerdict = (name: string): boolean => {
-    const font = fonts.get(name);
-    return font !== undefined && isDeclaredSymbolFont(font);
-  };
+  const symbolVerdict = (name: string): SymbolTable | undefined => declaredSymbolTable(fonts.get(name));
   const fontScaleOf = createFontScaleReader(fontObjectOf);
   const symbolFontOf = createSymbolFontReader(symbolVerdict);
   const pageObjectId = pageObjectIdOf(entry);
