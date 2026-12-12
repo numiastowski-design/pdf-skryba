@@ -36,7 +36,7 @@ import { createExtractionCost, count, type ExtractionCost } from "./extraction-c
 import { openEmbeddedImages, type EmbeddedImageReader } from "./pdf-embedded-images";
 import { positionKey } from "../layout";
 
-import type { PdfExtractResult, PdfLinkSpan, PositionedItem, TextSourceRun } from "../model";
+import type { PdfExtractResult, PositionedItem, TextSourceRun } from "../model";
 import { openPdfSource, createGlyphReader, readPageSignals } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
@@ -44,10 +44,7 @@ import { scaleOfPage, withoutPageNumberHeadings } from "../headings";
 import { createImageStore, type ImageStore } from "./pdf-image-store";
 import { createEncodeBudget, type BlockImage, type EncodeBudget } from "../images";
 import { linesFromItems } from "../lines";
-import { gatherRotatedLines } from "../lines";
 import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../cut-words";
-import { respaceLetterSpacedRuns } from "../letter-spacing";
-import { buildPageLinkTie } from "../links";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
 import type { PageTableGrid, PdfPageSignals } from "../tables";
@@ -67,6 +64,7 @@ import { pageColumnCut, type ColumnCut } from "../columns";
 import { drawnBulletCandidates, drawnBulletReader } from "../lists";
 import { documentZones } from "../rows";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
+import { enrichRuns } from "./pdf-run-enrichment";
 
 /** The PDF path is read from `./pdf`: tests and neighbours already import these
  *  names from it, and each now lives in the file of the stage that decides it. */
@@ -80,67 +78,6 @@ export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 import { imageLossOf, type ImageLoss } from "./pdf-image-loss";
 import { pdfImageUnreadNotices, pdfPartUnreadNotices, pdfTextUnreadNotices } from "./pdf-notices";
 import { pageVectorFigures, tableBoxesOf, withoutFigureRuns, type PageVectorFigure } from "../figures";
-
-/** The runs of every page after the two enrichments that need glyphs, and the way back to the reader's own runs. */
-interface EnrichedRuns {
-  readonly items: PdfTextRun[][];
-  /** Leads from a copy (a letter-spaced run, a run carrying link spans) to the original run: the bold keys and the
-   *  conservation check both read that one. */
-  readonly originalOf: Map<PositionedItem, PdfTextRun>;
-}
-
-/** The page's glyphs, each glyph of a linked word copied with its `href`. Called only when some glyph is linked. */
-const withLinkedGlyphs = (glyphs: GlyphFragment[], hrefByGlyph: ReadonlyMap<GlyphFragment, string>): GlyphFragment[] =>
-  glyphs.map((glyph) => {
-    const href = hrefByGlyph.get(glyph);
-    return href === undefined ? glyph : { ...glyph, href };
-  });
-
-/** The runs, each run a link covers copied with its link spans and led back to the reader's run; the same array when no
- *  run is linked. */
-const withLinkSpans = (
-  runs: PdfTextRun[],
-  spans: ReadonlyMap<PdfTextRun, PdfLinkSpan[]>,
-  originalOf: Map<PositionedItem, PdfTextRun>,
-): PdfTextRun[] => {
-  if (spans.size === 0) return runs;
-  return runs.map((run) => {
-    const links = spans.get(run);
-    if (links === undefined) return run;
-    const copy = { ...run, links };
-    originalOf.set(copy, originalOf.get(run) ?? run);
-    return copy;
-  });
-};
-
-/**
- * Letter-spaced runs take the glyphs' text before anything reads the runs (`letter-spacing/pdf-letter-spacing.ts`). The glyphs are read
- * once per page, by the caller. `originalOf` leads back to the reader's own run: the bold keys and the conservation check
- * both read that one.
- * Then each run a link covers becomes a copy carrying its link spans (`pdf-links.ts`), led back to the reader's run too;
- * and each glyph of a linked word a copy carrying its `href`, which a table cell reads (`tables/render/pdf-table-render.ts`).
- * `glyphsByPage` is updated in place with the linked glyphs.
- */
-const enrichRuns = (
-  source: PdfSource,
-  readItems: readonly (readonly PdfTextRun[])[],
-  glyphsByPage: GlyphFragment[][],
-): EnrichedRuns => {
-  const originalOf = new Map<PositionedItem, PdfTextRun>();
-  const items = readItems.map((runs, pageIndex) => {
-    const glyphs = glyphsByPage[pageIndex]!;
-    const respaced = respaceLetterSpacedRuns(runs, glyphs, (copy, source) => originalOf.set(copy, source));
-    const { spansByRun: spans, hrefByGlyph } = buildPageLinkTie(respaced, glyphs, source.pages[pageIndex]?.links ?? []);
-    if (hrefByGlyph.size > 0) glyphsByPage[pageIndex] = withLinkedGlyphs(glyphs, hrefByGlyph);
-    const linked = withLinkSpans(respaced, spans, originalOf);
-    // A rotated line of several runs is one run, read along its own axis (`pdf-rotated-lines.ts`), led back to its first
-    // run.
-    return gatherRotatedLines(linked, (copy, source) =>
-      originalOf.set(copy, originalOf.get(source) ?? source),
-    ) as PdfTextRun[];
-  });
-  return { items, originalOf };
-};
 
 /** What the second reading of the document signals (grids, cuts, bold, boxes...), indexed by page. */
 interface DocumentSignals {
@@ -537,7 +474,7 @@ const withholdTables = (
 const assembleResult = (
   doc: DocumentRead,
   laid: LaidOutPages,
-  readItems: readonly (readonly PdfTextRun[])[],
+  textItems: readonly (readonly PdfTextRun[])[],
   limits: ReaderLimits | undefined,
   pageLanguage: PageLanguage,
 ): PdfExtractResult => {
@@ -550,7 +487,7 @@ const assembleResult = (
   const ocrLayerPageIndices = signals.ocrLayerPages.filter((pageIndex) => !scannedSet.has(pageIndex));
 
   const publishedImages = images.store.images();
-  const textRuns = readItems.map((pageRuns) => pageRuns.map(toTextSourceRun));
+  const textRuns = textItems.map((pageRuns) => pageRuns.map(toTextSourceRun));
   // Tabs cut a table at the page, as printed: nothing is joined, nothing is dropped between pages.
   // The hyphens of words the paper cut are resolved against the whole document's vocabulary and the hyphenation table of
   // the DOCUMENT's language (`cut-words/cut-word.ts`). A word cut between two published paragraphs joins them first
@@ -664,5 +601,5 @@ export const extractPdf = async (
   const laidOut = layoutPages(doc, opts?.onPagePlan !== undefined);
   const laid: LaidOutPages = withTrimRemovals(laidOut, trimmedByPage);
   reportPagePlans(laid.pagePlans, opts?.onPagePlan);
-  return assembleResult(doc, laid, readItems, opts?.limits, pageLanguage);
+  return assembleResult(doc, laid, enriched.respaced, opts?.limits, pageLanguage);
 };
