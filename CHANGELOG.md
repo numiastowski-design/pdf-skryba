@@ -13,6 +13,14 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.11.0] - 2026-12-12
+
+### Added
+
+- `copyPdfPages(bytes, pages, { withoutPictures: true })` (`pdf-skryba/pages`): every image XObject of the copy is a
+  1×1 stencil mask that paints nothing, so the copied page keeps its text and its drawing and loses the text its pictures
+  hold. Inline images and logos drawn with paths are kept.
+
 ## [4.10.3] - 2026-12-12
 
 ### Fixed
