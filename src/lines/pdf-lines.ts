@@ -55,14 +55,26 @@ const EMPTY_MARKER_TEXT = "";
 /**
  * A GAP WIDER THAN THIS, between two items that carry no whitespace at their junction, IS A WORD BREAK: the line gets a
  * space there. In units of font size (the larger of the two items'); the font's own space width is not available on a
- * run.
+ * run. Two values: one for two items of ONE size, one across a size change.
  *
- * Starting value to calibrate, between two populations measured as the code DECIDES on them — adjacent non-blank items of
- * one `groupItemsIntoLines` line, no whitespace between them: inside a word (kerning, a font switch mid-word, a run split,
- * a decomposed ligature) up to 0.08 em; between words from 0.278 em up. An emoji then its word, or a list number then its
- * text, may lie between the two and stay joined.
+ * Starting values to calibrate, between two populations measured as the code DECIDES on them — adjacent non-blank items
+ * of one `groupItemsIntoLines` line, no whitespace between them: inside a word (kerning, a font switch mid-word, a run
+ * split, a decomposed ligature) up to 0.08 em; between words from 0.278 em up on that sample, and DOWN TO 0.106 em in a
+ * PowerPoint brochure set tight (sd-3764044 p2, « la » | « nationalité », « des » | « entreprises », measured 12/12/2026).
+ *
+ * ONE SIZE: 0.1 since 12/12/2026 (was 0.15), the value a run already uses between its own glyphs
+ * (`./rules.ts#PAGE_RUN_RULES`, `wordGapEm`): one gap, read the same whether the producer closed a run there or not.
+ * Over 133 PDFs: those words, « 1. Confirmer » (livret p9) and « 11- Nov » (like its neighbours « 7- Oct ») separated.
+ * ACROSS A SIZE CHANGE: 0.15 kept. The em is the larger size's, so a small item's gap reads small: a note letter « a »
+ * before its note (« ᵃAwards », joined on purpose, `./pdf-lines.sup.test.ts`) and a raised degree sign (« T [∘ C] »)
+ * sit between 0.1 and 0.15 em, and the lower value spaced them.
+ * An emoji then its word, or a list number then its text, may lie between the two populations.
  */
-const WORD_GAP_EM = 0.15;
+const WORD_GAP_EM = 0.1;
+const SIZE_CHANGE_WORD_GAP_EM = 0.15;
+
+/** Two sizes closer than this share of the larger are one size (float noise of composed matrices). */
+const SAME_SIZE_SHARE = 0.02;
 
 /** The separator a line puts BEFORE `group[i]`: a space when the document leaves a word-sized gap and no whitespace of
  *  its own (see `WORD_GAP_EM`).
@@ -82,9 +94,11 @@ export const separatorBefore = (group: readonly PositionedItem[], i: number): st
     return "";
   const gap = item.x - (previous.x + previous.width);
   const em = Math.max(previous.fontSize, item.fontSize);
+  const isOneSize = Math.abs(previous.fontSize - item.fontSize) <= SAME_SIZE_SHARE * em;
+  const wordGap = isOneSize ? WORD_GAP_EM : SIZE_CHANGE_WORD_GAP_EM;
   // Two texts drawn ON TOP of each other on one baseline (an item starting more than an em inside the one before) are
   // two words: a kerning overlap is a fraction of an em, never this.
-  return gap > WORD_GAP_EM * em || gap < -em ? " " : "";
+  return gap > wordGap * em || gap < -em ? " " : "";
 };
 
 /** An item's text cut at its link spans, in order: the parts without a link carry no `href`. */
@@ -379,6 +393,7 @@ export const linesFromGroups = (
         ...(inner.end !== undefined ? { valueStart: inner.end } : {}),
         ...(byX.length >= 2 ? { lead: { text: byX[0]!.text, nextLeft: byX[1]!.x } } : {}),
         ...(leadingCap === undefined ? {} : { opensWithDropCap: true as const }),
+        ...(byX.length > 0 ? { endFontSize: byX[byX.length - 1]!.fontSize } : {}),
       };
     })
     .map(settleSoftHyphens);

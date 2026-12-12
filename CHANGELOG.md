@@ -13,6 +13,29 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.10.2] - 2026-12-12
+
+### Fixed
+
+- A word set with letter spacing no longer comes out with spaces inside it (« p e ut êtr e » reads « peut être »):
+  within a line, two pieces of one size are one word below 0.1 em of white, and a word whose letters are spaced as
+  evenly as its neighbours' words are not is joined again, in the page flow and in table cells.
+- A list item that opens with a label set smaller than its text is no longer cut after its first line.
+- A page's own number is no longer published as a heading on a page whose body is smaller than it.
+- An ordinal suffix raised just past the end of its line (« 10 » then « th ») goes back onto its number instead of
+  becoming a line of its own.
+- A turned letter is never taken for a drop cap.
+- A baseline holding more than 10 000 glyphs is no longer scanned once per run (a hostile page could stall the
+  reader), and a lowercase test on a line opening with a long blank runs in linear time.
+
+### Changed
+
+- The reader's own decisions moved further into its modules (page walk of the table detector, page images). No output
+  changes from these moves.
+- One judgement of « painted » serves both the shelter of white text and the visible marks: white text on a fill that
+  is not painted (opacity 0, outside its clip) is no longer kept as sheltered. No page of the 120 reference PDFs holds
+  such a case.
+
 ## [4.10.1] - 2026-12-11
 
 ### Fixed

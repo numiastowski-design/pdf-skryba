@@ -78,6 +78,8 @@ export const CELL_RESEAT = {
   subscriptMaxSizeRatio: SUBSCRIPT_MAX_SIZE_RATIO,
   subscriptMaxDropEm: SUBSCRIPT_MAX_DROP_EM,
   trailingGapEm: TRAILING_CALL_GAP_EM,
+  // The cells' trailing reach already holds an ordinal suffix past its number.
+  ordinalTouchEm: 0,
 } as const;
 
 /** The cells' reseating of a lone list marker onto its item (`lists/list-marker-reseat.ts#MarkerReseatRules`): copied,

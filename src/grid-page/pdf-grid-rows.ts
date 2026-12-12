@@ -20,7 +20,15 @@ export type GridSection<T extends PositionedItem = PositionedItem> = T[][][];
 const isBlank = (item: PositionedItem): boolean => item.text.trim() === "";
 
 /** The pieces of one line: one empty square or more between two items that are not blank starts another piece. The
- *  blank items in that white are dropped (they carry no word); blank items inside a piece stay. */
+ *  blank items in that white are dropped (they carry no word); blank items inside a piece stay.
+ *
+ *  WRITTEN LIMIT (12/12/2026): a code block whose comments are aligned with space glyphs (dgf-0ae56b31d68a p7,
+ *  « indice.py           # ventes ») comes out as two cells, code and comment side by side. No word is lost.
+ *  Tried then dropped the same day: keeping a line whole when its blanks run from one piece's end to the next one's
+ *  start (« a white the document wrote »). Word writes a TAB the same way, one blank item touching both sides, so over
+ *  133 PDFs 37 pages changed, CVs and report headers among them: « Talend | 05/01/2022 » joined its dates and ran into
+ *  the line under it. Telling eleven space glyphs from one stretched tab needs the glyph count, which an item does not
+ *  carry. */
 function piecesOf<T extends PositionedItem>(line: readonly T[], square: number): T[][] {
   const pieces: T[][] = [];
   let pending: T[] = [];

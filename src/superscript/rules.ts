@@ -49,6 +49,17 @@ export const SUPERSCRIPT_MIN_RISE_EM = 0.2;
  *  it, and the test said so). Starting value to calibrate. */
 export const LEADING_CALL_GAP_EM = 0.2;
 
+/** AN ORDINAL SUFFIX FOLLOWS ITS NUMBER past the line's end (011-sustainable-warmth-mou-draft p42, 12/12/2026): « 10 »
+ *  ends a line and its raised « th » starts just after it, outside the line's span, where the page flow reseats nothing
+ *  (`./reseat.ts`, the trailing reach is the cells'). Two readings: the item is a suffix of this list, and the line ends
+ *  with a digit right before it. A tight grid's next value, the case the trailing reach was refused for, is a number,
+ *  never a suffix. THE TWO POPULATIONS: the measured suffix starts 0.009 em past « 10 »; the nearest foreign item past a
+ *  line's end is the next column, a gutter away (`columns/gutter.ts#MIN_GUTTER_PT`, 8 pt: 0.9 em at a 9 pt body).
+ *  Starting value to calibrate. */
+export const ORDINAL_TOUCH_EM = 0.1;
+/** English, French and Spanish ordinal suffixes, as they are set raised. */
+export const ORDINAL_SUFFIX = /^(?:st|nd|rd|th|e|er|re|ère|ème|nde?|es|o|a|os|as)$/u;
+
 /**
  * A SUBSCRIPT BELONGS TO ITS LINE TOO: the mirror of the rule above.
  *

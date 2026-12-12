@@ -5,8 +5,20 @@ import type { GlyphFragment } from "../extractor/glyph-positions";
 
 /** The two windows the callers name, written here by value: each caller holds its own (`links/pdf-links.ts`,
  *  `letter-spacing/pdf-letter-spacing.ts`; their wiring is held by `./glyph-window.sites.test.ts`). */
-const CENTRE_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "centre", leftSlackEm: 0, rightTrimEm: 0 };
-const START_WINDOW: GlyphWindowOptions = { baselineEm: 0.25, anchor: "start", leftSlackEm: 0.25, rightTrimEm: 0.1 };
+const CENTRE_WINDOW: GlyphWindowOptions = {
+  baselineEm: 0.25,
+  anchor: "centre",
+  leftSlackEm: 0,
+  rightTrimEm: 0,
+  maxBandGlyphs: 10_000,
+};
+const START_WINDOW: GlyphWindowOptions = {
+  baselineEm: 0.25,
+  anchor: "start",
+  leftSlackEm: 0.25,
+  rightTrimEm: 0.1,
+  maxBandGlyphs: 10_000,
+};
 
 const FONT = 20;
 const RUN = { x: 100, y: 700, width: 100, fontSize: FONT };
@@ -58,5 +70,19 @@ describe("glyphsOfRun — one baseline selection, two windows", () => {
     const atEdge = glyph("e", 200, 0); // centre exactly on the right edge
     expect(textOf(findRunGlyphs(RUN, sortByBaseline([atEdge]), CENTRE_WINDOW))).toBe("e");
     expect(textOf(findRunGlyphs(RUN, sortByBaseline([atEdge]), START_WINDOW))).toBe("");
+  });
+});
+
+describe("findRunGlyphs — the band scan is bounded (review of 12/12/2026)", () => {
+  // A hostile page sets 100 000 glyphs on one baseline, cut into runs of « a b »: each run scanned the whole band, a
+  // quadratic cost. Past the caller's cap the window abstains: no glyph, the run keeps its text.
+  it("a band holding more glyphs than the cap gives no glyph", () => {
+    const band = Array.from({ length: 30 }, (_, index) => glyph("a", 10 * index));
+    expect(findRunGlyphs(RUN, sortByBaseline(band), { ...START_WINDOW, maxBandGlyphs: 20 })).toEqual([]);
+  });
+
+  it("counter-proof: under the cap the run's glyphs come back", () => {
+    const band = Array.from({ length: 30 }, (_, index) => glyph("a", 10 * index));
+    expect(findRunGlyphs(RUN, sortByBaseline(band), { ...START_WINDOW, maxBandGlyphs: 40 }).length).toBeGreaterThan(0);
   });
 });

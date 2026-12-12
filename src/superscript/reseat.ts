@@ -6,6 +6,8 @@
 import { applyMoves, isBlankText, type Move } from "../layout";
 import {
   LEADING_CALL_GAP_EM,
+  ORDINAL_SUFFIX,
+  ORDINAL_TOUCH_EM,
   SUBSCRIPT_MAX_DROP_EM,
   SUBSCRIPT_MAX_SIZE_RATIO,
   SUPERSCRIPT_MAX_RISE_EM,
@@ -22,6 +24,8 @@ export interface ReseatRules {
   readonly subscriptMaxDropEm: number;
   /** How far past the host's right edge (em x host size) an item may start and still follow it; 0 = inside the host's span. */
   readonly trailingGapEm: number;
+  /** How far past the host's right edge an ORDINAL SUFFIX may start when the host ends with a digit (`./rules.ts`). */
+  readonly ordinalTouchEm: number;
 }
 
 /** The page flow's reseating: this module's own thresholds, no trailing reach. */
@@ -32,6 +36,7 @@ export const PAGE_FLOW_RESEAT: ReseatRules = {
   subscriptMaxSizeRatio: SUBSCRIPT_MAX_SIZE_RATIO,
   subscriptMaxDropEm: SUBSCRIPT_MAX_DROP_EM,
   trailingGapEm: 0,
+  ordinalTouchEm: ORDINAL_TOUCH_EM,
 };
 
 /** What the rule reads of a run: its box and its text size (the page flow carries `fontSize`, a table glyph its
@@ -54,6 +59,13 @@ const measureHostExtent = <T extends SuperscriptReading>(host: readonly T[]): { 
     right = Math.max(right, item.x + item.width);
   }
   return { left, right };
+};
+
+/** The text of a host line's rightmost item. */
+const lastTextOf = <T extends SuperscriptReading>(host: readonly T[]): string => {
+  let last: T | undefined;
+  for (const item of host) if (last === undefined || item.x + item.width > last.x + last.width) last = item;
+  return last?.text ?? "";
 };
 
 /** The host size under a candidate is that of the text BENEATH it, not the tallest glyph of the line. A drop cap
@@ -102,6 +114,17 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
   // Written limit: a wide line of another column, within reach and containing the call, would take it; "nearest
   // first" bounds that risk.
   const extents = groups.map((host) => ({ baseline: host[0]!.y, ...measureHostExtent(host) }));
+  // An ordinal suffix just past a host that ends with a digit (`./rules.ts#ORDINAL_SUFFIX`).
+  const endsWithDigit = groups.map((host) => /\d\s*$/u.test(lastTextOf(host)));
+  const followsNumber = (item: T, hostIndex: number, hostSize: number): boolean => {
+    const { right } = extents[hostIndex]!;
+    return (
+      endsWithDigit[hostIndex] === true &&
+      ORDINAL_SUFFIX.test(item.text ?? "") &&
+      item.x >= right &&
+      item.x - right <= rules.ordinalTouchEm * hostSize
+    );
+  };
   const isOverHost = (item: T, hostIndex: number, gap: number, hostSize: number): boolean => {
     const { left, right } = extents[hostIndex]!;
     // A number that opens its note ends just before the line's left edge (`LEADING_CALL_GAP_EM`); a call that
@@ -124,7 +147,8 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
       const hostSize = findSizeUnder(item, groups[hostIndex]!, sizeOf);
       if (!(item.y - baseline <= rules.superscriptMaxRiseEm * hostSize)) continue;
       if (!(sizeOf(item) <= rules.superscriptMaxSizeRatio * hostSize)) continue;
-      if (isOverHost(item, hostIndex, trailingGapEm, hostSize)) return hostIndex;
+      if (isOverHost(item, hostIndex, trailingGapEm, hostSize) || followsNumber(item, hostIndex, hostSize))
+        return hostIndex;
     }
     return undefined;
   };

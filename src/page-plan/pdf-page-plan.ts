@@ -140,9 +140,11 @@ export const MAX_SEATED_CAP_CANDIDATES = 1_000;
 /** Shape is not enough, size decides too: `isDropCap` only tests the shape (one or two letters), because
  *  `liftDropCaps` then rules out on position. Without the size condition the plan lists one-letter words of body
  *  text as drop caps. « Some line of the column is small enough beside it » is « the SMALLEST line is », so the
- *  smallest ink size is taken once per column instead of every line being swept for each candidate. */
+ *  smallest ink size is taken once per column instead of every line being swept for each candidate. A TURNED run is
+ *  never a drop cap, as in `liftDropCaps` (R5 of the review of 14/11, 12/12/2026): the first letter of a vertical banner
+ *  would be seated at the head of a body line. */
 const isCapOfColumn = (cap: PdfTextRun, line: readonly PdfTextRun[], smallestInk: number): boolean =>
-  isDropCap(cap, line) && isCapSizeOver(cap, smallestInk);
+  !cap.isRotated && isDropCap(cap, line) && isCapSizeOver(cap, smallestInk);
 
 /** The smallest size among the inked lines of a column; infinite when none is inked (then nothing is a drop cap). */
 const smallestInkOf = (inks: readonly (LineInk | undefined)[]): number => {
