@@ -40,7 +40,7 @@ import type { PdfExtractResult, PdfLinkSpan, PositionedItem, TextSourceRun } fro
 import { openPdfSource, createGlyphReader, readPageSignals } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
-import { scaleOfPage } from "../headings";
+import { scaleOfPage, withoutPageNumberHeadings } from "../headings";
 import { createImageStore, type ImageStore } from "./pdf-image-store";
 import { createEncodeBudget, type BlockImage, type EncodeBudget } from "../images";
 import { linesFromItems } from "../lines";
@@ -435,7 +435,7 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
     if (outcome.hasFlattenedGrid === true) flattenedGridPages.push(pageIndex);
     deliberateRemovals.push(...(outcome.deliberateRemovals ?? []));
     deliberateRemovalsByPage.push([...(outcome.deliberateRemovals ?? [])]);
-    pages.push(outcome.blocks);
+    pages.push(withoutPageNumberHeadings(outcome.blocks, pageIndex + 1));
   }
   return {
     pages,

@@ -398,7 +398,9 @@ export const MODULE_BOUNDARIES: readonly ModuleBoundary[] = [
     // `extractor/pdf-document-scale.ts`): they leave the grid bands out of the size distribution.
     folder: "headings",
     sharedLowLevel: ["model/index.ts", "extractor/pdf-source.ts", "layout/index.ts", "util/index.ts"],
-    packages: [],
+    // `doc-ir` since 12/12/2026: a page number set as a heading is read on the page's blocks
+    // (`headings/page-number-headings.ts`).
+    packages: ["doc-ir"],
     testExceptions: [],
     publishedRules: ["DEFAULT_HEADING_SIZE_RATIO"],
   },
