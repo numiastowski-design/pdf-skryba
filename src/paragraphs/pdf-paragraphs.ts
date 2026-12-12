@@ -23,7 +23,6 @@ import { computeMaximum, computeMinimum } from "../util";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
 import { isCutAcrossLines, markCutWord } from "../cut-words";
 import { findMode } from "../util";
-import { SAME_LINE_PT } from "./rules";
 import { induceMarkers, readLeadingMarkerToken } from "../lists";
 import {
   readBlockLayout,
@@ -39,6 +38,7 @@ import {
 import { linesFromGroups } from "../lines";
 import type { ImageCandidate, Line, PositionedItem, TextRun } from "../model";
 import {
+  changesSize,
   continuesCentredLine,
   endsWithPageLeader,
   hangsFromMarker,
@@ -46,6 +46,7 @@ import {
   isDeliberateBreak,
   isWideForItsPitch,
   startsNewItem,
+  opensASiblingItem,
   stopsShortAfterMarker,
 } from "./pdf-line-breaks";
 
@@ -337,13 +338,6 @@ const asideLimitsOf = (
   };
 };
 
-/** `line` opens a marker of its OWN at the same left as `previous`, or further left: a sibling item, never the wrap of
- *  `previous`, however full `previous` looked against its picture. `pdf-line-breaks.ts#startsNewItem` cannot see this
- *  one — it asks for an outdent, and these items are flush with each other. Scoped to the picture rule on purpose:
- *  everywhere else `isDeliberateBreak` already separates them. */
-const opensASiblingItem = (previous: Line, line: Line): boolean =>
-  readMarker(line.text) !== undefined && line.left <= previous.left + SAME_LINE_PT;
-
 /** What the segment lends to the paragraph decision: its other lines, its right margin, and the two readers that
  *  answer a question about a PAIR of lines — the same for every line of the segment. */
 interface SegmentContext {
@@ -393,7 +387,7 @@ const junctionOf = (
   if (
     previous === undefined ||
     endsWithPageLeader(previous.text) ||
-    line.fontSize !== previous.fontSize ||
+    changesSize(previous, line) ||
     (previous.y - line.y) / line.fontSize > PARAGRAPH_BREAK_GAP_RATIO ||
     isWideForItsPitch(previous, line, context.medianGap) ||
     startsNewItem(previous, line) ||

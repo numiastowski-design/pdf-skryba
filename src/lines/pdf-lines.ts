@@ -393,6 +393,7 @@ export const linesFromGroups = (
         ...(inner.end !== undefined ? { valueStart: inner.end } : {}),
         ...(byX.length >= 2 ? { lead: { text: byX[0]!.text, nextLeft: byX[1]!.x } } : {}),
         ...(leadingCap === undefined ? {} : { opensWithDropCap: true as const }),
+        ...(byX.length > 0 ? { endFontSize: byX[byX.length - 1]!.fontSize } : {}),
       };
     })
     .map(settleSoftHyphens);

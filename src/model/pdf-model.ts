@@ -94,6 +94,9 @@ export interface Line {
   /** The line opens with a drop cap (`pdf-lines.ts#dropCapOf`): a drop cap is always the first letter of a paragraph
    *  (the owner, 06/12/2026). Absent everywhere else. */
   opensWithDropCap?: true;
+  /** The size of the line's last inked item, rightmost: the size the line ENDS at (`lines/pdf-lines.ts`). Differs from
+   *  `fontSize` on a line that opens with a run-in label set at another size. Absent when the line has no inked item. */
+  endFontSize?: number;
 }
 
 /** A piece of a line. One that carries a bitmap `marker` is never merged with its neighbours. */

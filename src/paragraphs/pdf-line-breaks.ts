@@ -97,6 +97,28 @@ const PITCH_BREAK_MIN_SIZES = 1.6;
 const LOWERCASE_FIRST_WORD = /^\s*\p{Ll}[\p{L}'’-]*[,;.:!?]?(?:\s|$)/u;
 const goesOnInLowercase = (line: Line, next: Line): boolean =>
   !endsSentence(line.text) && LOWERCASE_FIRST_WORD.test(next.text);
+/** A line whose first letter is lowercase, after any opening blank and one opening quote or bracket (« « désescalade »,
+ *  14-policing p112). */
+const OPENS_LOWERCASE = /^\s*[«“"‘(]?[\s\u00a0\u202f]*\p{Ll}/u;
+
+/** A change of size between two lines opens a paragraph, unless `previous` ENDS at `line`'s size: its text goes on at
+ *  that size. A list item opening with a run-in label set smaller (02-policing p99, « THE IMPORTANCE OF DE-ESCALATION AS
+ *  A TACTICAL OPTION » at 12 pt, then « : “De- » at the body's 14.04) weighs 12 pt by its characters, and was cut from
+ *  its next line in mid-word (12/12/2026). The other breaks (gap, deliberate break, marker) are still asked.
+ *
+ *  Two readings must agree: the size the line ends at, and the sentence going on (a lowercase letter below). The size
+ *  alone, over 133 PDFs, also joined a table of contents (014 p8, « 4.4.1 INTRODUCTION 24 » then
+ *  « 4.4.2 … ») and the rows of flattened tables and chart labels (05 p6, 06 p49): 19 pages, 8 of them wrong. */
+export const changesSize = (previous: Line, line: Line): boolean =>
+  line.fontSize !== previous.fontSize && !(previous.endFontSize === line.fontSize && OPENS_LOWERCASE.test(line.text));
+
+/** `line` opens a marker of its OWN at the same left as `previous`, or further left: a sibling item, never the wrap of
+ *  `previous`, however full `previous` looked against its picture. `startsNewItem` cannot see this
+ *  one — it asks for an outdent, and these items are flush with each other. Scoped to the picture rule on purpose:
+ *  everywhere else `isDeliberateBreak` already separates them. */
+export const opensASiblingItem = (previous: Line, line: Line): boolean =>
+  readMarker(line.text) !== undefined && line.left <= previous.left + SAME_LINE_PT;
+
 export const isWideForItsPitch = (line: Line, next: Line, medianGap: number): boolean =>
   medianGap > 0 &&
   line.y - next.y > PITCH_BREAK_RATIO * medianGap &&
