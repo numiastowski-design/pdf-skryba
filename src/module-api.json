@@ -91,6 +91,7 @@
     "function findDominantSizeByCharacters",
     "function findDominantTextSize",
     "function findRunGlyphs",
+    "function findTrackedWordGaps",
     "function groupByBaseline",
     "function isBlankText",
     "function isInBand",
@@ -107,6 +108,7 @@
     "type PdfTableDetection",
     "type PdfTableOrigin",
     "type TableGrid",
+    "type TrackedWordRules",
     "value positionKey"
   ],
   "letter-spacing": ["function respaceLetterSpacedRuns"],

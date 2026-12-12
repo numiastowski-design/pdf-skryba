@@ -26,6 +26,7 @@ import { collapseBlanks } from "doc-ir/internal";
 import type { GlyphFragment } from "../extractor/glyph-positions";
 import { findRunGlyphs, sortByBaseline, type GlyphWindowOptions } from "../layout";
 import type { PdfTextRun } from "../extractor/pdf-source";
+import { readTrackedWordText } from "./tracked-word-runs";
 
 /** The window of letter-spacing (`layout/glyph-window.ts`): the glyph start from 0.25 em before the run to 0.1 em
  *  before its end, on the run's baseline within a quarter em. Moved from `extractor/glyph-window.ts` on 11/12/2026, now
@@ -60,13 +61,19 @@ const readRespacedText = (run: PdfTextRun, byY: () => readonly GlyphFragment[]):
 const keepOuterBlanks = (original: string, inner: string): string =>
   `${original.slice(0, original.length - original.trimStart().length)}${inner}${original.slice(original.trimEnd().length)}`;
 
+/** The run's text with its tracked words joined (`./tracked-word-runs.ts`), its outer blanks kept. */
+const readTrackedText = (run: PdfTextRun, byY: () => readonly GlyphFragment[]): string | undefined => {
+  const inner = readTrackedWordText(run, byY);
+  return inner === undefined ? undefined : keepOuterBlanks(run.text, inner);
+};
+
 /** The glyphs' text for `run`, or `undefined` when the run is not letter-spaced
  *  or the two readings disagree. */
 export const computeRespacedText = (run: PdfTextRun, glyphs: readonly GlyphFragment[]): string | undefined =>
   readRespacedText(run, () => sortByBaseline(glyphs));
 
-/** A page's runs, each letter-spaced one replaced by a copy carrying the
- *  glyphs' text; every other run is the same object. `onRespaced` hears each
+/** A page's runs, each letter-spaced one, or one holding a tracked word (`./tracked-word-runs.ts`), replaced by a copy
+ *  carrying the glyphs' text; every other run is the same object. `onRespaced` hears each
  *  copy with its source run. */
 export const respaceLetterSpacedRuns = (
   runs: readonly PdfTextRun[],
@@ -76,7 +83,7 @@ export const respaceLetterSpacedRuns = (
   let sorted: GlyphFragment[] | undefined;
   const byY = (): GlyphFragment[] => (sorted ??= sortByBaseline(glyphs));
   return runs.map((run) => {
-    const text = readRespacedText(run, byY);
+    const text = readRespacedText(run, byY) ?? readTrackedText(run, byY);
     if (text === undefined) return run;
     const copy = { ...run, text, isLetterSpaced: true as const };
     onRespaced(copy, run);
