@@ -13,6 +13,20 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ## [Unreleased]
 
+## [4.10.3] - 2026-12-12
+
+### Fixed
+
+- The conservation source (`conservationSource.runs`) carries the runs with the spaces the reader repaired: a word set
+  with letter spacing (« p e ut », « L I V R E T ») reaches a conservation check whole, as it is published. Until now
+  the check read it spaced, and a glued-word repair built on it put the spaces back on the published page. The letters
+  are unchanged (a run is respaced only when both readings hold the same letters).
+
+### Changed
+
+- The preparation of the runs (respacing, link spans, rotated lines) has its own file. No output changes (0 pages on
+  134 reference PDFs).
+
 ## [4.10.2] - 2026-12-12
 
 ### Fixed
