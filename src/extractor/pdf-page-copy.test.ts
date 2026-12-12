@@ -83,6 +83,33 @@ describe("copyPdfPages: some pages of a PDF written as a PDF of their own", () =
     expect(picturesOf(copy, 0)).toEqual(picturesOf(original, 3));
   });
 
+  it("withoutPictures: every image is an empty mask that paints nothing, the text and the drawing stay", async () => {
+    // What a reader of the page sees once its pictures are gone: the text a picture holds (a screenshot, a logo) is no
+    // longer on the page, and nothing is painted over the rest.
+    const imagesOf = (bytes: Uint8Array, pageIndex: number): string[] => {
+      const doc = openPdfObjects(bytes);
+      const xobjects = doc.resolveDictionary(doc.readPages()[pageIndex]!.resources?.get("XObject"));
+      const out: string[] = [];
+      for (const value of xobjects?.values() ?? []) {
+        const stream = doc.resolve(value);
+        const subtype = stream?.kind === "stream" ? stream.dictionary.get("Subtype") : undefined;
+        if (stream?.kind !== "stream" || subtype?.kind !== "name" || subtype.value !== "Image") continue;
+        const mask = stream.dictionary.get("ImageMask");
+        out.push(`${mask?.kind === "bool" && mask.value} ${Buffer.from(doc.readRawStreamBytes(stream)).toString("hex")}`);
+      }
+      return out;
+    };
+    const original = fixture("05b-Archive-Scannee-40p.pdf");
+    const copy = copyPdfPages(original, [3], { withoutPictures: true });
+    expect(imagesOf(original, 3).length).toBeGreaterThan(0);
+    expect(imagesOf(copy, 0)).toEqual(imagesOf(original, 3).map(() => "true 80"));
+    expect(drawingOf(copy, 0)).toEqual(drawingOf(original, 3));
+    const text = fixture("20-Sommaire-Puis-Section.pdf");
+    expect((await readingOf(copyPdfPages(text, [0, 1], { withoutPictures: true }))).pages).toEqual(
+      (await readingOf(text)).pages,
+    );
+  });
+
   it("refuses a page that does not exist", () => {
     expect(() => copyPdfPages(fixture("21-Encadre-Avec-Intitule.pdf"), [99])).toThrow(RangeError);
   });

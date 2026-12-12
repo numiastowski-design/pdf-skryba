@@ -8,6 +8,11 @@
  *  so DECRYPTED (the new file has no `/Encrypt`), streams still ENCODED with their own filters.
  *  Bounded by the reader itself: every object comes through `openPdfObjects` (its xref, nesting, length and decryption
  *  bounds), each copied once; nothing here inflates a stream.
+ *  `withoutPictures`: every image XObject (§8.9.5, `/Subtype /Image`) is written as a 1×1 stencil mask whose one sample
+ *  paints nothing (§8.9.6.2: with the default `/Decode [0 1]`, a sample 1 leaves the page as it is): the page keeps its text
+ *  and its drawing, and the text a picture holds is gone. For a reader that must tell the text of a page from the text of
+ *  its pictures. Limits, written: an inline image (§8.9.7, `BI`…`EI` inside a content stream) is kept, and so is a logo
+ *  drawn with paths.
  *  NOT here: choosing which pages to copy (the caller), reading what a page draws (`pdf.ts`). */
 
 import { openPdfObjects, type PdfObjectsDocument } from "./pdf-objects/document";
@@ -18,6 +23,8 @@ import type { PdfDictionary, PdfReference, PdfStream, PdfValue } from "./pdf-obj
 const KEPT_PAGE_ENTRIES = ["Contents", "Group", "UserUnit"] as const;
 
 const encoder = new TextEncoder();
+/** One sample at 1, padded to a byte: a stencil mask that paints nothing. */
+const EMPTY_MASK = new Uint8Array([0x80]);
 const HEX = "0123456789ABCDEF";
 
 /** §7.3.5: a name byte outside `!`..`~`, a delimiter, or `#`, is written `#xx`. */
@@ -56,7 +63,10 @@ class PageCopy {
   private readonly queue: PdfReference[] = [];
   private nextNumber = 3;
 
-  constructor(private readonly doc: PdfObjectsDocument) {}
+  constructor(
+    private readonly doc: PdfObjectsDocument,
+    private readonly withoutPictures = false,
+  ) {}
 
   /** The new object number of a reference, given on first sight; the referenced object is copied later. */
   private numberOf(ref: PdfReference): number {
@@ -107,6 +117,15 @@ class PageCopy {
     if (value?.kind !== "stream")
       return [encoder.encode(`${number} 0 obj\n${this.value(value ?? { kind: "null" })}\nendobj\n`)];
     const stream: PdfStream = value;
+    const subtype = stream.dictionary.get("Subtype");
+    if (this.withoutPictures && subtype?.kind === "name" && subtype.value === "Image")
+      return [
+        encoder.encode(
+          `${number} 0 obj\n<</Type /XObject /Subtype /Image /Width 1 /Height 1 /ImageMask true /BitsPerComponent 1 /Decode [0 1] /Length 1>>\nstream\n`,
+        ),
+        EMPTY_MASK,
+        encoder.encode("\nendstream\nendobj\n"),
+      ];
     const data = this.doc.readRawStreamBytes(stream);
     const dictionary = this.dictionary(stream.dictionary, new Set(["Length"]));
     return [
@@ -194,10 +213,15 @@ const joined = (chunks: readonly Uint8Array[]): Uint8Array => {
 };
 
 /** The pages of `pageIndices` (0-based, in the order given) of the PDF `bytes`, written as a new PDF of their own,
- *  decrypted. Throws the reader's refusal on a file it refuses, and a `RangeError` for a page that does not exist. */
-export const copyPdfPages = (bytes: Uint8Array, pageIndices: readonly number[]): Uint8Array => {
+ *  decrypted. Throws the reader's refusal on a file it refuses, and a `RangeError` for a page that does not exist.
+ *  `withoutPictures`: every image left blank (see the head of this file). */
+export const copyPdfPages = (
+  bytes: Uint8Array,
+  pageIndices: readonly number[],
+  options: { withoutPictures?: boolean } = {},
+): Uint8Array => {
   const chunks: Uint8Array[] = [];
-  new PageCopy(openPdfObjects(bytes)).write(pageIndices, (chunk) => chunks.push(chunk));
+  new PageCopy(openPdfObjects(bytes), options.withoutPictures === true).write(pageIndices, (chunk) => chunks.push(chunk));
   return joined(chunks);
 };
 
