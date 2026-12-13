@@ -47,6 +47,34 @@ describe("paragraphsFromSegment — a line that ends at the next line's size", (
     expect(paragraphsFromSegment([BEFORE, opening, next, THEN], reading).length).toBeGreaterThan(2);
   });
 
+  // 02-policing p98 (13/12/2026): the label fills its first line and ends on the next one, where the body takes over.
+  it("🔴 a run-in label that wraps, the next line opening at its size then going on at the body's: one item", () => {
+    // FAILS WITH: 3 blocks, the item cut after « STATUTE OR THE » (the next line weighs 14.04 by its characters).
+    const opening = [
+      item("1.", 78.98, 10.65, 341.81, BODY),
+      item("THE USE OF FORCE BY POLICE MUST BE AUTHORIZED BY STATUTE OR THE", 108.02, 431.75, 341.81, LABEL),
+    ];
+    const next = [
+      item("COMMON LAW", 108.02, 87.4, 322.97, LABEL),
+      item(": A police officer may use force in the execution of a duty only", 195.42, 344.6, 322.97, BODY),
+    ];
+    const then = [item("if permitted by statute or the common law. More particularly, the", 108.02, 432, 304.49, BODY)];
+    const blocks = paragraphsFromSegment([BEFORE, opening, next, then], reading);
+    expect(blocks).toHaveLength(2);
+    expect(textOf(blocks[1]!)).toContain("COMMON LAW");
+  });
+
+  // 06-sshrcs p63 (13/12/2026): the rows of a chart's labels end on a year; they are not a label that goes on.
+  it("counter-proof: the line above ends on a number (chart labels, 06-sshrcs p63): still cut", () => {
+    // FAILS WITH: 2 blocks, « … 2021-22 2023-24 » joined to « Economy Wellness … ».
+    const opening = [item("Canada and the Circular Global Health and 2021-22 2023-24", 108.02, 431.75, 341.81, LABEL)];
+    const next = [
+      item("Economy", 108.02, 50, 322.97, LABEL),
+      item("Wellness for the 21st Canada and the Circular Global Health", 160, 380, 322.97, BODY),
+    ];
+    expect(paragraphsFromSegment([BEFORE, opening, next, THEN], reading).length).toBeGreaterThan(2);
+  });
+
   it("counter-proof: a line ALL at the smaller size, then the body: still two blocks", () => {
     const label = [item("THE IMPORTANCE OF DE-ESCALATION AS A TACTICAL OPTION AND MORE", 108.02, 432, 341.81, LABEL)];
     const blocks = paragraphsFromSegment([BEFORE, label, AFTER, THEN], reading);

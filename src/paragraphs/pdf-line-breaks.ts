@@ -110,7 +110,25 @@ const OPENS_LOWERCASE = /^\s*(?:[«“"‘(]\s*)?\p{Ll}/u;
  *  alone, over 133 PDFs, also joined a table of contents (014 p8, « 4.4.1 INTRODUCTION 24 » then
  *  « 4.4.2 … ») and the rows of flattened tables and chart labels (05 p6, 06 p49): 19 pages, 8 of them wrong. */
 export const changesSize = (previous: Line, line: Line): boolean =>
-  line.fontSize !== previous.fontSize && !(previous.endFontSize === line.fontSize && OPENS_LOWERCASE.test(line.text));
+  line.fontSize !== previous.fontSize &&
+  !(previous.endFontSize === line.fontSize && OPENS_LOWERCASE.test(line.text)) &&
+  !continuesRunInLabel(previous, line);
+
+/** A RUN-IN LABEL THAT WRAPS (02-policing p98, 13/12/2026): « 1. THE USE OF FORCE … STATUTE OR THE » at 12 pt, then
+ *  « COMMON LAW » at 12 pt and « : A police officer … » at the body's 14.04. Weighed by characters the second line is
+ *  14.04 and the size change cut the item after « OR THE ». Two readings: the next line OPENS at the size the line
+ *  ENDS at, and itself switches size inside (the label ends there); and the line above ends on a word, as a label that
+ *  goes on does (the rows of a chart's labels end on a year, 06-sshrcs p63). A table of contents (« 4.4.1 … 24 » then
+ *  « 4.4.2 ») opens and stays at one size, and is still cut. Measured, 83 PDFs: 6 pages change — the same label on
+ *  01 p81, 02 p98, 14 p111 and p113, a sentence going on into its address on 10-lpc p9; 06 p63 before the word guard. */
+const continuesRunInLabel = (previous: Line, line: Line): boolean =>
+  previous.endFontSize !== undefined &&
+  line.startFontSize === previous.endFontSize &&
+  line.startFontSize !== line.fontSize &&
+  ENDS_ON_A_WORD.test(previous.text) &&
+  !endsSentence(previous.text);
+/** A line whose last character is a letter. */
+const ENDS_ON_A_WORD = /\p{L}\s*$/u;
 
 /** `line` opens a marker of its OWN at the same left as `previous`, or further left: a sibling item, never the wrap of
  *  `previous`, however full `previous` looked against its picture. `startsNewItem` cannot see this

@@ -97,6 +97,9 @@ export interface Line {
   /** The size of the line's last inked item, rightmost: the size the line ENDS at (`lines/pdf-lines.ts`). Differs from
    *  `fontSize` on a line that opens with a run-in label set at another size. Absent when the line has no inked item. */
   endFontSize?: number;
+  /** The size of the line's first inked item, leftmost: the size the line OPENS at. Absent when the line has no inked
+   *  item. */
+  startFontSize?: number;
 }
 
 /** A piece of a line. One that carries a bitmap `marker` is never merged with its neighbours. */
