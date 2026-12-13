@@ -1,10 +1,7 @@
 # pdf-skryba
 
-Reads a PDF into a structured representation, and checks that no word was lost on the way.
-
-The PDF reader of [Miksumia Publisher](https://miksumia.com), the Atlassian Marketplace
-[app](https://marketplace.atlassian.com/apps/2647582831/miksumia-publisher-for-confluence) that turns
-uploaded files into Confluence pages.
+Reads a PDF into a structured document, and checks that no word was lost.
+The PDF reader of [Miksumia Publisher](https://marketplace.atlassian.com/apps/2647582831/miksumia-publisher-for-confluence).
 
 ## Install
 
@@ -12,8 +9,7 @@ uploaded files into Confluence pages.
 npm install pdf-skryba
 ```
 
-ES modules only, for Node.js 24 or later; the types ship with the package. From CommonJS,
-`require("pdf-skryba")` loads the same ES module on these Node.js versions.
+ES modules, Node.js 24 or later, types included; `require` works too.
 
 ## A complete example
 
@@ -60,9 +56,8 @@ notices; // every part it could not read, each with a named reason
 
 ## Scanned pages
 
-A page with no text layer is counted (`scannedPages`) and published as it is; a file that is a scan from end to end is
-refused (`SCANNED_PDF`), unless you take its pages as pictures. To read scanned pages another way, see the
-[pdf-vizyr](https://www.npmjs.com/package/pdf-vizyr) library, built on this one's `pdf-skryba/pages` entry.
+A page with no text is counted (`scannedPages`); a full scan is refused (`SCANNED_PDF`).
+To read scans, see [pdf-vizyr](https://www.npmjs.com/package/pdf-vizyr).
 
 ```js
 // Hand back the page pictures instead of refusing a full scan:
@@ -71,8 +66,7 @@ await extractPdf(bytes, { shouldReturnScansAsImages: true });
 
 ## Your own ceilings
 
-It withholds nothing by default: a ceiling shaped by where a document is going is yours to set. The
-reader's own bounds (bytes, references, depth, glyphs) have values you can only lower.
+No ceiling by default but the reader's own safety bounds, which you can only lower.
 
 ```js
 await extractPdf(bytes, {
@@ -82,8 +76,7 @@ await extractPdf(bytes, {
 
 ## Refusals carry a code
 
-A refusal is an `Error` named `ReaderError`. Tell it by that name: it holds whichever entry, and
-whichever copy of the package, threw the error. `pdf-skryba/light` exports the type.
+A refusal is an `Error` named `ReaderError`; its type comes from `pdf-skryba/light`.
 
 ```ts
 import type { ReaderError } from "pdf-skryba/light";
@@ -102,8 +95,7 @@ try {
 
 ## Check what you published
 
-`pdf-skryba/light` loads no reader. Hand it the text you published, block by block, and it tells you what
-the page lost, invented, glued or split — in YOUR coordinates, never your markup.
+Hand `pdf-skryba/light` the text you published, block by block: it names what was lost, invented, glued or split.
 
 ```js
 import { textConservation } from "pdf-skryba/light";
@@ -119,72 +111,44 @@ verdict.pages; // the pages concerned
 
 ## Principles
 
-- **One page, one tab.** Nothing of page 7 is attributed to page 6.
-- **It abstains instead of inventing.** A glyph nothing identifies — `g03`, a composite font with no
-  `/ToUnicode` — publishes nothing. Reading its number as a character puts stray letters into real sentences.
-- **Silence is never an answer.** Every ceiling hit and every part it could not read comes back as a `notice`.
-  Since 0.7.0 a `pdf-text-unread` notice names the pages published without their text, and those where a font
-  could not be read (reason `font`): no stand-in table is tried, its words are missing and said so. Text a viewer
-  would not show raises none.
-- **Unreadable is not scanned.** Since 0.7.0 a page whose text could not be read never counts as a scan, and a
-  file none of whose pages gave text is refused (`EXTRACT_FAILED`) instead of being published empty.
-- **It can check itself.** Hand it the text you published, block by block (`pdf-skryba/light`, which loads no
-  reader): it names what was lost, invented, glued or split, and returns repairs in YOUR coordinates.
+- **One page, one tab.**
+- **It abstains instead of inventing**: an unidentified glyph publishes nothing.
+- **Silence is never an answer**: every ceiling hit and unread part comes back as a `notice`.
+- **Unreadable is not scanned**: a file with no readable text is refused (`EXTRACT_FAILED`).
+- **It can check itself** (`pdf-skryba/light`).
 - **Deterministic.** Same bytes, same document.
-- **Every input is hostile.** Bytes, cross-references, reference hops, page-tree depth, operators, glyphs:
-  each bound refuses with a named reason, never a guess.
+- **Every input is hostile**: each bound refuses with a named reason.
 - **It talks to nobody.** No network, no filesystem, no credentials, no AI.
 
 ## Prior work
 
 Side Liu, Jiangpeng Liu, Jinwen Xin, Guojun Peng and Jiang Ming, **"Beyond the Editing Canvas:
-Evidence Divergence in OOXML-to-LLM Ingestion"**, arXiv:2608.25880 —
-<https://arxiv.org/abs/2608.25880>. About the Office formats, not this one, and its lesson is why this
-reader exists: the extraction path, not the model, decides what a language model sees.
+Evidence Divergence in OOXML-to-LLM Ingestion"**, arXiv:2608.25880 — <https://arxiv.org/abs/2608.25880>.
+Its lesson: the extraction path, not the model, decides what a language model sees.
 
 ## API
 
-Five entries, two of them the minified twins of others.
-
-- `pdf-skryba` — the reader, `extractPdf`, called as `extractPdf(bytes, options?)`; and
-  `detectLanguage`; with the types of its options and results (`ExtractOptions`, `PdfDocumentFacts`…).
-- `pdf-skryba/light` — loads no reader. The conservation check: `textConservation`, `lostWords`,
-  `placeLostPassages`, `gluedWordEdits`, `cutParagraphEdits`, `isGluedRepairNoWorse`,
-  `isParagraphJoinNoWorse`, `wordKeysOf`, `conservationKey`. Refusals and ceilings: `ReaderError`, `MAX_PAYLOAD_BYTES`. And the types of the
-  representation (`IRDoc`, `IRBlock`, `TableData`…), the page language (`PageLanguage`, a BCP 47 tag: French
-  labels and hyphenation for `fr`, `fr-FR`, `fr_CA`…, English for any other).
-- `pdf-skryba/pages` — what a caller that reads some pages another way builds on: `readPdfPages` (the pages as read),
-  `planPdfReading` (which pages are scans, which have no text), `composePdfReading` (the document
-  with some pages replaced), `copyPdfPages` (some pages written as a PDF of their own, decrypted, through this
-  reader's bounds), `openPdfPageCopier` (one file opened once: `sizeOf` the length a copy would have, without writing
-  it, exact for an unencrypted file and never below it otherwise; `copy`).
+- `pdf-skryba` — `extractPdf(bytes, options?)`, `detectLanguage`, and their types.
+- `pdf-skryba/light` — loads no reader: `textConservation`, `lostWords`, `placeLostPassages`, `gluedWordEdits`,
+  `cutParagraphEdits`, `isGluedRepairNoWorse`, `isParagraphJoinNoWorse`, `wordKeysOf`, `conservationKey`,
+  `ReaderError`, `MAX_PAYLOAD_BYTES`, and the document types (`IRDoc`, `IRBlock`, `TableData`, `PageLanguage`…).
+- `pdf-skryba/pages` — `readPdfPages`, `planPdfReading`, `composePdfReading`, `copyPdfPages`, `openPdfPageCopier`.
 - `pdf-skryba/min` and `pdf-skryba/light/min` — the same code, minified.
 
 ## Publisher-only entries
 
-The sub-paths under `pdf-skryba/first-party` exist for the publisher's own application. They are
-**not a public API**: they may change or disappear in any version, and Semantic Versioning does not
-cover them. The source is open, so nothing stops you from importing them; if you do, pin an exact
-version.
+`pdf-skryba/first-party/*` serves the publisher's own app: **not a public API**, outside Semantic Versioning.
 
 ## Versioning
 
-The package follows [Semantic Versioning](https://semver.org): only a major version may break the
-published surface; a minor or a patch version never does. Each release is described in
-`CHANGELOG.md`, shipped in the package.
+[Semantic Versioning](https://semver.org); each release in `CHANGELOG.md`.
 
 ## Contributing and security
 
-See `CONTRIBUTING.md` and `SECURITY.md` in the
-[repository](https://github.com/numiastowski-design/pdf-skryba). A contribution is received under
-the MIT licence of the repository. Author: Miksumia.
+`CONTRIBUTING.md` and `SECURITY.md` in the [repository](https://github.com/numiastowski-design/pdf-skryba).
+Author: Miksumia.
 
 ## Licence
 
-MIT (`LICENSE`), from version 0.9.0. Versions up to 0.8.0 stay under AGPL-3.0-or-later. The bundle
-carries third-party material under its own notices (`THIRD-PARTY.md`). The test documents of the
-repository are not under the MIT licence: each keeps its own, written in `fixtures/**/SOURCES.md`.
-
-Named `skryba` until 0.6.2. Since 0.7.0 the code comes readable (`dist/index.js`), with the same code minified beside
-it (`pdf-skryba/min`). This package ships a bundle and its source map. The Corresponding Source is published at
-<https://github.com/numiastowski-design/pdf-skryba>, as one snapshot for each released version.
+MIT from 0.9.0 (AGPL-3.0-or-later up to 0.8.0). Third-party notices: `THIRD-PARTY.md`. Test documents keep their own
+licences (`fixtures/**/SOURCES.md`). Source of each release: <https://github.com/numiastowski-design/pdf-skryba>.
