@@ -27,6 +27,14 @@ describe("47-GrandSoissons: the Wingdings bullets are not letters", () => {
     expect(text(15)).not.toMatch(/\bl de (transformation|modification|signature)/);
   }, 60_000);
 
+  it("🔴 p8: the first ◼ item is not glued to the dashed line that announces it (13/12/2026)", async () => {
+    // FAILS WITH: one block « - que l’Emprunteur produise … suivante(s) : ◼ Contrat de prêt(s) … ».
+    const { pages } = await extractPdf(bytes, "fr", { firstPages: 8 });
+    const blocks = pages[7]!.map((block) => JSON.stringify(block));
+    expect(blocks.filter((block) => block.includes("suivante(s)") && block.includes("Contrat de prêt"))).toEqual([]);
+    expect(blocks.some((block) => block.includes("Contrat de prêt(s) signé"))).toBe(true);
+  }, 60_000);
+
   it("🔴 the bulleted runs of pages 4 and 15 are lists, and no bullet is left in their text", async () => {
     const { pages } = await extractPdf(bytes, "fr", { firstPages: 15 });
     for (const page of [4, 15]) {

@@ -309,8 +309,9 @@ export const startsNewItem = (line: Line, next: Line): boolean => {
  * guard `isCentredPair` cuts an item with a hanging indent after its first line.
  *
  * A SUB-BULLET UNDER AN ITEM IS NOT ITS CONTINUATION: a word processor may draw the second-level bullet as « o »,
- * indented past the item's TEXT, so the pair looks like a hanging indent. The guard is false when ALL of: (i) the marker
- * line has a `lead`; (ii) the next line starts further right than the item's text (`lead.nextLeft`); (iii) the next line
+ * indented past the item's TEXT, so the pair looks like a hanging indent. The guard is false when ALL of: (i) the item's
+ * text start is known (the marker line's `lead`, or its first word's end when the marker is glued to its text);
+ * (ii) the next line starts further right than the item's text; (iii) the next line
  * itself opens like a bullet (one character, then a blank of at least one body size, i.e. a tab). It decides nothing
  * itself: it hands the pair back to `isDeliberateBreak` / centred pairs. (iii) keeps a date wrapped and indented under
  * its reference one paragraph.
@@ -338,11 +339,14 @@ export const hangsFromMarker = (line: Line, next: Line): boolean =>
 export const stopsShortAfterMarker = (line: Line, next: Line, marginRight: number): boolean =>
   hangsFromMarker(line, next) && isDeliberateBreak(line, next, Math.min(marginRight, next.right));
 
-/** `next` is a one-character bullet indented past the item's text, which starts where the marker line's `lead` ends. */
+/** `next` is a one-character bullet indented past the item's text, which starts where the marker line's `lead` ends.
+ *  An item whose marker is glued to its text in ONE run has no `lead` (« - que l’Emprunteur produise … : », 47-GrandSoissons
+ *  p8, 13/12/2026): its text then starts after its first word, the marker. Same three conditions otherwise; (iii) still
+ *  keeps a wrapped word or date hung. */
 const isSubBulletUnder = (line: Line, next: Line): boolean => {
-  const { lead } = line;
-  if (lead === undefined || next.lead === undefined) return false;
-  if (next.left - lead.nextLeft <= SAME_LINE_PT) return false;
+  if (next.lead === undefined) return false;
+  const itemTextLeft = line.lead?.nextLeft ?? line.left + line.firstWordWidth;
+  if (next.left - itemTextLeft <= SAME_LINE_PT) return false;
   return next.lead.text.trim().length === 1 && next.lead.nextLeft - next.left >= next.fontSize;
 };
 

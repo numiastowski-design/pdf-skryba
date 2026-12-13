@@ -398,6 +398,27 @@ describe("a sub-bullet under an item is not the item's continuation (26/10/2026)
     expect(hangsFromMarker(item, line(103, "a word", { text: "a", nextLeft: 106 }))).toBe(true);
   });
 
+  it("🔴 an item whose marker is glued to its text in one run (« - que … : ») still has a sub-bullet under it (47-GrandSoissons p8)", () => {
+    // The shape measured on p8: « - que l’Emprunteur produise … suivante(s) : » one run from 56.69 (no `lead`, first word
+    // « - » 3.12 wide), then « ◼ » at 92.97, its text at 107.14, 10 pt body.
+    // FAILS WITH: true — « … suivante(s) : ◼ Contrat de prêt(s) … » published as one paragraph.
+    const dashItem: Line = {
+      ...line(56.69, "- que l’Emprunteur produise au Prêteur la (ou les) pièce(s) suivante(s) :"),
+      fontSize: 10,
+      firstWordWidth: 3.12,
+    };
+    const square: Line = {
+      ...line(92.97, "◼ Contrat de prêt(s) signé de l'ensemble des parties", { text: "◼", nextLeft: 107.14 }),
+      fontSize: 10,
+    };
+    expect(hangsFromMarker(dashItem, square)).toBe(false);
+  });
+
+  it("🔴 guard: under such an item, a deeper line that opens on a word stays hung", () => {
+    const dashItem: Line = { ...line(56.69, "- a reference of the item"), fontSize: 10, firstWordWidth: 3.12 };
+    expect(hangsFromMarker(dashItem, { ...line(92.97, "April 3, 2020"), fontSize: 10 })).toBe(true);
+  });
+
   it("🔴 guard: a bullet in the body font (one text run « • text ») gives no item text start: unchanged", () => {
     // FAILS WITH: false — the rule applied without knowing where the item's text starts.
     expect(
