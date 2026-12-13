@@ -56,6 +56,9 @@ describe("case families: each specimen still publishes what its family decides",
         expect(found!.table.rows.map((row) => row.cells.length)).toStrictEqual(
           specimen.firstColumn.map(() => specimen.columns),
         );
+        // FAILS WITH (13/12/2026): undefined — the blank answer column was dropped by the app's renderer (doc-ir
+        // `withoutEmptyTableParts`) until the family marked its table.
+        expect(found!.table.keepsBlankColumns).toBe(true);
       });
     }
   }

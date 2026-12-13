@@ -564,16 +564,15 @@ export function renderTableRegion(
     }),
   );
 
-  // A CASE FAMILY DECIDES FIRST (`../families/index.ts`): a fill-in form keeps its blank column, which is the field.
+  // A CASE FAMILY DECIDES FIRST (`../families/index.ts`): a form keeps its blank column, the field, to the page.
   const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells.length, images.length));
   if (family === undefined && contentColumnCount === 1 && images.length === 0) return flatReported(built, report);
-  const { rows, columnWidths: kept } = dropEmptyColumns(
-    built,
-    columnWidths,
-    family === "table" ? new Set(columnWidths.keys()) : contentColumns,
-  );
+  const keep = family === "table" ? new Set(columnWidths.keys()) : contentColumns;
+  const { rows, columnWidths: kept } = dropEmptyColumns(built, columnWidths, keep);
+  const widths = kept === undefined ? {} : { columnWidths: kept };
+  const blanks = family === "table" ? { keepsBlankColumns: true as const } : {};
   // A ONE-cell row that merely continues a URL goes back into the cell above (`pdf-row-url-join.ts`).
-  return [{ kind: "table", rows: joinCutUrlRows(rows), ...(kept === undefined ? {} : { columnWidths: kept }) }];
+  return [{ kind: "table", rows: joinCutUrlRows(rows), ...widths, ...blanks }];
 }
 
 type TableBlock = Extract<IRBlock, { kind: "table" }>;
