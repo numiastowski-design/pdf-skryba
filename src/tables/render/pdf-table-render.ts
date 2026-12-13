@@ -23,6 +23,7 @@ import { gatherRotatedWords } from "./pdf-rotated-words";
 import { cellTextBlocks } from "./pdf-cell-lists";
 import { joinCellLines } from "./pdf-cell-paragraphs";
 import { fillBetween } from "../../links";
+import { familyDecision, gridFactsOf } from "../families";
 
 const SPACE = /\s/u;
 
@@ -563,8 +564,14 @@ export function renderTableRegion(
     }),
   );
 
-  if (contentColumnCount === 1 && images.length === 0) return flatReported(built, report);
-  const { rows, columnWidths: kept } = dropEmptyColumns(built, columnWidths, contentColumns);
+  // A CASE FAMILY DECIDES FIRST (`../families/index.ts`): a fill-in form keeps its blank column, which is the field.
+  const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells.length, images.length));
+  if (family === undefined && contentColumnCount === 1 && images.length === 0) return flatReported(built, report);
+  const { rows, columnWidths: kept } = dropEmptyColumns(
+    built,
+    columnWidths,
+    family === "table" ? new Set(columnWidths.keys()) : contentColumns,
+  );
   // A ONE-cell row that merely continues a URL goes back into the cell above (`pdf-row-url-join.ts`).
   return [{ kind: "table", rows: joinCutUrlRows(rows), ...(kept === undefined ? {} : { columnWidths: kept }) }];
 }

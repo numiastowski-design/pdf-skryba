@@ -11,6 +11,15 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.13.0] - 2026-12-13
+
+### Added
+
+- Case families (`src/tables/families/`): named layouts, each born from a real page, decided before the general table
+  rules, every specimen replayed by a test. Family 1, « fill-in form »: a ruled grid whose labels fill one column and whose
+  other column (at least a quarter of the width) is blank stays a table, its blank column kept, instead of being published
+  as flat paragraphs. Over the 58 PDFs of the application's bench, three pages change, all forms of that shape.
+
 ## [4.12.1] - 2026-12-13
 
 ### Fixed

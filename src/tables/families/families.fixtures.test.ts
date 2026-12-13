@@ -1,0 +1,62 @@
+/** Every specimen of every case family, replayed on its real page: the family must still publish what it was born for.
+ *  Reads PDFs with our reader. */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import type { IRBlock } from "doc-ir";
+
+type TableBlock = Extract<IRBlock, { kind: "table" }>;
+import { walkBlocks } from "doc-ir/internal";
+import { extractPdf } from "../../extractor/pdf";
+import { CASE_FAMILIES } from "./index";
+
+const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
+
+const cellText = (table: TableBlock, row: number, col: number): string => {
+  const texts: string[] = [];
+  walkBlocks(table.rows[row]?.cells[col]?.blocks ?? [], (block) => {
+    if (block.kind === "paragraph" || block.kind === "heading")
+      texts.push(block.inlines.map((inline) => inline.text).join(""));
+  });
+  return texts.join(" ").replace(/\s+/gu, " ").trim();
+};
+
+const tablesOf = (blocks: readonly IRBlock[]): TableBlock[] => {
+  const tables: TableBlock[] = [];
+  walkBlocks(blocks, (block) => {
+    if (block.kind === "table") tables.push(block);
+  });
+  return tables;
+};
+
+describe("case families: each specimen still publishes what its family decides", () => {
+  it("🔴 the families hold the fill-in form born on 06-homes page 6 (13/12/2026)", () => {
+    // FAILS WITH: [] — no family yet.
+    expect(CASE_FAMILIES.flatMap((family) => family.specimens.map((specimen) => specimen.file))).toContain(
+      "docx-reel/06-homes-england-ims-registration-Word.pdf",
+    );
+  });
+
+  for (const family of CASE_FAMILIES) {
+    for (const specimen of family.specimens) {
+      it(`${family.name}: ${specimen.file} page ${specimen.page} publishes a ${specimen.firstColumn.length} × ${specimen.columns} table`, async () => {
+        const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, specimen.file))));
+        const firstColumns = tablesOf(pages[specimen.page - 1] ?? []).map((table) => ({
+          table,
+          column: table.rows.map((_, row) => cellText(table, row, 0)),
+        }));
+        const found = firstColumns.find(({ column }) => column.join("|") === specimen.firstColumn.join("|"));
+        expect(
+          found,
+          `tables of the page, first columns: ${JSON.stringify(firstColumns.map(({ column }) => column))}`,
+        ).toBeDefined();
+        expect(found!.table.rows.map((row) => row.cells.length)).toStrictEqual(
+          specimen.firstColumn.map(() => specimen.columns),
+        );
+      });
+    }
+  }
+});
