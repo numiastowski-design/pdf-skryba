@@ -7,12 +7,14 @@
  *  state at the moment of the painting, read by the boundary (`pdf-source.ts`), because a stencil mask has no colour
  *  of its own — the same stencil mask painted twice in two colours is two different pictures.
  *  🔴 WHY IT EXISTS: without it a stencil mask would leave the page in SILENCE, neither published nor counted.
- *  LIMIT, written: a stencil mask coded with `CCITTFaxDecode` is NOT read here (its decoder refuses an image mask), and
- *  a depth other than one bit is not a stencil mask at all (§8.9.6.2: `BitsPerComponent` shall be 1). Both keep the
- *  cause `mask` at the counter, which says to look.
+ *  A stencil mask coded with `CCITTFaxDecode` is read too (13/12/2026, L'Alouette `sd-2479793` p1 and p4: a lark and a
+ *  drawing left unread): the filter's output samples, as the soft masks read them (`pdf-smask.ts`).
+ *  LIMIT, written: a depth other than one bit is not a stencil mask at all (§8.9.6.2: `BitsPerComponent` shall be 1); it
+ *  keeps the cause `mask` at the counter, which says to look.
  *  NOT here: where the colour comes from (`pdf-source.ts`), the PNG (`png.ts`), the placement (`pdf-page-figures.ts`). */
 
 import { readSingleFilter } from "./pdf-objects/document";
+import { decodeCcittPlane } from "./pdf-smask";
 import { rethrowSecurityRefusal } from "./pdf-objects/refusal";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDictionary, PdfStream } from "./pdf-objects/objects";
@@ -38,7 +40,7 @@ function parseHexColour(colour: string | undefined): readonly [number, number, n
   ];
 }
 
-/** Whether the dictionary is a stencil mask this module reads: an image mask of one bit, Flate-coded or uncoded. */
+/** Whether the dictionary is a stencil mask this module reads: an image mask of one bit, Flate-, CCITT- or uncoded. */
 function isStencilSupported(doc: PdfObjectsDocument, dict: PdfDictionary): boolean {
   if (readName(doc.resolve(dict.get("Subtype"))) !== "Image") return false;
   // By its value: `/ImageMask false` is no stencil mask. An ordinary image reaching this module would otherwise be
@@ -48,7 +50,7 @@ function isStencilSupported(doc: PdfObjectsDocument, dict: PdfDictionary): boole
   const bitsPerComponent = readNumber(doc.resolve(dict.get("BitsPerComponent")));
   if (bitsPerComponent !== undefined && bitsPerComponent !== 1) return false;
   const filter = readSingleFilter(doc, dict);
-  return filter === undefined || filter === "FlateDecode";
+  return filter === undefined || filter === "FlateDecode" || filter === "CCITTFaxDecode";
 }
 
 /** The RGBA pixels: the colour where the stencil mask paints, fully transparent where it does not. */
@@ -96,12 +98,33 @@ function readSamples(
   height: number,
 ): Uint8Array | undefined {
   try {
+    if (readSingleFilter(doc, stream.dictionary) === "CCITTFaxDecode")
+      return readCcittSamples(doc, stream, width, height);
     return unpackSamples(doc.readStreamBytes(stream), width, height, 1, 1);
   } catch (error) {
     // A refusal for security refuses the document; the others leave the picture unread.
     rethrowSecurityRefusal(error);
     return undefined;
   }
+}
+
+/** A CCITT stencil mask's samples, one byte each: the filter's output bit (`./pdf-smask.ts#decodeCcittPlane`), a
+ *  missing row repeating the last one as the soft masks do. */
+function readCcittSamples(
+  doc: PdfObjectsDocument,
+  stream: PdfStream,
+  width: number,
+  height: number,
+): Uint8Array | undefined {
+  const image = decodeCcittPlane(doc, stream, height);
+  if (image === undefined) return undefined;
+  const samples = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    const row = Math.min(y, image.rows - 1);
+    for (let x = 0; x < width; x += 1)
+      samples[y * width + x] = ((image.bits[row * image.pitch + (x >> 3)] ?? 0) >> (7 - (x & 7))) & 1;
+  }
+  return samples;
 }
 
 /** The stencil mask `name` of the page, painted in `colour`, as the object the image reader takes (RGBA), or

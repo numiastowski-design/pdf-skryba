@@ -53,6 +53,30 @@ export function isMaskSupported(doc: PdfObjectsDocument, mask: { dictionary: Rea
   );
 }
 
+/** A one-bit CCITT plane (a soft mask, a stencil mask), its decode parameters read as the picture's are
+ *  (`pdf-ccitt-images.ts`), with the default of 1728 columns (§7.4.6, Table 11); `undefined` when nothing decodes. */
+export function decodeCcittPlane(
+  doc: PdfObjectsDocument,
+  stream: PdfStream,
+  height: number,
+): ReturnType<typeof decodeCcittFax> | undefined {
+  const decodeParms = doc.resolveDictionary(doc.resolve(stream.dictionary.get("DecodeParms")));
+  const readParm = (key: string): PdfValue | undefined => doc.resolve(decodeParms?.get(key));
+  const readFlag = (key: string): boolean => {
+    const value = readParm(key);
+    return value?.kind === "bool" && value.value;
+  };
+  const image = decodeCcittFax(doc.readRawStreamBytes(stream), {
+    K: readNumber(readParm("K")) ?? 0,
+    EndOfLine: readFlag("EndOfLine"),
+    EncodedByteAlign: readFlag("EncodedByteAlign"),
+    BlackIs1: readFlag("BlackIs1"),
+    Columns: readNumber(readParm("Columns")) ?? 1728,
+    Rows: readNumber(readParm("Rows")) ?? height,
+  });
+  return image === undefined || image.rows === 0 ? undefined : image;
+}
+
 /** A 1-bit CCITT mask: a white sample is 255, a black one 0. A `/Decode` of [1 0] swaps them. The decode parameters are
  *  read as the picture's are (`pdf-ccitt-images.ts`), with the default of 1728 columns (§7.4.6, Table 11). */
 function decodeCcittMaskSamples(
@@ -61,21 +85,8 @@ function decodeCcittMaskSamples(
   maskWidth: number,
   maskHeight: number,
 ): Uint8Array | undefined {
-  const decodeParms = doc.resolveDictionary(doc.resolve(mask.dictionary.get("DecodeParms")));
-  const readParm = (key: string): PdfValue | undefined => doc.resolve(decodeParms?.get(key));
-  const readFlag = (key: string): boolean => {
-    const value = readParm(key);
-    return value?.kind === "bool" && value.value;
-  };
-  const image = decodeCcittFax(doc.readRawStreamBytes(mask), {
-    K: readNumber(readParm("K")) ?? 0,
-    EndOfLine: readFlag("EndOfLine"),
-    EncodedByteAlign: readFlag("EncodedByteAlign"),
-    BlackIs1: readFlag("BlackIs1"),
-    Columns: readNumber(readParm("Columns")) ?? 1728,
-    Rows: readNumber(readParm("Rows")) ?? maskHeight,
-  });
-  if (image === undefined || image.rows === 0) return undefined;
+  const image = decodeCcittPlane(doc, mask, maskHeight);
+  if (image === undefined) return undefined;
   const isInverted = decodeArrayOf(doc, mask.dictionary, 1)?.[0]?.[0] === 1;
   const samples = new Uint8Array(maskWidth * maskHeight);
   for (let y = 0; y < maskHeight; y += 1) {
