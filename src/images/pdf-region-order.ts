@@ -172,9 +172,17 @@ const imageFrontier = (region: PageRegion, mine: readonly PdfTextRun[]): number 
       if (text.length === 0) return [];
       const top = computeMaximum(text, (run) => run.y + run.height);
       const bottom = computeMinimum(text, (run) => run.y);
-      return [{ middle: computeMaximum(text, (run) => run.y + run.height / 2), top, bottom }];
+      const left = computeMinimum(text, (run) => run.x);
+      return [{ middle: computeMaximum(text, (run) => run.y + run.height / 2), top, bottom, left }];
     })
     .filter((line) => line.bottom >= box.bottom && line.top <= box.top);
+  // EVERY LINE IT COVERS ON ITS RIGHT AND ACROSS ITS MEDIAN: one row read left to right, the picture first (welcome
+  // booklet p8, 14/12/2026: a logo, an arrow, the web address; the address's middle 1 pt above the logo's median sent it
+  // before the logo). Lines beside it that stay in one half keep the median (`pdf-block-images.test.ts`: labels beside a
+  // screenshot, the MFA guide).
+  const isRowBeside = (line: { bottom: number; top: number; left: number }): boolean =>
+    line.left >= box.xMax && line.bottom < median && line.top > median;
+  if (covered.length > 0 && covered.every(isRowBeside)) return box.top;
   return sharedImageFrontier(median, box.top, covered);
 };
 

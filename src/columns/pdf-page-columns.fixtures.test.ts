@@ -111,11 +111,13 @@ describe("borderless tables and contents lists read as columns, as chosen", () =
       .map((grid) => ({ origin: grid.origin, hasRegion: grid.grid !== undefined }));
   const suspectedOnly = [{ origin: "alignment-no-borders", hasRegion: false }];
 
-  it("a borderless label / value invoice reads as three column lines (`15` p1)", async () => {
+  it("a borderless label / value invoice reads as four column lines (`15` p1)", async () => {
     const [page] = await columnsOf("15-Facture-Libelle-Valeur.pdf");
     expect(await origins("15-Facture-Libelle-Valeur.pdf", 0)).toEqual(suspectedOnly);
-    // Failure value: [] (a rule that sets the suspected table aside, which the owner declined).
-    expect(page?.columns).toHaveLength(3);
+    // Failure value: [] (a rule that sets the suspected table aside, which the owner declined). Four since 14/12/2026:
+    // the title « FACTURE », a lone heading, no longer carries the address block's line down to the table's (the
+    // published page unchanged).
+    expect(page?.columns).toHaveLength(4);
   });
 
   it("a borderless table with long cells reads as one column line (`17` p1)", async () => {

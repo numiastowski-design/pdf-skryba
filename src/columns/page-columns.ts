@@ -432,7 +432,7 @@ function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
       sound.map((line) => line.channel),
       obstacles,
       slices,
-      budget,
+      { emPt, budget },
     ),
     obstacles,
     slices,

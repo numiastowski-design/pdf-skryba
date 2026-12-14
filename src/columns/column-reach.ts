@@ -7,6 +7,11 @@
 
 import type { Obstacle } from "./column-sides";
 import { spend, type Budget } from "./column-work";
+import { SAME_ROW_PT } from "./rules";
+
+/** Starting value to calibrate: a line of text this many times the page's median size is a heading. Welcome booklet p5
+ *  (14/12/2026): its section headings at 1.5 times the body; a body line, bold or not, at 1. */
+const HEADING_SIZE_RATIO = 1.2;
 
 /** What each slice (between corridor `i` and corridor `i + 1`) needs for rule 5, in O(1) per question: the smallest
  *  right edge and the largest left edge of its obstacles. */
@@ -87,7 +92,7 @@ export function extended(
   channels: readonly Channel[],
   obstacles: readonly Obstacle[],
   slices: readonly Slice[],
-  budget: Budget,
+  { emPt, budget }: { emPt: number; budget: Budget },
 ): Channel[] {
   // The lines beside a channel, once per channel; each test is charged what it really looks at.
   const besideOf = new Map(
@@ -97,9 +102,26 @@ export function extended(
     ]),
   );
   spend(budget, channels.length * channels.length);
+  // A HEADING ALONE IN ITS SLICE NEVER EXTENDS A LINE: it heads the section the column stands in, above it, or the next
+  // one, below it (welcome booklet p5, 14/12/2026: « Mission, vision et valeurs » and « Objectifs stratégiques » were
+  // published in the column's left cell). One line, text only, set larger than the body.
+  const isLoneHeading = (slice: Slice): boolean => {
+    const inside = obstacles.filter((box) => box.yMax > slice.bottom && box.yMin < slice.top);
+    const first = inside[0];
+    return (
+      first?.baseline !== undefined &&
+      inside.every(
+        (box) =>
+          box.kind === "text" &&
+          box.baseline !== undefined &&
+          Math.abs(box.baseline - first.baseline!) <= SAME_ROW_PT &&
+          (box.fontSize ?? 0) >= HEADING_SIZE_RATIO * emPt,
+      )
+    );
+  };
   const holds = (channel: Channel, sliceIndex: number): boolean => {
     const slice = slices[sliceIndex];
-    if (slice === undefined || slice.count === 0) return false;
+    if (slice === undefined || slice.count === 0 || isLoneHeading(slice)) return false;
     const xs = besideOf.get(channel)!.map(xOf);
     spend(budget, obstacles.length * (1 + xs.length));
     return !obstacles.some(

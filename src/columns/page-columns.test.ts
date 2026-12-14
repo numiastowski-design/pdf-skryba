@@ -179,6 +179,34 @@ describe("findPageColumns: a line goes on where one side is blank, if that conte
   });
 });
 
+describe("findPageColumns: a heading alone in its slice never extends a line (welcome booklet p5, 14/12/2026)", () => {
+  // A section heading, a column of text beside a picture, the next section's heading, then a paragraph across the page.
+  const section = (headingSize: number): ColumnText[] => [
+    ...lines(50, 550, 770, 4),
+    ...lines(50, 250, 700, 1, headingSize),
+    ...lines(50, 280, 660, 12),
+    ...lines(50, 250, 480, 1, headingSize),
+    ...lines(50, 550, 440, 4),
+  ];
+  const picture = mark("image", 320, 540, 550, 640);
+
+  it("🔴 the headings above and below the column stay out of it: they head the sections, not the column", () => {
+    // FAILS WITH: expected 712.48 to be less than 697 — the line climbed into « Mission, vision et valeurs » and went
+    // down into « Objectifs stratégiques », both published in the column's left cell.
+    const { columns } = findPageColumns({ page: PAGE, texts: section(16), marks: [picture], tables: [] });
+    expect(columns).toHaveLength(1);
+    expect(columns[0]!.top).toBeLessThan(697);
+    expect(columns[0]!.bottom).toBeGreaterThan(492);
+  });
+
+  it("a line of body size alone in its slice still extends the line: the end of the column's own text", () => {
+    // Failure value: a top under 697 (every lone line refused, not only a heading).
+    const { columns } = findPageColumns({ page: PAGE, texts: section(10), marks: [picture], tables: [] });
+    expect(columns).toHaveLength(1);
+    expect(columns[0]!.top).toBeGreaterThan(697);
+  });
+});
+
 describe("findPageColumns: a line ends where content beside it crosses another line's place (festival p7, 04/12/2026)", () => {
   it("a box over the middle line stops the line beside it too, even with a mark in the margin facing it", () => {
     const four = [0, 1, 2, 3].flatMap((index) => lines(40 + index * 135, 40 + index * 135 + 110, 600, 15));
