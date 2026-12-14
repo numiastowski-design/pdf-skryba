@@ -9,20 +9,20 @@ The open licences below do not cover logos nor personal data a document may carr
 | 05b-Archive-Scannee-40p.pdf | made by the publisher | own | none | said by the maintainer on 2026-11-19, content read the same day; no generator kept | 2026-11-19 | — |
 | 05c-Scan-Illisible.pdf | made by the publisher | own | none | said by the maintainer on 2026-11-19, content read the same day; no generator kept | 2026-11-19 | — |
 | 05d-Dossier-Mixte.pdf | made by the publisher | own | none | said by the maintainer on 2026-11-19, content read the same day; no generator kept | 2026-11-19 | — |
-| 11-Brochure-Deux-Colonnes.pdf | made by the publisher | own | none | fixtures/pdf/11-Brochure-Deux-Colonnes.generator.mjs | 2026-11-19 | — |
-| 12-Archive-OCR-Ancien.pdf | made by the publisher | own | none | fixtures/pdf/12-Archive-OCR-Ancien.generator.mjs | 2026-11-19 | — |
+| 11-Brochure-Deux-Colonnes.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
+| 12-Archive-OCR-Ancien.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
 | 13-Police-Sans-CMap.pdf | made by the publisher | own | none | fixtures/pdf/13-Police-Sans-CMap.generator.mjs | 2026-11-19 | — |
-| 14-Ligatures-ToUnicode.pdf | made by the publisher | own | none | fixtures/pdf/14-Ligatures-ToUnicode.generator.mjs | 2026-11-19 | — |
-| 15-Facture-Libelle-Valeur.pdf | made by the publisher | own | none | fixtures/pdf/15-Facture-Libelle-Valeur.generator.mjs | 2026-11-19 | — |
-| 16-Brochure-Dense.pdf | made by the publisher | own | none | fixtures/pdf/16-Brochure-Dense.generator.mjs | 2026-11-19 | — |
-| 17-Tableau-Sans-Bordure-Cellules-Longues.pdf | made by the publisher | own | none | fixtures/pdf/17-Tableau-Sans-Bordure-Cellules-Longues.generator.mjs | 2026-11-19 | — |
+| 14-Ligatures-ToUnicode.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
+| 15-Facture-Libelle-Valeur.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
+| 16-Brochure-Dense.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
+| 17-Tableau-Sans-Bordure-Cellules-Longues.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
 | 18-Composition-Reelle.pdf | made by the publisher | own | none | fixtures/pdf/18-Composition-Reelle.generator.mjs | 2026-11-19 | — |
-| 19-Annexes-Titre-Repete.pdf | made by the publisher | own | none | fixtures/pdf/19-Annexes-Titre-Repete.generator.mjs | 2026-11-19 | — |
-| 20-Sommaire-Puis-Section.pdf | made by the publisher | own | none | fixtures/pdf/20-Sommaire-Puis-Section.generator.mjs | 2026-11-19 | — |
-| 21-Encadre-Avec-Intitule.pdf | made by the publisher | own | none | fixtures/pdf/21-Encadre-Avec-Intitule.generator.mjs | 2026-11-19 | — |
-| 22-Tableau-Balise-En-Tetes-Faux.pdf | made by the publisher | own | none | fixtures/pdf/22-Tableau-Balise-En-Tetes-Faux.generator.mjs | 2026-11-19 | — |
-| 23-Pages-Numerotees.pdf | made by the publisher | own | none | fixtures/pdf/23-Pages-Numerotees.generator.mjs | 2026-11-19 | — |
-| 30-Bulletin-Fusion-Et-Couleur.pdf | made by the publisher | own | none | fixtures/pdf/30-Bulletin-Fusion-Et-Couleur.generator.mjs | 2026-11-19 | — |
+| 19-Annexes-Titre-Repete.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
+| 20-Sommaire-Puis-Section.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
+| 21-Encadre-Avec-Intitule.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
+| 22-Tableau-Balise-En-Tetes-Faux.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
+| 23-Pages-Numerotees.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
+| 30-Bulletin-Fusion-Et-Couleur.pdf | made by the publisher | own | none | written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact | 2026-11-19 | — |
 | 31-Guide-Demarche-AAP-LibreOffice.pdf | third party | Licence Ouverte 2.0 | Source : DRAAF Normandie, https://draaf.normandie.agriculture.gouv.fr/ | https://draaf.normandie.agriculture.gouv.fr/ | 2026-11-19 | none; the licence is the default one of the site |
 | 38-SOP-Video-Appraisals-Word365.pdf | third party | OGL v3.0 | Home Office / Forensic Science Regulator. Contains public sector information licensed under the Open Government Licence v3.0. | https://www.gov.uk/government/publications/annual-appraisal-for-forensic-pathologists | 2026-11-19 | none; version 3 of the document, the page now lists a later version |
 | 40-School-Improvement-Planning-Word365.pdf | third party | OGL | Education Scotland, © Crown copyright. Contains public sector information licensed under the Open Government Licence. | https://education.gov.scot/terms-of-use/ | 2026-11-19 | none; the licence is the default one of the site |

@@ -75,20 +75,20 @@ fixtures/pdf/05a-Rapport-Annuel-Digital.pdf	public	made	own	none	said by the mai
 fixtures/pdf/05b-Archive-Scannee-40p.pdf	public	made	own	none	said by the maintainer on 2026-11-19, content read the same day; no generator kept	2026-11-19	
 fixtures/pdf/05c-Scan-Illisible.pdf	public	made	own	none	said by the maintainer on 2026-11-19, content read the same day; no generator kept	2026-11-19	
 fixtures/pdf/05d-Dossier-Mixte.pdf	public	made	own	none	said by the maintainer on 2026-11-19, content read the same day; no generator kept	2026-11-19	
-fixtures/pdf/11-Brochure-Deux-Colonnes.pdf	public	made	own	none	fixtures/pdf/11-Brochure-Deux-Colonnes.generator.mjs	2026-11-19	
-fixtures/pdf/12-Archive-OCR-Ancien.pdf	public	made	own	none	fixtures/pdf/12-Archive-OCR-Ancien.generator.mjs	2026-11-19	
+fixtures/pdf/11-Brochure-Deux-Colonnes.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
+fixtures/pdf/12-Archive-OCR-Ancien.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
 fixtures/pdf/13-Police-Sans-CMap.pdf	public	made	own	none	fixtures/pdf/13-Police-Sans-CMap.generator.mjs	2026-11-19	
-fixtures/pdf/14-Ligatures-ToUnicode.pdf	public	made	own	none	fixtures/pdf/14-Ligatures-ToUnicode.generator.mjs	2026-11-19	
-fixtures/pdf/15-Facture-Libelle-Valeur.pdf	public	made	own	none	fixtures/pdf/15-Facture-Libelle-Valeur.generator.mjs	2026-11-19	
-fixtures/pdf/16-Brochure-Dense.pdf	public	made	own	none	fixtures/pdf/16-Brochure-Dense.generator.mjs	2026-11-19	
-fixtures/pdf/17-Tableau-Sans-Bordure-Cellules-Longues.pdf	public	made	own	none	fixtures/pdf/17-Tableau-Sans-Bordure-Cellules-Longues.generator.mjs	2026-11-19	
+fixtures/pdf/14-Ligatures-ToUnicode.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
+fixtures/pdf/15-Facture-Libelle-Valeur.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
+fixtures/pdf/16-Brochure-Dense.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
+fixtures/pdf/17-Tableau-Sans-Bordure-Cellules-Longues.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
 fixtures/pdf/18-Composition-Reelle.pdf	public	made	own	none	fixtures/pdf/18-Composition-Reelle.generator.mjs	2026-11-19	
-fixtures/pdf/19-Annexes-Titre-Repete.pdf	public	made	own	none	fixtures/pdf/19-Annexes-Titre-Repete.generator.mjs	2026-11-19	
-fixtures/pdf/20-Sommaire-Puis-Section.pdf	public	made	own	none	fixtures/pdf/20-Sommaire-Puis-Section.generator.mjs	2026-11-19	
-fixtures/pdf/21-Encadre-Avec-Intitule.pdf	public	made	own	none	fixtures/pdf/21-Encadre-Avec-Intitule.generator.mjs	2026-11-19	
-fixtures/pdf/22-Tableau-Balise-En-Tetes-Faux.pdf	public	made	own	none	fixtures/pdf/22-Tableau-Balise-En-Tetes-Faux.generator.mjs	2026-11-19	
-fixtures/pdf/23-Pages-Numerotees.pdf	public	made	own	none	fixtures/pdf/23-Pages-Numerotees.generator.mjs	2026-11-19	
-fixtures/pdf/30-Bulletin-Fusion-Et-Couleur.pdf	public	made	own	none	fixtures/pdf/30-Bulletin-Fusion-Et-Couleur.generator.mjs	2026-11-19	
+fixtures/pdf/19-Annexes-Titre-Repete.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
+fixtures/pdf/20-Sommaire-Puis-Section.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
+fixtures/pdf/21-Encadre-Avec-Intitule.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
+fixtures/pdf/22-Tableau-Balise-En-Tetes-Faux.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
+fixtures/pdf/23-Pages-Numerotees.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
+fixtures/pdf/30-Bulletin-Fusion-Et-Couleur.pdf	public	made	own	none	written with pdf-lib; its generator removed on 2026-12-14 with that dependency, the file is the fact	2026-11-19	
 fixtures/pdf/31-Guide-Demarche-AAP-LibreOffice.pdf	public	third-party	Licence Ouverte 2.0	Source : DRAAF Normandie, https://draaf.normandie.agriculture.gouv.fr/	https://draaf.normandie.agriculture.gouv.fr/	2026-11-19	none; the licence is the default one of the site
 fixtures/pdf/38-SOP-Video-Appraisals-Word365.pdf	public	third-party	OGL v3.0	Home Office / Forensic Science Regulator. Contains public sector information licensed under the Open Government Licence v3.0.	https://www.gov.uk/government/publications/annual-appraisal-for-forensic-pathologists	2026-11-19	none; version 3 of the document, the page now lists a later version
 fixtures/pdf/40-School-Improvement-Planning-Word365.pdf	public	third-party	OGL	Education Scotland, © Crown copyright. Contains public sector information licensed under the Open Government Licence.	https://education.gov.scot/terms-of-use/	2026-11-19	none; the licence is the default one of the site
