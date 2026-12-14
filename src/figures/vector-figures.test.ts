@@ -297,3 +297,18 @@ describe("findVectorFigures: a single line on its scale is a chart's ink (06 p63
     expect(findVectorFigures(runs, [...marks, rule(160, 360, 260, 380)], PAGE)).toEqual([]);
   });
 });
+
+describe("findVectorFigures: a figure's labels never grow through prose (19-pmogo p10, 14/12/2026)", () => {
+  it("🔴 the paragraph right above a chart stays text, and the chart is drawn", () => {
+    const { runs, marks } = chart();
+    // The last line of a paragraph 6 pt above a value label, its first line above it: prose, no label.
+    const paragraph = [
+      run("Effectuer un contrôle du rendement", 250, 458, { isLabel: false, prose: "long" }),
+      run("matière de conformité au SCT.", 250, 446, { isLabel: false, prose: "edge" }),
+    ];
+    const figures = findVectorFigures([...paragraph, ...runs], marks, PAGE);
+    // FAILS WITH: « expected [] to have a length of 1 », the ink's labels grew into the paragraph, which refused it.
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.runs.map((r) => r.text)).not.toContain("matière de conformité au SCT.");
+  });
+});

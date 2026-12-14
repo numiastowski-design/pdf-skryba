@@ -48,6 +48,9 @@ export interface FigureRun {
   isLabel: boolean;
   isRotated: boolean;
   isBold?: boolean;
+  /** The run reads as prose (`./figure-labels.ts#proseRuns`): a figure's labels never grow through the first or last
+   *  line of a paragraph (`edge`), and an ink group whose labels reach a long stretch (`long`) is no figure's. */
+  prose?: "long" | "edge" | undefined;
 }
 
 /** A painted mark as the figures read it (`extractor/pdf-visible-marks.ts#VisibleMark`). */
@@ -135,6 +138,10 @@ const runBox = (run: FigureRun): Box => ({
   yMin: run.y - 0.22 * run.fontSize,
   yMax: run.y + 0.78 * run.fontSize,
 });
+const runCentre = (run: FigureRun): { x: number; y: number } => {
+  const box = runBox(run);
+  return { x: (box.xMin + box.xMax) / 2, y: (box.yMin + box.yMax) / 2 };
+};
 const near = (a: Box, b: Box, gap: number): boolean =>
   a.xMin - gap <= b.xMax && b.xMin - gap <= a.xMax && a.yMin - gap <= b.yMax && b.yMin - gap <= a.yMax;
 const union = (boxes: readonly Box[]): Box => {
@@ -212,7 +219,7 @@ function labelsOf(
   placed: PlacedRuns,
   ink: Box,
 ): { labels: FigureRun[]; box: Box } | undefined {
-  const first = runs.find((run) => near(runBox(run), ink, LABEL_PT));
+  const first = runs.find((run) => run.prose !== "edge" && near(runBox(run), ink, LABEL_PT));
   if (first === undefined) return { labels: [], box: ink };
   const labels = new Set<FigureRun>([first]);
   let box = union([ink, runBox(first)]);
@@ -225,7 +232,7 @@ function labelsOf(
       (entry) => entry.box.yMin,
     );
     for (const { run, box: placedBox } of window) {
-      if (labels.has(run) || !near(placedBox, box, GROW_PT)) continue;
+      if (labels.has(run) || run.prose === "edge" || !near(placedBox, box, GROW_PT)) continue;
       labels.add(run);
       if (labels.size > MAX_ARTIFACT_RUNS) return undefined;
       box = union([box, placedBox]);
@@ -246,10 +253,7 @@ function familyInk(
     if (!group.some(isOblique)) return false;
     measured ??= {
       scales: scalesOf(marks),
-      centres: runs.map((run) => {
-        const box = runBox(run);
-        return { x: (box.xMin + box.xMax) / 2, y: (box.yMin + box.yMax) / 2 };
-      }),
+      centres: runs.map(runCentre),
     };
     return inkFamilyOf(inkFactsOf(group, measured.scales, isOblique, measured.centres)) !== undefined;
   };
@@ -264,7 +268,8 @@ function inkFigures(marks: readonly FigureMark[], runs: readonly FigureRun[], pl
     const obliques = group.filter(isOblique).length;
     if (solids < MIN_SOLID && obliques < MIN_OBLIQUE && !isFamilyInk(group)) continue;
     const grown = labelsOf(runs, placed, union(group));
-    if (grown !== undefined && !grown.labels.some((run) => wordCount(run) >= PROSE_WORDS)) boxes.push(grown.box);
+    if (grown !== undefined && !grown.labels.some((run) => wordCount(run) >= PROSE_WORDS || run.prose === "long"))
+      boxes.push(grown.box);
   }
   return boxes;
 }
@@ -291,20 +296,21 @@ function refusal(
     if (mark.kind === "image") return "picture";
     if (mark.isCurved === true || (mark.kind === "fill" && mark.shapes === undefined)) return "curve";
   }
-  return curvedInkRefusal(box, marks);
+  return curvedInkRefusal(box, marks, runs);
 }
 
 /** Curved fills are drawn only when a family holds each group of them that touch (`./families/`): a logo or a watermark
  *  drawn in curves is no chart's ink (38-SOP p1, the « WITHDRAWN » watermark swallowed the page once, 14/12/2026). */
-function curvedInkRefusal(box: Box, marks: readonly FigureMark[]): "curve" | undefined {
+function curvedInkRefusal(box: Box, marks: readonly FigureMark[], runs: readonly FigureRun[]): "curve" | undefined {
   const curved = marks.filter((mark) => mark.hasCurves === true && overlap(mark, box) > 0);
   if (curved.length === 0) return undefined;
   const reach = union(curved);
   const strokes: Segment[] = marks.flatMap((mark) =>
     mark.line !== undefined && near(mark, reach, TOUCH_PT) ? [mark.line] : [],
   );
+  const centres = runs.map(runCentre);
   for (const group of groupsOf(curved, (mark) => mark, TOUCH_PT))
-    if (curveFamilyOf(curveFactsOf(group, strokes)) === undefined) return "curve";
+    if (curveFamilyOf(curveFactsOf(group, strokes, centres)) === undefined) return "curve";
   return undefined;
 }
 

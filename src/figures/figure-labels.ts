@@ -3,7 +3,8 @@
  * replaces Word's `/Artifact` marks in the first reading of `./vector-figures.ts` (owner, 09/12/2026: nothing the PDF
  * declares reaches what we publish; the marks only TEACH, `tools/marker-truth.ts`).
  *
- * A label is a short upright run (under `PROSE_WORDS` words) that is none of these:
+ * A label is a short upright run (under `PROSE_WORDS` words, its stretch of the line too: `stretchWords`, 14/12/2026)
+ * that is none of these:
  *  - the first or last line of a paragraph: right above or below a prose line of its size, overlapping it;
  *  - text in a shaded cell: inside a filled shape at most `CELL_HEIGHT_EM` of its size high;
  *  - text in a table our detector built, unless that table holds a chart's ink (an oblique stroke, or a filled shape
@@ -43,6 +44,46 @@ const PROSE_PITCH_EM = 1.6;
 const BACKGROUND_SHARE = 0.25;
 
 const wordsOf = (run: LabelRun): number => run.text.trim().split(/\s+/u).length;
+
+/** Two runs of one line closer than this share of their size are one stretch of text (a space is about 0.25 em); a
+ *  chart's labels on one axis stand a word or more apart. Starting value to calibrate: 19-pmogo p10's sentence came in
+ *  eight runs 0.01 to 0.23 em apart; 06 p63's axis labels stand 1.0 em apart. */
+const STRETCH_GAP_EM = 0.5;
+/** Two runs whose glyphs touch (under this share of their size) are one word cut in two (« c » + « ontrôle »). */
+const WORD_GAP_EM = 0.1;
+
+/** The words of the stretch of text each run belongs to: the runs of its line that follow one another closer than
+ *  `STRETCH_GAP_EM`, at its size. Our reader cuts a line into several runs (19-pmogo p10, a sentence in eight runs of 1
+ *  to 4 words): a run is prose when its stretch is. */
+function stretchWords<R extends LabelRun>(runs: readonly R[]): Map<R, number> {
+  const words = new Map<R, number>();
+  const sorted = [...runs].sort((a, b) => b.y - a.y || a.x - b.x);
+  let stretch: R[] = [];
+  const close = (): void => {
+    let text = "";
+    stretch.forEach((run, index) => {
+      const before = stretch[index - 1];
+      const glued = before !== undefined && run.x - (before.x + before.width) < WORD_GAP_EM * run.fontSize;
+      text += (index === 0 || glued ? "" : " ") + run.text.trim();
+    });
+    const count = text.trim().split(/\s+/u).length;
+    for (const run of stretch) words.set(run, Math.max(count, wordsOf(run)));
+    stretch = [];
+  };
+  for (const run of sorted) {
+    const before = stretch[stretch.length - 1];
+    const follows =
+      before !== undefined &&
+      Math.abs(before.y - run.y) < 0.2 * run.fontSize &&
+      Math.abs(before.fontSize - run.fontSize) < 0.5 &&
+      run.x - (before.x + before.width) < STRETCH_GAP_EM * run.fontSize &&
+      run.x >= before.x;
+    if (!follows && stretch.length > 0) close();
+    stretch.push(run);
+  }
+  if (stretch.length > 0) close();
+  return words;
+}
 /** The run's centre: its middle across, and 0.28 of its size above its baseline (`figureLabels` windows on it too). */
 const centreIn = (run: LabelRun, box: Box): boolean => {
   const x = run.x + run.width / 2;
@@ -70,21 +111,15 @@ function fillBoxesOf(marks: readonly FigureMark[], page: { width: number; height
     .sort((a, b) => a.yMin - b.yMin);
 }
 
-/** The runs of a page that read as a figure's labels. `tables`: the outer boxes of the tables the page's detector built;
- *  `grids`: their lines, whose shaded cells are never a chart's ink (`./figure-frames.ts`). */
-export function figureLabels<R extends LabelRun>(
-  runs: readonly R[],
-  marks: readonly FigureMark[],
-  tables: readonly Box[],
-  page: { width: number; height: number },
-  grids: readonly CellGrid[] = [],
-): Set<R> {
-  // Each run looks at its neighbours only: the prose lines and the cells sorted by height (review of 10/12/2026).
-  const fills = fillBoxesOf(marks, page);
-  const prose = runs.filter((run) => wordsOf(run) >= PROSE_WORDS).sort((a, b) => a.y - b.y);
-  const centres = runs.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize }));
-  const hasChartInk = chartInkOver(marks, grids, centres);
-  const isInProse = (run: R): boolean =>
+/** How a run reads as prose: `long`, a stretch of twelve words or more (`stretchWords`); `edge`, a line right above or
+ *  below such a stretch at its size, overlapping it (the first or last line of a paragraph); `undefined`, no prose. */
+export type ProseKind = "long" | "edge";
+
+function proseReading<R extends LabelRun>(runs: readonly R[]): (run: R) => ProseKind | undefined {
+  const stretches = stretchWords(runs.filter((run) => !run.isRotated && run.text.trim() !== ""));
+  const isLong = (run: R): boolean => (stretches.get(run) ?? wordsOf(run)) >= PROSE_WORDS;
+  const prose = runs.filter(isLong).sort((a, b) => a.y - b.y);
+  const isBesideProse = (run: R): boolean =>
     itemsBetween(
       prose,
       run.y - PROSE_PITCH_EM * run.fontSize,
@@ -98,9 +133,39 @@ export function figureLabels<R extends LabelRun>(
         other.x < run.x + run.width &&
         run.x < other.x + other.width,
     );
+  return (run) => (isLong(run) ? "long" : isBesideProse(run) ? "edge" : undefined);
+}
+
+/** The runs of a page that read as prose (`proseReading`), each with its kind: a figure's labels never grow through an
+ *  edge line, and an ink group reaching a long stretch is no figure's (`./vector-figures.ts#labelsOf`; 19-pmogo p10,
+ *  14/12/2026: the diagram took the sentence above it, cut in eight short runs). */
+export function proseRuns<R extends LabelRun>(runs: readonly R[]): Map<R, ProseKind> {
+  const proseOf = proseReading(runs);
+  const prose = new Map<R, ProseKind>();
+  for (const run of runs) {
+    const kind = run.isRotated || run.text.trim() === "" ? undefined : proseOf(run);
+    if (kind !== undefined) prose.set(run, kind);
+  }
+  return prose;
+}
+
+/** The runs of a page that read as a figure's labels. `tables`: the outer boxes of the tables the page's detector built;
+ *  `grids`: their lines, whose shaded cells are never a chart's ink (`./figure-frames.ts`). */
+export function figureLabels<R extends LabelRun>(
+  runs: readonly R[],
+  marks: readonly FigureMark[],
+  tables: readonly Box[],
+  page: { width: number; height: number },
+  grids: readonly CellGrid[] = [],
+): Set<R> {
+  // Each run looks at its neighbours only: the prose lines and the cells sorted by height (review of 10/12/2026).
+  const fills = fillBoxesOf(marks, page);
+  const proseOf = proseReading(runs);
+  const centres = runs.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize }));
+  const hasChartInk = chartInkOver(marks, grids, centres);
   const labels = new Set<R>();
   for (const run of runs) {
-    if (run.isRotated || run.text.trim() === "" || wordsOf(run) >= PROSE_WORDS || isInProse(run)) continue;
+    if (run.isRotated || run.text.trim() === "" || proseOf(run) !== undefined) continue;
     const centreY = run.y + 0.28 * run.fontSize;
     const cells = itemsBetween(fills, centreY - CELL_HEIGHT_EM * run.fontSize, centreY, (fill) => fill.yMin);
     if (cells.some((fill) => fill.yMax - fill.yMin <= CELL_HEIGHT_EM * run.fontSize && centreIn(run, fill))) continue;

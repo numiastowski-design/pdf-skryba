@@ -1,6 +1,6 @@
 /** CASE FAMILIES OF A FIGURE'S INK: which curved fills a figure may draw, and which ink the general count misses (the
- *  trajectory decided on 13/12/2026: every new
- *  case becomes a family; later, their specimens train a small embedded model).
+ *  trajectory decided on 13/12/2026: every new case becomes a family; later, their specimens train a small embedded
+ *  model).
  *  The reader keeps a fill's curves as chords (`extractor/pdf-ops.ts#flattenPathSubpaths`, 14/12/2026), but drawing every
  *  curved fill took logos and watermarks: a prototype that lifted the refusal for all of them moved 19 pages of 149 PDFs,
  *  3 of them false (38-SOP p1 and p7, the « WITHDRAWN » watermark swallowed the page; 26-Livret p8, two logos swallowed
@@ -8,7 +8,8 @@
  *  The families of chart ink (`INK_FAMILIES`) are read the other way: they CONFIRM a group as a chart's ink that the
  *  general count (two solids or two oblique strokes) misses (`inkFamilyOf`, 06 p63's single line, 14/12/2026).
  *  Decides: which family, if any, holds one group's facts (`curveFamilyOf`, `inkFamilyOf`).
- *  NOT here: the facts (`./curve-facts.ts`, `./ink-facts.ts`), the general refusal (`../vector-figures.ts#refusal`, which calls this).
+ *  NOT here: the facts (`./curve-facts.ts`, `./rectangle-facts.ts`, `./ink-facts.ts`), the general refusal
+ *  (`../vector-figures.ts#refusal`, which calls this).
  *  Called by: `../vector-figures.ts`.
  *
  *  Facts measured on 14/12/2026 (149 PDFs; every value is a starting value to calibrate):
@@ -17,12 +18,17 @@
  *  | off square of a fill          | 0.00 pt                         | -                                | -                            |
  *  | fill centre to nearest stroke | 0.01 to 0.09 pt                 | -                                | bullets 270 to 352; dgf 3.35 |
  *  | group off square              | -                               | 0.00                             | diagram 0.67 to 0.74         |
- *  | fill nearest the group centre | -                               | 0.00 to 0.15 pt                  | watermark 113 to 228         | */
+ *  | fill nearest the group centre | -                               | 0.00 to 0.15 pt                  | watermark 113 to 228         |
+ *  Rounded rectangles (`./rectangle-facts.ts`): dgf p2, 33 bars in groups of 2 and 31, widths and feet 0.00 pt apart,
+ *  no word inside; 19-pmogo p9 and p10, 11 boxes in groups of 2 and 3, each holding words. Pies, markers, bullets and
+ *  the watermark's letters hold no rounded rectangle. */
 import type { CurveFacts } from "./curve-facts";
 import type { InkFacts } from "./ink-facts";
 import { LINE_ON_SCALE } from "./line-on-scale";
 import { PIE_CHART } from "./pie-chart";
 import { POINT_MARKERS } from "./point-markers";
+import { ROUNDED_BARS } from "./rounded-bars";
+import { ROUNDED_BOXES } from "./rounded-boxes";
 
 export { curveFactsOf, type CurvedFill, type CurveFacts, type Segment } from "./curve-facts";
 export { inkFactsOf, scalesOf, type InkFacts, type InkMark, type Scales } from "./ink-facts";
@@ -54,7 +60,7 @@ export interface InkFamily {
   readonly specimens: readonly CurveFamilySpecimen[];
 }
 
-export const CURVE_FAMILIES: readonly CurveFamily[] = [POINT_MARKERS, PIE_CHART];
+export const CURVE_FAMILIES: readonly CurveFamily[] = [POINT_MARKERS, PIE_CHART, ROUNDED_BARS, ROUNDED_BOXES];
 export const INK_FAMILIES: readonly InkFamily[] = [LINE_ON_SCALE];
 
 /** The family that holds a group's facts; `undefined` when none does, and the figure is refused as today. */

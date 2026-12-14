@@ -12,6 +12,13 @@ const facts = (over: Partial<CurveFacts>): CurveFacts => ({
   farthestFromStroke: 0.05,
   groupOffSquareShare: 0,
   farthestFromCentre: 2.5,
+  pieces: 1,
+  roundedPieces: 0,
+  widthSpread: 0,
+  heightSpread: 0,
+  footSpread: 0,
+  leftSpread: 0,
+  piecesHoldingText: 0,
   ...over,
 });
 
@@ -79,5 +86,43 @@ describe("curveFactsOf on shapes", () => {
     // Failure value: a side of 20 pt (the loose box), no marker.
     expect(measured.largestSide).toBeCloseTo(5, 5);
     expect(measured.farthestFromStroke).toBeCloseTo(0, 5);
+  });
+});
+
+describe("rounded rectangles (14/12/2026: dgf p2's bars, 19-pmogo p10's boxes)", () => {
+  /** A rectangle with rounded corners of radius `r`, as the reader chords it. */
+  const rounded = (x: number, y: number, w: number, h: number, r: number): CurvedFill =>
+    fill([
+      ...arc(x + w - r, y + r, r, -Math.PI / 2, 0),
+      ...arc(x + w - r, y + h - r, r, 0, Math.PI / 2),
+      ...arc(x + r, y + h - r, r, Math.PI / 2, Math.PI),
+      ...arc(x + r, y + r, r, Math.PI, 1.5 * Math.PI),
+    ]);
+  const disc = (x: number, y: number, r: number): CurvedFill => fill(arc(x, y, r, 0, 2 * Math.PI));
+
+  it("🔴 bars of one width on one axis are rounded bars; boxes holding words are rounded boxes", () => {
+    // FAILS WITH: « expected undefined to be 'rounded bars' » (no family for rounded rectangles yet).
+    const bars = [rounded(73, 492, 11.5, 6.7, 1.5), rounded(87, 492, 11.5, 20, 1.5), rounded(101, 492, 11.5, 40, 1.5)];
+    expect(curveFamilyOf(curveFactsOf(bars, []))?.name).toBe("rounded bars");
+    const boxes = [rounded(254, 327, 80, 26, 4.4), rounded(174, 314, 80, 53, 4.4)];
+    const words = [
+      { x: 290, y: 340 },
+      { x: 210, y: 340 },
+    ];
+    expect(curveFamilyOf(curveFactsOf(boxes, [], words))?.name).toBe("rounded boxes");
+  });
+
+  it("a column of bullets lines up as well, but a disc is no rounded rectangle: no family", () => {
+    const bullets = [disc(80, 500, 1.9), disc(80, 520, 1.9), disc(80, 540, 1.9)];
+    const measured = curveFactsOf(bullets, []);
+    // Failure value: « rounded bars » (three shapes of one height on one left side).
+    expect(measured.roundedPieces).toBe(0);
+    expect(curveFamilyOf(measured)).toBeUndefined();
+  });
+
+  it("rounded boxes without their words are no diagram", () => {
+    const boxes = [rounded(254, 327, 80, 26, 4.4), rounded(174, 314, 80, 53, 4.4)];
+    // Failure value: « rounded boxes » (two empty rounded frames).
+    expect(curveFamilyOf(curveFactsOf(boxes, []))).toBeUndefined();
   });
 });

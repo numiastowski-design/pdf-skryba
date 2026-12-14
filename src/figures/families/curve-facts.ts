@@ -4,29 +4,13 @@
  *  the curves' control points, which stand outside an arc (ISO 32000-1 §8.5.2.2; 3 to 5 % too large on 06 p78 and p87).
  *  Decides: nothing. NOT here: which facts make a family (`./index.ts` and one file per family).
  *  Called by: `./index.ts`. Pure. */
+import { rectangleFactsOf, type RectangleFacts } from "./rectangle-facts";
+import { boxOfPoints, type CurveBox, type CurvedFill, type Point, type Segment } from "./shapes";
 
-export interface CurveBox {
-  readonly xMin: number;
-  readonly xMax: number;
-  readonly yMin: number;
-  readonly yMax: number;
-}
+export type { CurveBox, CurvedFill, Segment } from "./shapes";
 
-/** A curved fill as the facts read it: its box and its shapes, in page space. */
-export interface CurvedFill extends CurveBox {
-  readonly shapes?: readonly (readonly { x: number; y: number }[])[];
-}
-
-/** A stroke of the page, its two ends. */
-export interface Segment {
-  readonly x1: number;
-  readonly y1: number;
-  readonly x2: number;
-  readonly y2: number;
-}
-
-/** What is measured on ONE touch group of curved fills. */
-export interface CurveFacts {
+/** What is measured on ONE touch group of curved fills, its pieces' rectangle facts included (`./rectangle-facts.ts`). */
+export interface CurveFacts extends RectangleFacts {
   /** The fills of the group. */
   readonly fills: number;
   /** The longest side of the largest fill, pt. */
@@ -41,8 +25,6 @@ export interface CurveFacts {
   readonly farthestFromCentre: number;
 }
 
-type Point = { readonly x: number; readonly y: number };
-
 const distanceToSegment = (point: Point, segment: Segment): number => {
   const dx = segment.x2 - segment.x1;
   const dy = segment.y2 - segment.y1;
@@ -51,20 +33,6 @@ const distanceToSegment = (point: Point, segment: Segment): number => {
     length === 0 ? 0 : Math.max(0, Math.min(1, ((point.x - segment.x1) * dx + (point.y - segment.y1) * dy) / length));
   return Math.hypot(point.x - (segment.x1 + t * dx), point.y - (segment.y1 + t * dy));
 };
-
-/** The box of some points, by loop (a fill holds up to 400). */
-export function boxOfPoints(points: readonly Point[]): CurveBox | undefined {
-  if (points.length === 0) return undefined;
-  let box = { xMin: Infinity, xMax: -Infinity, yMin: Infinity, yMax: -Infinity };
-  for (const { x, y } of points)
-    box = {
-      xMin: Math.min(box.xMin, x),
-      xMax: Math.max(box.xMax, x),
-      yMin: Math.min(box.yMin, y),
-      yMax: Math.max(box.yMax, y),
-    };
-  return box;
-}
 
 /** A fill's points, all its subpaths together. */
 export const pointsOf = (fill: CurvedFill): Point[] => (fill.shapes ?? []).flat();
@@ -79,8 +47,12 @@ const union = (boxes: readonly CurveBox[]): CurveBox => ({
   yMax: Math.max(...boxes.map((box) => box.yMax)),
 });
 
-/** The facts of one group of curved fills, the page's strokes beside it. */
-export function curveFactsOf(group: readonly CurvedFill[], strokes: readonly Segment[]): CurveFacts {
+/** The facts of one group of curved fills, the page's strokes and the centres of its runs beside it. */
+export function curveFactsOf(
+  group: readonly CurvedFill[],
+  strokes: readonly Segment[],
+  runCentres: readonly Point[] = [],
+): CurveFacts {
   const boxes = group.map(tightBox);
   const box = union(boxes);
   const centre = { x: (box.xMin + box.xMax) / 2, y: (box.yMin + box.yMax) / 2 };
@@ -105,6 +77,7 @@ export function curveFactsOf(group: readonly CurvedFill[], strokes: readonly Seg
     farthestFromCentre = Math.max(farthestFromCentre, nearestPoint);
   });
   return {
+    ...rectangleFactsOf(group, runCentres),
     fills: group.length,
     largestSide,
     offSquare,

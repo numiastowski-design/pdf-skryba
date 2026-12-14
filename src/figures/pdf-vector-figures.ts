@@ -11,7 +11,7 @@
  * NOT here: the rule that finds a figure (layout), which runs read as labels (layout), the drawing (layout), where the
  * picture lands in the page (the image placement of `pdf-image-anchors.ts`, as for any picture).
  */
-import { figureLabels } from "./figure-labels";
+import { figureLabels, proseRuns } from "./figure-labels";
 import { figureSvg, figureWords } from "./figure-svg";
 import type { TableGrid } from "../layout";
 import type { CellGrid } from "./figure-frames";
@@ -41,6 +41,7 @@ export function pageVectorFigures(
 ): PageVectorFigure[] {
   if (marks.length === 0) return [];
   const labels = figureLabels(runs, marks, tables, page, tables);
+  const prose = proseRuns(runs);
   const figureRuns = runs.map((run) => ({
     text: run.text,
     x: run.x,
@@ -48,6 +49,7 @@ export function pageVectorFigures(
     width: run.width,
     fontSize: run.fontSize,
     isLabel: labels.has(run),
+    prose: prose.get(run),
     isRotated: run.isRotated,
     isBold: run.weight === "bold",
   }));

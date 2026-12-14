@@ -2,7 +2,7 @@
  *  (which `../vector-figures.ts#inkFigures` counts itself): the scale a line chart draws, for the families of chart ink
  *  (`./index.ts`). Gridlines stand apart, farther than a touch (9.6 pt on 06 p63): they are read around the group.
  *  Decides: nothing. Called by: `./index.ts`. Pure. */
-import type { Segment } from "./curve-facts";
+import type { Segment } from "./shapes";
 
 /** A mark as the ink facts read it. */
 export interface InkMark {

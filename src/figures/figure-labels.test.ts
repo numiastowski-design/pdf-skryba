@@ -21,6 +21,31 @@ const labelsOf = (
 ): string[] => runs.filter((r) => figureLabels(runs, marks, tables, page).has(r)).map((r) => r.text);
 
 describe("figureLabels", () => {
+  it("🔴 a prose line our reader split into short runs is prose: none of its runs, nor its last line, is a label", () => {
+    // 19-pmogo p10 (14/12/2026): the sentence above the diagram came in eight runs of 1 to 4 words, each a « label », and
+    // the diagram's picture took the paragraph.
+    const pieces = ["Effectuer un c", "ontrôle", "du", "rendement annuel du PMOGO", ", et", "s’assurer que le p"];
+    let x = 72;
+    const line = pieces.map((text) => {
+      const piece = run(text, x, 653.6, 10, text.length * 4.5);
+      x += piece.width + (text.endsWith(" ") ? 0 : 0.5);
+      return piece;
+    });
+    const tail = [run("résident signale", x + 2.5, 653.6, 10, 64), run("les lacunes en", x + 69, 653.6, 10, 56.6)];
+    const last = run("matière de conformité au SCT.", 72, 641.5, 10, 123.6);
+    // FAILS WITH: the eight runs and the last line taken as labels.
+    expect(labelsOf([...line, ...tail, last])).toEqual([]);
+  });
+
+  it("labels of one axis, a word's width apart, are no prose line", () => {
+    const axis = ["2019-20", "2020-21", "2021-22", "2022-23", "2023-24"].map((text, i) => run(text, 100 + 40 * i, 268));
+    const legend = ["Eligible", "applications", "Awards", "Eligible", "applications", "Awards"].map((text, i) =>
+      run(text, 100 + 40 * i, 250),
+    );
+    // Failure value: [] (eleven labels read as one sentence).
+    expect(labelsOf([...axis, ...legend])).toHaveLength(11);
+  });
+
   it("takes a short upright run, never a run of twelve words or more", () => {
     const prose = run("one two three four five six seven eight nine ten eleven twelve", 72, 600, 11, 400);
     expect(labelsOf([run("2019-20", 196, 268), prose])).toEqual(["2019-20"]);

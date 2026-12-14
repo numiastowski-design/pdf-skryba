@@ -49,7 +49,8 @@ describe("families of curved ink: each specimen is still drawn", () => {
         const { texts, alts } = blocksOf((await extracted(specimen.file)).pages[specimen.page - 1] ?? []);
         // FAILS WITH (14/12/2026, before the families): « AssertionError: pictures: []: expected false to be true » on 06
         // p82 (the pie's slices were lost curves, refused); on 06 p38 only « Success Rate Trend » was a picture. 06 p63
-        // (line on a scale): only the right chart was a picture, « 100% » a paragraph.
+        // (line on a scale): only the right chart was a picture, « 100% » a paragraph. dgf p2 (rounded bars) and 19-pmogo
+        // p9 and p10 (rounded boxes): « pictures: [] », the bars loose text, the diagrams read as tables.
         expect(
           alts.some((alt) => alt.includes(specimen.alt)),
           `pictures: ${JSON.stringify(alts)}`,
