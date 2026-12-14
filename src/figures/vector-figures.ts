@@ -127,10 +127,12 @@ const CONCORD_SHARE = 0.2;
  *  2.62, the pies' frames 3.07 (06 p82) and 4.98 (06 p87); then the section frames, 8.26 (06 p100) and 12.85 (06 p102). */
 const FRAME_MAX_RATIO = 6;
 /** Past this ratio (the 72 chart frames' 2.62, rounded up), a frame bounds the figure only when it holds no paragraph:
- *  `FRAME_PARAGRAPH_LINES` lines or more of runs that are not labels, long lines or narrow ones. A chart's title and its
- *  source line stay in (reviews of 14/12/2026). Starting values to calibrate. */
+ *  `FRAME_PARAGRAPH_LINES` lines or more of runs that are not labels, or `FRAME_LONG_LINES` lines of prose (twelve words
+ *  or more). A chart's title and its source line stay in; a one-line sentence reads as a title, a written limit
+ *  (reviews of 14/12/2026). Starting values to calibrate. */
 const FRAME_PROSE_RATIO = 3;
 const FRAME_PARAGRAPH_LINES = 3;
+const FRAME_LONG_LINES = 2;
 /** A figure's box, and the closed frames that bound it (`./figure-frames.ts`). */
 interface Found {
   box: Box;
@@ -373,9 +375,12 @@ export function findVectorFigures<R extends FigureRun>(
   const frames = closedFrames(drawable);
   const placed = placeRuns(inked);
   const notLabels = inked.filter((run) => !run.isLabel);
-  const holdsParagraph = (frame: Box): boolean =>
-    new Set(notLabels.filter((run) => centreIn(runBox(run), frame)).map((run) => Math.round(run.y))).size >=
-    FRAME_PARAGRAPH_LINES;
+  const linesOf = (runs: readonly FigureRun[]): number => new Set(runs.map((run) => Math.round(run.y))).size;
+  const holdsParagraph = (frame: Box): boolean => {
+    const inside = notLabels.filter((run) => centreIn(runBox(run), frame));
+    const long = inside.filter((run) => run.prose === "long");
+    return linesOf(inside) >= FRAME_PARAGRAPH_LINES || linesOf(long) >= FRAME_LONG_LINES;
+  };
   let pairs = 0;
   for (const group of groupsOf(declared, runBox, ART_GAP_PT)) {
     const text = union(group.map(runBox));

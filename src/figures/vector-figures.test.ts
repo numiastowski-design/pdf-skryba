@@ -140,6 +140,28 @@ describe("findVectorFigures", () => {
     expect(figures[0]!.runs.filter((r) => r.text.startsWith("line "))).toEqual([]);
   });
 
+  it("🔴 nor does it when its paragraph is two long lines (fourth review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected [ { …(8) }, { …(8) } ] to deeply equal [] (two lines, under the three of a
+    // paragraph).
+    const { runs, marks } = chart();
+    const frame = [
+      rule(120, 250, 540, 250),
+      rule(540, 250, 540, 560),
+      rule(120, 560, 540, 560),
+      rule(120, 250, 120, 560),
+    ];
+    const words = [
+      "The loans grew in each of the last two years as the programme reached more",
+      "of the regions it serves and more of the people who live in them today",
+    ];
+    const paragraph = words.map((text, i) =>
+      run(text, 360, 400 - i * 12, { isLabel: false, prose: "long", width: 170 }),
+    );
+    const figures = findVectorFigures([...runs, ...paragraph], [...marks, ...frame], PAGE);
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.runs.filter((r) => words.includes(r.text))).toEqual([]);
+  });
+
   it("🔴 but a frame holding one title line of twelve words still bounds its chart (third review 14/12/2026)", () => {
     // FAILS WITH: AssertionError: expected [ 'Loans by year', '72,547', …(3) ] to include 'To what extent do you agree
     // that the …' (any run not a label refused the frame).

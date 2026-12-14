@@ -37,6 +37,7 @@ import {
   paintedPathMarks,
   addMarks,
   marksLeft,
+  shapePointsLeft,
   readAlpha,
   type MarkCollector,
   segmentInClip,
@@ -337,7 +338,10 @@ function recordPath(walker: PageWalker, args: unknown): void {
   const state = walker.stack.current;
   // The painting shows under the OLD clip; a `W` before it narrows the clip only after it (§8.5.4).
   if (walker.visible !== undefined && paint !== undefined && PAINT_OPS.has(paint) && !walker.layers.isHidden)
-    addMarks(walker, paintedPathMarks(path, state, walker.paperArea, marksLeft(walker.visible)));
+    addMarks(
+      walker,
+      paintedPathMarks(path, state, walker.paperArea, marksLeft(walker.visible), shapePointsLeft(walker)),
+    );
   const { clip } = state;
   if (path.clip === true) state.clip = narrowClip(path, state);
   if (paint === undefined || !PAINT_OPS.has(paint)) return;

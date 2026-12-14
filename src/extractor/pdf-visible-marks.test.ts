@@ -304,6 +304,39 @@ describe("walkPage: a bound on the fill points one page keeps (review 10/12/2026
   });
 });
 
+describe("walkPage: a curved fill past the page's shape points is not transformed (fourth review 14/12/2026)", () => {
+  it("🔴 once the budget is spent, a disc's chords are never read: a form drawn many times costs its box only", async () => {
+    // FAILS WITH: AssertionError: expected 1700 to be +0 (each disc transformed, then its shapes dropped by `addMarks`).
+    const { MAX_PAGE_SHAPE_POINTS } = await import("./pdf-visible-marks");
+    const full = Array.from({ length: MAX_PAGE_SHAPE_POINTS / 5 }, (_, i) => path("fill", i % 500, 1, 1, 1));
+    let reads = 0;
+    const counted = (x: number, y: number) => ({
+      get x() {
+        reads += 1;
+        return x;
+      },
+      y,
+    });
+    const disc: Op = {
+      operator: "constructPath",
+      operands: {
+        paintOperator: 0,
+        paint: "fill",
+        subpaths: [[{ x: 115, y: 700 }]],
+        outlines: [
+          Array.from({ length: 17 }, (_, i) => counted(100 + 15 * Math.cos(i / 2.7), 700 + 15 * Math.sin(i / 2.7))),
+        ],
+        minMax: [85, 684, 115, 716],
+      },
+    };
+    const ops = [fillColour("#ff0000"), ...full, ...Array.from({ length: 100 }, () => disc)];
+    const visible = walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];
+    expect(visible.at(-1)?.shapes).toBeUndefined();
+    expect(visible.at(-1)?.hasCurves).toBe(true);
+    expect(reads).toBe(0);
+  });
+});
+
 describe("the mark budgets the collector keeps (11/12/2026: its caps stay its own)", () => {
   const mark: VisibleMark = { kind: "stroke", xMin: 0, xMax: 1, yMin: 0, yMax: 1 };
 

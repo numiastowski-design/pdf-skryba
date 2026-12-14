@@ -109,6 +109,9 @@ export function keepsPageMarks(budget: DocumentMarkBudget, visible: readonly Vis
   return true;
 }
 
+/** The shape points the page may still keep (`addMarks`). */
+export const shapePointsLeft = (collector: MarkCollector): number => MAX_PAGE_SHAPE_POINTS - collector.shapePoints;
+
 /** Adds marks under the caps: past `MAX_VISIBLE_MARKS` the page's marks are dropped and the page flagged, never kept
  *  truncated (a truncated list would show whites that are not there); past `MAX_PAGE_SHAPE_POINTS` a fill loses its
  *  shapes. */
@@ -300,6 +303,7 @@ export function paintedPathMarks(
   state: MarkState,
   paperArea: number,
   limit: number,
+  shapesLeft = Infinity,
 ): VisibleMark[] {
   const paint = path.paint ?? "";
   const seenFill = FILLS.test(paint) && isSeenFill(state.isFillUnknown ? undefined : state.fillColor, state.fillAlpha);
@@ -311,7 +315,15 @@ export function paintedPathMarks(
     const area = (visible.xMax - visible.xMin) * (visible.yMax - visible.yMin);
     if (paperArea > 0 && area > paperArea) return [];
     const rule = EVEN_ODD_FILLS.test(paint) ? { isEvenOdd: true as const } : {};
-    return [{ ...visible, kind: "fill", color: state.fillColor, ...rule, ...fillDrawing(path, state.matrix, box!) }];
+    return [
+      {
+        ...visible,
+        kind: "fill",
+        color: state.fillColor,
+        ...rule,
+        ...fillDrawing(path, state.matrix, box!, shapesLeft),
+      },
+    ];
   }
   const strokes = seenStroke ? strokeMarks(path, state, limit) : [];
   return isCurveLost(path, state.matrix) ? strokes.map((mark) => ({ ...mark, isCurved: true as const })) : strokes;
@@ -338,6 +350,7 @@ function fillDrawing(
   path: PdfPathOperand,
   matrix: Matrix2D,
   box: MarkBox,
+  shapesLeft: number,
 ): { shapes?: { x: number; y: number }[][]; isCurved?: true; hasCurves?: true } {
   // A fill whose curves the reader cut into chords (`outlines`, under the same cap) lost nothing.
   const { outlines } = path;
@@ -347,6 +360,9 @@ function fillDrawing(
   let points = 0;
   for (const subpath of subpaths) points += subpath.length;
   if (points > MAX_SHAPE_POINTS) return {};
+  // Past the page's budget `addMarks` drops the shapes: they are not transformed first (a form drawn many times shares
+  // its chords, `pdf-paths-ours.ts#copyPainted`; fourth review of 14/12/2026).
+  if (points > shapesLeft) return outlines === undefined ? {} : { hasCurves: true };
   return {
     shapes: subpaths.map((subpath) => subpath.map((point) => applyMatrix(matrix, point.x, point.y))),
     ...(outlines === undefined ? {} : { hasCurves: true as const }),
