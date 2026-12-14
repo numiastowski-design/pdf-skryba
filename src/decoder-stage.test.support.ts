@@ -879,8 +879,9 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   },
   {
     file: "extractor/pdf-paths-ours.ts",
-    reason: "path segment codes and their operand counts, the object reader's encoding",
-    items: ["MOVE", "LINE", "CURVE", "CLOSE", "OPERANDS_BY_CODE", "2", "4", "6"],
+    reason:
+      "path segment codes and their operand counts, the object reader's encoding; the curve operators' (§8.5.2.2)",
+    items: ["MOVE", "LINE", "CURVE", "CLOSE", "OPERANDS_BY_CODE", "CURVE_OPERANDS", "2", "4", "6"],
   },
   {
     file: "extractor/pdf-reference-ours.ts",

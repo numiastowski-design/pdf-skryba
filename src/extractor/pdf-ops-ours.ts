@@ -213,10 +213,10 @@ function emitsWhateverTheState({ operator, operands }: ContentOperator): boolean
   return ALWAYS_EMITTED.has(operator) || Object.hasOwn(DIRECTLY_MAPPED_OPERATORS, operator);
 }
 
-/** What a step retains in the cache: an operator's price, or the nodes of a painted path (a point is three). */
+/** What a step retains in the cache: an operator's price, or the nodes of a painted path, its chords included. */
 function priceOfStep(step: OpsStep): number {
   if ("operator" in step) return priceOfOperator(step.operator);
-  const points = step.path.subpaths.reduce((total, subpath) => total + subpath.length, 0);
+  const points = [...step.path.subpaths, ...(step.path.outlines ?? [])].reduce((sum, part) => sum + part.length, 0);
   return (points * 3 + 8) * HEAP_BYTES_PER_NODE;
 }
 

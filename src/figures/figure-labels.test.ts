@@ -37,6 +37,25 @@ describe("figureLabels", () => {
     expect(labelsOf([...line, ...tail, last])).toEqual([]);
   });
 
+  it("🔴 a prose line whose runs sit a hundredth of a point apart in height is still one line (review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected [ 'Effectuer un contrôle', …(3) ] to deeply equal [] (sorted by exact height,
+    // the runs interleaved and the stretch broke).
+    const words = [
+      "Effectuer un contrôle",
+      "du rendement annuel du",
+      "PMOGO, et s’assurer que",
+      "le président signale",
+    ];
+    const heights = [653.6, 653.61, 653.6, 653.61];
+    let x = 72;
+    const line = words.map((text, i) => {
+      const piece = run(text, x, heights[i]!, 10, text.length * 4.5);
+      x += piece.width + 2.5;
+      return piece;
+    });
+    expect(labelsOf(line)).toEqual([]);
+  });
+
   it("labels of one axis, a word's width apart, are no prose line", () => {
     const axis = ["2019-20", "2020-21", "2021-22", "2022-23", "2023-24"].map((text, i) => run(text, 100 + 40 * i, 268));
     const legend = ["Eligible", "applications", "Awards", "Eligible", "applications", "Awards"].map((text, i) =>

@@ -148,6 +148,19 @@ describe("rounded rectangles (14/12/2026: dgf p2's bars, 19-pmogo p10's boxes)",
     expect(curveFamilyOf(measured)).toBeUndefined();
   });
 
+  it("🔴 boxes of one width on one foot, each holding words, are rounded boxes, read piece by piece (review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected 'rounded bars' to be 'rounded boxes' (bars came first).
+    const row = [rounded(100, 300, 80, 40, 4), rounded(200, 300, 80, 40, 4), rounded(300, 300, 80, 40, 4)];
+    const words = [
+      { x: 140, y: 320 },
+      { x: 240, y: 320 },
+      { x: 340, y: 320 },
+    ];
+    const family = curveFamilyOf(curveFactsOf(row, [], words));
+    expect(family?.name).toBe("rounded boxes");
+    expect(family?.readsByPiece).toBe(true);
+  });
+
   it("rounded boxes without their words are no diagram", () => {
     const boxes = [rounded(254, 327, 80, 26, 4.4), rounded(174, 314, 80, 53, 4.4)];
     // Failure value: « rounded boxes » (two empty rounded frames).

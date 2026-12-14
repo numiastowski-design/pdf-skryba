@@ -131,7 +131,7 @@ export function addMarks(collector: MarkCollector, marks: readonly VisibleMark[]
   }
 }
 
-const FILLS = /fill|Fill/u;
+export const FILLS = /fill|Fill/u;
 const EVEN_ODD_FILLS = /eoFill|EOFill/u;
 const STROKES = /stroke|Stroke/u;
 const WHITE = "#ffffff";

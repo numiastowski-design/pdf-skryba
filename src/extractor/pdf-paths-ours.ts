@@ -11,7 +11,7 @@
 
 import type { PdfValue } from "./pdf-objects/objects";
 import { decodePathSubpaths, flattenPathSubpaths, type PdfPathOperand } from "./pdf-ops";
-import { MAX_SHAPE_POINTS } from "./pdf-visible-marks";
+import { FILLS, MAX_SHAPE_POINTS } from "./pdf-visible-marks";
 
 /** The packed segment codes: move to (`m`), line to (`l`), cubic Bézier curve (`c`, `v`, `y`), close subpath (`h`). */
 const MOVE = 0;
@@ -35,6 +35,9 @@ const PAINT_NAME: Readonly<Record<string, string>> = {
 
 /** The path-painting operators that close their subpath first: `s`, `b`, `b*`. */
 const CLOSING_PAINT_OPERATORS = new Set(["s", "b", "b*"]);
+
+/** The operands each curve operator needs (§8.5.2.2). */
+const CURVE_OPERANDS: Readonly<Record<string, number>> = { c: 6, v: 4, y: 4 };
 
 /** The path-construction and painting operators: the only ones a path builder takes. */
 export const PATH_OPERATORS = new Set(["m", "l", "c", "v", "y", "h", "re", ...Object.keys(PAINT_NAME), "W", "W*"]);
@@ -91,6 +94,8 @@ export class PathBuilder {
       ? numbers.map((value) => Math.fround(value))
       : [];
     if (coordinates.length !== numbers.length) return this.#paint(operator);
+    // A curve short of its operands is dropped: packed, it would read the next segment's numbers as its own.
+    if (Object.hasOwn(CURVE_OPERANDS, operator) && coordinates.length < CURVE_OPERANDS[operator]!) return undefined;
     switch (operator) {
       case "m":
         this.#packed.push(MOVE, coordinates[0]!, coordinates[1]!);
@@ -172,8 +177,9 @@ export class PathBuilder {
     // `s`, `b` and `b*` close the subpath first (§8.5.3.1, Table 60), so the close is packed too.
     if (CLOSING_PAINT_OPERATORS.has(op)) this.#packed.push(CLOSE);
     const minMax = computeMinMax(this.#packed);
-    // A fill past the shapes' cap keeps no shapes anyway (`pdf-visible-marks.ts`): its curves are not cut either.
-    const outlines = flattenPathSubpaths(this.#packed, MAX_SHAPE_POINTS);
+    // Only a fill's chords are read (`pdf-visible-marks.ts#fillDrawing`): a stroke, a clip or `n` carries none. A fill
+    // past the shapes' cap keeps no shapes anyway: its curves are not cut either.
+    const outlines = FILLS.test(paint) ? flattenPathSubpaths(this.#packed, MAX_SHAPE_POINTS) : undefined;
     const painted: PdfPathOperand = {
       paintOperator: 0,
       paint,

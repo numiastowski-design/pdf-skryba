@@ -100,13 +100,21 @@ describe("figureSvg", () => {
 
   it("🔴 a label keeps its own colour: white on a slice stays white (06 p82, 14/12/2026)", () => {
     const white = figure();
-    white.runs[0] = { ...white.runs[0]!, color: "#ffffff" };
+    white.runs[0] = { ...white.runs[0]!, x: 150, y: 250, color: "#ffffff" };
     const svg = figureSvg(white);
     // FAILS WITH: « expected '<svg xmlns="http://www.w3.org/2000/sv…' to contain 'lengthAdjust="spacingAndGlyphs" fill=…' »:
     // the label drawn black on its slice.
     expect(svg).toContain('lengthAdjust="spacingAndGlyphs" fill="#ffffff">2020</text>');
     // A label without a colour is black, the SVG's own: no attribute.
     expect(svg).toContain('lengthAdjust="spacingAndGlyphs">2019</text>');
+  });
+
+  it("🔴 a coloured label off every drawn fill is black: its white would vanish on the picture's empty ground (review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected '<svg xmlns="http://www.w3.org/2000/sv…' to contain
+    // 'lengthAdjust="spacingAndGlyphs">2020<…' (drawn white on nothing).
+    const white = figure();
+    white.runs[0] = { ...white.runs[0]!, color: "#ffffff" };
+    expect(figureSvg(white)).toContain('lengthAdjust="spacingAndGlyphs">2020</text>');
   });
 
   it("drops the characters an SVG cannot hold (controls)", () => {

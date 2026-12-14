@@ -49,6 +49,8 @@ const wordsOf = (run: LabelRun): number => run.text.trim().split(/\s+/u).length;
  *  chart's labels on one axis stand a word or more apart. Starting value to calibrate: 19-pmogo p10's sentence came in
  *  eight runs 0.01 to 0.23 em apart; 06 p63's axis labels stand 1.0 em apart. */
 const STRETCH_GAP_EM = 0.5;
+/** Two runs closer in height than this share of their size stand on one line. */
+const LINE_EM = 0.2;
 /** Two runs whose glyphs touch (under this share of their size) are one word cut in two (« c » + « ontrôle »). */
 const WORD_GAP_EM = 0.1;
 
@@ -57,7 +59,16 @@ const WORD_GAP_EM = 0.1;
  *  to 4 words): a run is prose when its stretch is. */
 function stretchWords<R extends LabelRun>(runs: readonly R[]): Map<R, number> {
   const words = new Map<R, number>();
-  const sorted = [...runs].sort((a, b) => b.y - a.y || a.x - b.x);
+  // The lines first, within `LINE_EM` of their first run's height, then each line from left to right: sorted on the
+  // exact height, runs a hundredth of a point apart would interleave and break their stretch (review of 14/12/2026).
+  const lines: R[][] = [];
+  for (const run of [...runs].sort((a, b) => b.y - a.y)) {
+    const line = lines[lines.length - 1];
+    if (line !== undefined && Math.abs(line[0]!.y - run.y) < LINE_EM * run.fontSize) line.push(run);
+    else lines.push([run]);
+  }
+  for (const line of lines) line.sort((a, b) => a.x - b.x);
+  const sorted = lines.flat();
   let stretch: R[] = [];
   const close = (): void => {
     let text = "";
@@ -74,7 +85,7 @@ function stretchWords<R extends LabelRun>(runs: readonly R[]): Map<R, number> {
     const before = stretch[stretch.length - 1];
     const follows =
       before !== undefined &&
-      Math.abs(before.y - run.y) < 0.2 * run.fontSize &&
+      Math.abs(before.y - run.y) < LINE_EM * run.fontSize &&
       Math.abs(before.fontSize - run.fontSize) < 0.5 &&
       run.x - (before.x + before.width) < STRETCH_GAP_EM * run.fontSize &&
       run.x >= before.x;

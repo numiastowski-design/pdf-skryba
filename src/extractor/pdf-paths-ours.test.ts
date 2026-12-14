@@ -147,3 +147,27 @@ describe("a painted path keeps its curves as chords (14/12/2026, pie charts and 
     expect(pathsOf("0 0 10 10 re f")[0]?.outlines).toBeUndefined();
   });
 });
+
+describe("chords are cut for fills only, from well-formed curves only (review 14/12/2026)", () => {
+  it("🔴 a stroked or unpainted curve carries no outlines: only a fill's chords are ever read", () => {
+    // FAILS WITH: AssertionError: expected [ [ { x: +0, y: +0 }, …(8) ] ] to be undefined
+    expect(pathsOf("0 0 m 10 10 20 10 30 0 c S")[0]?.outlines).toBeUndefined();
+    expect(pathsOf("0 0 m 10 10 20 10 30 0 c W n")[0]?.outlines).toBeUndefined();
+    expect(pathsOf("0 0 m 10 10 20 10 30 0 c f")[0]?.outlines).toBeDefined();
+  });
+
+  it("🔴 a curve short of its operands is dropped, never read with the next segment's numbers", () => {
+    // FAILS WITH: AssertionError: expected [ [ { x: +0, y: +0 } ] ] to deeply equal [ [ { x: +0, y: +0 }, …(2) ] ]
+    const [short] = pathsOf("0 0 m 1 1 2 2 c 10 10 l 20 20 l f");
+    expect(short?.outlines).toBeUndefined();
+    expect(short?.subpaths).toEqual([
+      [
+        { x: 0, y: 0 },
+        { x: 10, y: 10 },
+        { x: 20, y: 20 },
+      ],
+    ]);
+    for (const stream of ["0 0 m 5 5 v 10 0 l f", "0 0 m 5 5 y 10 0 l f"])
+      for (const point of pathsOf(stream)[0]?.outlines?.flat() ?? []) expect(Number.isFinite(point.x)).toBe(true);
+  });
+});

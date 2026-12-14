@@ -51,6 +51,18 @@ const chart = (): { runs: FigureRun[]; marks: FigureMark[] } => ({
   marks: [bar(160, 305, 20, 120), bar(220, 305, 20, 90), rule(140, 305, 300, 305)],
 });
 
+/** The fastest of three runs, in milliseconds. A wall-clock bound is read on the BEST run (11/12/2026): alone these
+ *  two cases take 17 to 34 ms and 58 to 66 ms, and they failed only under the load of the full suite or on a cold
+ *  first call; a transient pause no longer counts, and the failure values (more than a second) stay far above. */
+const fastestOf = (work: () => void): number =>
+  Math.min(
+    ...Array.from({ length: 3 }, () => {
+      const started = performance.now();
+      work();
+      return performance.now() - started;
+    }),
+  );
+
 describe("findVectorFigures", () => {
   it("a chart framed by four rules stops at its frame: short texts chained above it stay out (05 p6, 09/12/2026)", () => {
     const { runs, marks } = chart();
@@ -83,6 +95,24 @@ describe("findVectorFigures", () => {
     // Failure value: [] (the title refused the figure, and the chart's labels came out as page text).
     expect(figures).toHaveLength(1);
     expect(figures[0]!.runs.map((r) => r.text)).toContain(title.text);
+  });
+
+  it("🔴 a frame far larger than its chart that also holds a paragraph does not bound the figure (review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected [ 'Loans by year', '72,547', …(4) ] to not include 'The loans grew in each of
+    // the last tw…' (the frame bounded the figure, and the paragraph became its words).
+    const { runs, marks } = chart();
+    // A bordered box of about five times the chart's area: the chart on its left, a paragraph on its right.
+    const frame = [
+      rule(120, 250, 540, 250),
+      rule(540, 250, 540, 560),
+      rule(120, 560, 540, 560),
+      rule(120, 250, 120, 560),
+    ];
+    const words = "The loans grew in each of the last two years as the programme reached more of the regions it serves";
+    const paragraph = run(words, 360, 400, { isLabel: false, prose: "long", width: 170 });
+    const figures = findVectorFigures([...runs, paragraph], [...marks, ...frame], PAGE);
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.runs.map((r) => r.text)).not.toContain(words);
   });
 
   it("a framed table with shaded rows is no chart: its texts inside the frame still refuse the figure (05a p1)", () => {
@@ -200,18 +230,6 @@ describe("findVectorFigures: bounded against a hostile page (review 10/12/2026)"
     expect(findVectorFigures(runs, [heavy(marks[0]!), heavy(marks[1]!), marks[2]!], PAGE)).toEqual([]);
   });
 
-  /** The fastest of three runs, in milliseconds. A wall-clock bound is read on the BEST run (11/12/2026): alone these
-   *  two cases take 17 to 34 ms and 58 to 66 ms, and they failed only under the load of the full suite or on a cold
-   *  first call; a transient pause no longer counts, and the failure values (more than a second) stay far above. */
-  const fastestOf = (work: () => void): number =>
-    Math.min(
-      ...Array.from({ length: 3 }, () => {
-        const started = performance.now();
-        work();
-        return performance.now() - started;
-      }),
-    );
-
   it("grows a chart's labels through 6 000 chained runs in a few milliseconds", () => {
     const { runs, marks } = chart();
     // A column of short runs 10 pt apart from the chart's foot down, listed farthest first: one label added per round.
@@ -262,6 +280,27 @@ describe("findVectorFigures: curved fills are drawn only when a family holds the
     // FAILS WITH (a fill's curves kept, no family): « expected [ { box: { xMin: 140, …(3) }, …(2) } ] to deeply equal
     // [] », the logo drawn into the chart.
     expect(findVectorFigures(runs, [...marks, disc(200, 360, 20)], PAGE)).toEqual([]);
+  });
+
+  it("🔴 a frame full of curved fills far from the chart's ink: the page abstains, in milliseconds (review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected 1060.6705999999995 to be less than 300 (every disc grouped with every other,
+    // and measured against every stroke, twice).
+    const { runs, marks } = chart();
+    const frame = [
+      rule(130, 280, 430, 280),
+      rule(430, 280, 430, 520),
+      rule(130, 520, 430, 520),
+      rule(130, 280, 130, 520),
+    ];
+    // 4 400 small discs (a page's 40 000 shape points) and 8 000 short strokes in the frame's right part, out of the
+    // candidate's reach.
+    const discs = Array.from({ length: 4400 }, (_, i) =>
+      disc(330 + (i % 40) * 2.4, 290 + Math.floor(i / 40) * 2.1, 0.6),
+    );
+    const strokes = Array.from({ length: 8000 }, (_, i) => rule(330, 290 + i * 0.028, 331, 290 + i * 0.028));
+    const all = [...marks, ...frame, ...discs, ...strokes];
+    expect(findVectorFigures(runs, all, PAGE)).toEqual([]);
+    expect(fastestOf(() => findVectorFigures(runs, all, PAGE))).toBeLessThan(300);
   });
 });
 

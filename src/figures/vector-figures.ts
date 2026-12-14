@@ -35,7 +35,16 @@
  */
 
 import { itemsBetween } from "../util";
-import { curveFactsOf, curveFamilyOf, inkFactsOf, inkFamilyOf, scalesOf, type Scales, type Segment } from "./families";
+import {
+  curveFactsOf,
+  curveFamilyOf,
+  inkFactsOf,
+  inkFamilyOf,
+  scalesOf,
+  type CurveFamily,
+  type Scales,
+  type Segment,
+} from "./families";
 import { chartInkOver, closedFrames, type CellGrid } from "./figure-frames";
 
 /** A text run as the figures read it. */
@@ -117,6 +126,9 @@ const CONCORD_SHARE = 0.2;
  *  section. Starting value to calibrate, measured on the 76 frames a confirmed ink touches (14/12/2026): 72 from 0.02 to
  *  2.62, the pies' frames 3.07 (06 p82) and 4.98 (06 p87); then the section frames, 8.26 (06 p100) and 12.85 (06 p102). */
 const FRAME_MAX_RATIO = 6;
+/** Past this ratio (the 72 chart frames' 2.62, rounded up), a frame bounds the figure only when it holds no prose: a
+ *  bordered box holding a small chart beside a paragraph is no chart's frame (review of 14/12/2026). */
+const FRAME_PROSE_RATIO = 3;
 /** A figure's box, and the closed frames that bound it (`./figure-frames.ts`). */
 interface Found {
   box: Box;
@@ -287,6 +299,7 @@ function refusal(
   marks: readonly FigureMark[],
   page: Box,
   hasChartInk: (box: Box, textSize: number) => boolean,
+  curved: CurvedGroup[] | undefined,
 ): string | undefined {
   if (area(box) > BACKGROUND_SHARE * area(page)) return "page";
   for (const run of runs) {
@@ -302,33 +315,46 @@ function refusal(
     if (mark.kind === "image") return "picture";
     if (mark.isCurved === true || (mark.kind === "fill" && mark.shapes === undefined)) return "curve";
   }
-  return curvedInkRefusal(box, marks, runs);
+  // Curved fills are drawn only when a family holds each group of them that touch (`./families/`): a logo or a
+  // watermark drawn in curves is no chart's ink (38-SOP p1, the « WITHDRAWN » watermark swallowed the page once,
+  // 14/12/2026). Past the bound, no family is sought: the figure is refused.
+  return curved === undefined || curved.some(({ family }) => family === undefined) ? "curve" : undefined;
 }
 
-/** Each group of touching curved fills over `box`, with the family that holds it (`undefined`: none does). */
-function curvedGroups(box: Box, marks: readonly FigureMark[], runs: readonly FigureRun[]) {
+/** One group of touching curved fills, with the family that holds it (`undefined`: none does). */
+interface CurvedGroup {
+  group: FigureMark[];
+  family: CurveFamily | undefined;
+}
+
+/** The curved fills over `box`, the strokes near them and the runs over them: what `curvedGroups` compares. */
+function curvedInputs(box: Box, marks: readonly FigureMark[], runs: readonly FigureRun[]) {
   const curved = marks.filter((mark) => mark.hasCurves === true && overlap(mark, box) > 0);
-  if (curved.length === 0) return [];
-  const reach = union(curved);
+  const reach = curved.length === 0 ? box : union(curved);
   const strokes: Segment[] = marks.flatMap((mark) =>
     mark.line !== undefined && near(mark, reach, TOUCH_PT) ? [mark.line] : [],
   );
-  const centres = runs.map(runCentre);
+  // A run off the fills' reach lies in none of their pieces (`./families/rectangle-facts.ts#piecesHoldingText`).
+  const centres = runs
+    .map(runCentre)
+    .filter(({ x, y }) => x >= reach.xMin && x <= reach.xMax && y >= reach.yMin && y <= reach.yMax);
+  return { curved, strokes, centres };
+}
+
+/** Each group of touching curved fills over `box` with its family, computed once per figure; `undefined` past
+ *  `MAX_REGION_MARKS` fills or strokes (review of 14/12/2026: 4 400 discs and 8 000 strokes in a frame took a second). */
+function curvedGroups({ curved, strokes, centres }: ReturnType<typeof curvedInputs>): CurvedGroup[] | undefined {
+  if (curved.length > MAX_REGION_MARKS || strokes.length > MAX_REGION_MARKS) return undefined;
   return groupsOf(curved, (mark) => mark, TOUCH_PT).map((group) => ({
     group,
     family: curveFamilyOf(curveFactsOf(group, strokes, centres)),
   }));
 }
 
-/** Curved fills are drawn only when a family holds each group of them that touch (`./families/`): a logo or a watermark
- *  drawn in curves is no chart's ink (38-SOP p1, the « WITHDRAWN » watermark swallowed the page once, 14/12/2026). */
-const curvedInkRefusal = (box: Box, marks: readonly FigureMark[], runs: readonly FigureRun[]): "curve" | undefined =>
-  curvedGroups(box, marks, runs).some(({ family }) => family === undefined) ? "curve" : undefined;
-
-/** The curved fills of `box` whose family reads its words piece by piece (`CurveFamily.readsByPiece`): each one a
- *  reading frame, as a chart's closed frame is (`./figure-svg.ts#figureWords`). */
-const pieceFrames = (box: Box, marks: readonly FigureMark[], runs: readonly FigureRun[]): Box[] =>
-  curvedGroups(box, marks, runs).flatMap(({ group, family }) => (family?.readsByPiece === true ? group : []));
+/** The curved fills whose family reads its words piece by piece (`CurveFamily.readsByPiece`): each one a reading frame,
+ *  as a chart's closed frame is (`./figure-svg.ts#figureWords`). */
+const pieceFrames = (curved: readonly CurvedGroup[]): Box[] =>
+  curved.flatMap(({ group, family }) => (family?.readsByPiece === true ? group : []));
 
 /** The vector figures of one page, in no order. Every run whose centre lies in a figure is drawn by it. `grids`: the
  *  lines of the page's detected tables, whose shaded cells are never a chart's ink (`./figure-frames.ts`). */
@@ -349,6 +375,7 @@ export function findVectorFigures<R extends FigureRun>(
   const found: Found[] = [];
   const frames = closedFrames(drawable);
   const placed = placeRuns(inked);
+  const longProse = inked.filter((run) => run.prose === "long");
   let pairs = 0;
   for (const group of groupsOf(declared, runBox, ART_GAP_PT)) {
     const text = union(group.map(runBox));
@@ -365,7 +392,10 @@ export function findVectorFigures<R extends FigureRun>(
     // A CLOSED FRAME the ink touches bounds the figure (`./figure-frames.ts`): the labels chained beyond it stay text.
     const inkArea = area(union(confirmed));
     const touched = frames.filter(
-      (frame) => confirmed.some((box) => overlap(frame, box) > 0) && area(frame) <= FRAME_MAX_RATIO * inkArea,
+      (frame) =>
+        confirmed.some((box) => overlap(frame, box) > 0) &&
+        (area(frame) <= FRAME_PROSE_RATIO * inkArea ||
+          (area(frame) <= FRAME_MAX_RATIO * inkArea && !longProse.some((run) => centreIn(runBox(run), frame)))),
     );
     const box = union(touched.length > 0 ? [...touched, ...confirmed] : [candidate, ...confirmed]);
     found.push({ box, frames: touched });
@@ -377,14 +407,21 @@ export function findVectorFigures<R extends FigureRun>(
   }));
   const centres = inked.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize }));
   const hasChartInk = chartInkOver(marks, grids, centres);
-  return merged.flatMap((entry) => {
-    if (refusal(entry, inked, marks, pageBox, hasChartInk) !== undefined) return [];
+  const figures: VectorFigure<R>[] = [];
+  for (const entry of merged) {
+    // The curved groups' comparisons count against the page's pairs, as the regions' do.
+    const inputs = curvedInputs(entry.box, marks, inked);
+    pairs += inputs.curved.length * (inputs.curved.length + inputs.strokes.length + inputs.centres.length);
+    if (pairs > MAX_PAGE_PAIRS) return [];
+    const curved = curvedGroups(inputs);
+    if (refusal(entry, inked, marks, pageBox, hasChartInk, curved) !== undefined) continue;
     const drawn = drawable.filter((mark) => centreIn(mark, entry.box));
-    if (drawn.length > MAX_FIGURE_PATHS || pointsOf(drawn) > MAX_FIGURE_POINTS) return [];
+    if (drawn.length > MAX_FIGURE_PATHS || pointsOf(drawn) > MAX_FIGURE_POINTS) continue;
     const runsIn = inked.filter((run) => centreIn(runBox(run), entry.box));
-    const frames = [...new Set(entry.frames), ...pieceFrames(entry.box, marks, inked)];
-    return [{ box: entry.box, runs: runsIn, marks: drawn, frames }];
-  });
+    const frames = [...new Set(entry.frames), ...pieceFrames(curved ?? [])];
+    figures.push({ box: entry.box, runs: runsIn, marks: drawn, frames });
+  }
+  return figures;
 }
 
 /** The points a figure's picture draws: each fill's subpath points, each stroke's two ends. */

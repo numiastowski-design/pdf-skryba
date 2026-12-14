@@ -64,7 +64,9 @@ export interface InkFamily {
   readonly specimens: readonly CurveFamilySpecimen[];
 }
 
-export const CURVE_FAMILIES: readonly CurveFamily[] = [POINT_MARKERS, PIE_CHART, ROUNDED_BARS, ROUNDED_BOXES];
+/** The first family that applies holds the group: rounded boxes before rounded bars, since a row of boxes holding words
+ *  lines up as bars do, and only the boxes read piece by piece (review of 14/12/2026). */
+export const CURVE_FAMILIES: readonly CurveFamily[] = [POINT_MARKERS, PIE_CHART, ROUNDED_BOXES, ROUNDED_BARS];
 export const INK_FAMILIES: readonly InkFamily[] = [LINE_ON_SCALE];
 
 /** The family that holds a group's facts; `undefined` when none does, and the figure is refused as today. */

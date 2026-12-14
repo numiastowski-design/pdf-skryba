@@ -58,10 +58,20 @@ function markElements(mark: FigureMark, box: Box): string[] {
   return [];
 }
 
-function textElement(run: FigureRun, box: Box): string {
+/** Whether a drawn fill of the figure lies under the run's centre. A label keeps its colour only there: white glyphs
+ *  sheltered by a shape the figure does not draw (a band wider than the page's 0.9) would vanish on the picture's empty
+ *  ground (review of 14/12/2026). */
+const isOnDrawnFill = (run: FigureRun, fills: readonly FigureMark[]): boolean => {
+  const x = run.x + run.width / 2;
+  const y = run.y + 0.28 * run.fontSize;
+  return fills.some((fill) => x >= fill.xMin && x <= fill.xMax && y >= fill.yMin && y <= fill.yMax);
+};
+
+function textElement(run: FigureRun, box: Box, fills: readonly FigureMark[]): string {
   const text = escapeText(run.text.trim());
   const bold = run.isBold === true ? ' font-weight="bold"' : "";
-  const fill = run.color !== undefined && isHexColour(run.color) ? ` fill="${run.color}"` : "";
+  const isColoured = run.color !== undefined && isHexColour(run.color) && isOnDrawnFill(run, fills);
+  const fill = isColoured ? ` fill="${run.color}"` : "";
   return `<text x="${number(run.x - box.xMin)}" y="${number(box.yMax - run.y)}" font-size="${number(run.fontSize)}" textLength="${number(run.width)}" lengthAdjust="spacingAndGlyphs"${bold}${fill}>${text}</text>`;
 }
 
@@ -74,10 +84,11 @@ export function figureSvg(figure: VectorFigure): string {
     ...figure.marks.filter((mark) => mark.kind === "fill"),
     ...figure.marks.filter((mark) => mark.kind === "stroke"),
   ];
+  const drawnFills = figure.marks.filter((mark) => mark.kind === "fill" && mark.shapes !== undefined);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="${escapeAttribute("Arial, Helvetica, sans-serif")}">`,
     ...marks.flatMap((mark) => markElements(mark, box)),
-    ...figure.runs.filter((run) => run.text.trim() !== "").map((run) => textElement(run, box)),
+    ...figure.runs.filter((run) => run.text.trim() !== "").map((run) => textElement(run, box, drawnFills)),
     "</svg>",
   ].join("");
 }
