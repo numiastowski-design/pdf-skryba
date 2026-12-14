@@ -115,6 +115,8 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
   // first" bounds that risk.
   const extents = groups.map((host) => ({ baseline: host[0]!.y, ...measureHostExtent(host) }));
   // An ordinal suffix just past a host that ends with a digit (`./rules.ts#ORDINAL_SUFFIX`).
+  // Accepted limit (14/12/2026): a note call touching the end of a line that ends with a word (`40-School` p1, « school¹ »,
+  // 0.27 pt past it) stays a block of its own: nothing tells it from a tight grid's next value (`./reseat.test.ts`).
   const endsWithDigit = groups.map((host) => /\d\s*$/u.test(lastTextOf(host)));
   const followsNumber = (item: T, hostIndex: number, hostSize: number): boolean => {
     const { right } = extents[hostIndex]!;
