@@ -3,7 +3,11 @@
  *  (`hoistAgainstTree`). A READING-ORDER decision, so this module's: moved from the decoder stage on 11/12/2026,
  *  unchanged. The decoder receives `hoistAgainstTree` as data, in the page reading's rules the page assembly builds
  *  (`extractor/pdf-read.ts`), and applies it where it did before; `./pdf-reading-order.ts` places the notes.
- *  Called by: `extractor/pdf-source.ts#readPageSource` (through `PageReadingRules.hoistOrder`), `./pdf-reading-order.ts`. */
+ *  Called by: `extractor/pdf-source.ts#readPageSource` (through `PageReadingRules.hoistOrder`), `./pdf-reading-order.ts`.
+ *  Accepted limits (14/12/2026; the app's two pending scenarios were removed with them): where the page's columns read a
+ *  tagged page, their order wins over the declared one. A table row cut by an icon reads as three cells (text | picture |
+ *  text), so a declared 1, 3, 2 comes out 1, 2, 3 (since 4.2.0); two columns with a picture, taken for a table without rules
+ *  (since `40285ce`), may put the picture inside a paragraph. The real pages copied (014 p35, 141 p70) did not regress. */
 
 import type { PdfTextRun } from "../extractor/pdf-source";
 
