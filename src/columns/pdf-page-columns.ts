@@ -20,6 +20,7 @@ import type { DeclaredZone } from "../model";
 import type { VisibleMark } from "../extractor/pdf-visible-marks";
 import type { PdfSourcePage } from "../extractor/pdf-source";
 import { ASCENT_EM, DESCENT_EM, SAME_ROW_PT } from "./rules";
+import { withFamilyColumns } from "./families";
 
 /** One run as a column box. */
 const boxOf = (run: PdfSourcePage["runs"][number]): ColumnText => ({
@@ -119,13 +120,18 @@ export function pageColumnsOf(
   if (signals.visibleOverflowPages.has(pageIndex)) return { corridors: [], columns: [] };
   const bottom = page.bottom ?? 0;
   const marks = signals.visibleByPage.get(pageIndex) ?? [];
-  return findPageColumns({
-    page: { xMin: 0, xMax: page.width, yMin: bottom, yMax: bottom + page.height },
-    texts: textBoxes(page),
+  const box = { xMin: 0, xMax: page.width, yMin: bottom, yMax: bottom + page.height };
+  const texts = textBoxes(page);
+  const tables = tableBoxes(signals, pageIndex);
+  const found = findPageColumns({
+    page: box,
+    texts,
     marks: withoutRules ? marks.filter((mark) => !isRule(mark)) : marks,
-    tables: tableBoxes(signals, pageIndex),
+    tables,
     spaces: writtenSpaces(page),
   });
+  // The case families, over the general search (`./families/index.ts`): a framed box beside the text is its own column.
+  return { ...found, columns: withFamilyColumns(found.columns, tables, texts, box) };
 }
 
 /** The column zones of a page, for the band reading (`reading/pdf-bands.ts#readingZones`): a tree (`columns/pdf-zone-tree.ts`). */
