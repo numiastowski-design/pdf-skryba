@@ -11,6 +11,22 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.15.0] - 2026-12-14
+
+### Changed
+
+- A contents line's run of leader dots becomes one « … » before its page number, so a long line no longer wraps.
+- A framed box beside the text (a « Note » box) is read as a column of its own, no longer interleaved with the
+  text beside it (family « framed side box »).
+- A one-line bold text under an image whose face matches body lines elsewhere on the page is a heading, not the
+  image's caption (family « heading under an image »).
+- A Word footnote number spaced from its note by one space stays on its note's line (family « Word-spaced note
+  number »); table cells keep the general rule.
+- An image painted twice on the same box is published once.
+- A word hyphenated at the foot of a column read as a one-row table joins its end at the head of the next cell.
+- A lone larger heading line no longer extends a column line; a single line beside an image that crosses its
+  middle is read after the image.
+
 ## [4.14.0] - 2026-12-13
 
 ### Changed
