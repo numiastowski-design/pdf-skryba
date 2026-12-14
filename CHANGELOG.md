@@ -11,6 +11,18 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.16.0] - 2026-12-14
+
+### Changed
+
+- A vector chart drawn with curves is published as one SVG picture: pie charts (rings and exploded slices too),
+  point markers, a line on a scale, rounded bars, a diagram of rounded boxes. Each is a family with dated specimens;
+  a logo or a watermark drawn in curves is still no figure.
+- A filled shape with a hole keeps its hole (even-odd rule read).
+- A chart's label keeps its own fill colour in the picture (white labels on a slice).
+- Charts side by side in their own frames, and the boxes of a diagram, are read one after the other in the
+  picture's alternative text, no longer line by line across them.
+
 ## [4.15.0] - 2026-12-14
 
 ### Changed
