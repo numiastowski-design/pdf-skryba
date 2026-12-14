@@ -57,8 +57,28 @@ function isFlateDictSupported(doc: PdfObjectsDocument, dict: PdfDictionary): boo
   const bitsPerComponent = readNumber(doc.resolve(dict.get("BitsPerComponent")));
   if (bitsPerComponent !== 1 && bitsPerComponent !== 2 && bitsPerComponent !== 4 && bitsPerComponent !== 8)
     return false;
-  const decodeParms = doc.resolveDictionary(doc.resolve(dict.get("DecodeParms")));
-  return decodeParms === undefined || !decodeParms.has("Predictor");
+  return true;
+}
+
+/** §7.4.4.4: a PNG predictor (10 to 15) is undone by the stream reader (`pdf-objects/streams.ts`), which refuses every
+ *  other one. Read only when its row shape is the picture's, as the embedded reader reads it (`pdf-embedded-images.ts`):
+ *  rows of another width or depth would unfilter into other pixels of the same length. Until 14/12/2026 any predictor
+ *  was refused here, and a picture the page clips (encoded from our pixels since 07/12/2026) was lost: the six charts
+ *  of `49-GrandSoissons`. */
+function isPredictorShapeOfPicture(doc: PdfObjectsDocument, dict: PdfDictionary, layout: FlateLayout): boolean {
+  const parms = doc.resolveDictionary(doc.resolve(dict.get("DecodeParms")));
+  const entry = (key: string, fallback: number): number | undefined =>
+    parms?.has(key) === true ? readNumber(doc.resolve(parms.get(key))) : fallback;
+  const predictor = entry("Predictor", 1);
+  if (predictor === 1) return true;
+  return (
+    predictor !== undefined &&
+    predictor >= 10 &&
+    predictor <= 15 &&
+    entry("Colors", 1) === layout.components &&
+    entry("Columns", 1) === layout.width &&
+    entry("BitsPerComponent", 8) === layout.bitsPerComponent
+  );
 }
 
 /** The size, depth and colour layout of the picture, or `undefined` when it is not one we read. */
@@ -197,7 +217,7 @@ export function decodeFlateImageObject(
   const stream = doc.resolve(declared);
   if (stream?.kind !== "stream" || !isFlateDictSupported(doc, stream.dictionary)) return undefined;
   const layout = readFlateLayout(doc, stream.dictionary);
-  if (layout === undefined) return undefined;
+  if (layout === undefined || !isPredictorShapeOfPicture(doc, stream.dictionary, layout)) return undefined;
   // The mask is read BEFORE the samples: a picture refused for its mask then costs no inflating at all.
   const mask = readSoftMask(doc, stream.dictionary, layout);
   if (mask === undefined) return undefined;

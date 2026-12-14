@@ -5,44 +5,20 @@
  * Both readings come from the same glyph text (`glyph-positions.ts#readPlacedText`): the published runs and the second
  * reading (`textSource.reference`) must hold the same letters, so the check reports no false loss.
  */
-import { PDFDict, PDFDocument, PDFName, StandardFonts } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
+import { builtPdf } from "./built-pdf.test.support";
 
 import { extractPdf } from "./pdf";
 
-/** Code 01 paints U+0007 alone; code 02 paints « A » + U+0007. */
-const CMAP =
-  "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange " +
-  "2 beginbfchar <01> <0007> <02> <00410007> endbfchar endcmap end end";
-
-async function pdfWithControls(): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  const helvetica = await doc.embedFont(StandardFonts.Helvetica);
-  const font = doc.context.register(
-    doc.context.obj({
-      Type: "Font",
-      Subtype: "Type1",
-      BaseFont: "Helvetica",
-      Encoding: "WinAnsiEncoding",
-      ToUnicode: doc.context.register(doc.context.flateStream(CMAP)),
-    }),
-  );
-  const page = doc.addPage([612, 792]);
-  page.drawText("Plain words", { x: 40, y: 740, size: 12, font: helvetica });
-  const resources = page.node.Resources() ?? doc.context.obj({});
-  page.node.set(PDFName.of("Resources"), resources);
-  const fonts = resources.lookupMaybe(PDFName.of("Font"), PDFDict) ?? doc.context.obj({});
-  resources.set(PDFName.of("Font"), fonts);
-  fonts.set(PDFName.of("FX"), font);
-  page.node.addContentStream(doc.context.register(doc.context.stream("BT /FX 24 Tf 40 600 Td <0102> Tj ET")));
-  return doc.save();
-}
+/** A page with « Plain words » in Helvetica, then `<0102> Tj` in a Type1 Helvetica whose `/ToUnicode` CMap maps code 01
+ *  to U+0007 alone and code 02 to « A » + U+0007; built with a PDF writer, then frozen (14/12/2026). */
+const pdfWithControls = (): Uint8Array => builtPdf("pdf-control-characters", "a control character in a ToUnicode");
 
 const CONTROL = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/u;
 
 describe("a control character declared by a font (decision of 24/11/2026)", () => {
   it("publishes « A », without U+0007, and the conservation source holds the same letters", async () => {
-    const result = await extractPdf(await pdfWithControls());
+    const result = await extractPdf(pdfWithControls());
     const published = JSON.stringify(result.pages);
     expect(published).toContain('{"text":"A"}');
     const runs = result.textSource.runs.flatMap((page) => page.map((run) => run.text)).join("");

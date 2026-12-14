@@ -7,6 +7,7 @@
 import { decodeJpeg, JpegNotHandledError } from "jpeg-skryba";
 import { describe, expect, it } from "vitest";
 
+import { builtPdf } from "./built-pdf.test.support";
 import { buildJpeg, flatQuantTable, seededCoefficients } from "./jpeg-reference/jpeg-builder.test.support";
 import { extractPdf } from "./pdf";
 
@@ -19,48 +20,12 @@ const GREY = {
 };
 /** A 16 x 16 grey JPEG whose frame marker says arithmetic coding (SOF9). */
 const ARITHMETIC_JPEG = buildJpeg({ ...GREY, frameMarker: 0xc9 });
-/** The same picture declared with 12-bit samples. */
-const TWELVE_BIT_JPEG = buildJpeg({ ...GREY, precision: 12 });
-/** A baseline JPEG cut inside its scan: a format we read, a stream we cannot. */
-const BASELINE = buildJpeg(GREY);
-const CUT_JPEG = BASELINE.subarray(0, BASELINE.length - 20);
-
-/** A one-page PDF painting `jpeg` as the DeviceGray image `Im1`, below a paragraph (a page without text is not read
- *  as a digital page). With `inverted`, a `/Decode [1 0]` keeps the JPEG from being copied byte for byte
- *  (`pdf-embedded-images.ts` abstains on a `/Decode`), so the picture goes to the decoder. */
-async function pdfPainting(jpeg: Uint8Array, inverted: boolean): Promise<Uint8Array> {
-  const lib = await import("@cantoo/pdf-lib");
-  const { PDFDocument, PDFName, StandardFonts, drawObject, popGraphicsState, pushGraphicsState } = lib;
-  const pdf = await PDFDocument.create();
-  const ref = pdf.context.register(
-    pdf.context.stream(jpeg, {
-      Type: "XObject",
-      Subtype: "Image",
-      Width: 16,
-      Height: 16,
-      ColorSpace: "DeviceGray",
-      BitsPerComponent: 8,
-      ...(inverted ? { Decode: [1, 0] } : {}),
-      Filter: "DCTDecode",
-    }),
-  );
-  const page = pdf.addPage([300, 300]);
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  page.drawText("A paragraph above the picture, long enough to be read as a paragraph.", {
-    x: 20,
-    y: 260,
-    size: 11,
-    font,
-  });
-  page.node.normalizedEntries().XObject.set(PDFName.of("Im1"), ref);
-  page.pushOperators(
-    pushGraphicsState(),
-    lib.concatTransformationMatrix(100, 0, 0, 100, 50, 50),
-    drawObject("Im1"),
-    popGraphicsState(),
-  );
-  return pdf.save();
-}
+/** One-page PDFs painting a 16 x 16 DeviceGray JPEG (`buildJpeg`, the GREY picture above) as the image `Im1`, below a
+ *  paragraph (a page without text is not read as a digital page), built with a PDF writer then frozen (14/12/2026). The
+ *  JPEG is the arithmetic-coded one, the same declared with 12-bit samples, or a baseline one cut 20 bytes before its end
+ *  (a format we read, a stream we cannot). « inverted »: a `/Decode [1 0]` keeps the JPEG from being copied byte for
+ *  byte (`pdf-embedded-images.ts` abstains on a `/Decode`), so the picture goes to the decoder. */
+const pdfPainting = (name: string): Uint8Array => builtPdf("pdf-jpeg-images.refused", name);
 
 describe("a JPEG our decoder refuses", () => {
   it("is refused by our own error", () => {
@@ -68,12 +33,12 @@ describe("a JPEG our decoder refuses", () => {
   });
 
   it.each([
-    ["an arithmetic-coded frame, decoded (it has a /Decode): cause `codec`", ARITHMETIC_JPEG, true, "codec"],
-    ["🔴 an arithmetic-coded frame: NOT published as it is, cause `codec`", ARITHMETIC_JPEG, false, "codec"],
-    ["🔴 a 12-bit frame: NOT published as it is, cause `codec`", TWELVE_BIT_JPEG, false, "codec"],
-    ["a stream cut inside its scan, decoded (it has a /Decode): cause `bytes`", CUT_JPEG, true, "bytes"],
-  ] as const)("%s", async (_, jpeg, inverted, why) => {
-    const result = await extractPdf(await pdfPainting(jpeg, inverted));
+    ["an arithmetic-coded frame, decoded (it has a /Decode): cause `codec`", "arithmetic, inverted", "codec"],
+    ["🔴 an arithmetic-coded frame: NOT published as it is, cause `codec`", "arithmetic", "codec"],
+    ["🔴 a 12-bit frame: NOT published as it is, cause `codec`", "12-bit", "codec"],
+    ["a stream cut inside its scan, decoded (it has a /Decode): cause `bytes`", "cut in its scan, inverted", "bytes"],
+  ] as const)("%s", async (_, name, why) => {
+    const result = await extractPdf(pdfPainting(name));
     expect(result.images ?? []).toEqual([]);
     expect(result.notices).toContainEqual(
       expect.objectContaining({

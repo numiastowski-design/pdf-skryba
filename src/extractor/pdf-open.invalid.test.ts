@@ -5,10 +5,10 @@
  * `vi.mock` of `./pdf-read` (the seam `openPdfSource` reads through) lets a test make the read throw an error of a given class; the
  * real read is kept by default. This file stays out of the shared-module `pdf` batch of `vitest.config.ts`.
  */
-import { PDFDocument } from "@cantoo/pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ReaderError } from "doc-ir";
+import { builtPdf } from "./built-pdf.test.support";
 import { createExtractionCost } from "./extraction-cost";
 import { openPdfSource } from "./pdf-open";
 import { DOCUMENT_PAGE_LIMIT } from "./pdf-page-caps.test.support";
@@ -71,8 +71,6 @@ describe("openPdfSource — a PDF our reader cannot open is a failure", () => {
   });
 
   it("a document over the page cap keeps DOCUMENT_TOO_MANY_PAGES", async () => {
-    const pdf = await PDFDocument.create();
-    for (let i = 0; i < 16; i++) pdf.addPage();
-    expect((await failureOf(await pdf.save())).code).toBe("DOCUMENT_TOO_MANY_PAGES");
+    expect((await failureOf(builtPdf("pdf-open.invalid", "16 blank pages"))).code).toBe("DOCUMENT_TOO_MANY_PAGES");
   });
 });

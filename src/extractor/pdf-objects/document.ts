@@ -225,8 +225,8 @@ function walkPageTree(lookups: ObjectLookups, trailer: PdfDictionary): readonly 
 }
 
 /** §7.6: what the trailer says about encryption, as the plain data `pdf-decrypt.ts` takes; `undefined` when the
- *  document is in the clear. */
-function readStandardSecurity(lookups: ObjectLookups, trailer: PdfDictionary): StandardSecurity | undefined {
+ *  document is in the clear. Exported for the decryption tests (`../pdf-decrypt.test.ts`). */
+export function readStandardSecurity(lookups: ObjectLookups, trailer: PdfDictionary): StandardSecurity | undefined {
   const encrypt = lookups.resolveDictionary(trailer.get("Encrypt"));
   if (encrypt === undefined) return undefined;
   const filter = lookups.resolve(encrypt.get("Filter"));

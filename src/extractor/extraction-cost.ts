@@ -32,7 +32,8 @@ export interface ExtractionCost {
   operatorsWalked: number;
   /** Glyph fragments that OUR code builds, cumulated. */
   glyphFragments: number;
-  /** Openings of the document by `pdf-lib`, to read its large images. Zero without them. */
+  /** Openings of the document by the embedded-image reader (`pdf-embedded-images.ts`), to read its large images. Zero
+   *  without them. The name is from when pdf-lib opened it (until 3.0.0); renaming it would change every cost golden. */
   pdfLibOpens: number;
   /** Large-image paintings read from the PDF structure, once PLACED: decoration and images dropped by a rendered table
    *  are excluded. An object painted twice is read twice. */
@@ -65,6 +66,6 @@ export const COUNTERS: Record<keyof ExtractionCost, { rise: string }> = {
   documentOpens: { rise: "le document est analysé plusieurs fois" },
   operatorsWalked: { rise: "notre code parcourt plus d'opérateurs" },
   glyphFragments: { rise: "notre code construit plus de glyphes" },
-  pdfLibOpens: { rise: "le document est ouvert par pdf-lib plus souvent" },
+  pdfLibOpens: { rise: "le document est ouvert plus souvent par le lecteur d'images" },
   imagesRead: { rise: "notre code lit plus d'images dans le PDF" },
 };

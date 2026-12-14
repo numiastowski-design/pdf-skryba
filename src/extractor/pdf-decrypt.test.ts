@@ -3,12 +3,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PDFDocument, PDFName, PDFRawStream } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "doc-ir";
 import { extractPdf } from "./pdf";
 import { evaluateStandardSecurity } from "./pdf-decrypt";
-import { openDecryptorFor, readStandardSecurity } from "./pdf-decrypt-pdflib.test.support";
+import { openPdfObjects, readStandardSecurity } from "./pdf-objects/document";
 import { encryptedPdf, passwordProtectedPdf } from "./pdf-password-protected.test.support";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -18,27 +17,39 @@ const CLAIR = "pdf/11-Brochure-Deux-Colonnes.pdf";
 /** The JPEG the generator of the encrypted fixture embeds, as a file: what a right decryption must give back. */
 const EMBEDDED_JPEG = "jpeg/ours-420-64x48.jpg";
 
-const loadEncrypted = () => PDFDocument.load(encryptedPdf(), { ignoreEncryption: true });
+/** What a document's trailer says about its encryption, read by our object reader: the encryption dictionary and the
+ *  `/ID` are never encrypted (ISO 32000-1 §7.6.1). `undefined` for a document in the clear. */
+const securityOf = (bytes: Uint8Array) => {
+  const doc = openPdfObjects(bytes);
+  return readStandardSecurity(doc, doc.readTrailer());
+};
 
 describe("déchiffrement standard d'un PDF", () => {
   it("🔴 rend les JPEG d'origine, octet pour octet", async () => {
-    const doc = await loadEncrypted();
-    const outcome = openDecryptorFor(doc);
+    const bytes = encryptedPdf();
+    const security = securityOf(bytes);
+    if (security === undefined) throw new Error("fixture must be encrypted");
+    const outcome = evaluateStandardSecurity(security);
     expect(outcome.kind, "RC4 128 bits, R=3, empty password: this case must be handled").toBe("decryptor");
     if (outcome.kind !== "decryptor") return;
 
-    const ctx = doc.context as unknown as {
-      enumerateIndirectObjects: () => [{ objectNumber: number; generationNumber: number }, unknown][];
-    };
+    // Every object of the file, read by our object reader; a stream's STORED bytes are the file's own, at its offset.
+    const doc = openPdfObjects(bytes);
+    const size = doc.readTrailer().get("Size");
     const stored: Uint8Array[] = [];
     const jpegs: Uint8Array[] = [];
-    for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFRawStream)) continue;
-      if (obj.dict.get(PDFName.of("Subtype"))?.toString() !== "/Image") continue;
+    for (let objectNumber = 1; objectNumber < (size?.kind === "number" ? size.value : 0); objectNumber++) {
+      const obj = doc.resolve({ kind: "ref", objectNumber, generationNumber: 0 });
+      if (obj?.kind !== "stream") continue;
+      const subtype = obj.dictionary.get("Subtype");
+      if (subtype?.kind !== "name" || subtype.value !== "Image") continue;
       // `/Filter` may be a NAME or an ARRAY of names: here `[ /DCTDecode ]`.
-      if (obj.dict.get(PDFName.of("Filter"))?.toString().includes("/DCTDecode") !== true) continue;
-      stored.push(new Uint8Array(obj.contents));
-      jpegs.push(outcome.decryptor.decryptStream(ref.objectNumber, ref.generationNumber, new Uint8Array(obj.contents)));
+      const filter = doc.resolve(obj.dictionary.get("Filter"));
+      const names = filter?.kind === "array" ? filter.items : [filter];
+      if (!names.some((name) => name?.kind === "name" && name.value === "DCTDecode")) continue;
+      const contents = bytes.slice(obj.start, obj.start + obj.length);
+      stored.push(contents);
+      jpegs.push(outcome.decryptor.decryptStream(objectNumber, 0, contents));
     }
 
     expect(jpegs.length, "the fixture carries one JPEG").toBe(1);
@@ -57,15 +68,15 @@ describe("déchiffrement standard d'un PDF", () => {
   });
 
   it("un document en clair est reconnu comme tel, et n'est pas déchiffré", async () => {
-    expect(openDecryptorFor(await PDFDocument.load(fixture(CLAIR), { ignoreEncryption: true })).kind).toBe("clear");
+    expect(securityOf(fixture(CLAIR))).toBeUndefined();
   });
 
   it("🔴 un VRAI mot de passe est reconnu et REFUSÉ, jamais déchiffré avec une clé fausse", async () => {
     // The same document with a falsified `/U`: exactly what the code sees in front of a document whose user password
     // is not empty.
-    const security = readStandardSecurity(await loadEncrypted());
-    expect(typeof security).not.toBe("string");
-    if (typeof security === "string") return;
+    const security = securityOf(encryptedPdf());
+    expect(security).toBeDefined();
+    if (security === undefined) return;
 
     // As it stands the empty password fits, or the next assertion would say nothing.
     expect(evaluateStandardSecurity(security).kind).toBe("decryptor");
@@ -78,8 +89,8 @@ describe("déchiffrement standard d'un PDF", () => {
   });
 
   it("an unhandled `/R` is unsupported BEFORE any password verdict, even with a wrong `/U`", async () => {
-    const security = readStandardSecurity(await loadEncrypted());
-    if (typeof security === "string") throw new Error("fixture must be encrypted");
+    const security = securityOf(encryptedPdf());
+    if (security === undefined) throw new Error("fixture must be encrypted");
     const u = Uint8Array.from(security.u);
     u[0] = u[0]! ^ 0xff;
     expect(evaluateStandardSecurity({ ...security, v: 2, r: 5, u }).kind).toBe("unsupported");

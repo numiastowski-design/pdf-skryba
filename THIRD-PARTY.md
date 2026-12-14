@@ -194,7 +194,7 @@ License 2.0 (text at the end of this document). Its notice:
 ## Dependencies, not redistributed
 
 These are **not** in the bundle; a consumer installs them and their licences apply to their own copies:
-`@cantoo/pdf-lib` (MIT); `doc-ir` (MIT), the base, whose `THIRD-PARTY.md` carries the notices of the tables it
+`doc-ir` (MIT), the base, whose `THIRD-PARTY.md` carries the notices of the tables it
 holds; `jpeg-skryba` (MIT), the JPEG decoder and its colour conversion, whose `THIRD-PARTY.md`
 carries the notices of the work it is based on (the Independent JPEG Group's software, jpgjs, jpeg-js).
 

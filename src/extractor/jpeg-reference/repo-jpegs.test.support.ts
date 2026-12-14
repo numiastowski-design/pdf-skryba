@@ -36,7 +36,9 @@ export function repositoryJpegs(): [string, Uint8Array][] {
     path,
     new Uint8Array(readFileSync(publicFixturePath(path))),
   ]);
-  for (const path of publicFixtures(".pdf")) {
+  // The PDFs a test used to build (`fixtures/pdf-built/`, frozen 14/12/2026) are inputs of their own test, not documents:
+  // their pictures have no libjpeg-turbo reference, and some are broken on purpose (`pdf-jpeg-images.refused.test.ts`).
+  for (const path of publicFixtures(".pdf").filter((pdf) => !pdf.startsWith("fixtures/pdf-built/"))) {
     let streams: Uint8Array[] = [];
     try {
       streams = dctStreamsOf(publicFixturePath(path));

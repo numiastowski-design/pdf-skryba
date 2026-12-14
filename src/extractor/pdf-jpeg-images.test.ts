@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { builtPdf } from "./built-pdf.test.support";
 import { decodeJpegImageObject } from "./pdf-jpeg-images";
 import { openPdfObjects } from "./pdf-objects/document";
 
@@ -54,30 +55,11 @@ describe("jpegImageObjectOf: the RGB and grey JPEGs", () => {
   });
 });
 
-/** The RGB fixture's page, with the image `Im1`'s dictionary edited by `edit` (pdf-lib, in memory). */
-async function fixtureWithImage(
-  edit: (dict: import("@cantoo/pdf-lib").PDFDict, ctx: import("@cantoo/pdf-lib").PDFContext) => void,
-): Promise<Uint8Array> {
-  const { PDFDocument, PDFName } = await import("@cantoo/pdf-lib");
-  const pdf = await PDFDocument.load(RGB_GRAY_FILE);
-  const ctx = pdf.context;
-  const page = pdf.getPage(0);
-  const xobjects = page.node.Resources()!.lookup(PDFName.of("XObject")) as import("@cantoo/pdf-lib").PDFDict;
-  const ref = xobjects.get(PDFName.of("Im1"))!;
-  const stream = ctx.lookup(ref) as import("@cantoo/pdf-lib").PDFRawStream;
-  const dict = stream.dict;
-  edit(dict, ctx);
-  return pdf.save();
-}
-
 describe("jpegImageObjectOf: the refused cases are not decoded here", () => {
-  it("a soft mask: refused", async () => {
-    const { PDFName } = await import("@cantoo/pdf-lib");
-    const smask = await fixtureWithImage((dict, ctx) => dict.set(PDFName.of("SMask"), ctx.obj(1)));
-    for (const file of [smask]) {
-      const doc = openPdfObjects(file);
-      expect(decodeJpegImageObject(doc, doc.readPages()[0]!, "Im1", KINDS)).toBeUndefined();
-    }
+  it("a soft mask: refused", () => {
+    // The RGB fixture with `/SMask 1` set on its image `Im1`, saved by a PDF writer then frozen (14/12/2026).
+    const doc = openPdfObjects(builtPdf("pdf-jpeg-images", "rgb-gray with an smask on Im1"));
+    expect(decodeJpegImageObject(doc, doc.readPages()[0]!, "Im1", KINDS)).toBeUndefined();
   });
 });
 
@@ -113,23 +95,11 @@ describe("jpegImageObjectOf: a JPEG in an encrypted PDF (decrypted stream, filte
   // Fixture 59 is a made-up ENCRYPTED document (its generator, through qpdf) whose image `Im1` is the file
   // `fixtures/jpeg/ours-420-64x48.jpg`, its filter the one-element array [/DCTDecode]. The same file put in a CLEAR PDF
   // built here gives the pixels to expect.
-  it("Im1 of the encrypted document gives the pixels of the same JPEG read in the clear", async () => {
+  it("Im1 of the encrypted document gives the pixels of the same JPEG read in the clear", () => {
     const jpeg = new Uint8Array(readFileSync(join(__dirname, "../../fixtures/jpeg/ours-420-64x48.jpg")));
-    const { PDFDocument, PDFName } = await import("@cantoo/pdf-lib");
-    const clearPdf = await PDFDocument.create();
-    const ref = clearPdf.context.register(
-      clearPdf.context.stream(jpeg, {
-        Type: "XObject",
-        Subtype: "Image",
-        Width: 64,
-        Height: 48,
-        ColorSpace: "DeviceRGB",
-        BitsPerComponent: 8,
-        Filter: "DCTDecode",
-      }),
-    );
-    clearPdf.addPage([200, 200]).node.normalizedEntries().XObject.set(PDFName.of("Im1"), ref);
-    const clearDoc = openPdfObjects(await clearPdf.save());
+    // The JPEG as the stream (object 4: Image 64 x 48, DeviceRGB, 8 bits, DCTDecode) of `Im1` on a 200 x 200 page,
+    // built with a PDF writer then frozen (14/12/2026).
+    const clearDoc = openPdfObjects(builtPdf("pdf-jpeg-images", "ours-420-64x48 in a clear pdf"));
     const clear = decodeJpegImageObject(clearDoc, clearDoc.readPages()[0]!, "Im1", KINDS)!;
     expect([clear.width, clear.height, clear.data.length]).toEqual([64, 48, 64 * 48 * 3]);
 

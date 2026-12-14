@@ -13,6 +13,7 @@
  */
 import { PAGE_SIGNAL_RULES } from "./pdf-open";
 import { describe, expect, it } from "vitest";
+import { builtPdf } from "./built-pdf.test.support";
 import { MAX_NOTICE_IMAGE_PLACES } from "doc-ir/internal";
 import type { PictureRefusal } from "doc-ir";
 import type { LostPlace } from "../model";
@@ -183,63 +184,20 @@ describe("pageFigures counts the placements it could not read, by cause", () => 
 // stamp, a rule. Until that day it left the page in SILENCE: no decoder read one and no path even looked at
 // `paintImageMaskXObject`, so the stamp was neither published nor counted. pdf.js did not publish them either (it named
 // the operator, which is how we knew the case exists, but our box recording never took it — verified in the history).
-// The documents are built here because the census found ZERO stencil over the 57 fixtures and the 251 documents of the
+// The documents were built here (then frozen, 14/12/2026) because the census found ZERO stencil over the 57 fixtures and the 251 documents of the
 // corpus, and a census that never saw a positive case cannot tell « there are none » from « the probe is blind ».
 describe("a stencil mask is published in the colour the page paints it with", () => {
-  /** An 8 × 8 chequerboard stencil drawn at 64 × 64 points under a paragraph. `colour` is the fill colour set before
-   *  the painting, `"unconvertible"` one set in a space we do not read (`scn`), and `undefined` none at all. */
-  const stencilPdf = async (
+  /** An 8 × 8 chequerboard stencil (`/ImageMask true`, rows 0b10101010 then 0b01010101) drawn at 64 × 64 points under
+   *  a paragraph, as `Stamp`; `second`, the same stencil drawn again at x 160 in that colour. `colour` is the fill colour
+   *  set before the painting, `"unconvertible"` one set in a space we do not read (`scn`), and `undefined` none at all. */
+  const stencilPdf = (
     colour: readonly [number, number, number] | "unconvertible" | undefined,
     second?: readonly [number, number, number],
-  ): Promise<Uint8Array> => {
-    const lib = await import("@cantoo/pdf-lib");
-    const { PDFDocument, PDFName, PDFNumber, PDFOperator, PDFOperatorNames, PDFRawStream, StandardFonts } = lib;
-    const doc = await PDFDocument.create();
-    const page = doc.addPage([300, 300]);
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    page.drawText("A paragraph above the stamp, long enough to be read as a paragraph.", {
-      x: 20,
-      y: 260,
-      size: 11,
-      font,
-    });
-    const rows = Uint8Array.from([
-      0b10101010, 0b01010101, 0b10101010, 0b01010101, 0b10101010, 0b01010101, 0b10101010, 0b01010101,
-    ]);
-    const dict = doc.context.obj({
-      Type: "XObject",
-      Subtype: "Image",
-      Width: 8,
-      Height: 8,
-      BitsPerComponent: 1,
-      ImageMask: true,
-      Length: rows.length,
-    });
-    page.node.setXObject(PDFName.of("Stamp"), doc.context.register(PDFRawStream.of(dict, rows)));
-    const setColour =
-      colour === undefined
-        ? []
-        : colour === "unconvertible"
-          ? [PDFOperator.of(PDFOperatorNames.NonStrokingColorN, [PDFNumber.of(0.5)])]
-          : [lib.setFillingRgbColor(...colour)];
-    page.pushOperators(
-      lib.pushGraphicsState(),
-      ...setColour,
-      lib.concatTransformationMatrix(64, 0, 0, 64, 40, 120),
-      lib.drawObject("Stamp"),
-      lib.popGraphicsState(),
+  ): Uint8Array =>
+    builtPdf(
+      "pdf-image-unread",
+      `stencil ${colour === undefined ? "no colour" : colour === "unconvertible" ? "unconvertible colour" : `rgb ${colour.join(" ")}`}${second === undefined ? "" : `, then rgb ${second.join(" ")}`}`,
     );
-    if (second !== undefined) {
-      page.pushOperators(
-        lib.pushGraphicsState(),
-        lib.setFillingRgbColor(...second),
-        lib.concatTransformationMatrix(64, 0, 0, 64, 160, 120),
-        lib.drawObject("Stamp"),
-        lib.popGraphicsState(),
-      );
-    }
-    return doc.save();
-  };
 
   /** The stencil's pixels as the boundary gives them: RGBA, the colour where it paints, transparent elsewhere. */
   const stencilPixels = async (bytes: Uint8Array) =>
@@ -247,7 +205,7 @@ describe("a stencil mask is published in the colour the page paints it with", ()
       { width: number; height: number; format: string; data: ArrayLike<number> } | undefined;
 
   it("painted in red, it is published, and its pixels carry THAT red — a point on two, the others transparent", async () => {
-    const bytes = await stencilPdf([0.8, 0.1, 0.1]);
+    const bytes = stencilPdf([0.8, 0.1, 0.1]);
     const pixels = (await stencilPixels(bytes))!;
     expect({ width: pixels.width, height: pixels.height, format: pixels.format }).toEqual({
       width: 8,
@@ -271,7 +229,7 @@ describe("a stencil mask is published in the colour the page paints it with", ()
   });
 
   it("🔴 the same stencil painted twice in two colours comes out twice, each in ITS colour (review 06/11/2026)", async () => {
-    const result = await extractPdf(await stencilPdf([1, 0, 0], [0, 0, 1]));
+    const result = await extractPdf(stencilPdf([1, 0, 0], [0, 0, 1]));
     const images = result.images ?? [];
     expect(images).toHaveLength(2);
     const sources = images.map((image) => Buffer.from((image as { bytes: Uint8Array }).bytes).toString("hex"));
@@ -279,14 +237,14 @@ describe("a stencil mask is published in the colour the page paints it with", ()
   });
 
   it("painted with NO colour operator at all, it is BLACK: §8.6.8, the initial colour of a page", async () => {
-    const pixels = (await stencilPixels(await stencilPdf(undefined)))!;
+    const pixels = (await stencilPixels(stencilPdf(undefined)))!;
     expect(Array.from({ length: 4 }, (_, c) => pixels.data[4 + c])).toEqual([0, 0, 0, 255]);
   });
 
   it("painted in a colour we do not convert (`scn`), it is NOT published: counted and named instead, cause `mask`", async () => {
     // Ugly and visible rather than wrong and invisible: keeping the last colour we understood would publish a stamp in
     // a colour the document never asked for.
-    const result = await extractPdf(await stencilPdf("unconvertible"));
+    const result = await extractPdf(stencilPdf("unconvertible"));
     expect(result.images ?? []).toEqual([]);
     expect(result.notices).toEqual([
       { kind: "pdf-image-unread", slow: 0, unreadable: 1, places: [{ page: 1, id: "#1", why: "mask" }], more: 0 },

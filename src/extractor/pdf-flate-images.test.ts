@@ -3,9 +3,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 
+import { builtPdf } from "./built-pdf.test.support";
 import { decodeFlateImageObject } from "./pdf-flate-images";
 import { openPdfObjects } from "./pdf-objects/document";
 
@@ -32,76 +32,37 @@ describe("flateImageObjectOf: a Flate image with a soft mask, in RGBA as pdf.js 
 
 const RGB_24 = 3;
 
-/** The `Im1` picture of the fixture, with one thing changed in the file: the mask's dictionary, or the picture's.
- *  Everything is done in memory, so the fixture on disk stays the one pdf.js was measured against. */
-const withChange = async (change: (ctx: ChangeContext) => void): Promise<ReturnType<typeof decodeFlateImageObject>> => {
-  const { PDFDocument, PDFName, PDFRawStream } = await import("@cantoo/pdf-lib");
-  const pdf = await PDFDocument.load(FILE);
-  const xobjects = pdf.getPage(0).node.Resources()!.lookup(PDFName.of("XObject")) as import("@cantoo/pdf-lib").PDFDict;
-  const pictureRef = xobjects.get(PDFName.of("Im1"))!;
-  const picture = pdf.context.lookup(pictureRef) as import("@cantoo/pdf-lib").PDFRawStream;
-  const maskRef = picture.dict.get(PDFName.of("SMask"))! as import("@cantoo/pdf-lib").PDFRef;
-  const mask = pdf.context.lookup(maskRef) as import("@cantoo/pdf-lib").PDFRawStream;
-  change({ pdf, PDFName, PDFRawStream, picture, mask, maskRef });
-  const doc = openPdfObjects(await pdf.save());
+/** The `Im1` picture of the fixture, with one thing changed in the file (the mask's dictionary, or the picture's), as a PDF
+ *  writer saved it, then frozen (14/12/2026): `fixtures/pdf-built/pdf-flate-images/<name>.pdf`; « unchanged » is the
+ *  fixture saved again by the same writer, the reference the changed ones are compared with. */
+const changed = (name: string): ReturnType<typeof decodeFlateImageObject> => {
+  const doc = openPdfObjects(builtPdf("pdf-flate-images", name));
   return decodeFlateImageObject(doc, doc.readPages()[0]!, "Im1", KINDS);
 };
 
-interface ChangeContext {
-  pdf: import("@cantoo/pdf-lib").PDFDocument;
-  PDFName: typeof import("@cantoo/pdf-lib").PDFName;
-  PDFRawStream: typeof import("@cantoo/pdf-lib").PDFRawStream;
-  picture: import("@cantoo/pdf-lib").PDFRawStream;
-  mask: import("@cantoo/pdf-lib").PDFRawStream;
-  maskRef: import("@cantoo/pdf-lib").PDFRef;
-}
-
-/** §7.4.5: literal runs only — a length byte of n - 1 followed by n bytes, and 128 to end. The simplest encoder that
- *  produces a stream a reader must undo; the point is the FILTER, not its compression. */
-const runLengthEncode = (bytes: Uint8Array): Uint8Array => {
-  const out: number[] = [];
-  for (let i = 0; i < bytes.length; i += 128) {
-    const chunk = bytes.subarray(i, Math.min(i + 128, bytes.length));
-    out.push(chunk.length - 1, ...chunk);
-  }
-  out.push(128);
-  return Uint8Array.from(out);
-};
-
 describe("flateImageObjectOf: an image without a soft mask is decoded as RGB (03/11/2026)", () => {
-  it("the same image, its /SMask removed, gives 24-bit RGB and no longer nothing", async () => {
-    const image = (await withChange(({ picture, PDFName }) => picture.dict.delete(PDFName.of("SMask"))))!;
+  it("the same image, its /SMask removed, gives 24-bit RGB and no longer nothing", () => {
+    const image = changed("no smask")!; // the picture's /SMask removed
     expect(image.kind).toBe(RGB_24);
     expect(image.data.length).toBe(image.width * image.height * 3);
   });
 });
 
 describe("flateImageObjectOf: the two mask refusals lifted on 03/11/2026", () => {
-  it("a grey mask declared ICCBased (N 1) is read, and gives the same bytes as the same mask in DeviceGray", async () => {
-    const reference = (await withChange(() => undefined))!;
-    const image = (await withChange(({ pdf, PDFName, PDFRawStream, mask }) => {
-      // An ICC profile our code never reads: `countColourSpaceComponents` reads /N and nothing else.
-      const profile = new Uint8Array([0, 1, 2, 3]);
-      const ref = pdf.context.register(PDFRawStream.of(pdf.context.obj({ N: 1, Length: profile.length }), profile));
-      mask.dict.set(PDFName.of("ColorSpace"), pdf.context.obj([PDFName.of("ICCBased"), ref]));
-    }))!;
+  it("a grey mask declared ICCBased (N 1) is read, and gives the same bytes as the same mask in DeviceGray", () => {
+    const reference = changed("unchanged")!;
+    // The mask's /ColorSpace set to [/ICCBased <a stream /N 1 of 4 bytes our code never reads>].
+    const image = changed("mask iccbased")!;
     expect(image.kind).toBe(RGBA_32);
     expect(createHash("sha256").update(image.data).digest("hex")).toBe(
       createHash("sha256").update(reference.data).digest("hex"),
     );
   });
 
-  it("a RunLength-coded mask is read, and gives the same bytes as the same mask in Flate", async () => {
-    const reference = (await withChange(() => undefined))!;
-    const image = (await withChange(({ pdf, PDFName, PDFRawStream, mask, maskRef }) => {
-      const samples = inflateSync(mask.getContents());
-      const dict = mask.dict;
-      const coded = runLengthEncode(new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength));
-      dict.set(PDFName.of("Filter"), PDFName.of("RunLengthDecode"));
-      dict.set(PDFName.of("Length"), pdf.context.obj(coded.length));
-      dict.delete(PDFName.of("DecodeParms"));
-      pdf.context.assign(maskRef, PDFRawStream.of(dict, coded));
-    }))!;
+  it("a RunLength-coded mask is read, and gives the same bytes as the same mask in Flate", () => {
+    const reference = changed("unchanged")!;
+    // The mask's samples coded again in RunLength (§7.4.5, literal runs only), its /DecodeParms removed.
+    const image = changed("mask runlength")!;
     expect(image.kind).toBe(RGBA_32);
     expect(createHash("sha256").update(image.data).digest("hex")).toBe(
       createHash("sha256").update(reference.data).digest("hex"),
@@ -116,15 +77,13 @@ describe("flateImageObjectOf: a mask we CANNOT read refuses the whole image", ()
   // filters and 16 bits added to its depths, both tests still pass. What refuses these masks is the stream reader's
   // own filter table (an image codec is never a stream filter) and `unpackSamples` (it unpacks 1, 2, 4 and 8 bits).
   // They assert the OUTCOME, which two layers hold, not the list in `isMaskSupported`.
-  it("a JPEG 2000 /SMask (never decoded) leaves the image refused", async () => {
-    const image = await withChange(({ PDFName, mask }) => mask.dict.set(PDFName.of("Filter"), PDFName.of("JPXDecode")));
+  it("a JPEG 2000 /SMask (never decoded) leaves the image refused", () => {
+    const image = changed("mask jpx"); // the mask's /Filter set to /JPXDecode
     expect(image).toBeUndefined();
   });
 
-  it("a 16-bit-per-component /SMask leaves the image refused", async () => {
-    const image = await withChange(({ pdf, PDFName, mask }) =>
-      mask.dict.set(PDFName.of("BitsPerComponent"), pdf.context.obj(16)),
-    );
+  it("a 16-bit-per-component /SMask leaves the image refused", () => {
+    const image = changed("mask 16 bit"); // the mask's /BitsPerComponent set to 16
     expect(image).toBeUndefined();
   });
 });
@@ -133,21 +92,41 @@ describe("flateImageObjectOf: a mask we CANNOT read refuses the whole image", ()
  *  null still makes `dict.has("Mask")` true, and an incrementally updated PDF whose mask object was deleted lost
  *  its image. */
 describe("flateImageObjectOf: a dead reference is not a mask", () => {
-  it("🔴 an image whose /Mask points to a free object is read, instead of being lost", async () => {
-    const { PDFRef } = await import("@cantoo/pdf-lib");
-    const image = await withChange(({ picture, PDFName }) => {
-      picture.dict.delete(PDFName.of("SMask"));
-      picture.dict.set(PDFName.of("Mask"), PDFRef.of(9999, 0));
-    });
+  it("🔴 an image whose /Mask points to a free object is read, instead of being lost", () => {
+    const image = changed("mask to a free object"); // /SMask removed, /Mask 9999 0 R
     expect(image?.kind).toBe(RGB_24);
   });
 
-  it("🔴 and neither is a dead /Decode", async () => {
-    const { PDFRef } = await import("@cantoo/pdf-lib");
-    const image = await withChange(({ picture, PDFName }) => {
-      picture.dict.delete(PDFName.of("SMask"));
-      picture.dict.set(PDFName.of("Decode"), PDFRef.of(9998, 0));
-    });
+  it("🔴 and neither is a dead /Decode", () => {
+    const image = changed("decode to a free object"); // /SMask removed, /Decode 9998 0 R
     expect(image?.kind).toBe(RGB_24);
+  });
+});
+
+/** A PNG predictor the stream reader undoes (`pdf-objects/streams.ts`), read when its parameters agree with the picture,
+ *  as the embedded reader reads it (`pdf-embedded-images.ts`). 14/12/2026: since a picture the page clips is encoded from
+ *  our pixels (07/12/2026), the six charts of `49-GrandSoissons` (700 x 400 RGB, `/Predictor 15 /Colors 3 /Columns 700`)
+ *  were lost, counted unreadable. */
+describe("flateImageObjectOf: a PNG predictor", () => {
+  const SOISSONS = new Uint8Array(
+    readFileSync(join(__dirname, "../../fixtures/pdf/49-GrandSoissons-RPQS-Eau-2021-PDFium.pdf")),
+  );
+
+  it("🔴 whose parameters agree with the picture is undone: 49-GrandSoissons p6, R48", () => {
+    // FAILS WITH: AssertionError: expected [ undefined, undefined, …(2) ] to deeply equal [ 700, 400, 3, 840000 ]
+    const doc = openPdfObjects(SOISSONS);
+    const image = decodeFlateImageObject(doc, doc.readPages()[5]!, "R48", KINDS);
+    expect([image?.width, image?.height, image?.kind, image?.data.length]).toEqual([700, 400, RGB_24, 700 * 400 * 3]);
+  });
+
+  it("🔴 whose rows are not the picture's is refused: the same file with /Colors 6 /Columns 350", () => {
+    // Rows of the same byte length (6 x 350 = 3 x 700), unfiltered with 6 bytes per pixel: pixels of the right count
+    // and the wrong colours. FAILS WITH (guard removed): expected { ref: '59R', width: 700, …(3) } to be undefined.
+    const patched = Buffer.from(SOISSONS)
+      .toString("latin1")
+      .replaceAll("/Colors 3", "/Colors 6")
+      .replaceAll("/Columns 700", "/Columns 350");
+    const doc = openPdfObjects(new Uint8Array(Buffer.from(patched, "latin1")));
+    expect(decodeFlateImageObject(doc, doc.readPages()[5]!, "R48", KINDS)).toBeUndefined();
   });
 });

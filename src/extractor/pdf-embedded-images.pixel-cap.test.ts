@@ -3,8 +3,8 @@
  * width x height test pdf.js applied before its removal), so the largest buffer it can ever hold is that cap x channels.
  */
 
-import { PDFDocument } from "@cantoo/pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { builtPdf } from "./built-pdf.test.support";
 
 let inflateCalls = 0;
 vi.mock("node:zlib", async (importOriginal) => {
@@ -18,8 +18,8 @@ vi.mock("node:zlib", async (importOriginal) => {
 
 import { openEmbeddedImages } from "./pdf-embedded-images";
 
-const registerRaw = (pdf: PDFDocument, inflated: number, dict: Record<string, unknown>) =>
-  pdf.context.register(pdf.context.flateStream(new Uint8Array(inflated), dict as never));
+/** The PDFs, built with a PDF writer then frozen (14/12/2026): one image XObject, object 4, BitsPerComponent 8. */
+const readerOf = (name: string) => openEmbeddedImages(builtPdf("pdf-embedded-images.pixel-cap", name));
 
 afterEach(() => {
   inflateCalls = 0;
@@ -27,34 +27,14 @@ afterEach(() => {
 
 describe("pdf-embedded-images — pixel cap", () => {
   it("a 6000 x 6000 RGB image (36 M pixels, above the 25 M cap) is refused without inflating", async () => {
-    const pdf = await PDFDocument.create();
-    const ref = pdf.context.register(
-      pdf.context.flateStream(new Uint8Array(10), {
-        Type: "XObject",
-        Subtype: "Image",
-        Width: 6000,
-        Height: 6000,
-        BitsPerComponent: 8,
-        ColorSpace: "DeviceRGB",
-      }),
-    );
-    const read = await openEmbeddedImages(await pdf.save());
+    // Its stream holds 10 bytes: the declared size alone refuses it.
+    const read = await readerOf("rgb 6000x6000");
     inflateCalls = 0;
-    expect(read(`${ref.objectNumber}R`)).toBeUndefined();
+    expect(read("4R")).toBeUndefined();
     expect(inflateCalls).toBe(0);
   });
 
   it("a 4000 x 4000 gray image (16 M pixels, under the cap) is still decoded to a PNG", async () => {
-    const pdf = await PDFDocument.create();
-    const ref = registerRaw(pdf, 4000 * 4000, {
-      Type: "XObject",
-      Subtype: "Image",
-      Width: 4000,
-      Height: 4000,
-      BitsPerComponent: 8,
-      ColorSpace: "DeviceGray",
-    });
-    const read = await openEmbeddedImages(await pdf.save());
-    expect(read(`${ref.objectNumber}R`)?.mimeType).toBe("image/png");
+    expect((await readerOf("gray 4000x4000"))("4R")?.mimeType).toBe("image/png");
   });
 });

@@ -3,11 +3,10 @@
  * structure tree, the weight of each run's font, the glyph and operator predicates. Every read comes from our document;
  * the glyph builder and the operator decoder are wrapped so a call can be made to throw or to add operators, per test.
  */
-import { PDFDocument, PDFHexString, PDFName, PDFOperator, StandardFonts, endMarkedContent } from "@cantoo/pdf-lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { builtPdf } from "./built-pdf.test.support";
 
 import { ReaderError } from "doc-ir";
-import { encodePng } from "doc-ir/internal";
 
 const state = vi.hoisted(() => ({
   glyphFailure: undefined as string | undefined,
@@ -54,23 +53,7 @@ import { readPdfSource } from "./pdf-read";
 const HIDDEN = "uniqhiddenword";
 
 /** Two pages: the first with a visible line and a layer that is OFF by default; the second with a visible line only. */
-const layerPdf = async (): Promise<Uint8Array> => {
-  const doc = await PDFDocument.create();
-  const page = doc.addPage([612, 792]);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  page.drawText("Visible line uniqvisone", { x: 40, y: 740, size: 12, font });
-  const ocg = doc.context.register(doc.context.obj({ Type: "OCG", Name: PDFHexString.fromText("Layer") }));
-  doc.catalog.set(PDFName.of("OCProperties"), doc.context.obj({ OCGs: [ocg], D: { BaseState: "ON", OFF: [ocg] } }));
-  page.node.Resources()!.set(PDFName.of("Properties"), doc.context.obj({ MC0: ocg }));
-  page.pushOperators(PDFOperator.of("BDC" as never, [PDFName.of("OC"), PDFName.of("MC0")]));
-  page.drawText(`Layer text ${HIDDEN}`, { x: 40, y: 600, size: 12, font });
-  page.pushOperators(endMarkedContent());
-  const second = doc.addPage([612, 792]);
-  second.drawText("Second page uniqvistwo", { x: 40, y: 740, size: 12, font });
-  doc.setProducer("Probe Producer");
-  doc.setCreator("Probe Creator");
-  return doc.save();
-};
+const layerPdf = (): Uint8Array => builtPdf("pdf-source.degraded", "a hidden layer");
 
 const texts = (page: { runs: readonly { text: string }[] }): string => page.runs.map((r) => r.text).join("|");
 
@@ -80,7 +63,7 @@ describe("readPdfSource: the best-effort reads", () => {
     state.glyphFailure = undefined;
     state.maxFiltered = 100_000;
     state.extraOps = undefined;
-    bytes = await layerPdf();
+    bytes = layerPdf();
   });
 
   it("witness: the real document gives its card and drops the layer that is off", async () => {
@@ -108,11 +91,7 @@ describe("readPdfSource: the best-effort reads", () => {
 
   it("the card keeps only its six fields, and the two flags only when they are true", async () => {
     // The metadata record is read from OUR document since 31/10/2026 (`pdf-document-info.ts`): we pin it on a PDF written here.
-    const made = await PDFDocument.create();
-    made.addPage([612, 792]);
-    made.setProducer("P");
-    made.setCreator("C");
-    const source = await readPdfSource(await made.save());
+    const source = await readPdfSource(builtPdf("pdf-source.degraded", "producer P, creator C"));
     expect(source.info).toEqual({ producer: "P", creator: "C", pdfVersion: "1.7" });
     expect(source.info && "isLinearized" in source.info).toBe(false);
     expect(source.info && "hasForm" in source.info).toBe(false);
@@ -120,10 +99,7 @@ describe("readPdfSource: the best-effort reads", () => {
 
   it("a file our reader refuses is refused whole: there is no second reader", async () => {
     // A `startxref` that leads nowhere.
-    const made = await PDFDocument.create();
-    made.addPage([612, 792]);
-    made.getPage(0).drawText("uniqvistwo");
-    const text = Buffer.from(await made.save())
+    const text = Buffer.from(builtPdf("pdf-source.degraded", "one page, uniqvistwo"))
       .toString("latin1")
       .replace(/startxref\s+\d+/, "startxref\n9");
     const error = await readPdfSource(Uint8Array.from(Buffer.from(text, "latin1"))).then(
@@ -135,24 +111,19 @@ describe("readPdfSource: the best-effort reads", () => {
   }, 60_000);
 
   it("the form flag is kept when the document has a form field, and left out otherwise", async () => {
-    const withForm = await PDFDocument.create();
-    withForm.addPage([612, 792]);
-    withForm.getForm().createTextField("name");
-    expect((await readPdfSource(await withForm.save())).info).toMatchObject({ hasForm: true });
-    const plain = await PDFDocument.create();
-    plain.addPage([612, 792]);
-    expect((await readPdfSource(await plain.save())).info).not.toHaveProperty("hasForm");
+    expect((await readPdfSource(builtPdf("pdf-source.degraded", "a form field"))).info).toMatchObject({
+      hasForm: true,
+    });
+    expect((await readPdfSource(builtPdf("pdf-source.degraded", "one blank page"))).info).not.toHaveProperty("hasForm");
   }, 60_000);
 
   it("the attachment count: kept when positive, left out at zero", async () => {
-    const attached = await PDFDocument.create();
-    attached.addPage([612, 792]);
-    await attached.attach(new Uint8Array([1, 2, 3]), "a.txt");
-    await attached.attach(new Uint8Array([4, 5]), "b.txt");
-    expect((await readPdfSource(await attached.save())).info).toMatchObject({ attachedFiles: 2 });
-    const none = await PDFDocument.create();
-    none.addPage([612, 792]);
-    expect((await readPdfSource(await none.save())).info).not.toHaveProperty("attachedFiles");
+    expect((await readPdfSource(builtPdf("pdf-source.degraded", "two attached files"))).info).toMatchObject({
+      attachedFiles: 2,
+    });
+    expect((await readPdfSource(builtPdf("pdf-source.degraded", "one blank page"))).info).not.toHaveProperty(
+      "attachedFiles",
+    );
   }, 60_000);
 
   it("links come from our document, on pages with text only; a page without text has none and keeps no cost", async () => {
@@ -163,10 +134,8 @@ describe("readPdfSource: the best-effort reads", () => {
     expect(texts(source.pages[1]!)).toContain("uniqvistwo");
     expect(cost).not.toHaveProperty("getAnnotations");
 
-    const empty = await PDFDocument.create();
-    empty.addPage([612, 792]);
     const noText = createExtractionCost();
-    const emptySource = await readPdfSource(await empty.save(), { cost: noText });
+    const emptySource = await readPdfSource(builtPdf("pdf-source.degraded", "one blank page"), { cost: noText });
     expect(emptySource.pages[0]!.links).toEqual([]);
   }, 60_000);
 
@@ -174,10 +143,7 @@ describe("readPdfSource: the best-effort reads", () => {
     // The tree is read from OUR document since 31/10/2026 (`pdf-structure.ts`); pdf.js, removed on 01/11/2026, no longer read it.
     const plain = await readPdfSource(bytes);
     expect(plain.pages.every((p) => p.declaredOrder === undefined || p.declaredOrder.length === 0)).toBe(true);
-    const made = await PDFDocument.create();
-    made.addPage([612, 792]);
-    made.getPage(0).drawText("balisé");
-    const tagged = await readPdfSource(await made.save());
+    const tagged = await readPdfSource(builtPdf("pdf-source.degraded", "one page, untagged text"));
     expect(tagged.pages[0]!.declaredOrder ?? []).toEqual([]);
   }, 60_000);
 
@@ -243,14 +209,8 @@ describe("readPdfSource: the best-effort reads", () => {
     // removed on 01/11/2026. A base font without "Bold" is regular, a font with a bold name is bold.
     state.glyphFailure = undefined;
     state.extraOps = undefined;
-    const doc = await PDFDocument.create();
-    const page = doc.addPage([612, 792]);
-    const regular = await doc.embedFont(StandardFonts.Helvetica);
-    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-    page.drawText("regular one", { x: 40, y: 700, size: 12, font: regular });
-    page.drawText("bold one", { x: 40, y: 680, size: 12, font: bold });
-    page.drawText("regular two", { x: 40, y: 660, size: 12, font: regular });
-    const own = await doc.save();
+    // Three lines: « regular one » in Helvetica, « bold one » in Helvetica-Bold, « regular two » in Helvetica.
+    const own = builtPdf("pdf-source.degraded", "regular and bold runs");
     const resolved = (await readPdfSource(own)).pages[0]!.runs.filter((r) => r.text !== "");
     expect(resolved.map((r) => [r.text, r.weight])).toEqual([
       ["regular one", "normal"],
@@ -283,29 +243,18 @@ describe("readPdfSource: the best-effort reads", () => {
     expect(pastCap.pages[0]!.isLayerVisible).toBeDefined();
   }, 60_000);
 
-  const imagePdf = async (): Promise<Uint8Array> => {
-    const doc = await PDFDocument.create();
-    const page = doc.addPage([612, 792]);
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    page.drawText("Pictures below", { x: 40, y: 740, size: 12, font });
-    const first = await doc.embedPng(encodePng(8, 8, "rgb-24", new Uint8Array(8 * 8 * 3).fill(100))!);
-    const second = await doc.embedPng(encodePng(8, 8, "rgb-24", new Uint8Array(8 * 8 * 3).fill(200))!);
-    page.drawImage(first, { x: 40, y: 500, width: 100, height: 100 });
-    page.drawImage(first, { x: 200, y: 500, width: 100, height: 100 });
-    page.drawImage(second, { x: 40, y: 300, width: 100, height: 100 });
-    return doc.save();
-  };
+  const imagePdf = (): Uint8Array => builtPdf("pdf-source.degraded", "one image painted twice, another once");
   const imageNames = (ops: readonly { operator: string; operands: unknown }[]): string[] =>
     ops.filter((o) => o.operator === "paintImageXObject").map((o) => String((o.operands as unknown[])[0]));
 
   it("each paint of an image is one named operator", async () => {
-    const pictures = await imagePdf();
+    const pictures = imagePdf();
     const read = await readPdfSource(pictures, { shouldKeepOperators: () => true });
     expect(imageNames(read.pages[0]!.operators)).toHaveLength(3);
   }, 60_000);
 
   it("an image nobody painted is not a failure and reads as nothing", async () => {
-    const pictures = await imagePdf();
+    const pictures = imagePdf();
     const [page] = (await readPdfSource(pictures, { shouldKeepOperators: () => true })).pages;
     expect(imageNames(page!.operators)).toHaveLength(3);
     expect(page!.findImageFailure("never_painted")).toBeUndefined();

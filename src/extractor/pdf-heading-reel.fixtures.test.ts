@@ -11,31 +11,28 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PDFDocument } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
+import { builtPdf } from "./built-pdf.test.support";
 
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "./pdf";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** The file itself when it has at most `cap` pages, else its first `cap` pages copied into a file of their own: these
- *  tests were measured on documents cut that way, so they keep cutting that way. */
-const firstPages = async (bytes: Uint8Array, cap: number): Promise<Uint8Array> => {
-  const source = await PDFDocument.load(bytes);
-  if (source.getPageCount() <= cap) return bytes;
-  const out = await PDFDocument.create();
-  const pages = await out.copyPages(
-    source,
-    Array.from({ length: cap }, (_, i) => i),
-  );
-  pages.forEach((page) => out.addPage(page));
-  return out.save();
-};
+/** These tests were measured on the documents cut to their first 15 pages: a document longer than that is read from its
+ *  cut copy, made with a PDF writer then frozen (14/12/2026), the others from the file itself. */
+const CUT_TO_15_PAGES = new Set([
+  "04-nserc-accessibility-plan-2022-english",
+  "08-tbs-open-government-implementation-plan-2015-2016",
+  "17-canada-account-annual-report-march-31-2024-final_fr",
+  "18-rapport-annuel-vie-privee-2021-2022",
+]);
 
 const read = async (name: string): Promise<IRBlock[]> => {
-  const bytes = new Uint8Array(readFileSync(join(here, "../../fixtures/docx-heading-reel", `${name}-Word.pdf`)));
-  return (await extractPdf(await firstPages(bytes, 15))).pages.flat();
+  const bytes = CUT_TO_15_PAGES.has(name)
+    ? builtPdf("pdf-heading-reel.fixtures", `${name}, first 15 pages`)
+    : new Uint8Array(readFileSync(join(here, "../../fixtures/docx-heading-reel", `${name}-Word.pdf`)));
+  return (await extractPdf(bytes)).pages.flat();
 };
 const textOf = (block: IRBlock): string => ("inlines" in block ? block.inlines.map((i) => i.text).join("") : "");
 // Since 14/12/2026 a contents line's dots are published as one « … » (`paragraphs/pdf-leader-dots.ts`): both forms count.

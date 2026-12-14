@@ -4,8 +4,8 @@
  * Without it a few kilobytes of zeros inflate to gigabytes before the length check can refuse them.
  */
 
-import { PDFDocument } from "@cantoo/pdf-lib";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { builtPdf } from "./built-pdf.test.support";
 
 const inflateOptions: Array<{ maxOutputLength?: number } | undefined> = [];
 vi.mock("node:zlib", async (importOriginal) => {
@@ -19,19 +19,10 @@ vi.mock("node:zlib", async (importOriginal) => {
 
 import { openEmbeddedImages } from "./pdf-embedded-images";
 
-const BOMB_BYTES = 5_000_000;
-const rgbDict = {
-  Type: "XObject",
-  Subtype: "Image",
-  Width: 10,
-  Height: 10,
-  BitsPerComponent: 8,
-  ColorSpace: "DeviceRGB",
-};
-
-/** Raw zlib stream (no pdf-lib re-compression), so `inflated` bytes of zeros cost ~5 KB on disk. */
-const registerRaw = (pdf: PDFDocument, inflated: number, dict: Record<string, unknown>) =>
-  pdf.context.register(pdf.context.flateStream(new Uint8Array(inflated), dict as never));
+/** The PDFs, built with a PDF writer then frozen (14/12/2026): one image XObject, Width 10, Height 10, BitsPerComponent 8,
+ *  ColorSpace DeviceRGB, its raw zlib stream holding zeros (5 KB on disk for 5 MB inflated); with a mask, the mask is object 4
+ *  (DeviceGray, 10x10) and the image object 5, otherwise the image is object 4. */
+const readerOf = (name: string) => openEmbeddedImages(builtPdf("pdf-embedded-images.bounds", name));
 
 afterEach(() => {
   inflateOptions.length = 0;
@@ -39,11 +30,9 @@ afterEach(() => {
 
 describe("pdf-embedded-images — inflate ceiling", () => {
   it("refuses a 10x10 RGB image whose stream inflates to 5 MB, and asks zlib for a ceiling", async () => {
-    const pdf = await PDFDocument.create();
-    const ref = registerRaw(pdf, BOMB_BYTES, rgbDict);
-    const read = await openEmbeddedImages(await pdf.save());
+    const read = await readerOf("rgb 10x10 inflating to 5 MB");
     inflateOptions.length = 0;
-    expect(read(`${ref.objectNumber}R`)).toBeUndefined();
+    expect(read("4R")).toBeUndefined();
     expect(inflateOptions.length).toBeGreaterThan(0);
     for (const o of inflateOptions) {
       expect(o?.maxOutputLength, "inflateSync called without maxOutputLength").toBeDefined();
@@ -52,36 +41,18 @@ describe("pdf-embedded-images — inflate ceiling", () => {
   });
 
   it("a stream of exactly width x height x channels bytes still decodes to a PNG", async () => {
-    const pdf = await PDFDocument.create();
-    const ref = registerRaw(pdf, 10 * 10 * 3, rgbDict);
-    const read = await openEmbeddedImages(await pdf.save());
-    expect(read(`${ref.objectNumber}R`)?.mimeType).toBe("image/png");
+    expect((await readerOf("rgb 10x10 exact"))("4R")?.mimeType).toBe("image/png");
   });
 
   it("a PNG-predictor stream of exactly height x (stride + 1) bytes still decodes (the ceiling counts the filter bytes)", async () => {
-    const pdf = await PDFDocument.create();
-    const ref = registerRaw(pdf, 10 * (10 * 3 + 1), {
-      ...rgbDict,
-      DecodeParms: { Predictor: 15, Colors: 3, BitsPerComponent: 8, Columns: 10 },
-    });
-    const read = await openEmbeddedImages(await pdf.save());
-    expect(read(`${ref.objectNumber}R`)?.mimeType).toBe("image/png");
+    // DecodeParms: Predictor 15, Colors 3, BitsPerComponent 8, Columns 10; 10 x (10 x 3 + 1) bytes.
+    expect((await readerOf("rgb 10x10 png predictor exact"))("4R")?.mimeType).toBe("image/png");
   });
 
   it("the SMask (alpha) path is bounded too: a 5 MB mask on a legitimate 10x10 image is refused, with a ceiling", async () => {
-    const pdf = await PDFDocument.create();
-    const mask = registerRaw(pdf, BOMB_BYTES, {
-      Type: "XObject",
-      Subtype: "Image",
-      Width: 10,
-      Height: 10,
-      BitsPerComponent: 8,
-      ColorSpace: "DeviceGray",
-    });
-    const ref = registerRaw(pdf, 10 * 10 * 3, { ...rgbDict, SMask: mask });
-    const read = await openEmbeddedImages(await pdf.save());
+    const read = await readerOf("rgb 10x10 with a 5 MB mask");
     inflateOptions.length = 0;
-    expect(read(`${ref.objectNumber}R`)).toBeUndefined();
+    expect(read("5R")).toBeUndefined();
     expect(inflateOptions.length).toBe(2);
     for (const o of inflateOptions)
       expect(o?.maxOutputLength, "inflateSync called without maxOutputLength").toBeDefined();
@@ -89,17 +60,6 @@ describe("pdf-embedded-images — inflate ceiling", () => {
   });
 
   it("a legitimate image with its mask still decodes to a 4-channel PNG", async () => {
-    const pdf = await PDFDocument.create();
-    const mask = registerRaw(pdf, 10 * 10, {
-      Type: "XObject",
-      Subtype: "Image",
-      Width: 10,
-      Height: 10,
-      BitsPerComponent: 8,
-      ColorSpace: "DeviceGray",
-    });
-    const ref = registerRaw(pdf, 10 * 10 * 3, { ...rgbDict, SMask: mask });
-    const read = await openEmbeddedImages(await pdf.save());
-    expect(read(`${ref.objectNumber}R`)?.mimeType).toBe("image/png");
+    expect((await readerOf("rgb 10x10 with its mask"))("5R")?.mimeType).toBe("image/png");
   });
 });

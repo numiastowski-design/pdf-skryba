@@ -6,7 +6,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PDFDict, PDFDocument, PDFName } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 import { extractPdf } from "./pdf";
 
@@ -84,12 +83,18 @@ describe("the facts of a real PDF", () => {
     });
   }
 
-  it("tagged agrees with a second, independent reading: /StructTreeRoot WITH a /ParentTree (pdf-lib)", async () => {
-    for (const c of CASES) {
-      const doc = await PDFDocument.load(fixture(c.path), { ignoreEncryption: true });
-      const root = doc.catalog.get(PDFName.of("StructTreeRoot"));
-      const declared = root !== undefined && doc.context.lookup(root, PDFDict).has(PDFName.of("ParentTree"));
-      expect(c.tagged, c.path).toBe(declared);
+  // The second reading was pdf-lib's object model until 14/12/2026 (the dependency left); it is now the file's BYTES, read
+  // with no PDF reader at all. A catalog inside a compressed object stream (`/ObjStm`) is invisible to it, so those files
+  // are left out of this comparison, not counted as agreeing.
+  it("tagged agrees with a second, independent reading: /StructTreeRoot WITH a /ParentTree in the bytes", () => {
+    const read = CASES.filter((c) => !Buffer.from(fixture(c.path)).includes("/ObjStm"));
+    expect(
+      read.some((c) => c.tagged),
+      "a tagged case must be read, or the agreement says nothing",
+    ).toBe(true);
+    for (const c of read) {
+      const bytes = Buffer.from(fixture(c.path));
+      expect(c.tagged, c.path).toBe(bytes.includes("/StructTreeRoot") && bytes.includes("/ParentTree"));
     }
   });
 

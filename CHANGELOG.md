@@ -11,6 +11,20 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.16.2] - 2026-12-14
+
+### Fixed
+
+- A Flate picture written with a PNG predictor (`/DecodeParms << /Predictor 10-15 >>`) is read again when its rows are
+  the picture's own (`/Colors`, `/Columns` and `/BitsPerComponent` agree with the image): such pictures, clipped on
+  the page, were lost (six charts of a 20-picture report). Other row shapes are still refused.
+
+### Changed
+
+- The test suite no longer builds PDFs with `@cantoo/pdf-lib`, which leaves the development dependencies: the 113
+  documents its tests built are frozen under `fixtures/pdf-built/` (listed in `fixtures/PUBLIC.tsv`), and the
+  decryption tests read the encryption dictionary with this reader's own object reader.
+
 ## [4.16.1] - 2026-12-14
 
 ### Fixed
@@ -86,8 +100,6 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 - A glyph written in the Wingdings font is read as the character it draws (`doc-ir` 0.6.0, `wingdingsFontText`, the
   table of ISO/IEC JTC1/SC2/WG2 N4384), never as the letter its code stands for: Word's square and round bullets
   came out as « n » and « l ». The square bullet ◼ now opens a bulleted list like the other bullets.
-
-## [Unreleased]
 
 ## [4.11.0] - 2026-12-12
 

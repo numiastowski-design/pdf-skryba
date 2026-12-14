@@ -1,6 +1,6 @@
 {
   "name": "pdf-skryba",
-  "version": "4.16.1",
+  "version": "4.16.2",
   "description": "Reads a PDF into a structured representation, and checks that no word was lost on the way.",
   "keywords": [
     "pdf",
@@ -80,7 +80,6 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.6",
-    "@cantoo/pdf-lib": "^2.11.1",
     "@types/node": "26.6.12",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",

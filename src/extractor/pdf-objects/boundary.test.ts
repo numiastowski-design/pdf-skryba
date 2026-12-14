@@ -12,15 +12,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /** Packages this folder must never reach, and the file that would let one in through the back door. */
-const FORBIDDEN = [
-  "@cantoo/pdf-lib",
-  "pdf-lib",
-  "pdfjs-dist",
-  "jszip",
-  "fast-xml-parser",
-  "unpdf",
-  "pdf-decrypt-pdflib",
-];
+const FORBIDDEN = ["@cantoo/pdf-lib", "pdf-lib", "pdfjs-dist", "jszip", "fast-xml-parser", "unpdf"];
 
 const FOLDER = join(import.meta.dirname, ".");
 

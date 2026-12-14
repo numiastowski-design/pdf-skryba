@@ -1,53 +1,25 @@
-import { PDFDocument, PDFName, PDFRawStream } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
+import { builtPdf } from "./built-pdf.test.support";
 import { openEmbeddedImages, unfilterPngRows } from "./pdf-embedded-images";
+import { openPdfObjects } from "./pdf-objects/document";
 import { encryptedPdf } from "./pdf-password-protected.test.support";
+
+/** Built with a PDF writer, then frozen (14/12/2026). */
+const readerOf = (name: string) => openEmbeddedImages(builtPdf("pdf-embedded-images", name));
 
 describe("openEmbeddedImages", () => {
   it("un prédicteur PNG (DecodeParms Predictor 15) est défait", async () => {
-    const pdf = await PDFDocument.create();
-    const filtered = Uint8Array.from([1, 10, 20, 30, 5, 5, 5]); // 2x1 RVB, filtre Sub
-    const ref = pdf.context.register(
-      pdf.context.flateStream(filtered, {
-        Type: "XObject",
-        Subtype: "Image",
-        Width: 2,
-        Height: 1,
-        BitsPerComponent: 8,
-        ColorSpace: "DeviceRGB",
-        DecodeParms: { Predictor: 15, Colors: 3, BitsPerComponent: 8, Columns: 2 },
-      }),
-    );
-    const read = await openEmbeddedImages(await pdf.save());
-    expect(read(`${ref.objectNumber}R`)?.mimeType).toBe("image/png");
+    // Object 4: a 2x1 RGB FlateDecode image, Sub filter, data [1, 10, 20, 30, 5, 5, 5], DecodeParms Predictor 15,
+    // Colors 3, BitsPerComponent 8, Columns 2.
+    expect((await readerOf("rgb 2x1 png predictor"))("4R")?.mimeType).toBe("image/png");
   });
 
   it("ÉCHOUE FERMÉ : ref inconnu, palette indexée, masque d'image", async () => {
-    const pdf = await PDFDocument.create();
-    const indexed = pdf.context.register(
-      pdf.context.flateStream(new Uint8Array([0, 1]), {
-        Type: "XObject",
-        Subtype: "Image",
-        Width: 2,
-        Height: 1,
-        BitsPerComponent: 8,
-        ColorSpace: [PDFName.of("Indexed"), PDFName.of("DeviceRGB"), 1, pdf.context.obj([])],
-      }),
-    );
-    const mask = pdf.context.register(
-      pdf.context.flateStream(new Uint8Array([0]), {
-        Type: "XObject",
-        Subtype: "Image",
-        Width: 8,
-        Height: 1,
-        BitsPerComponent: 1,
-        ImageMask: true,
-      }),
-    );
-    const read = await openEmbeddedImages(await pdf.save());
+    // Object 4: a 2x1 image in [/Indexed /DeviceRGB 1 []]; object 5: an 8x1 ImageMask of 1 bit.
+    const read = await readerOf("indexed image and image mask");
     expect(read("99999R")).toBeUndefined();
-    expect(read(`${indexed.objectNumber}R`)).toBeUndefined();
-    expect(read(`${mask.objectNumber}R`)).toBeUndefined();
+    expect(read("4R")).toBeUndefined();
+    expect(read("5R")).toBeUndefined();
   });
 });
 
@@ -81,17 +53,22 @@ describe("unfilterPngRows", () => {
 describe("un flux qui n'est pas ce qu'il prétend", () => {
   it("🔴 sur un PDF chiffré, aucune image n'est rendue avec un type qui ment", async () => {
     const read = await openEmbeddedImages(encryptedPdf());
-    const lib = await PDFDocument.load(encryptedPdf(), { ignoreEncryption: true });
+    // Every object of the file, read by our own object reader: its dictionaries are not encrypted, only its strings and streams.
+    const document = openPdfObjects(encryptedPdf());
+    const size = document.readTrailer().get("Size");
+    const count = size?.kind === "number" ? size.value : 0;
 
     let vus = 0;
-    for (const [ref, obj] of lib.context.enumerateIndirectObjects()) {
-      if (!(obj instanceof PDFRawStream)) continue;
-      if (obj.dict.get(PDFName.of("Subtype"))?.toString() !== "/Image") continue;
+    for (let objectNumber = 1; objectNumber < count; objectNumber++) {
+      const obj = document.resolve({ kind: "ref", objectNumber, generationNumber: 0 });
+      if (obj?.kind !== "stream") continue;
+      const subtype = obj.dictionary.get("Subtype");
+      if (subtype?.kind !== "name" || subtype.value !== "Image") continue;
       vus++;
-      const image = read(`${ref.objectNumber}R`);
+      const image = read(`${objectNumber}R`);
       if (image === undefined) continue; // abstention : le comportement voulu
       const tete = Buffer.from(image.bytes.slice(0, 4)).toString("hex");
-      if (image.mimeType === "image/jpeg") expect(tete.startsWith("ffd8ff"), `objet ${ref.objectNumber}`).toBe(true);
+      if (image.mimeType === "image/jpeg") expect(tete.startsWith("ffd8ff"), `objet ${objectNumber}`).toBe(true);
       if (image.mimeType === "image/png") expect(tete).toBe("89504e47");
     }
     expect(vus, "aucune image trouvée dans le PDF chiffré — le test ne prouverait rien").toBeGreaterThan(0);

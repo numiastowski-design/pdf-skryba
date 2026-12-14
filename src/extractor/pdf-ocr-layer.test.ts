@@ -16,11 +16,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PDFDocument } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
+import { builtPdf } from "./built-pdf.test.support";
 import { extractPdf } from "./pdf";
+import { openPdfObjects } from "./pdf-objects/document";
 import { FakeReplacementSource } from "./fake-replacement-source.test.support";
 import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 
@@ -37,7 +38,7 @@ const answering = (text: string) => {
   const batchSizes: number[] = [];
   const port = new FakeReplacementSource();
   port.readPages = async (doc) => {
-    const pages = (await PDFDocument.load(doc.bytes)).getPageCount();
+    const pages = openPdfObjects(doc.bytes).readPages().length;
     batchSizes.push(pages);
     return Array.from({ length: pages }, () => ({ text }));
   };
@@ -81,14 +82,11 @@ describe("a page with an invisible text layer makes its PDF a scan", () => {
   });
 
   it("a document mixing an invisible-layer page and a page with NO text is a scan: both pages are read, the layer is not kept", async () => {
-    const mixed = await PDFDocument.create();
-    const layered = await PDFDocument.load(archive());
-    const blank = await PDFDocument.load(fixture("pdf/05c-Scan-Illisible.pdf"));
-    for (const page of await mixed.copyPages(layered, [0])) mixed.addPage(page);
-    for (const page of await mixed.copyPages(blank, [0])) mixed.addPage(page);
+    // The archive's page, then the page of `05c-Scan-Illisible.pdf`; built with a PDF writer, then frozen (14/12/2026).
+    const mixed = builtPdf("pdf-ocr-layer", "the archive page, then a page with no text");
 
     const { port, batchSizes } = answering("the page read elsewhere");
-    const read = await extractPdfReplacingPages(await mixed.save(), port);
+    const read = await extractPdfReplacingPages(mixed, port);
     expect(batchSizes, "one batch of TWO pages").toEqual([2]);
     expect(read.scannedPages).toBe(2);
     expect(read.pageCount).toBe(2);

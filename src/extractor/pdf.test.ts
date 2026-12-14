@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PDFDocument, StandardFonts, rgb } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
+import { builtPdf } from "./built-pdf.test.support";
 
 import { ReaderError } from "doc-ir";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
@@ -114,33 +114,15 @@ describe("extractPdf (real corpus fixture)", () => {
   });
 });
 
-// Tables of a PDF, first regime — synthetic fixtures
-// only, pdf-lib, never the real bulletin or anything derived from it.
-describe("extractPdf — table rendering (first regime, synthetic pdf-lib fixtures)", () => {
-  async function pdfWithVectorGridTable(): Promise<Uint8Array> {
-    const doc = await PDFDocument.create();
-    const page = doc.addPage([400, 400]);
-    page.drawText("Bulletin Trimestre 1", {
-      x: 50,
-      y: 340,
-      size: 12,
-      font: await doc.embedFont(StandardFonts.Helvetica),
-    });
-    for (const y of [300, 250, 200])
-      page.drawLine({ start: { x: 50, y }, end: { x: 250, y }, thickness: 1, color: rgb(0, 0, 0) });
-    for (const x of [50, 150, 250])
-      page.drawLine({ start: { x, y: 200 }, end: { x, y: 300 }, thickness: 1, color: rgb(0, 0, 0) });
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    page.drawText("Matière", { x: 60, y: 270, size: 10, font });
-    page.drawText("Note", { x: 160, y: 270, size: 10, font });
-    page.drawText("Français", { x: 60, y: 220, size: 10, font });
-    page.drawText("14", { x: 160, y: 220, size: 10, font });
-    page.drawText("Fin du document", { x: 50, y: 150, size: 10, font });
-    return doc.save();
-  }
+// Tables of a PDF, first regime — synthetic fixtures only (built with a PDF writer, then frozen on 14/12/2026), never the
+// real bulletin or anything derived from it.
+describe("extractPdf — table rendering (first regime, synthetic fixtures)", () => {
+  /** « Bulletin Trimestre 1 », a 2 x 2 grid of black vector lines holding Matière | Note / Français | 14, then « Fin du
+   *  document », on a 400 x 400 page. */
+  const pdfWithVectorGridTable = (): Uint8Array => builtPdf("pdf", "a vector grid table");
 
   it("renders a real 'table' IRBlock in place of flat paragraphs, with prose before/after untouched", async () => {
-    const bytes = await pdfWithVectorGridTable();
+    const bytes = pdfWithVectorGridTable();
     const { pages, tableDetections } = await extractPdf(bytes);
     const blocks = pages[0]!;
 
@@ -168,19 +150,10 @@ describe("extractPdf — table rendering (first regime, synthetic pdf-lib fixtur
   });
 
   it("falls back to flat text (today's exact behavior) when a fragment ambiguously straddles a cell boundary — never a partial/wrong table (§8: violation → repli texte plat)", async () => {
-    const doc = await PDFDocument.create();
-    const page = doc.addPage([400, 400]);
-    for (const y of [300, 250, 200])
-      page.drawLine({ start: { x: 50, y }, end: { x: 250, y }, thickness: 1, color: rgb(0, 0, 0) });
-    for (const x of [50, 150, 250])
-      page.drawLine({ start: { x, y: 200 }, end: { x, y: 300 }, thickness: 1, color: rgb(0, 0, 0) });
-    const font = await doc.embedFont(StandardFonts.Helvetica);
-    // A fragment deliberately spanning both columns (a merged-cell-shaped
-    // value) — straddles the x=150 boundary by design.
-    page.drawText("Moyennes T1 et T2 combinées", { x: 55, y: 270, size: 10, font });
-    page.drawText("Français", { x: 60, y: 220, size: 10, font });
-    page.drawText("14", { x: 160, y: 220, size: 10, font });
-    const bytes = await doc.save();
+    // The 2 x 2 vector grid of « a vector grid table », its first row one fragment « Moyennes T1 et T2 combinées » that
+    // deliberately spans both columns (a merged-cell-shaped value, across x = 150), then « Français » and « 14 ».
+    // Built with a PDF writer, then frozen (14/12/2026).
+    const bytes = builtPdf("pdf", "a fragment straddling a cell boundary");
 
     const { pages, tableDetections } = await extractPdf(bytes);
     // The origin is still reported (never a silent signal loss)...
@@ -431,25 +404,11 @@ describe("a sub-bullet under an item is not the item's continuation (26/10/2026)
 });
 
 /** A grid whose ONE cell holds a filled disc and, INSIDE it, its digit (the shape measured on a bulletin's « Pos. » column). */
-async function makePdfWithDiscInCell(): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  const page = doc.addPage([400, 400]);
-  const ys = [300, 250, 200];
-  const xs = [50, 150, 250];
-  for (const y of ys) page.drawLine({ start: { x: 50, y }, end: { x: 250, y }, thickness: 1, color: rgb(0, 0, 0) });
-  for (const x of xs) page.drawLine({ start: { x, y: 200 }, end: { x, y: 300 }, thickness: 1, color: rgb(0, 0, 0) });
-  page.drawCircle({ x: 200, y: 275, size: 15, color: rgb(0, 0.502, 0) });
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  page.drawText("A", { x: 60, y: 270, size: 10, font });
-  page.drawText("4", { x: 197, y: 271, size: 10, font, color: rgb(1, 1, 1) });
-  page.drawText("C", { x: 60, y: 220, size: 10, font });
-  page.drawText("D", { x: 160, y: 220, size: 10, font });
-  return doc.save();
-}
+const makePdfWithDiscInCell = (): Uint8Array => builtPdf("pdf", "a disc in a cell");
 
 describe("a disc in a cell (07/10/2026: no colour disc is published)", () => {
   it("publishes the cell's digit as plain TEXT, never as a picture", async () => {
-    const { pages } = await extractPdf(await makePdfWithDiscInCell());
+    const { pages } = await extractPdf(makePdfWithDiscInCell());
     const table = pages[0]!.find((b): b is Extract<IRBlock, { kind: "table" }> => b.kind === "table")!;
     const paragraph = table.rows[0]!.cells[1]!.blocks[0]!;
     expect(paragraph.kind).toBe("paragraph");
@@ -461,43 +420,15 @@ describe("a disc in a cell (07/10/2026: no colour disc is published)", () => {
 
 /** A page of prose at two sizes in a ratio of 2.0: a title, then
  *  body. The shape measured on `05a`, reduced to what it exercises. */
-async function makePdfWithOneHeading(): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  const page = doc.addPage([400, 400]);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  page.drawText("Rapport annuel", { x: 50, y: 350, size: 22, font });
-  for (let i = 0; i < 6; i += 1) {
-    page.drawText("Une ligne de prose ordinaire qui porte le corps du document", {
-      x: 50,
-      y: 300 - i * 18,
-      size: 11,
-      font,
-    });
-  }
-  return doc.save();
-}
+const makePdfWithOneHeading = (): Uint8Array => builtPdf("pdf", "one heading");
 
 /** The same page, but whose two sizes differ by only one point —
  *  ratio 1.09, under the threshold. It is fixture `18` in miniature. */
-async function makePdfWithNoHeading(): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  const page = doc.addPage([400, 400]);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  page.drawText("Pas un titre", { x: 50, y: 350, size: 12, font });
-  for (let i = 0; i < 6; i += 1) {
-    page.drawText("Une ligne de prose ordinaire qui porte le corps du document", {
-      x: 50,
-      y: 300 - i * 18,
-      size: 11,
-      font,
-    });
-  }
-  return doc.save();
-}
+const makePdfWithNoHeading = (): Uint8Array => builtPdf("pdf", "no heading");
 
 describe("headings, drawn from the sizes alone", () => {
   it("gives a level-1 heading when the size ratio sets it apart from the body", async () => {
-    const { pages } = await extractPdf(await makePdfWithOneHeading());
+    const { pages } = await extractPdf(makePdfWithOneHeading());
     const headings = pages[0]!.filter((b): b is Extract<IRBlock, { kind: "heading" }> => b.kind === "heading");
     expect(headings).toHaveLength(1);
     expect(headings[0]!.level).toBe(1);
@@ -505,12 +436,12 @@ describe("headings, drawn from the sizes alone", () => {
   });
 
   it("leaves the body as paragraphs, never as headings", async () => {
-    const { pages } = await extractPdf(await makePdfWithOneHeading());
+    const { pages } = await extractPdf(makePdfWithOneHeading());
     expect(pages[0]!.filter((b) => b.kind === "paragraph").length).toBeGreaterThan(0);
   });
 
   it("makes NO heading when one point alone separates the two sizes", async () => {
-    const { pages } = await extractPdf(await makePdfWithNoHeading());
+    const { pages } = await extractPdf(makePdfWithNoHeading());
     expect(pages[0]!.filter((b) => b.kind === "heading")).toHaveLength(0);
   });
 });

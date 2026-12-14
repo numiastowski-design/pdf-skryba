@@ -410,8 +410,9 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   },
   {
     file: "extractor/pdf-flate-images.ts",
-    reason: "image format facts, ISO 32000-1 §8.9.5: bits per component 1/2/4/8, 1 or 3 components, a byte",
-    items: ["2", "4", "8", "3", "255"],
+    reason:
+      "image format facts, ISO 32000-1 §8.9.5: bits per component 1/2/4/8, 1 or 3 components, a byte; §7.4.4.4 table 10: the PNG predictors are 10 to 15",
+    items: ["2", "4", "8", "3", "255", "10", "15"],
   },
   {
     file: "extractor/pdf-font-bridge.ts",

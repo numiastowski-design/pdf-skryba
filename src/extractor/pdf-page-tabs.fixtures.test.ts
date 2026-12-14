@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PDFDocument } from "@cantoo/pdf-lib";
+import { openPdfObjects } from "./pdf-objects/document";
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock, IRTab } from "doc-ir";
@@ -104,7 +104,7 @@ describe("05d-Dossier-Mixte — a scanned page not read has its own tab, holding
   it("pages replaced: the text read lands in the tab of its page, numbering unchanged", async () => {
     const elsewhere = new FakeReplacementSource();
     elsewhere.readPages = async (doc) =>
-      Array.from({ length: (await PDFDocument.load(doc.bytes)).getPageCount() }, (_, i) => ({
+      Array.from({ length: openPdfObjects(doc.bytes).readPages().length }, (_, i) => ({
         text: `read page ${i}`,
       }));
     const { document } = await extractPdfReplacingPages(fixture(MIXED), elsewhere);

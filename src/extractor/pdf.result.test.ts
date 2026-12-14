@@ -1,28 +1,20 @@
 /**
  * The shape of what `extractPdf` returns (lot 10B characterisation): which keys exist only when there is something to say
  * (images, notices, OCR-layer pages, detected tables), so that a consumer testing `"images" in result` or `result.images
- * !== undefined` reads the same thing as before the function was cut into stages. Documents are small pdf-lib ones.
+ * !== undefined` reads the same thing as before the function was cut into stages. Documents are small ones a PDF writer built, frozen
+ * (14/12/2026): a line of text, and with it an 8 x 8 grey PNG for the image case.
  */
-import { PDFDocument, StandardFonts } from "@cantoo/pdf-lib";
 import { describe, expect, it } from "vitest";
+import { builtPdf } from "./built-pdf.test.support";
 
 import { extractPdf } from "./pdf";
-import { encodePng } from "doc-ir/internal";
 
-const png = (): Uint8Array => encodePng(8, 8, "rgb-24", new Uint8Array(8 * 8 * 3).fill(180))!;
-
-const textPdf = async (withImage: boolean): Promise<Uint8Array> => {
-  const doc = await PDFDocument.create();
-  const page = doc.addPage([612, 792]);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  page.drawText("A plain paragraph of text, long enough to be read as a paragraph.", { x: 40, y: 740, size: 12, font });
-  if (withImage) page.drawImage(await doc.embedPng(png()), { x: 40, y: 300, width: 300, height: 300 });
-  return doc.save();
-};
+const textPdf = (withImage: boolean): Uint8Array =>
+  builtPdf("pdf.result", withImage ? "text and an image" : "text only");
 
 describe("extractPdf: the keys of the result", () => {
   it("a text-only document carries no images, no notices, no OCR pages and no detected tables", async () => {
-    const result = await extractPdf(await textPdf(false));
+    const result = await extractPdf(textPdf(false));
     expect(Object.keys(result).sort()).toEqual([
       "cost",
       "documentFacts",
@@ -57,7 +49,7 @@ describe("extractPdf: the keys of the result", () => {
   }, 60_000);
 
   it("a document with a large picture publishes it, and says which page placed it", async () => {
-    const result = await extractPdf(await textPdf(true));
+    const result = await extractPdf(textPdf(true));
     expect(result.images).toHaveLength(1);
     expect([...result.pagesOfImage!.values()].map((pages) => [...pages])).toEqual([[0]]);
     expect(result.pages[0]!.some((b) => b.kind === "image")).toBe(true);

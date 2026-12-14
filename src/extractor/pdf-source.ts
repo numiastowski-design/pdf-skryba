@@ -134,7 +134,7 @@ export interface PdfSourcePage {
    * `shouldKeepGlyphs`.** Every image painted on a page whose operators are named is
    * decoded here, so its pixels are already in memory.
    * `readImage` only converts their format, on demand: a character-sized image
-   * to copy it, a large PLACED image re-encoded when pdf-lib cannot copy its stream (`pdf-page-figures.ts`).
+   * to copy it, a large PLACED image re-encoded when the embedded-image reader cannot copy its stream (`pdf-page-figures.ts`).
    * Which image name matters is only known after walking the operators. This is
    * not the final shape of a neutral interface.
    */
