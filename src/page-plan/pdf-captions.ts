@@ -19,7 +19,8 @@
  * image, followed by a heading, differs from it and stands apart, so it is taken as the image's caption. The other way
  * round too, kept as a known setback on the owner's word (07/12/2026): a bold heading right under a page-top logo
  * (`40-School-Improvement-Planning-Word365` p1, « Purpose ») differs from the paragraph after it and stands apart, so
- * it goes into the logo's cell as its caption.
+ * it goes into the logo's cell as its caption. Since 14/12/2026 a case family says so after this rule
+ * (`./families/heading-face-under-image.ts`).
  *
  * Two guards keep words where they were: a note call raised past its line stays with it (`widen`, `06-sshrcs` p8), and
  * a line that carries on the text just above it is no caption (booklet p13, an image box running under a column).
@@ -30,6 +31,7 @@ import { computeMaximum, computeMinimum } from "../util";
 import { groupItemsIntoLines } from "../lines";
 import type { ImageAnchor } from "../model";
 import type { PdfTextRun } from "../extractor/pdf-source";
+import { isNoCaption, type CaptionFacts } from "./families";
 
 type ToBlocks = (segment: PdfTextRun[][]) => IRBlock[];
 
@@ -242,6 +244,40 @@ const findNextImageTop = (anchor: ImageAnchor, anchors: readonly ImageAnchor[]):
   return floor;
 };
 
+/** Whether `line` stands right under one of `anchors`, where a caption would: its own face is no heading's. */
+const isUnderAnImage = (line: Line, anchors: readonly ImageAnchor[]): boolean => {
+  const size = computeMaximum(line.runs, (run) => run.fontSize);
+  return anchors.some(
+    (anchor) =>
+      anchor.bottom !== undefined &&
+      anchor.xMax !== undefined &&
+      line.top <= anchor.bottom + size &&
+      anchor.bottom - line.top <= CAPTION_GAP_SIZES * size &&
+      line.left < anchor.xMax &&
+      line.right > anchor.xMin,
+  );
+};
+
+/** The facts a caption family is written in (`./families/index.ts#CaptionFacts`), measured on one caption. */
+export const captionFactsOf = (
+  caption: readonly PdfTextRun[][],
+  items: readonly PdfTextRun[],
+  anchors: readonly ImageAnchor[],
+  toBlocks: ToBlocks,
+): CaptionFacts => {
+  const line = lineOf(caption.flat());
+  const face = line === undefined ? undefined : faceOf(line, toBlocks);
+  const own = new Set(caption.flat());
+  const fonts = new Set(caption.flat().map((run) => run.fontId));
+  const sameFaceLinesElsewhere =
+    face === undefined
+      ? 0
+      : linesOf(items.filter((run) => !own.has(run) && fonts.has(run.fontId))).filter(
+          (other) => !isUnderAnImage(other, anchors) && isSameFace(face, faceOf(other, toBlocks)),
+        ).length;
+  return { lines: caption.length, strong: face?.strong ?? false, sameFaceLinesElsewhere };
+};
+
 /** The caption of each image of `captioned`, and the runs no caption claimed (`rest`). `anchors`: every image of the
  *  page, where a caption must stop. */
 export function findCaptions(
@@ -260,8 +296,9 @@ export function findCaptions(
       findNextImageTop(anchor, anchors),
       toBlocks,
     );
+    if (own.length === 0 || isNoCaption(captionFactsOf(own, items, anchors, toBlocks))) continue;
     for (const run of own.flat()) claimed.add(run);
-    if (own.length > 0) captions.set(anchor, own);
+    captions.set(anchor, own);
   }
   return { captions, rest: items.filter((run) => !claimed.has(run)) };
 }
