@@ -26,6 +26,12 @@ import { findMode } from "../util";
  *  · A silhouette score on repeated discrete sizes: it rewards one class per size.
  *  · A decision tree and a 14-4-1 network on per-line features: neither beats size / body >= 1.2, and neither is
  *    embedded.
+ *  · (14/12/2026) A « coloured heading » case family: a body-size line in a colour far from the body's, three distinct
+ *    lines to a style, short, outside grids. On the 80 PDFs of the fixtures, against the page: 234 headings gained,
+ *    51 false ones (chart titles, figure captions, contents entries), each a further family to write. Dropped on the
+ *    owner's word: « we don't really care about titles. if a sentence is bold and big in pdf and stays bold and big
+ *    in confluence it's good ». Its specimen, 10-lpc (red 12 pt headings over an 11.04 pt body), publishes them as
+ *    paragraphs, text whole; their colour is not published (a written limit of the app).
  *
  * WRITTEN LIMITS OF THE BODY-RELATIVE RULE, accepted with it:
  *  · On a real school report (body 6.5) the sizes 8, 9 and 10, fields of a header block, are at least 1.2 x the body
