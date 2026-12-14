@@ -4,13 +4,14 @@
  *  the curves' control points, which stand outside an arc (ISO 32000-1 §8.5.2.2; 3 to 5 % too large on 06 p78 and p87).
  *  Decides: nothing. NOT here: which facts make a family (`./index.ts` and one file per family).
  *  Called by: `./index.ts`. Pure. */
+import { pieFactsOf, type PieFacts } from "./pie-facts";
 import { rectangleFactsOf, type RectangleFacts } from "./rectangle-facts";
 import { boxOfPoints, type CurveBox, type CurvedFill, type Point, type Segment } from "./shapes";
 
 export type { CurveBox, CurvedFill, Segment } from "./shapes";
 
 /** What is measured on ONE touch group of curved fills, its pieces' rectangle facts included (`./rectangle-facts.ts`). */
-export interface CurveFacts extends RectangleFacts {
+export interface CurveFacts extends RectangleFacts, PieFacts {
   /** The fills of the group. */
   readonly fills: number;
   /** The longest side of the largest fill, pt. */
@@ -19,10 +20,6 @@ export interface CurveFacts extends RectangleFacts {
   readonly offSquare: number;
   /** The farthest a fill's centre stands from the nearest stroke, pt (`Infinity` without a stroke). */
   readonly farthestFromStroke: number;
-  /** |width - height| of the group's box over its longest side. */
-  readonly groupOffSquareShare: number;
-  /** The farthest a fill's nearest point stands from the centre of the group's box, pt. */
-  readonly farthestFromCentre: number;
 }
 
 const distanceToSegment = (point: Point, segment: Segment): number => {
@@ -55,15 +52,10 @@ export function curveFactsOf(
 ): CurveFacts {
   const boxes = group.map(tightBox);
   const box = union(boxes);
-  const centre = { x: (box.xMin + box.xMax) / 2, y: (box.yMin + box.yMax) / 2 };
-  const width = box.xMax - box.xMin;
-  const height = box.yMax - box.yMin;
   let largestSide = 0;
   let offSquare = 0;
   let farthestFromStroke = 0;
-  let farthestFromCentre = 0;
-  group.forEach((fill, index) => {
-    const own = boxes[index]!;
+  for (const own of boxes) {
     const [w, h] = [own.xMax - own.xMin, own.yMax - own.yMin];
     largestSide = Math.max(largestSide, w, h);
     offSquare = Math.max(offSquare, Math.abs(w - h));
@@ -71,18 +63,13 @@ export function curveFactsOf(
     let nearestStroke = Infinity;
     for (const stroke of strokes) nearestStroke = Math.min(nearestStroke, distanceToSegment(middle, stroke));
     farthestFromStroke = Math.max(farthestFromStroke, nearestStroke);
-    let nearestPoint = Infinity;
-    for (const point of pointsOf(fill))
-      nearestPoint = Math.min(nearestPoint, Math.hypot(point.x - centre.x, point.y - centre.y));
-    farthestFromCentre = Math.max(farthestFromCentre, nearestPoint);
-  });
+  }
   return {
     ...rectangleFactsOf(group, runCentres),
+    ...pieFactsOf(group, { x: (box.xMin + box.xMax) / 2, y: (box.yMin + box.yMax) / 2 }),
     fills: group.length,
     largestSide,
     offSquare,
     farthestFromStroke,
-    groupOffSquareShare: Math.abs(width - height) / Math.max(width, height, Number.EPSILON),
-    farthestFromCentre,
   };
 }

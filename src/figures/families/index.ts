@@ -17,8 +17,10 @@
  *  | largest side of a fill        | 5.04 pt                         | 111 to 210 pt                    | bullets 3.75; watermark 100  |
  *  | off square of a fill          | 0.00 pt                         | -                                | -                            |
  *  | fill centre to nearest stroke | 0.01 to 0.09 pt                 | -                                | bullets 270 to 352; dgf 3.35 |
- *  | group off square              | -                               | 0.00                             | diagram 0.67 to 0.74         |
- *  | fill nearest the group centre | -                               | 0.00 to 0.15 pt                  | watermark 113 to 228         |
+ *  | slices fitted on one circle   | -                               | 2 to 4 (a 0 % sliver apart)      | watermark 0 (letters with holes) |
+ *  | arc residual                  | -                               | 0.01 to 0.02 pt                  | -                            |
+ *  | radius spread                 | -                               | 0.00 to 0.08 pt                  | -                            |
+ *  | turn of the slices            | -                               | 1.00                             | -                            |
  *  Rounded rectangles (`./rectangle-facts.ts`): dgf p2, 33 bars in groups of 2 and 31, widths and feet 0.00 pt apart,
  *  no word inside; 19-pmogo p9 and p10, 11 boxes in groups of 2 and 3, each holding words. Pies, markers, bullets and
  *  the watermark's letters hold no rounded rectangle. */

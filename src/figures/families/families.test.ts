@@ -10,8 +10,13 @@ const facts = (over: Partial<CurveFacts>): CurveFacts => ({
   largestSide: 5.04,
   offSquare: 0,
   farthestFromStroke: 0.05,
-  groupOffSquareShare: 0,
-  farthestFromCentre: 2.5,
+  slices: 0,
+  arcResidual: Infinity,
+  radiusSpread: Infinity,
+  innerSpread: Infinity,
+  turn: 0,
+  explosionShare: Infinity,
+  sliverReach: Infinity,
   pieces: 1,
   roundedPieces: 0,
   widthSpread: 0,
@@ -48,7 +53,19 @@ describe("curve families on the measured facts (14/12/2026)", () => {
     expect(curveFamilyOf(facts({}))?.name).toBe("point markers");
     expect(
       curveFamilyOf(
-        facts({ fills: 2, largestSide: 210, offSquare: 90, farthestFromStroke: Infinity, farthestFromCentre: 0.15 }),
+        facts({
+          fills: 2,
+          largestSide: 210,
+          offSquare: 90,
+          farthestFromStroke: Infinity,
+          slices: 2,
+          arcResidual: 0.05,
+          radiusSpread: 0.1,
+          innerSpread: 0.1,
+          turn: 1,
+          explosionShare: 0,
+          sliverReach: 0,
+        }),
       )?.name,
     ).toBe("pie chart");
   });
@@ -58,25 +75,36 @@ describe("curve families on the measured facts (14/12/2026)", () => {
     expect(curveFamilyOf(facts({ largestSide: 3.75, farthestFromStroke: 270 }))).toBeUndefined();
     expect(
       curveFamilyOf(
-        facts({ fills: 9, largestSide: 100, offSquare: 20, farthestFromStroke: 40, farthestFromCentre: 113 }),
+        facts({ fills: 9, largestSide: 100, offSquare: 20, farthestFromStroke: 40, pieces: 13, slices: 0 }),
       ),
     ).toBeUndefined();
     expect(
       curveFamilyOf(
-        facts({ fills: 3, largestSide: 80, offSquare: 54, groupOffSquareShare: 0.67, farthestFromCentre: 18 }),
+        facts({
+          fills: 3,
+          largestSide: 80,
+          offSquare: 54,
+          pieces: 3,
+          roundedPieces: 3,
+          widthSpread: 0.4,
+          heightSpread: 27.05,
+          footSpread: 24.85,
+          leftSpread: 160.4,
+          piecesHoldingText: 0,
+        }),
       ),
     ).toBeUndefined();
   });
 });
 
 describe("curveFactsOf on shapes", () => {
-  it("🔴 a pie of two slices: square, each slice touching the centre", () => {
+  it("🔴 a pie of two slices: one circle, a whole turn, the slices' centres together", () => {
     // FAILS WITH: Cannot find module './index' (no family of curved ink yet).
     const pie = [slice(100, 100, 50, 0, 1.2), slice(100, 100, 50, 1.2, 2 * Math.PI)];
     const measured = curveFactsOf(pie, []);
-    expect(measured.fills).toBe(2);
-    expect(measured.groupOffSquareShare).toBeLessThan(0.02);
-    expect(measured.farthestFromCentre).toBeLessThan(0.01);
+    expect(measured.slices).toBe(2);
+    expect(measured.turn).toBeCloseTo(1, 3);
+    expect(measured.explosionShare).toBeLessThan(0.01);
     expect(curveFamilyOf(measured)?.name).toBe("pie chart");
   });
 
@@ -124,5 +152,46 @@ describe("rounded rectangles (14/12/2026: dgf p2's bars, 19-pmogo p10's boxes)",
     const boxes = [rounded(254, 327, 80, 26, 4.4), rounded(174, 314, 80, 53, 4.4)];
     // Failure value: « rounded boxes » (two empty rounded frames).
     expect(curveFamilyOf(curveFactsOf(boxes, []))).toBeUndefined();
+  });
+});
+
+describe("pie charts beyond 06: a ring with a hole, slices pulled off the centre (no fixture has one: shapes built here)", () => {
+  /** A ring slice: outer arc one way, inner arc back. */
+  const ringSlice = (cx: number, cy: number, outer: number, inner: number, from: number, to: number): CurvedFill =>
+    fill([...arc(cx, cy, outer, from, to), ...arc(cx, cy, inner, from, to).reverse()]);
+  /** A slice pulled `by` points off the centre along its middle. */
+  const pulled = (cx: number, cy: number, r: number, from: number, to: number, by: number): CurvedFill => {
+    const middle = (from + to) / 2;
+    return slice(cx + by * Math.cos(middle), cy + by * Math.sin(middle), r, from, to);
+  };
+
+  it("🔴 a donut of three slices is a pie chart", () => {
+    const donut = [
+      ringSlice(200, 300, 60, 30, 0, 2),
+      ringSlice(200, 300, 60, 30, 2, 4.5),
+      ringSlice(200, 300, 60, 30, 4.5, 2 * Math.PI),
+    ];
+    // FAILS WITH: « expected undefined to be 'pie chart' », no slice touches the centre.
+    expect(curveFamilyOf(curveFactsOf(donut, []))?.name).toBe("pie chart");
+  });
+
+  it("🔴 a pie with every slice pulled 8 pt off its centre is a pie chart; one slice pulled alone too", () => {
+    const exploded = [
+      pulled(200, 300, 50, 0, 1.2, 8),
+      pulled(200, 300, 50, 1.2, 3.5, 8),
+      pulled(200, 300, 50, 3.5, 2 * Math.PI, 8),
+    ];
+    // FAILS WITH: « expected undefined to be 'pie chart' », the slices stand 8 pt from the group's centre.
+    expect(curveFamilyOf(curveFactsOf(exploded, []))?.name).toBe("pie chart");
+    const one = [pulled(200, 300, 50, 0, 1.2, 10), slice(200, 300, 50, 1.2, 2 * Math.PI)];
+    expect(curveFamilyOf(curveFactsOf(one, []))?.name).toBe("pie chart");
+  });
+
+  it("slices that do not close a whole turn, or of two radii, are no pie", () => {
+    // Failure value: « pie chart » for half a pie, and for two slices of different pies glued together.
+    expect(curveFamilyOf(curveFactsOf([slice(200, 300, 50, 0, 1), slice(200, 300, 50, 1, 3)], []))).toBeUndefined();
+    expect(
+      curveFamilyOf(curveFactsOf([slice(200, 300, 50, 0, 2), slice(200, 300, 40, 2, 2 * Math.PI)], [])),
+    ).toBeUndefined();
   });
 });
