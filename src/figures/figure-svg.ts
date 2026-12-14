@@ -5,7 +5,7 @@
  * The SVG: `viewBox` = the figure's box in points, y turned down, numbers rounded to 0.01 pt (the same bytes twice).
  * Fills first, in their colour, one `<path>` per fill holding its subpaths under its rule (nonzero, or even-odd for
  * `f*`: a ring keeps its hole, 14/12/2026); then the strokes, one `<line>` each; then the words, one
- * `<text>` per run at its baseline, its measured width held by `textLength`. No font, script, image or external
+ * `<text>` per run at its baseline, in its own colour (black when it has none), its measured width held by `textLength`. No font, script, image or external
  * reference: the only SVG shape seen rendered in a Confluence cell (PLATFORM-STATUS §50).
  *
  * Written limits: the stroke colour and width are not read (a stroke is drawn mid grey, 0.75 pt); the font is a
@@ -61,7 +61,8 @@ function markElements(mark: FigureMark, box: Box): string[] {
 function textElement(run: FigureRun, box: Box): string {
   const text = escapeText(run.text.trim());
   const bold = run.isBold === true ? ' font-weight="bold"' : "";
-  return `<text x="${number(run.x - box.xMin)}" y="${number(box.yMax - run.y)}" font-size="${number(run.fontSize)}" textLength="${number(run.width)}" lengthAdjust="spacingAndGlyphs"${bold}>${text}</text>`;
+  const fill = run.color !== undefined && isHexColour(run.color) ? ` fill="${run.color}"` : "";
+  return `<text x="${number(run.x - box.xMin)}" y="${number(box.yMax - run.y)}" font-size="${number(run.fontSize)}" textLength="${number(run.width)}" lengthAdjust="spacingAndGlyphs"${bold}${fill}>${text}</text>`;
 }
 
 /** The figure as one SVG document. */

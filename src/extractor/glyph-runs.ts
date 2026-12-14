@@ -110,6 +110,8 @@ interface OpenRun {
   /** The blank glyphs before the first letter, and those after the last: not in the text, kept for the blank run a cut leaves. */
   leadingBlanks: BlankSpan | undefined;
   trailingBlanks: BlankSpan | undefined;
+  /** The fill colour all its letters share (`GlyphFragment.fillColour`); `null` once two of them differ. */
+  colour: string | undefined | null;
 }
 
 /** The glyph's origin on its baseline: the text rise taken back out. */
@@ -132,6 +134,7 @@ function startRun(glyph: GlyphFragment, base: { x: number; y: number }): OpenRun
     previous: glyph,
     leadingBlanks: isInk ? undefined : { first: glyph, last: glyph },
     trailingBlanks: undefined,
+    colour: isInk ? glyph.fillColour : undefined,
   };
 }
 
@@ -238,6 +241,7 @@ function startLetters(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: 
   run.hasInk = true;
   run.lastInk = glyph;
   run.lastInkBase = base;
+  run.colour = glyph.fillColour;
 }
 
 /** One more letter: ONE space before it when blanks or a word gap separate it from the last letter. */
@@ -247,6 +251,7 @@ function appendLetter(run: OpenRun, glyph: GlyphFragment, base: { x: number; y: 
   run.trailingBlanks = undefined;
   run.lastInk = glyph;
   run.lastInkBase = base;
+  if (run.colour !== glyph.fillColour) run.colour = null;
 }
 
 /** The span from the first blank of `a` to the last of `b`, either side possibly absent. */
@@ -356,7 +361,8 @@ const isShearedItalic = (m: { b: number; c: number; d: number }): boolean =>
 
 /** The text run of a closed run: origin and matrix of its first glyph, width to the end of its last letter. */
 function buildTextRun(
-  open: Pick<OpenRun, "first" | "lastInk" | "axis" | "size" | "text" | "lastInkBase">,
+  open: Pick<OpenRun, "first" | "lastInk" | "axis" | "size" | "text" | "lastInkBase"> &
+    Partial<Pick<OpenRun, "colour">>,
   hasEOL: boolean,
   { pageObjectId, normalize }: GlyphRunOptions,
 ): PdfTextRun {
@@ -380,6 +386,7 @@ function buildTextRun(
     markedContentId:
       first.mcid !== undefined && pageObjectId !== undefined ? `${pageObjectId}_mc${first.mcid}` : undefined,
     isArtifact: first.isArtifact === true,
+    ...(typeof open.colour === "string" ? { color: open.colour } : {}),
   };
 }
 

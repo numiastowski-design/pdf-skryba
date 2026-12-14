@@ -253,18 +253,12 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   {
     file: "extractor/glyph-positions.ts",
     reason: "text render modes, ISO 32000-1 §9.3.6 table 106 (3 invisible, 7 clip only, 1/2/5/6 stroke)",
-    items: [
-      "NOT_PAINTED_MODES",
-      "CLIP_ONLY_MODE",
-      "INVISIBLE_TEXT_MODES",
-      "STROKED_TEXT_MODES",
-      "STROKING_MODES",
-      "3",
-      "7",
-      "2",
-      "6",
-      "5",
-    ],
+    items: ["NOT_PAINTED_MODES", "CLIP_ONLY_MODE", "INVISIBLE_TEXT_MODES", "STROKED_TEXT_MODES", "3", "7", "2", "6"],
+  },
+  {
+    file: "extractor/glyph-colours.ts",
+    reason: "text render modes, ISO 32000-1 §9.3.6 table 106 (1/2/5/6 stroke, 0/2/4/6 fill)",
+    items: ["STROKING_MODES", "FILLING_MODES", "2", "5", "6", "4"],
   },
   {
     file: "extractor/glyph-positions.ts",
@@ -868,6 +862,12 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["6", "4", "2", "3"],
   },
   {
+    file: "extractor/pdf-ops.ts",
+    reason:
+      "geometry of a cubic Bézier curve (ISO 32000-1 §8.5.2.2): its six coordinates, drawn as 8 chords (0.34 pt off its arc at most, 06 p82)",
+    items: ["CURVE_CHORDS", "8", "5"],
+  },
+  {
     file: "extractor/pdf-outline.ts",
     reason: "caps against hostile input on the outline: entries and title length (read twice the cap, then cut)",
     items: ["OUTLINE_READ_MAX_ENTRIES", "OUTLINE_TITLE_MAX_CHARACTERS", "2000", "300", "2"],
@@ -1035,7 +1035,7 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   {
     file: "extractor/pdf-visible-marks.ts",
     reason: "paint operator patterns and a four-number box",
-    items: ["FILLS", "STROKES", "a regular expression", "4", "2"],
+    items: ["FILLS", "STROKES", "EVEN_ODD_FILLS", "a regular expression", "4", "2"],
   },
   {
     file: "extractor/readable-text.ts",

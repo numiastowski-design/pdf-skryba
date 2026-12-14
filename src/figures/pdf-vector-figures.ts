@@ -52,6 +52,7 @@ export function pageVectorFigures(
     prose: prose.get(run),
     isRotated: run.isRotated,
     isBold: run.weight === "bold",
+    color: run.color,
   }));
   return findVectorFigures(figureRuns, marks, page, tables).map((figure) => ({
     box: figure.box,

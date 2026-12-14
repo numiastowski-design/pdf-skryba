@@ -49,6 +49,7 @@ import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { GraphicsStateStack } from "./pdf-ops";
 import type { PdfOperator } from "./pdf-ops";
 import type { Matrix2D } from "doc-ir/internal";
+import { setsWhiteFill } from "./glyph-colours";
 
 export { OUTLINE_READ_MAX_ENTRIES, OUTLINE_TITLE_MAX_CHARACTERS, type PdfOutlineEntry } from "./pdf-outline";
 
@@ -78,6 +79,8 @@ export interface PdfTextRun {
   /** Italic, from the font (`pdf-font-objects.ts#classifyItalic`) or the text matrix's shear (`glyph-runs.ts`), resolved by
    *  `resolveRunWeights`. Absent or false: upright, or unknown. */
   isItalic?: boolean;
+  /** Its letters' one fill colour (`glyph-colours.ts`), `#rrggbb`, absent if black, unknown or mixed; a figure's labels. */
+  color?: string;
   /** The run was written letter-spaced and was recomposed from its glyphs (`letter-spacing/pdf-letter-spacing.ts`). Kept on
    *  purpose although no rule reads it. */
   isLetterSpaced?: true;
@@ -581,13 +584,6 @@ function setsInvisibleTextMode(op: PdfOperator): boolean {
   const mode = Array.isArray(op.operands) ? ((op.operands[0] as number | undefined) ?? 0) : 0;
   return INVISIBLE_TEXT_MODES.has(mode);
 }
-
-/** A non-stroking colour set to white. */
-const setsWhiteFill = (op: PdfOperator): boolean =>
-  op.operator === "setFillRGBColor" &&
-  Array.isArray(op.operands) &&
-  typeof op.operands[0] === "string" &&
-  op.operands[0].toLowerCase() === "#ffffff";
 
 /** A `BDC /OC` that names an optional-content group (§8.11.3.2). */
 const namesOptionalContent = (op: PdfOperator): boolean =>

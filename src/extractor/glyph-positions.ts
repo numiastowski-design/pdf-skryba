@@ -78,6 +78,7 @@ import { narrowClip, readAlpha } from "./pdf-visible-marks";
 import { dropDoubleDraws } from "./glyph-double-draw";
 import { composeAccents } from "./glyph-accents";
 import { createShelterList, isOnBarePage, rememberPainting, type ShelterList } from "./glyph-shelters";
+import { applyFillColourOperator, glyphColourOf, isFilledWhite } from "./glyph-colours";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
 
@@ -179,6 +180,10 @@ export interface GlyphFragment {
   mcid?: number;
   /** Is any open marked-content level an `/Artifact`? */
   isArtifact?: boolean;
+  /** The fill colour of a glyph whose rendering mode fills (0, 2, 4, 6; ISO 32000-1 Table 106), `#rrggbb` lower-case;
+   *  absent for black and for a colour we do not convert. What a figure draws its label in (a chart's white labels on
+   *  a slice, 06 p82, 14/12/2026); no rule of the text reads it. */
+  fillColour?: string;
   /** Set ONLY by `readGlyphs`, on the stand-in of a glyph whose font could not be read (`read: "not-ours"`): its
    *  text is empty, `filterGlyphs` never publishes it. It is placed and marked like any other glyph so that ONE filter
    *  says whether that glyph would have been published (`isUnreadFontKept`). */
@@ -527,25 +532,6 @@ function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk):
   }
 }
 
-const WHITE = "#ffffff";
-/** Modes that STROKE the outline (1, 2, 5, 6; ISO 32000-1 Table 106). The stroke colour is not tracked, so a white fill
- *  says nothing about what is painted: such a glyph is never called white on the bare page. */
-const STROKING_MODES: ReadonlySet<number> = new Set([1, 2, 5, 6]);
-
-/** The fill colour in force (`rg`, `g`, `k`, or a space we do not convert). Returns false for any other operator. */
-function applyFillColourOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
-  if (op === "setFillRGBColor") {
-    const hex: unknown = Array.isArray(args) ? args[0] : args;
-    if (typeof hex === "string") walk.stack.current.fillColour = hex.toLowerCase();
-    return true;
-  }
-  if (op === "setFillColourUnknown") {
-    walk.stack.current.fillColour = undefined;
-    return true;
-  }
-  return false;
-}
-
 /** A painting operator: its box joins what shelters white text (`./glyph-shelters.ts#rememberPainting`), and a paint
  *  counts for the mode 7 glyphs. Returns false for any other operator. */
 function applyShelterOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
@@ -567,9 +553,7 @@ function glyphBox(origin: { x: number; y: number }, next: { x: number; y: number
  *  show it. Its origin was asked first: a cell's text set from the very edge of its fill (Word, moj guidance p23) fell
  *  a rounding error outside it, and its first letter was dropped. */
 const isWhiteOnBarePageAt = (walk: GlyphWalk, glyph: PageBox): boolean =>
-  walk.stack.current.fillColour === WHITE &&
-  !STROKING_MODES.has(walk.stack.current.textRenderMode) &&
-  isOnBarePage(walk.shelters, glyph);
+  isFilledWhite(walk.stack.current) && isOnBarePage(walk.shelters, glyph);
 
 /** The begin and end of a form XObject. Returns false for any other operator. */
 function applyFormOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
@@ -651,7 +635,7 @@ function applyNonTextOperator(
   if (op === "constructPath") narrowWindowToClipPath(args, walk);
   return (
     applyGraphicsStateOperator(op, args, walk) ||
-    applyFillColourOperator(op, args, walk) ||
+    applyFillColourOperator(op, args, walk.stack.current) ||
     applyShelterOperator(op, args, walk) ||
     applyFormOperator(op, args, walk) ||
     applyMarkedContentOperator(op, args, walk, isLayerVisible)
@@ -892,6 +876,7 @@ function showGlyphs(
         section: walk.section,
         ...(mcid === undefined ? {} : { mcid }),
         isArtifact,
+        ...glyphColourOf(walk.stack.current),
         ...readGlyphMark(walk, isLayerVisible, textRenderMode, height, origin, nextOrigin, textRenderingMatrix),
       });
       // Its verdict waits for what gets painted: `settleClipGlyphs` gives it at the `Q` that closes its clip.

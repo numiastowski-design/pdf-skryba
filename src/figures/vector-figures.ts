@@ -48,6 +48,8 @@ export interface FigureRun {
   isLabel: boolean;
   isRotated: boolean;
   isBold?: boolean;
+  /** The colour its letters are filled with (`extractor/pdf-source.ts#PdfTextRun.color`); absent, black. */
+  color?: string | undefined;
   /** The run reads as prose (`./figure-labels.ts#proseRuns`): a figure's labels never grow through the first or last
    *  line of a paragraph (`edge`), and an ink group whose labels reach a long stretch (`long`) is no figure's. */
   prose?: "long" | "edge" | undefined;

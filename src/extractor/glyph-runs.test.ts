@@ -252,3 +252,38 @@ describe("SYNTHETIC italic: a shear of the text matrix (05/11/2026)", () => {
     expect(runs.map((r) => r.isItalic)).toEqual([false]);
   });
 });
+
+describe("glyphRuns — a run keeps the colour its glyphs are filled with (14/12/2026, a chart's white labels)", () => {
+  const fill = (hex: string): NamedOperator => ({ operator: "setFillRGBColor", operands: [hex] });
+
+  it("🔴 a run filled in one colour carries it; a black run carries none", () => {
+    const runs = readRunsFromOperators([
+      BT,
+      font("f1"),
+      fill("#C00000"),
+      at(100, 700),
+      show("18%"),
+      fill("#000000"),
+      at(200, 700),
+      show("Yes"),
+      ET,
+    ]);
+    // FAILS WITH: « expected [ undefined, undefined ] to deeply equal [ '#c00000', undefined ] », the colour not kept.
+    expect(runs.map((run) => run.color)).toEqual(["#c00000", undefined]);
+  });
+
+  it("a run whose glyphs change colour carries none: no colour is guessed", () => {
+    const runs = readRunsFromOperators([
+      BT,
+      font("f1"),
+      fill("#c00000"),
+      at(100, 700),
+      show("ab"),
+      fill("#00b050"),
+      show("cd"),
+      ET,
+    ]);
+    // Failure value: the first glyph's colour on all four.
+    expect(runs.map((run) => [run.text, run.color])).toEqual([["abcd", undefined]]);
+  });
+});

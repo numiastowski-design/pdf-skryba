@@ -18,6 +18,7 @@
     "extraction-cost.ts",
     "font-weight.ts",
     "glyph-accents.ts",
+    "glyph-colours.ts",
     "glyph-double-draw.ts",
     "glyph-positions.ts",
     "glyph-runs.ts",
