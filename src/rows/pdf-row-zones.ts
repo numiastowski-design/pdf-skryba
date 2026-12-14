@@ -3,6 +3,9 @@
  *  from their titles.
  *  1. A zone with PROSE on both sides of each of its cuts (`columns/pdf-article-verdict.ts#isProseColumn`: full lines, ten
  *     font sizes long) is read column by column. The fill alone took a column of right-aligned figures for prose.
+ *     Accepted limit (14/12/2026): it is published as a one-row table, so its photos sit in the cells (booklet p13).
+ *     Tried and dropped the same day: a page layout instead (nine pages moved); the publisher's wiki degrades a
+ *     layout inside a tab, and a PDF is published one tab per page (`page-plan/pdf-image-anchors.ts`).
  *  2. Elsewhere the zone is a TABLE read by the coordinates of its text (`tables/coordinates/coordinate-table.ts`): its own column
  *     separators replace the zone's cuts, and each of its rows is a zone of its own for the reading
  *     (`reading/pdf-bands.ts`); their one-row tables are then one table. The lines above its first row leave the zone.
