@@ -109,12 +109,39 @@ describe("figureSvg", () => {
     expect(svg).toContain('lengthAdjust="spacingAndGlyphs">2019</text>');
   });
 
-  it("🔴 a coloured label off every drawn fill is black: its white would vanish on the picture's empty ground (review 14/12/2026)", () => {
+  it("🔴 a white label off every drawn fill is black: it would vanish on the picture's empty ground (review 14/12/2026)", () => {
     // FAILS WITH: AssertionError: expected '<svg xmlns="http://www.w3.org/2000/sv…' to contain
     // 'lengthAdjust="spacingAndGlyphs">2020<…' (drawn white on nothing).
     const white = figure();
     white.runs[0] = { ...white.runs[0]!, color: "#ffffff" };
     expect(figureSvg(white)).toContain('lengthAdjust="spacingAndGlyphs">2020</text>');
+  });
+
+  it("🔴 a dark label keeps its colour off a fill: a legend's series name stays blue (counter-review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected '<svg xmlns="http://www.w3.org/2000/sv…' to contain 'fill="#1f77b4">2020</text>'
+    // (every colour off a fill dropped).
+    const blue = figure();
+    blue.runs[0] = { ...blue.runs[0]!, color: "#1f77b4" };
+    expect(figureSvg(blue)).toContain('fill="#1f77b4">2020</text>');
+  });
+
+  it("🔴 a white label in a fill's box but off its shape is black: the empty corner of a slice (counter-review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected '<svg xmlns="http://www.w3.org/2000/sv…' to contain
+    // 'lengthAdjust="spacingAndGlyphs">2020<…' (the fill's box, not its shape, was read).
+    const corner = figure();
+    // A triangle in the bar's box: its lower right corner is empty.
+    corner.marks[0] = {
+      ...corner.marks[0]!,
+      shapes: [
+        [
+          { x: 150, y: 220 },
+          { x: 150, y: 300 },
+          { x: 170, y: 300 },
+        ],
+      ],
+    };
+    corner.runs[0] = { ...corner.runs[0]!, x: 164, y: 222, width: 4, color: "#ffffff" };
+    expect(figureSvg(corner)).toContain('lengthAdjust="spacingAndGlyphs">2020</text>');
   });
 
   it("drops the characters an SVG cannot hold (controls)", () => {

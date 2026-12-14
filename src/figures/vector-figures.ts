@@ -126,8 +126,9 @@ const CONCORD_SHARE = 0.2;
  *  section. Starting value to calibrate, measured on the 76 frames a confirmed ink touches (14/12/2026): 72 from 0.02 to
  *  2.62, the pies' frames 3.07 (06 p82) and 4.98 (06 p87); then the section frames, 8.26 (06 p100) and 12.85 (06 p102). */
 const FRAME_MAX_RATIO = 6;
-/** Past this ratio (the 72 chart frames' 2.62, rounded up), a frame bounds the figure only when it holds no prose: a
- *  bordered box holding a small chart beside a paragraph is no chart's frame (review of 14/12/2026). */
+/** Past this ratio (the 72 chart frames' 2.62, rounded up), a frame bounds the figure only when every run it holds is a
+ *  label: a bordered box holding a small chart beside a paragraph, long lines or narrow ones, is no chart's frame
+ *  (review and counter-review of 14/12/2026). */
 const FRAME_PROSE_RATIO = 3;
 /** A figure's box, and the closed frames that bound it (`./figure-frames.ts`). */
 interface Found {
@@ -299,7 +300,6 @@ function refusal(
   marks: readonly FigureMark[],
   page: Box,
   hasChartInk: (box: Box, textSize: number) => boolean,
-  curved: CurvedGroup[] | undefined,
 ): string | undefined {
   if (area(box) > BACKGROUND_SHARE * area(page)) return "page";
   for (const run of runs) {
@@ -315,10 +315,7 @@ function refusal(
     if (mark.kind === "image") return "picture";
     if (mark.isCurved === true || (mark.kind === "fill" && mark.shapes === undefined)) return "curve";
   }
-  // Curved fills are drawn only when a family holds each group of them that touch (`./families/`): a logo or a
-  // watermark drawn in curves is no chart's ink (38-SOP p1, the « WITHDRAWN » watermark swallowed the page once,
-  // 14/12/2026). Past the bound, no family is sought: the figure is refused.
-  return curved === undefined || curved.some(({ family }) => family === undefined) ? "curve" : undefined;
+  return undefined;
 }
 
 /** One group of touching curved fills, with the family that holds it (`undefined`: none does). */
@@ -341,10 +338,9 @@ function curvedInputs(box: Box, marks: readonly FigureMark[], runs: readonly Fig
   return { curved, strokes, centres };
 }
 
-/** Each group of touching curved fills over `box` with its family, computed once per figure; `undefined` past
- *  `MAX_REGION_MARKS` fills or strokes (review of 14/12/2026: 4 400 discs and 8 000 strokes in a frame took a second). */
-function curvedGroups({ curved, strokes, centres }: ReturnType<typeof curvedInputs>): CurvedGroup[] | undefined {
-  if (curved.length > MAX_REGION_MARKS || strokes.length > MAX_REGION_MARKS) return undefined;
+/** Each group of touching curved fills over `box` with its family, computed once per figure, after its other refusals
+ *  (`findVectorFigures` bounds the work first). */
+function curvedGroups({ curved, strokes, centres }: ReturnType<typeof curvedInputs>): CurvedGroup[] {
   return groupsOf(curved, (mark) => mark, TOUCH_PT).map((group) => ({
     group,
     family: curveFamilyOf(curveFactsOf(group, strokes, centres)),
@@ -375,7 +371,7 @@ export function findVectorFigures<R extends FigureRun>(
   const found: Found[] = [];
   const frames = closedFrames(drawable);
   const placed = placeRuns(inked);
-  const longProse = inked.filter((run) => run.prose === "long");
+  const notLabels = inked.filter((run) => !run.isLabel);
   let pairs = 0;
   for (const group of groupsOf(declared, runBox, ART_GAP_PT)) {
     const text = union(group.map(runBox));
@@ -395,7 +391,7 @@ export function findVectorFigures<R extends FigureRun>(
       (frame) =>
         confirmed.some((box) => overlap(frame, box) > 0) &&
         (area(frame) <= FRAME_PROSE_RATIO * inkArea ||
-          (area(frame) <= FRAME_MAX_RATIO * inkArea && !longProse.some((run) => centreIn(runBox(run), frame)))),
+          (area(frame) <= FRAME_MAX_RATIO * inkArea && !notLabels.some((run) => centreIn(runBox(run), frame)))),
     );
     const box = union(touched.length > 0 ? [...touched, ...confirmed] : [candidate, ...confirmed]);
     found.push({ box, frames: touched });
@@ -409,16 +405,23 @@ export function findVectorFigures<R extends FigureRun>(
   const hasChartInk = chartInkOver(marks, grids, centres);
   const figures: VectorFigure<R>[] = [];
   for (const entry of merged) {
-    // The curved groups' comparisons count against the page's pairs, as the regions' do.
+    if (refusal(entry, inked, marks, pageBox, hasChartInk) !== undefined) continue;
+    // The curved groups' comparisons count against the page's pairs, as the regions' do; past the bound, this figure
+    // is refused, not the page's others (review and counter-review of 14/12/2026: 4 400 discs and 8 000 strokes in a
+    // frame took a second).
     const inputs = curvedInputs(entry.box, marks, inked);
-    pairs += inputs.curved.length * (inputs.curved.length + inputs.strokes.length + inputs.centres.length);
-    if (pairs > MAX_PAGE_PAIRS) return [];
+    const work = inputs.curved.length * (inputs.curved.length + inputs.strokes.length + inputs.centres.length);
+    const isBounded = inputs.curved.length <= MAX_REGION_MARKS && inputs.strokes.length <= MAX_REGION_MARKS;
+    if (!isBounded || pairs + work > MAX_PAGE_PAIRS) continue;
+    pairs += work;
+    // Curved fills are drawn only when a family holds each group of them that touch (`./families/`): a logo or a
+    // watermark drawn in curves is no chart's ink (38-SOP p1, the « WITHDRAWN » watermark swallowed the page once).
     const curved = curvedGroups(inputs);
-    if (refusal(entry, inked, marks, pageBox, hasChartInk, curved) !== undefined) continue;
+    if (curved.some(({ family }) => family === undefined)) continue;
     const drawn = drawable.filter((mark) => centreIn(mark, entry.box));
     if (drawn.length > MAX_FIGURE_PATHS || pointsOf(drawn) > MAX_FIGURE_POINTS) continue;
     const runsIn = inked.filter((run) => centreIn(runBox(run), entry.box));
-    const frames = [...new Set(entry.frames), ...pieceFrames(curved ?? [])];
+    const frames = [...new Set(entry.frames), ...pieceFrames(curved)];
     figures.push({ box: entry.box, runs: runsIn, marks: drawn, frames });
   }
   return figures;

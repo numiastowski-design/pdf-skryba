@@ -26,6 +26,8 @@ import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { readPageOperators } from "./pdf-ops-ours";
 import { pageContentOf, parsedFormOf } from "./pdf-page-content";
 import { resolveDocumentCache } from "./document-cache";
+import type { PdfPathOperand } from "./pdf-ops";
+import { MAX_PAGE_SHAPE_POINTS } from "./pdf-visible-marks";
 
 /** A one-page PDF whose page draws form 1, form k drawing form k+1 `fanOut` times, the last one drawing nothing. */
 function pdfOfForms(levels: number, fanOut: number, leafBody = "q Q"): Uint8Array {
@@ -208,5 +210,20 @@ describe("ce que le cache compte, suite (dernier tour de revue de performance, 0
     expect(resolveDocumentCache(doc).size, "une chaîne d'un million d'octets, copiée").toBeGreaterThanOrEqual(
       1_000_000,
     );
+  });
+});
+
+describe("a form's curved fill drawn many times keeps its chords under the page's budget (counter-review 14/12/2026)", () => {
+  it("🔴 a fill of 40 curves drawn 8 100 times: no more chord points than a page keeps", () => {
+    // FAILS WITH: AssertionError: expected 2600100 to be less than or equal to 40000 (each draw its own copy of the chords).
+    const curves = Array.from({ length: 40 }, (_, i) => `${i} 1 ${i} 2 ${i + 1} 0 c`).join(" ");
+    const doc = openPdfObjects(pdfOfForms(3, 90, `0 0 m ${curves} f`));
+    const ops = readPageOperators(doc, doc.readPages()[0]!);
+    const chords = ops.reduce((sum, op) => {
+      const outlines = op.operator === "constructPath" ? (op.operands as PdfPathOperand).outlines : undefined;
+      return sum + (outlines ?? []).reduce((points, outline) => points + outline.length, 0);
+    }, 0);
+    expect(chords).toBeGreaterThan(0);
+    expect(chords).toBeLessThanOrEqual(MAX_PAGE_SHAPE_POINTS);
   });
 });

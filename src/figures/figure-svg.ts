@@ -58,19 +58,40 @@ function markElements(mark: FigureMark, box: Box): string[] {
   return [];
 }
 
-/** Whether a drawn fill of the figure lies under the run's centre. A label keeps its colour only there: white glyphs
- *  sheltered by a shape the figure does not draw (a band wider than the page's 0.9) would vanish on the picture's empty
- *  ground (review of 14/12/2026). */
-const isOnDrawnFill = (run: FigureRun, fills: readonly FigureMark[]): boolean => {
+/** A colour this light or lighter (its luma, 0 black to 1 white) reads on a drawn fill only. Starting value to
+ *  calibrate: the white labels of 06 p82 are 1, a series blue (#1f77b4) 0.41. */
+const LIGHT_LUMA = 0.8;
+
+const lumaOf = (hex: string): number =>
+  (0.2126 * parseInt(hex.slice(1, 3), 16) +
+    0.7152 * parseInt(hex.slice(3, 5), 16) +
+    0.0722 * parseInt(hex.slice(5, 7), 16)) /
+  255;
+
+/** Whether a point lies inside a closed shape (even-odd: a ring's hole is outside). */
+function isInsideShape(x: number, y: number, shape: readonly { x: number; y: number }[]): boolean {
+  let inside = false;
+  for (let i = 0, j = shape.length - 1; i < shape.length; j = i, i += 1) {
+    const [a, b] = [shape[i]!, shape[j]!];
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Whether the run's colour can be drawn: a dark one anywhere, a light one only on a shape the figure draws. White
+ *  glyphs sheltered by a shape the figure does not draw (a band wider than the page's 0.9), or standing in the empty
+ *  corner of a slice's box, would vanish on the picture's empty ground (review and counter-review of 14/12/2026). */
+const isColourShown = (run: FigureRun, color: string, fills: readonly FigureMark[]): boolean => {
+  if (lumaOf(color) < LIGHT_LUMA) return true;
   const x = run.x + run.width / 2;
   const y = run.y + 0.28 * run.fontSize;
-  return fills.some((fill) => x >= fill.xMin && x <= fill.xMax && y >= fill.yMin && y <= fill.yMax);
+  return fills.some((fill) => (fill.shapes ?? []).some((shape) => isInsideShape(x, y, shape)));
 };
 
 function textElement(run: FigureRun, box: Box, fills: readonly FigureMark[]): string {
   const text = escapeText(run.text.trim());
   const bold = run.isBold === true ? ' font-weight="bold"' : "";
-  const isColoured = run.color !== undefined && isHexColour(run.color) && isOnDrawnFill(run, fills);
+  const isColoured = run.color !== undefined && isHexColour(run.color) && isColourShown(run, run.color, fills);
   const fill = isColoured ? ` fill="${run.color}"` : "";
   return `<text x="${number(run.x - box.xMin)}" y="${number(box.yMax - run.y)}" font-size="${number(run.fontSize)}" textLength="${number(run.width)}" lengthAdjust="spacingAndGlyphs"${bold}${fill}>${text}</text>`;
 }

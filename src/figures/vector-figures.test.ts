@@ -115,6 +115,24 @@ describe("findVectorFigures", () => {
     expect(figures[0]!.runs.map((r) => r.text)).not.toContain(words);
   });
 
+  it("🔴 nor does it when its paragraph is narrow: lines of eight words, none of them prose (counter-review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected [ { …(7) }, { …(7) }, { …(7) }, …(5) ] to deeply equal [] (only « long » runs
+    // refused the frame).
+    const { runs, marks } = chart();
+    const frame = [
+      rule(120, 250, 540, 250),
+      rule(540, 250, 540, 560),
+      rule(120, 560, 540, 560),
+      rule(120, 250, 120, 560),
+    ];
+    const lines = Array.from({ length: 8 }, (_, i) =>
+      run(`line ${i} of a narrow paragraph set beside it`, 360, 480 - i * 12, { isLabel: false, width: 170 }),
+    );
+    const figures = findVectorFigures([...runs, ...lines], [...marks, ...frame], PAGE);
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.runs.filter((r) => r.text.startsWith("line "))).toEqual([]);
+  });
+
   it("a framed table with shaded rows is no chart: its texts inside the frame still refuse the figure (05a p1)", () => {
     // Four shaded rows 14 pt high (a cell, not a bar) and a heading label above them.
     const rows = [bar(80, 505, 430, 14, "#dde4ee"), bar(80, 541, 430, 14, "#dde4ee")];
@@ -282,7 +300,29 @@ describe("findVectorFigures: curved fills are drawn only when a family holds the
     expect(findVectorFigures(runs, [...marks, disc(200, 360, 20)], PAGE)).toEqual([]);
   });
 
-  it("🔴 a frame full of curved fills far from the chart's ink: the page abstains, in milliseconds (review 14/12/2026)", () => {
+  it("🔴 a figure refused on its words costs no curved work: the page's other chart is kept (counter-review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected [] to deeply equal [ true ] (the discs' pairs, charged first, emptied the page).
+    const { runs, marks } = chart();
+    const shift = (r: FigureRun): FigureRun => ({ ...r, y: r.y - 215 });
+    const lower = runs.map(shift);
+    const lowerMarks = [bar(160, 90, 20, 120), bar(220, 90, 20, 90), rule(140, 90, 300, 90)];
+    const frame = [
+      rule(130, 285, 430, 285),
+      rule(430, 285, 430, 560),
+      rule(130, 560, 430, 560),
+      rule(130, 285, 130, 560),
+    ];
+    // 2 100 discs in the upper chart's frame, and a rotated run: that figure is refused on the run, before any disc.
+    const discs = Array.from({ length: 2100 }, (_, i) =>
+      disc(330 + (i % 40) * 2.4, 300 + Math.floor(i / 40) * 2.1, 0.6),
+    );
+    const rotated = run("axis", 300, 470, { isRotated: true });
+    const all = [...lowerMarks, ...marks, ...frame, ...discs];
+    const figures = findVectorFigures([...lower, ...runs, rotated], all, PAGE);
+    expect(figures.map((figure) => figure.box.yMax < 285)).toEqual([true]);
+  });
+
+  it("🔴 a frame full of curved fills far from the chart's ink: the figure is refused, in milliseconds (review 14/12/2026)", () => {
     // FAILS WITH: AssertionError: expected 1060.6705999999995 to be less than 300 (every disc grouped with every other,
     // and measured against every stroke, twice).
     const { runs, marks } = chart();

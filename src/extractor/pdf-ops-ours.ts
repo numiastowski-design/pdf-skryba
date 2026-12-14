@@ -41,7 +41,7 @@ import {
   type DecodedGlyph,
   type FontCodeReader,
 } from "./pdf-glyph-source";
-import { PathBuilder, PATH_OPERATORS } from "./pdf-paths-ours";
+import { copyPainted, PathBuilder, PATH_OPERATORS } from "./pdf-paths-ours";
 import { GRAPHICS_STATE_MAX_DEPTH, type PdfOperator, type PdfPathOperand } from "./pdf-ops";
 import type { Matrix2D } from "doc-ir/internal";
 
@@ -228,9 +228,8 @@ function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOpe
     before: () => {
       if (out.length >= MAX_CONTENT_OPERATORS) throw new PdfObjectsRefusal("content-too-long");
     },
-    // A path painted once is given to each call as its own copy: no two operators share an object.
     step: (step) => {
-      if ("path" in step) out.push({ operator: "constructPath", operands: structuredClone(step.path) });
+      if ("path" in step) out.push({ operator: "constructPath", operands: copyPainted(step.path, out) });
       else emitOperator(context, frame, step.operator, out);
     },
     // The dictionary each `Do` of `emitXObject` resolves first: resolved here where the first `Do` stands.
