@@ -100,9 +100,33 @@ const lineText = (line: readonly FigureRun[]): string =>
       return at === 0 ? run.text.trim() : `${text}${touches ? "" : " "}${run.text.trim()}`;
     }, "");
 
-/** The figure's words in reading order: lines top to bottom, runs left to right on a line (`lineText`). */
+/** The figure's words in reading order: lines top to bottom, runs left to right on a line (`lineText`); charts side by
+ *  side in their own frames read one after the other. */
 export function figureWords(figure: VectorFigure): string {
-  const runs = figure.runs.filter((run) => run.text.trim() !== "").sort((a, b) => b.y - a.y || a.x - b.x);
+  const frames = figure.frames ?? [];
+  if (frames.length < 2) return linesWords(figure.runs);
+  // Charts side by side, each in its frame (06 p38): one chart's words, then the next; the words of no frame last.
+  const ordered = [...frames].sort((a, b) =>
+    a.yMin >= b.yMax || b.yMin >= a.yMax ? b.yMax - a.yMax : a.xMin - b.xMin,
+  );
+  const frameOf = (run: FigureRun): number =>
+    ordered.findIndex((frame) => {
+      const x = run.x + run.width / 2;
+      return x >= frame.xMin && x <= frame.xMax && run.y >= frame.yMin && run.y <= frame.yMax;
+    });
+  const groups = [
+    ...ordered.map((_, at) => figure.runs.filter((run) => frameOf(run) === at)),
+    figure.runs.filter((run) => frameOf(run) === -1),
+  ];
+  return groups
+    .map(linesWords)
+    .filter((words) => words !== "")
+    .join(" ");
+}
+
+/** Runs read as lines top to bottom, runs left to right on a line (`lineText`). */
+function linesWords(all: readonly FigureRun[]): string {
+  const runs = all.filter((run) => run.text.trim() !== "").sort((a, b) => b.y - a.y || a.x - b.x);
   const lines: FigureRun[][] = [];
   for (const run of runs) {
     const line = lines[lines.length - 1];

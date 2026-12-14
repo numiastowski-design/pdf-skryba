@@ -84,6 +84,8 @@ export interface VectorFigure<R extends FigureRun = FigureRun> {
   box: Box;
   runs: R[];
   marks: FigureMark[];
+  /** The closed frames that bound it (`./figure-frames.ts`): two or more are charts side by side, read one by one. */
+  frames?: readonly Box[];
 }
 
 /** Two artifact runs closer than this (points) belong to one figure. Starting value to calibrate: the labels of one chart
@@ -369,7 +371,8 @@ export function findVectorFigures<R extends FigureRun>(
     if (refusal(entry, inked, marks, pageBox, hasChartInk) !== undefined) return [];
     const drawn = drawable.filter((mark) => centreIn(mark, entry.box));
     if (drawn.length > MAX_FIGURE_PATHS || pointsOf(drawn) > MAX_FIGURE_POINTS) return [];
-    return [{ box: entry.box, runs: inked.filter((run) => centreIn(runBox(run), entry.box)), marks: drawn }];
+    const runsIn = inked.filter((run) => centreIn(runBox(run), entry.box));
+    return [{ box: entry.box, runs: runsIn, marks: drawn, frames: [...new Set(entry.frames)] }];
   });
 }
 

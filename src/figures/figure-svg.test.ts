@@ -139,4 +139,24 @@ describe("figureWords", () => {
     // A run ending in its own space touches the next one by its width: the space it carries stays.
     expect(figureWords({ ...figure(), runs: [at("Very ", 100, 28), at("Likely", 128, 30)] })).toBe("Very Likely");
   });
+
+  it("🔴 two framed charts side by side: each chart's words in turn, never line by line across both (06 p38, 14/12/2026)", () => {
+    const at = (text: string, x: number, y: number) => ({
+      text,
+      x,
+      y,
+      width: 20,
+      fontSize: 10,
+      isLabel: true,
+      isRotated: false,
+    });
+    const runs = [at("Left", 120, 380), at("Right", 220, 380), at("700", 120, 360), at("1000", 220, 360)];
+    const left = { xMin: 100, xMax: 200, yMin: 200, yMax: 400 };
+    const right = { xMin: 200, xMax: 300, yMin: 200, yMax: 400 };
+    const twoCharts = { ...figure(), runs, frames: [right, left] };
+    // FAILS WITH: « expected 'Left Right 700 1000' to be 'Left 700 Right 1000' », the two charts' lines interleaved.
+    expect(figureWords(twoCharts)).toBe("Left 700 Right 1000");
+    // One frame, or none: the lines of the whole figure, as before.
+    expect(figureWords({ ...twoCharts, frames: [left] })).toBe("Left Right 700 1000");
+  });
 });
