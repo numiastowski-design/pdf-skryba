@@ -10,6 +10,8 @@
  *   2. it stands further from the text after it than its own lines stand from each other;
  *   3. it differs from the text after it in one thing at least: font, size, bold or italic, spacing.
  * Nothing under it at all passes 2 and 3.
+ * Accepted limit (14/12/2026): a photo inside a cell of a page read as columns gets no caption (L'Alouette p2,
+ * « Erich Weider. »): its line follows the image in the same cell, in order, unlinked.
  *
  * Tried and dropped on 07/12/2026: every caption line within the image's width, 2 % aside (06/12/2026). « Video on iPhone
  * with OpenScape Mobile Client » runs 16 pt left and 41 pt right of its phone (`sd-5832532` p1) and was published alone
