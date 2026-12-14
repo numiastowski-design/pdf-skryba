@@ -105,6 +105,9 @@ export const MAX_COLUMN_OBSTACLES = 20_000;
 const MAX_CORRIDORS = 200;
 /** Obstacles and corridors looked at, all steps together. Starting value; what real pages spend is a test
  *  (`page-columns.fixtures` in the extractor: the densest page seen, d55 p26, spent 253 627 on 08/12/2026). */
+/** Accepted limit (14/12/2026): no bound per DOCUMENT. On 149 fixture PDFs the column step costs at most 0.77 s for a
+ *  whole document (113 pages, 6.5 M units, its reading 6.4 s) and 1.4 M units on its densest page: no document is slow
+ *  because of it. */
 export const MAX_COLUMN_WORK = 20_000_000;
 const EDGE_SLACK_PT = 0.5;
 /** Above this share of the page, a table region is the page itself, not a table (as `columns/rules.ts#PAPER_SHARE`). */

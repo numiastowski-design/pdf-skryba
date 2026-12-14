@@ -25,6 +25,8 @@
  * `MAX_PAGE_PAIRS` compared on the page; a picture past `MAX_FIGURE_PATHS` paths or `MAX_FIGURE_POINTS` points; an ink
  * group past `MAX_ARTIFACT_RUNS` labels.
  *
+ * Accepted limit (14/12/2026): a logo drawn in paths, with no text, has no candidate and is not published
+ * (`sd-5832532` p1, the Atos logo: filled curves, no image to decode); a rule for wordless ink would take shaded cells too.
  * Missed on purpose, a written limit: a diagram drawn on the page without text; the misses of `./figure-labels.ts`; a
  * line chart whose point markers are curves (06 p38, the two lower charts: curves are not drawn again); a horizontal bar
  * chart, whose bars are as low as shaded cells (06 p88: no chart's ink, so its frame's title still refuses it).
