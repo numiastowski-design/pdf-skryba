@@ -215,6 +215,30 @@ const mergeChainInlines = (chain: readonly ProseBlock[]): ProseInline[] => {
   return gathered.map(({ inline, parts }) => (parts.length === 1 ? inline : { ...inline, text: parts.join("") }));
 };
 
+/** A WORD CUT AT A COLUMN'S FOOT JOINS THE NEXT COLUMN'S HEAD, when the page's columns are read as a ONE-ROW table, its
+ *  cells read left to right (L'Alouette p2, 14/12/2026: « l'ensei- » | « gnement »). The next cell's first block moves
+ *  into the cell before, joined as above; the same narrow test decides. A table of several rows is a grid of fields, not
+ *  a flow: nothing moves across its cells.
+ *  ACCEPTED LIMIT (14/12/2026): a picture heading the next column (L'Alouette p2, « joi- » | photo, caption, « gnons »)
+ *  stands between the two halves; nothing tells its caption from the column's text, so the word stays cut. Same for
+ *  « infor- » / « Vaud » / « mait » (same page): the column's heading is read under its first line, a reading-order
+ *  defect inside one cell; a heading between two paragraphs is never crossed here. */
+const joinAcrossColumnCells = (block: IRBlock): IRBlock => {
+  if (block.kind !== "table" || block.rows.length !== 1) return block;
+  const cells = block.rows[0]!.cells.map((cell) => ({ ...cell, blocks: [...cell.blocks] }));
+  let moved = false;
+  for (let k = 0; k + 1 < cells.length; k++) {
+    const upper = cells[k]!.blocks.at(-1);
+    const lower = cells[k + 1]!.blocks[0];
+    if (!isProse(upper) || !isProse(lower)) continue;
+    if (!continuesCutWord(upper, readProseText(upper), lower, readProseText(lower))) continue;
+    cells[k]!.blocks[cells[k]!.blocks.length - 1] = { ...upper, inlines: mergeChainInlines([upper, lower]) };
+    cells[k + 1]!.blocks.shift();
+    moved = true;
+  }
+  return moved ? { ...block, rows: [{ ...block.rows[0]!, cells }] } : block;
+};
+
 /** A WORD THE PAPER CUT NEVER ENDS A PARAGRAPH. Measured over 155 real PDFs: 393 published blocks ended on
  *  « letter- », and 300 had their continuation in the VERY NEXT block: « non- monetised », « régu- lièrement », two
  *  non-words a search cannot find.
@@ -226,7 +250,7 @@ const mergeChainInlines = (chain: readonly ProseBlock[]): ProseInline[] => {
  *  ones, 12 are themselves such a wrong neighbour (« Bank- » + « pearances »): the join makes one non-word of two.
  *  Across pages nothing joins (6 cases). */
 export const joinCutParagraphs = (blocks: readonly IRBlock[]): IRBlock[] => {
-  const mapped = blocks.map((raw) => mapBlockChildren(raw, joinCutParagraphs));
+  const mapped = blocks.map((raw) => joinAcrossColumnCells(mapBlockChildren(raw, joinCutParagraphs)));
   const blockTexts = mapped.map((block) => (isProse(block) ? readProseText(block) : ""));
   const joined: IRBlock[] = [];
   for (let i = 0; i < mapped.length;) {

@@ -246,6 +246,47 @@ describe("joinCutParagraphs — a word the paper cut never ends a paragraph (10/
     const [out] = joinCutParagraphs([table]);
     expect(out?.kind === "table" ? texts(out.rows[0]!.cells[0]!.blocks) : []).toEqual([`des${CUT_MARK}ignated person`]);
   });
+
+  const row = (...cells: IRBlock[][]): IRBlock => ({
+    kind: "table",
+    rows: [{ cells: cells.map((blocks) => ({ blocks })) }],
+  });
+  const cellTexts = (block: IRBlock | undefined): string[][] =>
+    block?.kind === "table" ? block.rows.flatMap((r) => r.cells.map((cell) => texts(cell.blocks))) : [];
+
+  it("🔴 a newspaper's columns read as a one-row table: a word cut at a column's foot joins the next column's head (L'Alouette p2, 14/12/2026)", () => {
+    // FAILS WITH: expected [ [ 'Avant', …(1) ], [ …(2) ] ] to deeply equal [ [ 'Avant', …(1) ], [ 'Valais' ] ] — the
+    // head « gnement » left in the next cell.
+    const [out] = joinCutParagraphs([
+      row([para("Avant"), para("sa Commission de l’ensei-")], [para("gnement et de l’éducation."), para("Valais")]),
+    ]);
+    expect(cellTexts(out)).toEqual([
+      ["Avant", `sa Commission de l’ensei${CUT_MARK}gnement et de l’éducation.`],
+      ["Valais"],
+    ]);
+  });
+
+  it("across cells only in a one-row table, only cell to next cell, and never with a capital after the cut", () => {
+    // Failure values: a data table's rows read as one flow; a capital (a new sentence) pulled back.
+    const twoRows: IRBlock = {
+      kind: "table",
+      rows: [
+        { cells: [{ blocks: [para("ensei-")] }, { blocks: [para("gnement")] }] },
+        { cells: [{ blocks: [para("x")] }, { blocks: [para("y")] }] },
+      ],
+    };
+    expect(cellTexts(joinCutParagraphs([twoRows])[0])).toEqual([["ensei-"], ["gnement"], ["x"], ["y"]]);
+    expect(cellTexts(joinCutParagraphs([row([para("ensei-")], [para("Gnement")])])[0])).toEqual([
+      ["ensei-"],
+      ["Gnement"],
+    ]);
+    // A picture heading the next column stands between the two halves: nothing moves (written limit, « joi- »).
+    const picture: IRBlock = { kind: "image", ref: { sha256: "0", mimeType: "image/png", widthPt: 10 } };
+    expect(cellTexts(joinCutParagraphs([row([para("joi-")], [picture, para("gnons")])])[0])).toEqual([
+      ["joi-"],
+      ["", "gnons"],
+    ]);
+  });
 });
 
 describe("resolveCutHyphens — both halves are words of the document: a compound keeps its hyphen (10/11/2026)", () => {
