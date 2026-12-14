@@ -28,8 +28,7 @@ import type { PdfTableDetection } from "../layout";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { IRBlock } from "doc-ir";
 import { type ReaderLimits } from "doc-ir";
-import { unpublishedPartNotices } from "doc-ir/internal";
-import { withholdOversizedTables } from "doc-ir/internal";
+import { unpublishedPartNotices, withholdOversizedTables } from "doc-ir/internal";
 import type { PdfTextUnreadReason } from "doc-ir";
 import { computeGridBand } from "../layout";
 import { createExtractionCost, count, type ExtractionCost } from "./extraction-cost";
@@ -54,6 +53,7 @@ import {
   createCentredContainerReader,
   createFirstWordWidthReader,
   valueColumnStarts,
+  withShortLeaders,
   type ContainerBox,
 } from "../paragraphs";
 import { pageMarkers } from "./pdf-page-markers";
@@ -386,9 +386,9 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
   };
 };
 
-/** The tab layout cuts at the page: a header cut into lines folds into ONE row (`tables/ir/table-leading-bands.ts`). */
+/** A header cut into lines folds into ONE row (`tables/ir/table-leading-bands.ts`); leader dots, one ellipsis. */
 const withBandsFallen = (pages: readonly (readonly IRBlock[])[]): IRBlock[][] =>
-  pages.map((blocks) => foldLayeredHeaders(blocks));
+  pages.map((blocks) => withShortLeaders(foldLayeredHeaders(blocks)));
 
 /** The text cycles of every page for a letters control, and the pages the table stage laid out, with the bands of their
  *  rendered tables. A page laid by the table stage keeps its own interleaving: the control judges the order of its prose

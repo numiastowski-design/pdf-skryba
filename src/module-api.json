@@ -189,6 +189,7 @@
     "function paragraphsFromSegment",
     "function startsNewItem",
     "function valueColumnStarts",
+    "function withShortLeaders",
     "type ContainerBox"
   ],
   "reading": [

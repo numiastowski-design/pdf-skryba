@@ -13,3 +13,4 @@ export {
 } from "./pdf-line-breaks";
 export { bodyTextAreaOf } from "./body-text-area";
 export { asidePictureReader, paragraphsFromLines, paragraphsFromSegment } from "./pdf-paragraphs";
+export { withShortLeaders } from "./pdf-leader-dots";

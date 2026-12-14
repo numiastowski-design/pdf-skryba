@@ -38,7 +38,8 @@ const read = async (name: string): Promise<IRBlock[]> => {
   return (await extractPdf(await firstPages(bytes, 15))).pages.flat();
 };
 const textOf = (block: IRBlock): string => ("inlines" in block ? block.inlines.map((i) => i.text).join("") : "");
-const LEADER_RUN = /(\.{4,}|…{2,}|(\. ){4,})\s*(\d{1,4}|[ivxlc]{1,6})(\s|$)/g;
+// Since 14/12/2026 a contents line's dots are published as one « … » (`paragraphs/pdf-leader-dots.ts`): both forms count.
+const LEADER_RUN = /(\.{4,}|…{2,}|(\. ){4,}| … )\s*(\d{1,4}|[ivxlc]{1,6})(\s|$)/g;
 const headingsOf = (blocks: readonly IRBlock[]): string[] => blocks.filter((b) => b.kind === "heading").map(textOf);
 
 describe("contents lines of real Word documents", () => {
