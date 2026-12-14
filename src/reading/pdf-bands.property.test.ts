@@ -7,6 +7,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { growthOverFourfoldSize, MAX_LINEAR_GROWTH_OVER_FOURFOLD } from "../growth.test.support";
 import { findMode } from "../util";
 import { SAME_LINE_PT } from "./rules";
 import { bandedSplit, mostFrequentStart } from "./pdf-bands";
@@ -55,14 +56,15 @@ describe("mostFrequentStart — the buckets give the scan's edge", () => {
 });
 
 describe("bandedSplit — a zone whose every line starts elsewhere", () => {
-  it("🔴 20 000 two-column lines with 20 000 distinct left starts are split in well under a second", () => {
+  it("🔴 two-column lines that all start at a different place are split in time linear in the lines", () => {
+    // Measured as growth from 5 000 to 20 000 lines, not as a time against a number: the 1 s limit it replaces failed
+    // whenever the machine was busy (14/12/2026). Failure value: the scan above (`oracle`), quadratic when every
+    // start is new.
     const item = (text: string, x: number, y: number): PositionedItem => ({ text, x, y, width: 1, fontSize: 10 });
-    const n = 20_000;
-    const items = Array.from({ length: n }, (_, i) => [item(`l${String(i)}`, 2 * i, n - i), item("r", 1e6, n - i)]);
-    const started = performance.now();
-    const split = bandedSplit(items.flat(), 5e5);
-    const elapsed = performance.now() - started;
-    expect(split?.left).toHaveLength(n);
-    expect(elapsed).toBeLessThan(1_000);
+    const zone = (n: number): PositionedItem[] =>
+      Array.from({ length: n }, (_, i) => [item(`l${String(i)}`, 2 * i, n - i), item("r", 1e6, n - i)]).flat();
+    expect(bandedSplit(zone(20_000), 5e5)?.left).toHaveLength(20_000);
+    const growth = growthOverFourfoldSize(5_000, zone, (items) => bandedSplit(items, 5e5));
+    expect(growth).toBeLessThan(MAX_LINEAR_GROWTH_OVER_FOURFOLD);
   });
 });
