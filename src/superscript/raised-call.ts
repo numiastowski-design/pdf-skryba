@@ -8,6 +8,7 @@ import {
   SUPERSCRIPT_MAX_SIZE_RATIO,
   SUPERSCRIPT_MIN_RISE_EM,
 } from "./rules";
+import { isFamilyNoteNumber } from "./families";
 
 /** What the rule reads of a run: its box, its text and its size. */
 export interface CallReading {
@@ -50,7 +51,12 @@ export const isRaisedCall = <T extends CallReading>(item: T, host: T | undefined
  * the table notes « a », « b », « e » of the SSHRC report read « aAwards data… »); a raised word or capital still
  * follows nothing (`lines/pdf-lines.sup.test.ts`).
  */
-const opensAsNoteNumber = (item: CallReading, host: CallReading, size: number): boolean =>
-  /^(?:\d+|\p{Ll})$/u.test(item.text.trim()) &&
-  item.x + item.width <= host.x &&
-  host.x - (item.x + item.width) <= LEADING_CALL_GAP_EM * size;
+const opensAsNoteNumber = (item: CallReading, host: CallReading, size: number): boolean => {
+  const text = item.text.trim();
+  const gapEm = (host.x - (item.x + item.width)) / size;
+  return (
+    /^(?:\d+|\p{Ll})$/u.test(text) &&
+    item.x + item.width <= host.x &&
+    (gapEm <= LEADING_CALL_GAP_EM || isFamilyNoteNumber({ text, gapEm }))
+  );
+};

@@ -80,6 +80,8 @@ export const CELL_RESEAT = {
   trailingGapEm: TRAILING_CALL_GAP_EM,
   // The cells' trailing reach already holds an ordinal suffix past its number.
   ordinalTouchEm: 0,
+  // The note-number families are the page flow's (`superscript/families/`): a cell keeps the general rule.
+  noteNumberFamilies: false,
 } as const;
 
 /** The cells' reseating of a lone list marker onto its item (`lists/list-marker-reseat.ts#MarkerReseatRules`): copied,

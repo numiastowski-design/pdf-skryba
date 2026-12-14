@@ -13,6 +13,7 @@ import {
   SUPERSCRIPT_MAX_RISE_EM,
   SUPERSCRIPT_MAX_SIZE_RATIO,
 } from "./rules";
+import { isFamilyNoteNumber } from "./families";
 
 /** The thresholds a reseating reads. A caller with its own reading (the table cells, `tables/render/rules.ts`) passes its own
  *  copies, so tuning one never moves the other; the page flow takes `PAGE_FLOW_RESEAT` (this module's `./rules.ts`). */
@@ -26,6 +27,8 @@ export interface ReseatRules {
   readonly trailingGapEm: number;
   /** How far past the host's right edge an ORDINAL SUFFIX may start when the host ends with a digit (`./rules.ts`). */
   readonly ordinalTouchEm: number;
+  /** Whether the note-number families (`./families/index.ts`) may also take a number before the line: the page flow's. */
+  readonly noteNumberFamilies: boolean;
 }
 
 /** The page flow's reseating: this module's own thresholds, no trailing reach. */
@@ -37,6 +40,7 @@ export const PAGE_FLOW_RESEAT: ReseatRules = {
   subscriptMaxDropEm: SUBSCRIPT_MAX_DROP_EM,
   trailingGapEm: 0,
   ordinalTouchEm: ORDINAL_TOUCH_EM,
+  noteNumberFamilies: true,
 };
 
 /** What the rule reads of a run: its box and its text size (the page flow carries `fontSize`, a table glyph its
@@ -132,7 +136,11 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
     // A number that opens its note ends just before the line's left edge (`LEADING_CALL_GAP_EM`); a call that
     // follows it starts inside, or just past its right edge for a cell (`trailingGapEm`).
     const itemRight = item.x + item.width;
-    const isNoteNumber = itemRight <= left && left - itemRight <= rules.leadingCallGapEm * hostSize;
+    const gapEm = (left - itemRight) / hostSize;
+    const isNoteNumber =
+      itemRight <= left &&
+      (gapEm <= rules.leadingCallGapEm ||
+        (rules.noteNumberFamilies && isFamilyNoteNumber({ text: (item.text ?? "").trim(), gapEm })));
     return isNoteNumber || (item.x > left && item.x < right + gap * hostSize);
   };
   // COST: the cheap height test comes first, and the walk stops once no further line can host the item: with the lines
