@@ -276,6 +276,12 @@ describe("walkPage: what a figure needs to be drawn again (08/12/2026)", () => {
     expect(mark?.shapes?.[0]).toHaveLength(17);
   });
 
+  it("🔴 a fill painted under the even-odd rule says so: a ring keeps its hole (14/12/2026)", () => {
+    // FAILS WITH: « expected undefined to be true », the rule was not kept and the ring was drawn as a disc.
+    expect(marksOf([path("eoFill", 10, 20, 100, 50)])[0]?.isEvenOdd).toBe(true);
+    expect(marksOf([path("fill", 10, 20, 100, 50)])[0]?.isEvenOdd).toBeUndefined();
+  });
+
   it("a stroked disc still says its curve was lost: a stroke draws its straight sides only", () => {
     // Failure value: a stroke without the flag, drawn as a lone point.
     const marks = marksOf([disc("stroke")]);

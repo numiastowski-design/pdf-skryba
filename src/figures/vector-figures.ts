@@ -66,6 +66,8 @@ export interface FigureMark {
   isCurved?: true;
   /** A fill drawn with curves, kept as chords: drawn only when a family of curved ink holds its group (`./families/`). */
   hasCurves?: true;
+  /** A fill painted under the even-odd rule: its holes are drawn so (`./figure-svg.ts`). */
+  isEvenOdd?: true;
 }
 
 export interface Box {

@@ -65,6 +65,39 @@ describe("figureSvg", () => {
     );
   });
 
+  it("🔴 a fill with a hole keeps it: its subpaths in one path, under its own rule (a ring, 14/12/2026)", () => {
+    const square = (x: number, y: number, side: number) => [
+      { x, y },
+      { x: x + side, y },
+      { x: x + side, y: y + side },
+      { x, y: y + side },
+    ];
+    const ring = (isEvenOdd: boolean) => ({
+      ...figure(),
+      marks: [
+        {
+          kind: "fill" as const,
+          xMin: 150,
+          xMax: 250,
+          yMin: 250,
+          yMax: 350,
+          color: "#a31984",
+          shapes: [square(150, 250, 100), square(175, 275, 50)],
+          ...(isEvenOdd ? { isEvenOdd: true as const } : {}),
+        },
+      ],
+    });
+    // FAILS WITH: « expected '<svg xmlns="http://www.w3.org/2000/sv…' to contain '<path d="M50 150L150 150L150 50L50 50…' »:
+    // two <path> elements, the hole painted over in the ring's colour.
+    expect(figureSvg(ring(true))).toContain(
+      '<path d="M50 150L150 150L150 50L50 50ZM75 125L125 125L125 75L75 75Z" fill="#a31984" fill-rule="evenodd"/>',
+    );
+    // The nonzero rule (`f`) is SVG's own: a hole drawn the other way round stays a hole.
+    expect(figureSvg(ring(false))).toContain(
+      '<path d="M50 150L150 150L150 50L50 50ZM75 125L125 125L125 75L75 75Z" fill="#a31984"/>',
+    );
+  });
+
   it("drops the characters an SVG cannot hold (controls)", () => {
     const withControl = figure();
     withControl.runs[0] = { ...withControl.runs[0]!, text: "20\u000120" };

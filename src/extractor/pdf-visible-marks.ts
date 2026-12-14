@@ -40,6 +40,8 @@ export interface VisibleMark extends MarkBox {
   /** A fill drawn with curves, kept as chords in its `shapes` (`pdf-ops.ts#flattenPathSubpaths`): a figure draws it only
    *  when a family of curved ink holds it (`figures/families/`). */
   hasCurves?: true;
+  /** A fill painted under the even-odd rule (`f*`, `B*`, `b*`; ISO 32000-1 §8.5.3.3.3): a figure draws its holes so. */
+  isEvenOdd?: true;
 }
 
 /** Past this many points, a fill keeps no shapes (and no figure is drawn from it): a bound on ONE fill. Starting value to
@@ -130,6 +132,7 @@ export function addMarks(collector: MarkCollector, marks: readonly VisibleMark[]
 }
 
 const FILLS = /fill|Fill/u;
+const EVEN_ODD_FILLS = /eoFill|EOFill/u;
 const STROKES = /stroke|Stroke/u;
 const WHITE = "#ffffff";
 
@@ -307,7 +310,8 @@ export function paintedPathMarks(
     if (visible === undefined) return [];
     const area = (visible.xMax - visible.xMin) * (visible.yMax - visible.yMin);
     if (paperArea > 0 && area > paperArea) return [];
-    return [{ ...visible, kind: "fill", color: state.fillColor, ...fillDrawing(path, state.matrix, box!) }];
+    const rule = EVEN_ODD_FILLS.test(paint) ? { isEvenOdd: true as const } : {};
+    return [{ ...visible, kind: "fill", color: state.fillColor, ...rule, ...fillDrawing(path, state.matrix, box!) }];
   }
   const strokes = seenStroke ? strokeMarks(path, state, limit) : [];
   return isCurveLost(path, state.matrix) ? strokes.map((mark) => ({ ...mark, isCurved: true as const })) : strokes;

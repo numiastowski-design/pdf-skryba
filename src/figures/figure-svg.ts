@@ -3,13 +3,13 @@
  * rendering per element, the figure is a picture; its words go in the picture's alternative text).
  *
  * The SVG: `viewBox` = the figure's box in points, y turned down, numbers rounded to 0.01 pt (the same bytes twice).
- * Fills first, in their colour, one `<path>` per subpath shape; then the strokes, one `<line>` each; then the words, one
+ * Fills first, in their colour, one `<path>` per fill holding its subpaths under its rule (nonzero, or even-odd for
+ * `f*`: a ring keeps its hole, 14/12/2026); then the strokes, one `<line>` each; then the words, one
  * `<text>` per run at its baseline, its measured width held by `textLength`. No font, script, image or external
  * reference: the only SVG shape seen rendered in a Confluence cell (PLATFORM-STATUS §50).
  *
- * Written limits: the stroke colour and width are not read (a stroke is drawn mid grey, 0.75 pt); the even-odd rule is
- * not read (a fill with a hole comes out filled); the font is a generic sans serif (widths held, shapes not); a clip is
- * not applied inside the figure. Pure.
+ * Written limits: the stroke colour and width are not read (a stroke is drawn mid grey, 0.75 pt); the font is a
+ * generic sans serif (widths held, shapes not); a clip is not applied inside the figure. Pure.
  */
 import type { Box, FigureMark, FigureRun, VectorFigure } from "./vector-figures";
 
@@ -43,9 +43,11 @@ function shapePath(shape: readonly { x: number; y: number }[], box: Box): string
 function markElements(mark: FigureMark, box: Box): string[] {
   if (mark.kind === "fill" && mark.shapes !== undefined) {
     const fill = mark.color !== undefined && isHexColour(mark.color) ? mark.color : "#000000";
-    return mark.shapes
-      .filter((shape) => shape.length >= 2)
-      .map((shape) => `<path d="${shapePath(shape, box)}" fill="${fill}"/>`);
+    const shapes = mark.shapes.filter((shape) => shape.length >= 2);
+    if (shapes.length === 0) return [];
+    // One path for all the fill's subpaths, under its own rule: a ring keeps its hole (§8.5.3.3).
+    const rule = mark.isEvenOdd === true ? ' fill-rule="evenodd"' : "";
+    return [`<path d="${shapes.map((shape) => shapePath(shape, box)).join("")}" fill="${fill}"${rule}/>`];
   }
   if (mark.kind === "stroke" && mark.line !== undefined) {
     const { x1, y1, x2, y2 } = mark.line;
