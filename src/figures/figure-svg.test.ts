@@ -144,6 +144,32 @@ describe("figureSvg", () => {
     expect(figureSvg(corner)).toContain('lengthAdjust="spacingAndGlyphs">2020</text>');
   });
 
+  it("🔴 a white label in a ring's hole is black: the hole is empty ground (third review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected '<svg xmlns="http://www.w3.org/2000/sv…' to contain
+    // 'lengthAdjust="spacingAndGlyphs">2020<…' (each subpath read alone: the hole is inside the outer one).
+    const square = (x0: number, y0: number, side: number) => [
+      { x: x0, y: y0 },
+      { x: x0 + side, y: y0 },
+      { x: x0 + side, y: y0 + side },
+      { x: x0, y: y0 + side },
+    ];
+    const ring = figure();
+    ring.marks[0] = {
+      ...ring.marks[0]!,
+      xMin: 120,
+      xMax: 200,
+      yMin: 220,
+      yMax: 300,
+      isEvenOdd: true,
+      shapes: [square(120, 220, 80), square(140, 240, 40)],
+    };
+    ring.runs[0] = { ...ring.runs[0]!, x: 150, y: 255, width: 20, color: "#ffffff" };
+    expect(figureSvg(ring)).toContain('lengthAdjust="spacingAndGlyphs">2020</text>');
+    // On the ring itself, it stays white.
+    ring.runs[0] = { ...ring.runs[0], x: 122, y: 255, width: 10 };
+    expect(figureSvg(ring)).toContain('fill="#ffffff">2020</text>');
+  });
+
   it("drops the characters an SVG cannot hold (controls)", () => {
     const withControl = figure();
     withControl.runs[0] = { ...withControl.runs[0]!, text: "20\u000120" };

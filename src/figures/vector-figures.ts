@@ -126,10 +126,11 @@ const CONCORD_SHARE = 0.2;
  *  section. Starting value to calibrate, measured on the 76 frames a confirmed ink touches (14/12/2026): 72 from 0.02 to
  *  2.62, the pies' frames 3.07 (06 p82) and 4.98 (06 p87); then the section frames, 8.26 (06 p100) and 12.85 (06 p102). */
 const FRAME_MAX_RATIO = 6;
-/** Past this ratio (the 72 chart frames' 2.62, rounded up), a frame bounds the figure only when every run it holds is a
- *  label: a bordered box holding a small chart beside a paragraph, long lines or narrow ones, is no chart's frame
- *  (review and counter-review of 14/12/2026). */
+/** Past this ratio (the 72 chart frames' 2.62, rounded up), a frame bounds the figure only when it holds no paragraph:
+ *  `FRAME_PARAGRAPH_LINES` lines or more of runs that are not labels, long lines or narrow ones. A chart's title and its
+ *  source line stay in (reviews of 14/12/2026). Starting values to calibrate. */
 const FRAME_PROSE_RATIO = 3;
+const FRAME_PARAGRAPH_LINES = 3;
 /** A figure's box, and the closed frames that bound it (`./figure-frames.ts`). */
 interface Found {
   box: Box;
@@ -372,6 +373,9 @@ export function findVectorFigures<R extends FigureRun>(
   const frames = closedFrames(drawable);
   const placed = placeRuns(inked);
   const notLabels = inked.filter((run) => !run.isLabel);
+  const holdsParagraph = (frame: Box): boolean =>
+    new Set(notLabels.filter((run) => centreIn(runBox(run), frame)).map((run) => Math.round(run.y))).size >=
+    FRAME_PARAGRAPH_LINES;
   let pairs = 0;
   for (const group of groupsOf(declared, runBox, ART_GAP_PT)) {
     const text = union(group.map(runBox));
@@ -391,7 +395,7 @@ export function findVectorFigures<R extends FigureRun>(
       (frame) =>
         confirmed.some((box) => overlap(frame, box) > 0) &&
         (area(frame) <= FRAME_PROSE_RATIO * inkArea ||
-          (area(frame) <= FRAME_MAX_RATIO * inkArea && !notLabels.some((run) => centreIn(runBox(run), frame)))),
+          (area(frame) <= FRAME_MAX_RATIO * inkArea && !holdsParagraph(frame))),
     );
     const box = union(touched.length > 0 ? [...touched, ...confirmed] : [candidate, ...confirmed]);
     found.push({ box, frames: touched });

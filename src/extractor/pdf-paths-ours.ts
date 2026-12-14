@@ -11,7 +11,7 @@
 
 import type { PdfValue } from "./pdf-objects/objects";
 import { decodePathSubpaths, flattenPathSubpaths, type PdfPathOperand } from "./pdf-ops";
-import { FILLS, MAX_PAGE_SHAPE_POINTS, MAX_SHAPE_POINTS } from "./pdf-visible-marks";
+import { FILLS, MAX_SHAPE_POINTS } from "./pdf-visible-marks";
 
 /** The packed segment codes: move to (`m`), line to (`l`), cubic Bézier curve (`c`, `v`, `y`), close subpath (`h`). */
 const MOVE = 0;
@@ -35,6 +35,12 @@ const PAINT_NAME: Readonly<Record<string, string>> = {
 
 /** The path-painting operators that close their subpath first: `s`, `b`, `b*`. */
 const CLOSING_PAINT_OPERATORS = new Set(["s", "b", "b*"]);
+
+/** Chords frozen to the point, so that every call of a form may share them (`copyPainted`). */
+const frozen = (outlines: { x: number; y: number }[][] | undefined): PdfPathOperand["outlines"] =>
+  outlines === undefined
+    ? undefined
+    : Object.freeze(outlines.map((outline) => Object.freeze(outline.map((point) => Object.freeze(point)))));
 
 /** The operands each curve operator needs (§8.5.2.2). */
 const CURVE_OPERANDS: Readonly<Record<string, number>> = { c: 6, v: 4, y: 4 };
@@ -179,7 +185,7 @@ export class PathBuilder {
     const minMax = computeMinMax(this.#packed);
     // Only a fill's chords are read (`pdf-visible-marks.ts#fillDrawing`): a stroke, a clip or `n` carries none. A fill
     // past the shapes' cap keeps no shapes anyway: its curves are not cut either.
-    const outlines = FILLS.test(paint) ? flattenPathSubpaths(this.#packed, MAX_SHAPE_POINTS) : undefined;
+    const outlines = FILLS.test(paint) ? frozen(flattenPathSubpaths(this.#packed, MAX_SHAPE_POINTS)) : undefined;
     const painted: PdfPathOperand = {
       paintOperator: 0,
       paint,
@@ -195,18 +201,10 @@ export class PathBuilder {
   }
 }
 
-/** The chord points already copied into each page's operator list (`copyPainted`). */
-const COPIED_CHORDS = new WeakMap<object, number>();
-
-/** A painted path as one more operator of the page's list `out`: its own copy, since no two operators share an object.
- *  Its chords are copied while the list holds at most `MAX_PAGE_SHAPE_POINTS` of them, what a page keeps anyway
- *  (`pdf-visible-marks.ts#addMarks`): a form drawn many times would multiply them (counter-review of 14/12/2026). Past
- *  it, the fill reads as a curve lost, and no figure draws it. */
-export function copyPainted(path: PdfPathOperand, out: object): PdfPathOperand {
+/** A painted path as one more operator of a page: its own copy, since no two operators share a mutable object; its
+ *  chords, frozen when the path was built, are shared, so a form drawn many times does not multiply them (counter-reviews
+ *  of 14/12/2026: 8 100 calls copied 2.6 million points; a page budget then starved the fills drawn after it). */
+export function copyPainted(path: PdfPathOperand): PdfPathOperand {
   const { outlines, ...rest } = path;
-  const points = (outlines ?? []).reduce((sum, outline) => sum + outline.length, 0);
-  const copied = COPIED_CHORDS.get(out) ?? 0;
-  if (outlines === undefined || copied + points > MAX_PAGE_SHAPE_POINTS) return structuredClone(rest);
-  COPIED_CHORDS.set(out, copied + points);
-  return structuredClone(path);
+  return outlines === undefined ? structuredClone(path) : { ...structuredClone(rest), outlines };
 }

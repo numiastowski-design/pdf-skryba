@@ -55,8 +55,9 @@ export interface PdfPathOperand {
   paint?: string;
   subpaths: PathPoint[][];
   /** The subpaths with every curve cut into chords (`flattenPathSubpaths`): present only when the path holds a curve and
-   *  stays under the caller's point cap. What a figure draws a disc or a pie slice from; `subpaths` stays straight. */
-  outlines?: PathPoint[][];
+   *  stays under the caller's point cap. What a figure draws a disc or a pie slice from; `subpaths` stays straight.
+   *  Frozen, and shared by every call of a form that paints it (`pdf-paths-ours.ts#copyPainted`). */
+  outlines?: readonly (readonly Readonly<PathPoint>[])[];
   minMax?: number[];
   /** A `W` or `W*` came before the painting operator: the path also CLIPS what follows (§8.5.4). Absent otherwise. */
   clip?: true;

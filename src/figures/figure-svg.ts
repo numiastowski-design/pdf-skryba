@@ -68,14 +68,19 @@ const lumaOf = (hex: string): number =>
     0.0722 * parseInt(hex.slice(5, 7), 16)) /
   255;
 
-/** Whether a point lies inside a closed shape (even-odd: a ring's hole is outside). */
-function isInsideShape(x: number, y: number, shape: readonly { x: number; y: number }[]): boolean {
-  let inside = false;
-  for (let i = 0, j = shape.length - 1; i < shape.length; j = i, i += 1) {
-    const [a, b] = [shape[i]!, shape[j]!];
-    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
+/** Whether a point lies inside a fill, all its subpaths read together under its own rule (§8.5.3.3): even-odd, or a
+ *  winding that is not zero. A ring's hole is outside under either rule. */
+function isInsideFill(x: number, y: number, fill: FigureMark): boolean {
+  let winding = 0;
+  let crossings = 0;
+  for (const shape of fill.shapes ?? [])
+    for (let i = 0, j = shape.length - 1; i < shape.length; j = i, i += 1) {
+      const [a, b] = [shape[j]!, shape[i]!];
+      if (a.y > y === b.y > y || x >= ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) continue;
+      crossings += 1;
+      winding += b.y > a.y ? 1 : -1;
+    }
+  return fill.isEvenOdd === true ? crossings % 2 === 1 : winding !== 0;
 }
 
 /** Whether the run's colour can be drawn: a dark one anywhere, a light one only on a shape the figure draws. White
@@ -85,7 +90,7 @@ const isColourShown = (run: FigureRun, color: string, fills: readonly FigureMark
   if (lumaOf(color) < LIGHT_LUMA) return true;
   const x = run.x + run.width / 2;
   const y = run.y + 0.28 * run.fontSize;
-  return fills.some((fill) => (fill.shapes ?? []).some((shape) => isInsideShape(x, y, shape)));
+  return fills.some((fill) => isInsideFill(x, y, fill));
 };
 
 function textElement(run: FigureRun, box: Box, fills: readonly FigureMark[]): string {

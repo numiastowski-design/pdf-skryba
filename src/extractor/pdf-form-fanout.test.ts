@@ -27,7 +27,6 @@ import { readPageOperators } from "./pdf-ops-ours";
 import { pageContentOf, parsedFormOf } from "./pdf-page-content";
 import { resolveDocumentCache } from "./document-cache";
 import type { PdfPathOperand } from "./pdf-ops";
-import { MAX_PAGE_SHAPE_POINTS } from "./pdf-visible-marks";
 
 /** A one-page PDF whose page draws form 1, form k drawing form k+1 `fanOut` times, the last one drawing nothing. */
 function pdfOfForms(levels: number, fanOut: number, leafBody = "q Q"): Uint8Array {
@@ -213,17 +212,19 @@ describe("ce que le cache compte, suite (dernier tour de revue de performance, 0
   });
 });
 
-describe("a form's curved fill drawn many times keeps its chords under the page's budget (counter-review 14/12/2026)", () => {
-  it("🔴 a fill of 40 curves drawn 8 100 times: no more chord points than a page keeps", () => {
-    // FAILS WITH: AssertionError: expected 2600100 to be less than or equal to 40000 (each draw its own copy of the chords).
+describe("a form's curved fill drawn many times shares its chords, frozen, between its calls (counter-reviews 14/12/2026)", () => {
+  it("🔴 a fill of 40 curves drawn 8 100 times: one frozen copy of its chords, not 8 100", () => {
+    // FAILS WITH: AssertionError: expected 125 to be 1 (each call its own copy, under a page budget that starved the fills
+    // drawn after it).
     const curves = Array.from({ length: 40 }, (_, i) => `${i} 1 ${i} 2 ${i + 1} 0 c`).join(" ");
     const doc = openPdfObjects(pdfOfForms(3, 90, `0 0 m ${curves} f`));
     const ops = readPageOperators(doc, doc.readPages()[0]!);
-    const chords = ops.reduce((sum, op) => {
-      const outlines = op.operator === "constructPath" ? (op.operands as PdfPathOperand).outlines : undefined;
-      return sum + (outlines ?? []).reduce((points, outline) => points + outline.length, 0);
-    }, 0);
-    expect(chords).toBeGreaterThan(0);
-    expect(chords).toBeLessThanOrEqual(MAX_PAGE_SHAPE_POINTS);
+    const outlines = new Set(
+      ops.flatMap((op) => (op.operator === "constructPath" ? [(op.operands as PdfPathOperand).outlines] : [])),
+    );
+    expect(outlines.size).toBe(1);
+    const [shared] = outlines;
+    expect(shared).toBeDefined();
+    expect(Object.isFrozen(shared) && Object.isFrozen(shared![0]) && Object.isFrozen(shared![0]![0])).toBe(true);
   });
 });

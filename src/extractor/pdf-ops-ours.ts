@@ -229,7 +229,7 @@ function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOpe
       if (out.length >= MAX_CONTENT_OPERATORS) throw new PdfObjectsRefusal("content-too-long");
     },
     step: (step) => {
-      if ("path" in step) out.push({ operator: "constructPath", operands: copyPainted(step.path, out) });
+      if ("path" in step) out.push({ operator: "constructPath", operands: copyPainted(step.path) });
       else emitOperator(context, frame, step.operator, out);
     },
     // The dictionary each `Do` of `emitXObject` resolves first: resolved here where the first `Do` stands.

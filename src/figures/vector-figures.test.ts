@@ -108,11 +108,18 @@ describe("findVectorFigures", () => {
       rule(120, 560, 540, 560),
       rule(120, 250, 120, 560),
     ];
-    const words = "The loans grew in each of the last two years as the programme reached more of the regions it serves";
-    const paragraph = run(words, 360, 400, { isLabel: false, prose: "long", width: 170 });
-    const figures = findVectorFigures([...runs, paragraph], [...marks, ...frame], PAGE);
+    // Three lines of prose (one line alone reads as a title: written limit, third review of 14/12/2026).
+    const words = [
+      "The loans grew in each of the last two years as the programme",
+      "reached more of the regions it serves and more of the people",
+      "who live there, as the report on the next pages sets out",
+    ];
+    const paragraph = words.map((text, i) =>
+      run(text, 360, 400 - i * 12, { isLabel: false, prose: "long", width: 170 }),
+    );
+    const figures = findVectorFigures([...runs, ...paragraph], [...marks, ...frame], PAGE);
     expect(figures).toHaveLength(1);
-    expect(figures[0]!.runs.map((r) => r.text)).not.toContain(words);
+    expect(figures[0]!.runs.filter((r) => words.includes(r.text))).toEqual([]);
   });
 
   it("🔴 nor does it when its paragraph is narrow: lines of eight words, none of them prose (counter-review 14/12/2026)", () => {
@@ -131,6 +138,22 @@ describe("findVectorFigures", () => {
     const figures = findVectorFigures([...runs, ...lines], [...marks, ...frame], PAGE);
     expect(figures).toHaveLength(1);
     expect(figures[0]!.runs.filter((r) => r.text.startsWith("line "))).toEqual([]);
+  });
+
+  it("🔴 but a frame holding one title line of twelve words still bounds its chart (third review 14/12/2026)", () => {
+    // FAILS WITH: AssertionError: expected [ 'Loans by year', '72,547', …(3) ] to include 'To what extent do you agree
+    // that the …' (any run not a label refused the frame).
+    const { runs, marks } = chart();
+    const frame = [
+      rule(120, 250, 540, 250),
+      rule(540, 250, 540, 560),
+      rule(120, 560, 540, 560),
+      rule(120, 250, 120, 560),
+    ];
+    const title = run("To what extent do you agree that the process was fair", 135, 540, { isLabel: false });
+    const figures = findVectorFigures([...runs, title], [...marks, ...frame], PAGE);
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.runs.map((r) => r.text)).toContain(title.text);
   });
 
   it("a framed table with shaded rows is no chart: its texts inside the frame still refuse the figure (05a p1)", () => {
