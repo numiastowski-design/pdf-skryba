@@ -11,6 +11,20 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.16.1] - 2026-12-14
+
+### Fixed
+
+- A curve's chords are cut for fills only, from curves with all their operands, and shared (frozen) by every call of
+  a form: a form drawn many times no longer multiplies them.
+- Curved fills over a figure are grouped once, under the page's work bound; past it, only that figure is refused.
+- A light label keeps its colour only inside a drawn shape (a ring's hole and a slice's empty corner are outside); a
+  dark one keeps it everywhere.
+- A frame of 3 to 6 times its chart's ink no longer bounds the figure when it holds a paragraph (three lines that are
+  not labels, or two lines of prose): the paragraph stays text.
+- A sentence cut into runs a hundredth of a point apart in height is still read as one line.
+- A row of equal rounded boxes holding words is read box by box, not taken for bars.
+
 ## [4.16.0] - 2026-12-14
 
 ### Changed
