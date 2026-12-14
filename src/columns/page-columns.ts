@@ -4,6 +4,8 @@
  *  short or too lonely to be a column.
  *  NOT here: reading the PDF (the boxes come from `columns/pdf-page-columns.ts`), finding the tables (their regions
  *  come from the caller and are used as given), what a column becomes on the published page (the rendering, a later lot).
+ *  Accepted limit (14/12/2026): a headline that spans some columns but not all, with no corridor of its own, is cut by
+ *  the column line under it (L'Alouette p1, « La langue | française en fête »): no word lost, order kept.
  *
  *  The rules (set on drawings of twelve real pages, 04/12/2026):
  *  1. Everything VISIBLE counts: text, the visible part of images, stroke sides, fills. A drawn element loses 2 pt on each
