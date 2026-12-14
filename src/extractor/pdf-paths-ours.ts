@@ -1,7 +1,8 @@
 /** The PATHS of a page (ISO 32000-1 §8.5.2 path construction, §8.5.3 path painting), read from OUR content stream, in
  *  the packed shape `pdf-ops.ts` decodes: one operator per painting, with its painting name and its subpaths.
  *  Decides: which segments a painting carries, and the subpaths `decodePathSubpaths` makes of them. A rectangle (`re`)
- *  with a zero side is a diagonal; a curve stops its subpath there, as `decodePathSubpaths` stops at a curve; `s`, `b`
+ *  with a zero side is a diagonal; a curve stops its subpath there, as `decodePathSubpaths` stops at a curve (its chords
+ *  are kept apart, `outlines`, for the figures: 14/12/2026); `s`, `b`
  *  and `b*` close before they paint (§8.5.3.1, Table 60); coordinates are Float32 values. These rules and the packed
  *  form reproduce the reference reader this one replaced, kept for identical output.
  *  A clipping operator (`W`, `W*`) only FLAGS the painting that follows (`clip: true`, §8.5.4): the clipped area itself is
@@ -9,7 +10,8 @@
  *  NOT here: the colour and the transformation of the path (`tables/detect/page-walk.ts`, `glyph-positions.ts`). */
 
 import type { PdfValue } from "./pdf-objects/objects";
-import { decodePathSubpaths, type PdfPathOperand } from "./pdf-ops";
+import { decodePathSubpaths, flattenPathSubpaths, type PdfPathOperand } from "./pdf-ops";
+import { MAX_SHAPE_POINTS } from "./pdf-visible-marks";
 
 /** The packed segment codes: move to (`m`), line to (`l`), cubic Bézier curve (`c`, `v`, `y`), close subpath (`h`). */
 const MOVE = 0;
@@ -170,10 +172,13 @@ export class PathBuilder {
     // `s`, `b` and `b*` close the subpath first (§8.5.3.1, Table 60), so the close is packed too.
     if (CLOSING_PAINT_OPERATORS.has(op)) this.#packed.push(CLOSE);
     const minMax = computeMinMax(this.#packed);
+    // A fill past the shapes' cap keeps no shapes anyway (`pdf-visible-marks.ts`): its curves are not cut either.
+    const outlines = flattenPathSubpaths(this.#packed, MAX_SHAPE_POINTS);
     const painted: PdfPathOperand = {
       paintOperator: 0,
       paint,
       subpaths: decodePathSubpaths(this.#packed),
+      ...(outlines === undefined ? {} : { outlines }),
       ...(minMax === undefined ? {} : { minMax }),
       ...(this.#isClip ? { clip: true as const } : {}),
     };

@@ -248,6 +248,40 @@ describe("walkPage: what a figure needs to be drawn again (08/12/2026)", () => {
     expect(marksOf([disc])[0]?.isCurved).toBe(true);
     expect(marksOf([path("fill", 10, 20, 100, 50)])[0]?.isCurved).toBeUndefined();
   });
+
+  /** A disc whose curves the reader cut into chords (`pdf-paths-ours.ts`): its outlines, its box by control points. */
+  const disc = (paint: string): Op => ({
+    operator: "constructPath",
+    operands: {
+      paintOperator: 0,
+      paint,
+      subpaths: [
+        [
+          { x: 115, y: 700 },
+          { x: 115, y: 705 },
+        ],
+      ],
+      outlines: [
+        Array.from({ length: 17 }, (_, i) => ({ x: 100 + 15 * Math.cos(i / 2.7), y: 700 + 15 * Math.sin(i / 2.7) })),
+      ],
+      minMax: [85, 684, 115, 716],
+    },
+  });
+
+  it("🔴 a filled disc keeps its chords as its shape and says it has curves, not that it lost one (14/12/2026)", () => {
+    // FAILS WITH: expected true to be undefined (the disc said its curve was lost, so no figure drew it).
+    const [mark] = marksOf([disc("fill")]);
+    expect(mark?.isCurved).toBeUndefined();
+    expect(mark?.hasCurves).toBe(true);
+    expect(mark?.shapes?.[0]).toHaveLength(17);
+  });
+
+  it("a stroked disc still says its curve was lost: a stroke draws its straight sides only", () => {
+    // Failure value: a stroke without the flag, drawn as a lone point.
+    const marks = marksOf([disc("stroke")]);
+    expect(marks).toHaveLength(1);
+    expect(marks[0]?.isCurved).toBe(true);
+  });
 });
 
 describe("walkPage: a bound on the fill points one page keeps (review 10/12/2026)", () => {

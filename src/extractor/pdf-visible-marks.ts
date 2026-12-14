@@ -9,7 +9,8 @@
  *  walker of a page, which calls these functions); what the boxes mean (`columns/page-columns.ts`).
  *  Written limits: the stroke COLOUR is not read by our operator decoding (only the fill colour is), so a white stroke
  *  counts as visible; a stroke's width is not added to its box; a diagonal stroke side counts as its whole box; a
- *  stroked curve stops at its first curve (`decodePathSubpaths`), so a rounded frame is partly absent; a white fill
+ *  stroked curve stops at its first curve (`decodePathSubpaths`), so a rounded frame is partly absent (a filled one keeps
+ *  its curves as chords, `hasCurves`, 14/12/2026); a white fill
  *  hides nothing under it; a clip (a clipping path, a form XObject's /BBox) is approximated by its bounding box; a
  *  background (over the walker's paper area) filled AND stroked loses its outline too; an IMAGE over the whole page (a
  *  background photo) stays a mark, so such a page has no column. */
@@ -36,12 +37,15 @@ export interface VisibleMark extends MarkBox {
   /** The path's box reaches past its decoded points: a curve was lost on the way (the subpath decoder stops at the first
    *  one). A figure holding such a mark is not drawn: it would come out without its curve. */
   isCurved?: true;
+  /** A fill drawn with curves, kept as chords in its `shapes` (`pdf-ops.ts#flattenPathSubpaths`): a figure draws it only
+   *  when a family of curved ink holds it (`figures/families/`). */
+  hasCurves?: true;
 }
 
 /** Past this many points, a fill keeps no shapes (and no figure is drawn from it): a bound on ONE fill. Starting value to
  *  calibrate: the chart fills seen hold 5 to 40 points. What a page and a document hold is bounded apart
  *  (`MAX_PAGE_SHAPE_POINTS`, `markWeight`). */
-const MAX_SHAPE_POINTS = 400;
+export const MAX_SHAPE_POINTS = 400;
 
 /** Past this many fill points on one page, the next fills keep their box but no shapes, so no figure is drawn from them
  *  (review of 10/12/2026: 20 000 fills of 400 points each held 8 million points on one page). Two figures at the design's
@@ -330,12 +334,19 @@ function fillDrawing(
   path: PdfPathOperand,
   matrix: Matrix2D,
   box: MarkBox,
-): { shapes?: { x: number; y: number }[][]; isCurved?: true } {
-  if (isCurveLost(path, matrix) || (path.subpaths.length === 0 && box.xMax > box.xMin)) return { isCurved: true };
+): { shapes?: { x: number; y: number }[][]; isCurved?: true; hasCurves?: true } {
+  // A fill whose curves the reader cut into chords (`outlines`, under the same cap) lost nothing.
+  const { outlines } = path;
+  if (outlines === undefined && (isCurveLost(path, matrix) || (path.subpaths.length === 0 && box.xMax > box.xMin)))
+    return { isCurved: true };
+  const subpaths = outlines ?? path.subpaths;
   let points = 0;
-  for (const subpath of path.subpaths) points += subpath.length;
+  for (const subpath of subpaths) points += subpath.length;
   if (points > MAX_SHAPE_POINTS) return {};
-  return { shapes: path.subpaths.map((subpath) => subpath.map((point) => applyMatrix(matrix, point.x, point.y))) };
+  return {
+    shapes: subpaths.map((subpath) => subpath.map((point) => applyMatrix(matrix, point.x, point.y))),
+    ...(outlines === undefined ? {} : { hasCurves: true as const }),
+  };
 }
 
 /** A shading (`sh`, §8.7.4.2) paints its whole clip: with a clip, that box; with none, the page, which is the paper. */

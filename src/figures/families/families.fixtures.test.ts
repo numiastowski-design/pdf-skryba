@@ -1,0 +1,99 @@
+/** Every specimen of every family of curved ink, replayed on its real page: the figure is still drawn, its words in its
+ *  picture and out of the text. And the guards the families were born against: a watermark drawn in curves is no figure.
+ *  Reads PDFs with our reader. */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import type { IRBlock } from "doc-ir";
+import { walkBlocks } from "doc-ir/internal";
+import { extractPdf } from "../../extractor/pdf";
+import { CURVE_FAMILIES } from "./index";
+
+const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
+
+type Extraction = Awaited<ReturnType<typeof extractPdf>>;
+const read = new Map<string, Promise<Extraction>>();
+/** One extraction per file for the whole test file: the 06 report has 140 pages. */
+const extracted = (file: string): Promise<Extraction> => {
+  let found = read.get(file);
+  if (found === undefined) {
+    found = extractPdf(new Uint8Array(readFileSync(join(fixtures, file))));
+    read.set(file, found);
+  }
+  return found;
+};
+
+const flat = (text: string): string => text.replace(/\s+/gu, " ").trim();
+/** The text of every paragraph and heading of a page, table cells included; the alternative text of every picture we
+ *  drew (an SVG: the page's own photographs and logos are not ours). */
+const blocksOf = (blocks: readonly IRBlock[]): { texts: string[]; alts: string[] } => {
+  const texts: string[] = [];
+  const alts: string[] = [];
+  walkBlocks(blocks, (block) => {
+    if (block.kind === "paragraph" || block.kind === "heading")
+      texts.push(flat(block.inlines.map((inline) => inline.text).join("")));
+    if (block.kind === "image" && block.ref.mimeType === "image/svg+xml") alts.push(flat(block.alt ?? ""));
+  });
+  return { texts, alts };
+};
+
+const SSHRC = "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf";
+
+describe("families of curved ink: each specimen is still drawn", () => {
+  for (const family of CURVE_FAMILIES)
+    for (const specimen of family.specimens)
+      it(`${family.name}: ${specimen.file} page ${String(specimen.page)} draws its figure`, async () => {
+        const { texts, alts } = blocksOf((await extracted(specimen.file)).pages[specimen.page - 1] ?? []);
+        // FAILS WITH (14/12/2026, before the families): « AssertionError: pictures: []: expected false to be true » on 06
+        // p82 (the pie's slices were lost curves, refused); on 06 p38 only « Success Rate Trend » was a picture.
+        expect(
+          alts.some((alt) => alt.includes(specimen.alt)),
+          `pictures: ${JSON.stringify(alts)}`,
+        ).toBe(true);
+        expect(texts, `blocks: ${JSON.stringify(texts)}`).not.toContain(specimen.gone);
+      });
+});
+
+describe("families of curved ink: what they must not take (14/12/2026)", () => {
+  it("06 p82: the page number stays a paragraph, once, and is no label of the pie", async () => {
+    const { texts, alts } = blocksOf((await extracted(SSHRC)).pages[81] ?? []);
+    // Failure value: « 82 » among the pie's words (it stood between « No (please explain) » and « 82% » as loose text).
+    expect(texts.filter((text) => text === "82")).toHaveLength(1);
+    expect(alts.join(" ").split(" ")).not.toContain("82");
+  });
+
+  it("06 p82: the pie's picture draws its two slices in their colours, every arc point kept", async () => {
+    // FAILS WITH (before the families): « expected [] to have a length of 1 but got +0 », no picture.
+    const extraction = await extracted(SSHRC);
+    const svgs = (extraction.images ?? [])
+      .filter((image) => image.mimeType === "image/svg+xml")
+      .map((image) => new TextDecoder().decode(image.bytes))
+      .filter((svg) => svg.includes("(please explain)"));
+    expect(svgs).toHaveLength(1);
+    const paths = [...svgs[0]!.matchAll(/<path d="([^"]*)" fill="(#[0-9a-f]{6})"/gu)].map(
+      ([, d, fill]) => `${fill!} ${String(d!.split(/[ML]/u).length - 1)}`,
+    );
+    // Failure value: no path of these colours (the slices refused, or drawn as their boxes).
+    expect(paths).toContain("#91b0d5 35");
+    expect(paths).toContain("#a31984 11");
+  });
+
+  for (const page of [1, 7])
+    it(`38-SOP p${String(page)}: the « WITHDRAWN » watermark, drawn in curves, is no figure`, async () => {
+      const { texts, alts } = blocksOf(
+        (await extracted("pdf/38-SOP-Video-Appraisals-Word365.pdf")).pages[page - 1] ?? [],
+      );
+      // FAILS WITH (every curved fill drawn, as the prototype of 14/12/2026 did): « expected [ Array(1) ] to deeply
+      // equal [] », one picture swallowed the page's text.
+      expect(alts).toEqual([]);
+      expect(texts.length).toBeGreaterThan(3);
+    });
+
+  it("38-SOP p1: the title stays a paragraph", async () => {
+    const { texts } = blocksOf((await extracted("pdf/38-SOP-Video-Appraisals-Word365.pdf")).pages[0] ?? []);
+    expect(texts.some((text) => text.includes("Responsible Officer’s Standard Operating Procedure"))).toBe(true);
+  });
+});

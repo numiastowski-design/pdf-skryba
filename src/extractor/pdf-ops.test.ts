@@ -13,7 +13,14 @@
 
 import { describe, expect, it } from "vitest";
 
-import { decodeOperators, decodePathSubpaths, HiddenLayerStack, readPathOperand, type PdfOperator } from "./pdf-ops";
+import {
+  decodeOperators,
+  decodePathSubpaths,
+  flattenPathSubpaths,
+  HiddenLayerStack,
+  readPathOperand,
+  type PdfOperator,
+} from "./pdf-ops";
 
 /** A minimal `OPS`, written by hand: this test does not load pdf.js. */
 const OPS = {
@@ -246,6 +253,45 @@ describe("decodePathSubpaths", () => {
     // a curve is never one. Abandoning THIS path is a documented
     // limit, not a silently wrong answer.
     expect(decodePathSubpaths([0, 0, 0, 99, 1, 2, 3, 4, 5, 6])).toEqual([[{ x: 0, y: 0 }]]);
+  });
+});
+
+describe("flattenPathSubpaths: the curves of a path cut into chords (14/12/2026, pie charts and point markers)", () => {
+  /** A circle of radius `r` around (cx, cy), four curves (§8.5.2.2), closed: `m` + 4 `c` + `h`. */
+  const KAPPA = 0.5522847498;
+  const circle = (cx: number, cy: number, r: number): number[] => {
+    const k = KAPPA * r;
+    return [
+      [0, cx + r, cy],
+      [2, cx + r, cy + k, cx + k, cy + r, cx, cy + r],
+      [2, cx - k, cy + r, cx - r, cy + k, cx - r, cy],
+      [2, cx - r, cy - k, cx - k, cy - r, cx, cy - r],
+      [2, cx + k, cy - r, cx + r, cy - k, cx + r, cy],
+      [4],
+    ].flat();
+  };
+
+  it("🔴 a closed circle of four curves gives one subpath of 34 points, all on the circle", () => {
+    // FAILS WITH: flattenPathSubpaths is not a function (no flattening yet: the decoder stops at the first curve).
+    const outlines = flattenPathSubpaths(circle(100, 200, 5), 400);
+    expect(outlines).toHaveLength(1);
+    expect(outlines![0]).toHaveLength(34);
+    for (const point of outlines![0]!)
+      expect(Math.abs(Math.hypot(point.x - 100, point.y - 200) - 5)).toBeLessThan(0.02);
+  });
+
+  it("a path without a curve has no outlines: its subpaths say it all", () => {
+    // Failure value: a copy of the rectangle's subpaths.
+    expect(flattenPathSubpaths([0, 0, 0, 1, 0, 100, 1, 200, 100, 4], 400)).toBeUndefined();
+  });
+
+  it("past the point cap, or on an unknown code, or a curve without a start, no outlines", () => {
+    // Failure value: 34 points kept under a cap of 33.
+    expect(flattenPathSubpaths(circle(0, 0, 5), 33)).toBeUndefined();
+    expect(flattenPathSubpaths([0, 0, 0, 2, 1, 1, 2, 2, 3, 3, 99], 400)).toBeUndefined();
+    expect(flattenPathSubpaths([2, 1, 1, 2, 2, 3, 3], 400)).toBeUndefined();
+    // A curve cut short (fewer than six coordinates) is no curve.
+    expect(flattenPathSubpaths([0, 0, 0, 2, 1, 1, 2], 400)).toBeUndefined();
   });
 });
 

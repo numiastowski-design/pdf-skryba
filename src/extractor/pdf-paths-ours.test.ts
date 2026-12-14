@@ -125,3 +125,25 @@ describe("a clipping path says it is one (04/12/2026, page columns)", () => {
     expect(next?.clip).toBeUndefined();
   });
 });
+
+describe("a painted path keeps its curves as chords (14/12/2026, pie charts and point markers)", () => {
+  it("🔴 a disc of four curves carries outlines on the circle; its subpaths still stop at the first curve", () => {
+    // FAILS WITH: AssertionError: Target cannot be null or undefined (no outlines: the curves were dropped).
+    const [disc] = pathsOf("115 700 m 115 716 85 716 85 700 c 85 684 115 684 115 700 c f");
+    expect(disc?.subpaths).toEqual([[{ x: 115, y: 700 }]]);
+    expect(disc?.outlines).toHaveLength(1);
+    expect(disc?.outlines?.[0]).toHaveLength(17);
+    expect(disc?.outlines?.[0]?.at(-1)).toEqual({ x: 115, y: 700 });
+  });
+
+  it("`v` and `y` end their curve at their own end point (§8.5.2.2)", () => {
+    // Failure value: the chords of `v` ending at its control point (10, 10).
+    expect(pathsOf("0 0 m 10 10 20 0 v f")[0]?.outlines?.[0]?.at(-1)).toEqual({ x: 20, y: 0 });
+    expect(pathsOf("0 0 m 10 10 20 0 y f")[0]?.outlines?.[0]?.at(-1)).toEqual({ x: 20, y: 0 });
+  });
+
+  it("a straight path has no outlines", () => {
+    // Failure value: a copy of the rectangle's four sides.
+    expect(pathsOf("0 0 10 10 re f")[0]?.outlines).toBeUndefined();
+  });
+});

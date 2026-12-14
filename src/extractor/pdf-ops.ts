@@ -54,6 +54,9 @@ export interface PdfPathOperand {
    *  without needing `OPS`. */
   paint?: string;
   subpaths: PathPoint[][];
+  /** The subpaths with every curve cut into chords (`flattenPathSubpaths`): present only when the path holds a curve and
+   *  stays under the caller's point cap. What a figure draws a disc or a pie slice from; `subpaths` stays straight. */
+  outlines?: PathPoint[][];
   minMax?: number[];
   /** A `W` or `W*` came before the painting operator: the path also CLIPS what follows (§8.5.4). Absent otherwise. */
   clip?: true;
@@ -242,6 +245,56 @@ export function decodePathSubpaths(packed: ArrayLike<number>): { x: number; y: n
   }
   if (current.length > 0) subpaths.push(current);
   return subpaths;
+}
+
+/** The chords each cubic curve is cut into. Starting value to calibrate: the farthest a chord strays from its arc is
+ *  0.34 pt on a pie of radius 105 pt (06 p82), 0.01 pt on a disc of 5 pt (06 p38). */
+const CURVE_CHORDS = 8;
+
+/** The point a cubic Bézier curve (§8.5.2.2) reaches at `t`, from `from` through the six coordinates at `at`. */
+function bezierPoint(packed: ArrayLike<number>, at: number, from: PathPoint, t: number): PathPoint {
+  const u = 1 - t;
+  const [a, b, c, d] = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t];
+  return {
+    x: a * from.x + b * packed[at]! + c * packed[at + 2]! + d * packed[at + 4]!,
+    y: a * from.y + b * packed[at + 1]! + c * packed[at + 3]! + d * packed[at + 5]!,
+  };
+}
+
+/** The subpaths of a packed path (`decodePathSubpaths`' codes, plus `2` = a cubic curve, six coordinates) with each curve
+ *  cut into `CURVE_CHORDS` chords. `undefined` when the path holds no curve (its subpaths say it all), on an unknown code
+ *  or a truncated one, or past `maxPoints` points: the caller's bound, checked as the points are made. */
+export function flattenPathSubpaths(packed: ArrayLike<number>, maxPoints: number): PathPoint[][] | undefined {
+  const subpaths: PathPoint[][] = [];
+  let current: PathPoint[] = [];
+  let points = 0;
+  let curves = 0;
+  let i = 0;
+  while (i < packed.length) {
+    const code = packed[i];
+    const count = code === 2 ? 6 : code === 4 ? 0 : 2;
+    if (i + count >= packed.length || (code !== 0 && code !== 1 && code !== 2 && code !== 4)) return undefined;
+    if (code === 0) {
+      if (current.length > 0) subpaths.push(current);
+      current = [{ x: packed[i + 1]!, y: packed[i + 2]! }];
+    } else if (code === 1) current.push({ x: packed[i + 1]!, y: packed[i + 2]! });
+    else if (code === 2) {
+      const from = current[current.length - 1];
+      if (from === undefined) return undefined;
+      for (let chord = 1; chord <= CURVE_CHORDS; chord += 1)
+        current.push(bezierPoint(packed, i + 1, from, chord / CURVE_CHORDS));
+      curves += 1;
+    } else {
+      // A close repeats the start, as `decodePathSubpaths` does.
+      const start = current[0];
+      if (start !== undefined && current.length > 1) current.push({ ...start });
+    }
+    points += code === 2 ? CURVE_CHORDS : 1;
+    if (points > maxPoints) return undefined;
+    i += 1 + count;
+  }
+  if (current.length > 0) subpaths.push(current);
+  return curves > 0 ? subpaths : undefined;
 }
 
 /**

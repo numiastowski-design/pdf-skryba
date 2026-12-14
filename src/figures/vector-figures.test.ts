@@ -229,3 +229,38 @@ describe("findVectorFigures: bounded against a hostile page (review 10/12/2026)"
     expect(fastestOf(() => findVectorFigures(labels, rules, PAGE))).toBeLessThan(300);
   });
 });
+
+describe("findVectorFigures: curved fills are drawn only when a family holds them (14/12/2026)", () => {
+  /** A disc of radius `r` around (cx, cy), as the reader keeps it: 33 chords' points, `hasCurves`. */
+  const disc = (cx: number, cy: number, r: number): FigureMark => ({
+    kind: "fill",
+    xMin: cx - r,
+    xMax: cx + r,
+    yMin: cy - r,
+    yMax: cy + r,
+    color: "#4472c4",
+    hasCurves: true,
+    shapes: [
+      Array.from({ length: 33 }, (_, i) => ({
+        x: cx + r * Math.cos((i * Math.PI) / 16),
+        y: cy + r * Math.sin((i * Math.PI) / 16),
+      })),
+    ],
+  });
+
+  it("markers on the chart's lines: the figure is drawn, its discs with it", () => {
+    const { runs, marks } = chart();
+    const line = rule(170, 425, 230, 395);
+    // Failure value: [] (the markers refused as a logo).
+    const figures = findVectorFigures(runs, [...marks, line, disc(170, 425, 2.5), disc(230, 395, 2.5)], PAGE);
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.marks.filter((mark) => mark.hasCurves === true)).toHaveLength(2);
+  });
+
+  it("🔴 a curved fill no family holds refuses the figure, as before (a logo: one big disc off every stroke)", () => {
+    const { runs, marks } = chart();
+    // FAILS WITH (a fill's curves kept, no family): « expected [ { box: { xMin: 140, …(3) }, …(2) } ] to deeply equal
+    // [] », the logo drawn into the chart.
+    expect(findVectorFigures(runs, [...marks, disc(200, 360, 20)], PAGE)).toEqual([]);
+  });
+});

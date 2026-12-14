@@ -20,20 +20,21 @@
  *
  * Abstentions (today's output stays): a run that is NOT a label inside the box and outside a chart's frame (real
  * content); a rotated run (its
- * angle is not known); a picture (a mixed drawing); a mark whose curve was lost, or a fill too large to keep its shapes
- * (`extractor/pdf-visible-marks.ts`); a box over `BACKGROUND_SHARE` of the page; past `MAX_REGION_MARKS` marks, or
+ * angle is not known); a picture (a mixed drawing); a mark whose curve was lost (a curved stroke), or a fill too large to
+ * keep its shapes (`extractor/pdf-visible-marks.ts`); curved fills no family holds (`./families/`, 14/12/2026: a logo, a
+ * watermark); a box over `BACKGROUND_SHARE` of the page; past `MAX_REGION_MARKS` marks, or
  * `MAX_PAGE_PAIRS` compared on the page; a picture past `MAX_FIGURE_PATHS` paths or `MAX_FIGURE_POINTS` points; an ink
  * group past `MAX_ARTIFACT_RUNS` labels.
  *
  * Accepted limit (14/12/2026): a logo drawn in paths, with no text, has no candidate and is not published
  * (`sd-5832532` p1, the Atos logo: filled curves, no image to decode); a rule for wordless ink would take shaded cells too.
- * Missed on purpose, a written limit: a diagram drawn on the page without text; the misses of `./figure-labels.ts`; a
- * line chart whose point markers are curves (06 p38, the two lower charts: curves are not drawn again); a horizontal bar
+ * Missed on purpose, a written limit: a diagram drawn on the page without text; the misses of `./figure-labels.ts`; a horizontal bar
  * chart, whose bars are as low as shaded cells (06 p88: no chart's ink, so its frame's title still refuses it).
  * Pure: no PDF, no IR. Drawn by `./figure-svg.ts`.
  */
 
 import { itemsBetween } from "../util";
+import { curveFactsOf, curveFamilyOf, type Segment } from "./families";
 import { chartInkOver, closedFrames, type CellGrid } from "./figure-frames";
 
 /** A text run as the figures read it. */
@@ -59,6 +60,8 @@ export interface FigureMark {
   shapes?: { x: number; y: number }[][];
   line?: { x1: number; y1: number; x2: number; y2: number };
   isCurved?: true;
+  /** A fill drawn with curves, kept as chords: drawn only when a family of curved ink holds its group (`./families/`). */
+  hasCurves?: true;
 }
 
 export interface Box {
@@ -101,8 +104,9 @@ const MARGIN_SHARE = 0.08;
  *  0.03 (see the header). */
 const CONCORD_SHARE = 0.2;
 /** A frame at most this many times the area of the ink it holds is the figure's own; a larger one frames a page or a
- *  section. Starting value to calibrate: 1.1 (05 p6) to 1.6 (06 p31) measured. */
-const FRAME_MAX_RATIO = 3;
+ *  section. Starting value to calibrate, measured on the 76 frames a confirmed ink touches (14/12/2026): 72 from 0.02 to
+ *  2.62, the pies' frames 3.07 (06 p82) and 4.98 (06 p87); then the section frames, 8.26 (06 p100) and 12.85 (06 p102). */
+const FRAME_MAX_RATIO = 6;
 /** A figure's box, and the closed frames that bound it (`./figure-frames.ts`). */
 interface Found {
   box: Box;
@@ -265,6 +269,20 @@ function refusal(
     if (mark.kind === "image") return "picture";
     if (mark.isCurved === true || (mark.kind === "fill" && mark.shapes === undefined)) return "curve";
   }
+  return curvedInkRefusal(box, marks);
+}
+
+/** Curved fills are drawn only when a family holds each group of them that touch (`./families/`): a logo or a watermark
+ *  drawn in curves is no chart's ink (38-SOP p1, the « WITHDRAWN » watermark swallowed the page once, 14/12/2026). */
+function curvedInkRefusal(box: Box, marks: readonly FigureMark[]): "curve" | undefined {
+  const curved = marks.filter((mark) => mark.hasCurves === true && overlap(mark, box) > 0);
+  if (curved.length === 0) return undefined;
+  const reach = union(curved);
+  const strokes: Segment[] = marks.flatMap((mark) =>
+    mark.line !== undefined && near(mark, reach, TOUCH_PT) ? [mark.line] : [],
+  );
+  for (const group of groupsOf(curved, (mark) => mark, TOUCH_PT))
+    if (curveFamilyOf(curveFactsOf(group, strokes)) === undefined) return "curve";
   return undefined;
 }
 
