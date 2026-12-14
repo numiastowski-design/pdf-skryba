@@ -3,7 +3,9 @@
  *  against the body's 13.4) let its column open only partway down: the box's first lines were read across the page,
  *  mixed with the heading beside them. The owner, 14/12/2026: « correct it », as a family.
  *  Decides: the condition of this family. NOT here: the column line it draws (`./index.ts#withFamilyColumns`).
- *  Called by: `./index.ts`. */
+ *  Called by: `./index.ts`.
+ *  Accepted limit (14/12/2026): the column ends with the box, so a label beside the box's last line is cut from the list
+ *  under it (23-inca p3, « Population PERSONNES D'AGE > 74 ans » in the row, its four ages after it); order and words kept. */
 import type { ColumnFamily } from "./index";
 
 /** Starting values to calibrate. A box wider than this share of the page is a block across it, not a side box. */
