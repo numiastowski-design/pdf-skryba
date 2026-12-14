@@ -9,7 +9,11 @@
  *  Hidden means (ISO 32000-1): text rendering mode 3 (§9.3.6, Table 106; mode 7, clip only, is published), or optional
  *  content whose group is OFF in the default configuration (§8.11.4, /OCProperties /D). Mode 3 text is dropped only on
  *  a page that also has visible text: a page whose every glyph is mode 3 is an OCR layer over a scan, which stays
- *  published (accepted limit: a scan that also carries a small visible stamp loses its OCR layer). */
+ *  published (accepted limit: a scan that also carries a small visible stamp loses its OCR layer).
+ *  Accepted limit (14/12/2026): text painted UNDER a later opaque fill or picture, or cut by its box, is published
+ *  (03-toolkit p1 « Letter to Deputy Ministers » under the cover's background; 05-libya p3 an artifact « 3 » and a
+ *  « Theory » hidden by the diagram's boxes). Hiding it would need the cover's opacity, and some OCR layers lie under
+ *  their scan. */
 
 import type { GlyphFragment } from "./glyph-positions";
 

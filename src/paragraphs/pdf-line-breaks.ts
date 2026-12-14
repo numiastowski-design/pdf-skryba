@@ -49,6 +49,8 @@ export const createFirstWordWidthReader = (glyphs: readonly GlyphFragment[]) => 
  * apart. The typographer's question does: did the first word of the next line fit in the room left? No, the break is
  * forced and the text continues; yes, it is deliberate.
  * Chosen bias: no wrong split, some joins remain (a last line that happens to end near the margin stays joined).
+ * Accepted limit (14/12/2026): a quote whose last line reaches the margin joins the attribution under it
+ * (`06-sshrcs` p34, « …files. (…)” Committee member survey respondent »): the next word did not fit, so geometry joins.
  *
  * Without glyphs, abstain: a word width of zero means "unknown", never "everything fits"; otherwise every line of a
  * page whose operators could not be read would become a paragraph.

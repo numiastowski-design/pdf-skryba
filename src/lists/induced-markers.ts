@@ -5,6 +5,8 @@
  *  It is also the model of a pattern induction in this reader: a precondition, its measure and its written guards.
  *  Limit: a list forms on contiguous candidates, so bullets separated by other blocks stay paragraphs even once
  *  their marker is induced.
+ *  Accepted limit (14/12/2026): `14-policing` p84, « o » items each followed by its nested « ▪ » list, and a lone « 2. »
+ *  item continued from the page before, stay paragraphs that keep their marker; every word stays, in order.
  *
  *  What makes the rule safe is its precondition, not a threshold: a token is a marker only if the document uses it
  *  as one, the same token opening at least three lines, all at the same indent. That separates a typed "o" bullet,
