@@ -129,6 +129,16 @@ function blockImageOf(box: PlacedImage, ref: string): BlockImage {
   };
 }
 
+/** The SAME image object painted again on the SAME box: one picture shows, one is published (`06-sshrcs` p34, Word paints
+ *  its survey icon twice, 14/12/2026). Same resource name, and every edge within `REPAINT_TOLERANCE` points. */
+const REPAINT_TOLERANCE = 0.01;
+const isRepaint = (earlier: PlacedImage, box: PlacedImage): boolean =>
+  earlier.name === box.name &&
+  Math.abs(earlier.xMin - box.xMin) <= REPAINT_TOLERANCE &&
+  Math.abs(earlier.xMax - box.xMax) <= REPAINT_TOLERANCE &&
+  Math.abs(earlier.yMin - box.yMin) <= REPAINT_TOLERANCE &&
+  Math.abs(earlier.yMax - box.yMax) <= REPAINT_TOLERANCE;
+
 /** The page's pictures, sorted by their drawn height: a marker in a line up to `maxInlineHeight` points (the images'
  *  `INLINE_IMAGE_MAX_HEIGHT_RATIO` times the body size, encoded here; 0: none), a block above it (read later by its PDF object, `pdf-embedded-images`; one with no object is counted as dropped, by cause). */
 function classifyImages(
@@ -141,6 +151,7 @@ function classifyImages(
   const inlineImages: InlineImage[] = [];
   const blockImages: BlockImage[] = [];
   for (const [order, box] of imageBoxes.entries()) {
+    if (imageBoxes.slice(0, order).some((earlier) => isRepaint(earlier, box))) continue;
     if (box.yMax - box.yMin > maxInlineHeight) {
       // A BLOCK, NOT A MARKER: read from the PDF structure by its object (`pdf-embedded-images`), never re-encoded here.
       const ref = page.findImageReference(box.name);
