@@ -305,20 +305,30 @@ function refusal(
   return curvedInkRefusal(box, marks, runs);
 }
 
-/** Curved fills are drawn only when a family holds each group of them that touch (`./families/`): a logo or a watermark
- *  drawn in curves is no chart's ink (38-SOP p1, the « WITHDRAWN » watermark swallowed the page once, 14/12/2026). */
-function curvedInkRefusal(box: Box, marks: readonly FigureMark[], runs: readonly FigureRun[]): "curve" | undefined {
+/** Each group of touching curved fills over `box`, with the family that holds it (`undefined`: none does). */
+function curvedGroups(box: Box, marks: readonly FigureMark[], runs: readonly FigureRun[]) {
   const curved = marks.filter((mark) => mark.hasCurves === true && overlap(mark, box) > 0);
-  if (curved.length === 0) return undefined;
+  if (curved.length === 0) return [];
   const reach = union(curved);
   const strokes: Segment[] = marks.flatMap((mark) =>
     mark.line !== undefined && near(mark, reach, TOUCH_PT) ? [mark.line] : [],
   );
   const centres = runs.map(runCentre);
-  for (const group of groupsOf(curved, (mark) => mark, TOUCH_PT))
-    if (curveFamilyOf(curveFactsOf(group, strokes, centres)) === undefined) return "curve";
-  return undefined;
+  return groupsOf(curved, (mark) => mark, TOUCH_PT).map((group) => ({
+    group,
+    family: curveFamilyOf(curveFactsOf(group, strokes, centres)),
+  }));
 }
+
+/** Curved fills are drawn only when a family holds each group of them that touch (`./families/`): a logo or a watermark
+ *  drawn in curves is no chart's ink (38-SOP p1, the « WITHDRAWN » watermark swallowed the page once, 14/12/2026). */
+const curvedInkRefusal = (box: Box, marks: readonly FigureMark[], runs: readonly FigureRun[]): "curve" | undefined =>
+  curvedGroups(box, marks, runs).some(({ family }) => family === undefined) ? "curve" : undefined;
+
+/** The curved fills of `box` whose family reads its words piece by piece (`CurveFamily.readsByPiece`): each one a
+ *  reading frame, as a chart's closed frame is (`./figure-svg.ts#figureWords`). */
+const pieceFrames = (box: Box, marks: readonly FigureMark[], runs: readonly FigureRun[]): Box[] =>
+  curvedGroups(box, marks, runs).flatMap(({ group, family }) => (family?.readsByPiece === true ? group : []));
 
 /** The vector figures of one page, in no order. Every run whose centre lies in a figure is drawn by it. `grids`: the
  *  lines of the page's detected tables, whose shaded cells are never a chart's ink (`./figure-frames.ts`). */
@@ -372,7 +382,8 @@ export function findVectorFigures<R extends FigureRun>(
     const drawn = drawable.filter((mark) => centreIn(mark, entry.box));
     if (drawn.length > MAX_FIGURE_PATHS || pointsOf(drawn) > MAX_FIGURE_POINTS) return [];
     const runsIn = inked.filter((run) => centreIn(runBox(run), entry.box));
-    return [{ box: entry.box, runs: runsIn, marks: drawn, frames: [...new Set(entry.frames)] }];
+    const frames = [...new Set(entry.frames), ...pieceFrames(entry.box, marks, inked)];
+    return [{ box: entry.box, runs: runsIn, marks: drawn, frames }];
   });
 }
 

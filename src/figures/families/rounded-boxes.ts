@@ -10,13 +10,15 @@ const MIN_BOXES = 2;
 
 export const ROUNDED_BOXES: CurveFamily = {
   name: "rounded boxes",
+  readsByPiece: true,
   applies: (facts) =>
     facts.pieces >= MIN_BOXES && facts.roundedPieces === facts.pieces && facts.piecesHoldingText === facts.pieces,
   specimens: [
     {
       file: "docx-heading-reel/19-pmogo-commission-des-liberations-conditionnelles-2015-Word.pdf",
       page: 10,
-      alt: "Président",
+      // Each box's words together (14/12/2026): « Le président approuve les Président mises à jour… » before.
+      alt: "Le président approuve les mises à jour annuelles du PMOGO",
       gone: "Spécialiste de la GI",
       date: "2026-12-14",
       why: "a diagram of rounded boxes stayed loose text (design of 14/12/2026, « the next family »)",

@@ -52,6 +52,8 @@ export interface CurveFamilySpecimen {
 export interface CurveFamily {
   readonly name: string;
   readonly applies: (facts: CurveFacts) => boolean;
+  /** Each piece holds its own words: the alternative text reads them piece by piece, as framed charts (19-pmogo p10). */
+  readonly readsByPiece?: true;
   readonly specimens: readonly CurveFamilySpecimen[];
 }
 
