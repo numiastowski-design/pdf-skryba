@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
 import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
-import { CURVE_FAMILIES } from "./index";
+import { CURVE_FAMILIES, INK_FAMILIES } from "./index";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -43,12 +43,13 @@ const blocksOf = (blocks: readonly IRBlock[]): { texts: string[]; alts: string[]
 const SSHRC = "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf";
 
 describe("families of curved ink: each specimen is still drawn", () => {
-  for (const family of CURVE_FAMILIES)
+  for (const family of [...CURVE_FAMILIES, ...INK_FAMILIES])
     for (const specimen of family.specimens)
       it(`${family.name}: ${specimen.file} page ${String(specimen.page)} draws its figure`, async () => {
         const { texts, alts } = blocksOf((await extracted(specimen.file)).pages[specimen.page - 1] ?? []);
         // FAILS WITH (14/12/2026, before the families): « AssertionError: pictures: []: expected false to be true » on 06
-        // p82 (the pie's slices were lost curves, refused); on 06 p38 only « Success Rate Trend » was a picture.
+        // p82 (the pie's slices were lost curves, refused); on 06 p38 only « Success Rate Trend » was a picture. 06 p63
+        // (line on a scale): only the right chart was a picture, « 100% » a paragraph.
         expect(
           alts.some((alt) => alt.includes(specimen.alt)),
           `pictures: ${JSON.stringify(alts)}`,

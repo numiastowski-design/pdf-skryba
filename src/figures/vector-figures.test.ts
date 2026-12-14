@@ -264,3 +264,36 @@ describe("findVectorFigures: curved fills are drawn only when a family holds the
     expect(findVectorFigures(runs, [...marks, disc(200, 360, 20)], PAGE)).toEqual([]);
   });
 });
+
+describe("findVectorFigures: a single line on its scale is a chart's ink (06 p63, 14/12/2026)", () => {
+  /** A line chart of ONE segment: a title, a scale of five evenly spaced gridlines, its labels left of them. */
+  const lineChart = (): { runs: FigureRun[]; marks: FigureMark[] } => ({
+    runs: [
+      run("Success Rate Trend", 150, 470),
+      ...["0%", "25%", "50%", "75%", "100%"].map((text, i) => run(text, 100, 300 + 30 * i)),
+      run("2021-22", 150, 280),
+      run("2023-24", 250, 280),
+    ],
+    marks: [...[0, 1, 2, 3, 4].map((i) => rule(130, 303 + 30 * i, 300, 303 + 30 * i)), rule(160, 360, 260, 380)],
+  });
+
+  it("🔴 one oblique line over an evenly spaced scale, no text inside the scale: the figure is drawn", () => {
+    const { runs, marks } = lineChart();
+    // FAILS WITH: « expected [] to have a length of 1 », one oblique and no solid was no chart's ink.
+    expect(findVectorFigures(runs, marks, PAGE)).toHaveLength(1);
+  });
+
+  it("a table's rules with a diagonal cell are no scale: text stands between the rules", () => {
+    const { runs, marks } = lineChart();
+    const cells = [run("Total", 200, 335), run("12", 200, 365)];
+    // Failure value: one figure drawing the table's rows into a picture.
+    expect(findVectorFigures([...runs, ...cells], marks, PAGE)).toEqual([]);
+  });
+
+  it("rules unevenly spaced are no scale", () => {
+    const { runs } = lineChart();
+    const marks = [...[0, 1, 2, 3, 4].map((i) => rule(130, 303 + 30 * i + i * i, 300, 303 + 30 * i + i * i))];
+    // Failure value: one figure (any three rules and a slash would do).
+    expect(findVectorFigures(runs, [...marks, rule(160, 360, 260, 380)], PAGE)).toEqual([]);
+  });
+});

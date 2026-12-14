@@ -6,7 +6,8 @@
  *    09/12/2026, Word's `/Artifact` marks, ISO 32000-1 §14.8.2.2, which the owner took out of the product that day) away
  *    from the page's head and foot are grouped by nearness; a group, with the ink painted around it, is a candidate.
  * 2. **What the eye sees.** In the same place, the painted marks grouped by touch: a group is a figure's ink when it
- *    holds `MIN_SOLID` solid shapes (bars, areas, not rules) or `MIN_OBLIQUE` oblique strokes (the lines of a line chart).
+ *    holds `MIN_SOLID` solid shapes (bars, areas, not rules) or `MIN_OBLIQUE` oblique strokes (the lines of a line chart),
+ *    or when a family of chart ink holds it (`./families/`: a single line on its scale, 14/12/2026).
  *
  * The candidate stands when the second reading covers at least `CONCORD_SHARE` of it. Measured on 117 PDFs (08/12/2026):
  * reading 1 alone gave 60 figures on 50 pages, 3 false in a sample of 10 (a producer, Canva, tags whole sections
@@ -34,7 +35,7 @@
  */
 
 import { itemsBetween } from "../util";
-import { curveFactsOf, curveFamilyOf, type Segment } from "./families";
+import { curveFactsOf, curveFamilyOf, inkFactsOf, inkFamilyOf, scalesOf, type Scales, type Segment } from "./families";
 import { chartInkOver, closedFrames, type CellGrid } from "./figure-frames";
 
 /** A text run as the figures read it. */
@@ -234,13 +235,34 @@ function labelsOf(
   return { labels: [...labels], box };
 }
 
+/** A group the general count misses, which a family of chart ink holds (`./families/`): a single line on its scale. The
+ *  region's scales and the runs' centres are measured once, on the first group that needs them. */
+function familyInk(
+  marks: readonly FigureMark[],
+  runs: readonly FigureRun[],
+): (group: readonly FigureMark[]) => boolean {
+  let measured: { scales: Scales; centres: { x: number; y: number }[] } | undefined;
+  return (group) => {
+    if (!group.some(isOblique)) return false;
+    measured ??= {
+      scales: scalesOf(marks),
+      centres: runs.map((run) => {
+        const box = runBox(run);
+        return { x: (box.xMin + box.xMax) / 2, y: (box.yMin + box.yMax) / 2 };
+      }),
+    };
+    return inkFamilyOf(inkFactsOf(group, measured.scales, isOblique, measured.centres)) !== undefined;
+  };
+}
+
 /** The second reading: the boxes of the ink groups (with their labels) among `marks`. */
 function inkFigures(marks: readonly FigureMark[], runs: readonly FigureRun[], placed: PlacedRuns): Box[] {
   const boxes: Box[] = [];
+  const isFamilyInk = familyInk(marks, runs);
   for (const group of groupsOf(marks, (mark) => mark, TOUCH_PT)) {
     const solids = group.filter(isSolid).length;
     const obliques = group.filter(isOblique).length;
-    if (solids < MIN_SOLID && obliques < MIN_OBLIQUE) continue;
+    if (solids < MIN_SOLID && obliques < MIN_OBLIQUE && !isFamilyInk(group)) continue;
     const grown = labelsOf(runs, placed, union(group));
     if (grown !== undefined && !grown.labels.some((run) => wordCount(run) >= PROSE_WORDS)) boxes.push(grown.box);
   }
