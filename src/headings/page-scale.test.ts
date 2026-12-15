@@ -91,7 +91,7 @@ describe("scaleOfPage — les styles d'une page, par page, sur ses tailles", () 
     expect([31, 24, 12].map((s) => p4.headingLevelOf(s))).toEqual([1, 2, 3]);
   });
 
-  it("🔴 une taille que le document ne classe pas est un titre dès 1,2 fois le corps de la page (05/11/2026 : « quitte à inventer des titres »)", () => {
+  it("🔴 une taille que le document ne classe pas est un titre dès le rapport des titres fois le corps de la page (05/11/2026 : « quitte à inventer des titres »)", () => {
     const page13 = scaleOfPage(
       [
         ...Array.from({ length: 100 }, () => run("corps de dix points, une ligne de prose", 10)),
@@ -157,6 +157,34 @@ describe("scaleOfPage — les styles d'une page, par page, sur ses tailles", () 
     );
     expect([80, 60, 45, 34, 26, 20].map((s) => deep.headingLevelOf(s))).toEqual([1, 2, 3, 4, 5, 6]);
     expect(deep.headingLevelOf(80 * 2)).toBeUndefined();
+  });
+
+  // MEASURED (15/12/2026, 02-policing p98-p101): the appendix is set in 14.04 pt (the body of p98-p100) over a
+  // document body of 12; its items open on small capitals in 12 pt. Once the heading ratio went to 1.15, 12 x 1.15 =
+  // 13.8 <= 14.04 marked the whole items « small », and p101 (69 letters, the end of a sentence in 14.04) kept the
+  // document's scale, where 14.04 is now a heading size: the end of a sentence came out as `h4`.
+  it("🔴 le petit texte reste à 1,2 fois sous le corps de la page : des petites capitales en 12 sur un corps de 14 ne sont pas du petit texte", () => {
+    const appendix = scaleOfPage(
+      [
+        ...Array.from({ length: 100 }, () => run("corps de quatorze points, une ligne de prose", 14.04)),
+        run("THE USE OF FORCE BY POLICE", 12),
+      ],
+      { headingLevelOf: () => undefined, isBodySize: (size) => size === 12, pageBodySizes: new Set([12, 14]) },
+    );
+    // Failure value (ratio 1.15): true.
+    expect(appendix.isSmallSize(12)).toBe(false);
+    expect(appendix.isSmallSize(11.5)).toBe(true);
+  });
+
+  it("🔴 une page sans assez de lettres ne fait pas un titre d'une taille qui est le corps d'une autre page", () => {
+    const tail = scaleOfPage([run("known to the officer at the time", 14.04), run("force.", 14.04)], {
+      headingLevelOf: (size) => (({ 14: 4, 20: 1 }) as Record<number, 4 | 1 | undefined>)[Math.round(size * 4) / 4],
+      isBodySize: (size) => size === 12,
+      pageBodySizes: new Set([12, 14]),
+    });
+    // Failure value (before): 4.
+    expect(tail.headingLevelOf(14.04)).toBeUndefined();
+    expect(tail.headingLevelOf(20)).toBe(1);
   });
 
   it("une page sans assez de lettres garde l'échelle du document, et n'a pas de petit texte", () => {

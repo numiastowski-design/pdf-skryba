@@ -21,18 +21,24 @@ export interface DocumentSizes {
 /**
  * The styles of a page are decided per page, on the size of each fragment, without undoing the document's hierarchy.
  * The page's body is the size that carries the most letters; it is never a title there, nor is a size within
- * `DEFAULT_HEADING_SIZE_RATIO` of it. Below the body by at least that ratio: small text.
+ * `DEFAULT_HEADING_SIZE_RATIO` of it. Below the body by at least `SMALL_TEXT_RATIO`: small text.
  *
  * A title of the page is a size above the page's body by that ratio, whether the document ranks it or not: a
  * masthead seen once stays a paragraph on the document's scale. The titles of the page are ranked by size; a
  * document class holds one rank, and so do two lone sizes within the ratio of each other. The level is the rank,
  * never above the level the document gives: a page that holds only `h3` sections keeps them `h3`.
  *
- * Accepted cost: lone lines at 1.2 to 1.5 times the body become titles, and sections set at the body size (bold
+ * Accepted cost: lone lines at the ratio to 1.5 times the body become titles, and sections set at the body size (bold
  * alone) or under the ratio are not found. A page with fewer letters than this has no body (a cover, a lone title)
  * and keeps the document's scale as it is.
  */
 export const MIN_PAGE_BODY_LETTERS = 400;
+
+/** SMALL TEXT IS THIS MANY TIMES UNDER THE PAGE'S BODY. It stayed at 1.2 when the heading ratio went to 1.15
+ *  (15/12/2026): on 02-policing p98-p100 (body 14.04), items opening on 12 pt small capitals (1.17 under) were marked
+ *  small whole. Starting value to calibrate: the small population measured then is footnotes and page numbers at 1.2
+ *  and more under the body; small capitals and links at 1.17. */
+const SMALL_TEXT_RATIO = 1.2;
 
 /** A SIZE WITH FEWER LETTERS THAN THIS ON THE PAGE TAKES NO RANK: a two-letter drop cap would take a rank of its own
  *  between the title and the masthead. A title has words. */
@@ -108,8 +114,15 @@ export const pageBodySizesOf = (items: readonly (readonly PdfTextRun[])[]): Set<
 export const scaleOfPage = (items: readonly PdfTextRun[], scale: DocumentSizes): PageScale => {
   const charsBySize = lettersBySizeOf(items);
   const body = findBodySize(charsBySize);
+  // A page without a body keeps the document's scale, but a size that is the body of another page stays no title there
+  // either (02-policing p101: the last line of a sentence set in that page body).
   if (body === undefined || (charsBySize.get(body) ?? 0) < MIN_PAGE_BODY_LETTERS)
-    return { ...scale, isSmallSize: () => false };
+    return {
+      ...scale,
+      headingLevelOf: (size) =>
+        scale.pageBodySizes.has(roundToStep(size, SIZE_STEP_PT)) ? undefined : scale.headingLevelOf(size),
+      isSmallSize: () => false,
+    };
   const ratio = DEFAULT_HEADING_SIZE_RATIO;
   // A size the document ranks stays a title on every page; only the body band of this page demotes it. Tried then
   // dropped: the gate "at least the ratio above the page's body" for ranked sizes too, which lost the sections set
@@ -139,6 +152,6 @@ export const scaleOfPage = (items: readonly PdfTextRun[], scale: DocumentSizes):
       const quarter = roundToStep(size, SIZE_STEP_PT);
       return quarter < body * ratio && quarter * ratio > body;
     },
-    isSmallSize: (size) => roundToStep(size, SIZE_STEP_PT) * ratio <= body,
+    isSmallSize: (size) => roundToStep(size, SIZE_STEP_PT) * SMALL_TEXT_RATIO <= body,
   };
 };
