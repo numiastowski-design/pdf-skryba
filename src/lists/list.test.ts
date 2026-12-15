@@ -215,7 +215,9 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
   });
 
   it("two bullets, own run, one marker x and one text x: a list; indentation is not asked", () => {
-    expect(findBulletRuns([plain(700, 72), bullet(600), bullet(580), plain(500, 72)])).toEqual([{ start: 1, end: 2 }]);
+    expect(findBulletRuns([plain(700, 72), bullet(600), bullet(580), plain(500, 72)])).toEqual([
+      { start: 1, end: 2, isOrdered: false },
+    ]);
   });
 
   it("a wrapped line back at the marker x is not a list", () => {
@@ -223,7 +225,9 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
   });
 
   it("wrapped lines at the item-text x keep it a list", () => {
-    expect(findBulletRuns([bullet(600, { wrap: [90, 90.5] }), bullet(560)])).toEqual([{ start: 0, end: 1 }]);
+    expect(findBulletRuns([bullet(600, { wrap: [90, 90.5] }), bullet(560)])).toEqual([
+      { start: 0, end: 1, isOrdered: false },
+    ]);
   });
 
   it("bullets laid out in two columns (fixture 33 p5) are not a list", () => {
@@ -253,33 +257,79 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
   it("an unmarked block at the item-text x right under the last item is its tail (spacing measured from the wrapped lines)", () => {
     // Last item: first line y 560, wrapped line y 548 (pitch 12); the tail starts at 536 (gap 12).
     expect(findBulletRuns([bullet(600, { wrap: [90] }), bullet(560, { wrap: [90] }), plain(536, 90)])).toEqual([
-      { start: 0, end: 1, tail: 2 },
+      { start: 0, end: 1, tail: 2, isOrdered: false },
     ]);
   });
 
   it("a block at the item-text x after a larger gap is a paragraph of its own: the list stays, the block stays out", () => {
     expect(findBulletRuns([bullet(600, { wrap: [90] }), bullet(560, { wrap: [90] }), plain(500, 90)])).toEqual([
-      { start: 0, end: 1 },
+      { start: 0, end: 1, isOrdered: false },
     ]);
   });
 
   it("items of one line each still have a spacing — the pitch between two items — and the tail is measured against it (05/11/2026)", () => {
     // Until 05/11 the whole list was rejected when no item wrapped (fixture 29: five one-line questions, then a block
     // at the item-text x). The inter-item pitch (20 pt here) is the list's own spacing; 12 pt under the last item is a tail.
-    expect(findBulletRuns([bullet(600), bullet(580), plain(568, 90)])).toEqual([{ start: 0, end: 1, tail: 2 }]);
+    expect(findBulletRuns([bullet(600), bullet(580), plain(568, 90)])).toEqual([
+      { start: 0, end: 1, tail: 2, isOrdered: false },
+    ]);
     // Far beyond that spacing, the block is a paragraph of its own and the list stays.
-    expect(findBulletRuns([bullet(600), bullet(580), plain(540, 90)])).toEqual([{ start: 0, end: 1 }]);
+    expect(findBulletRuns([bullet(600), bullet(580), plain(540, 90)])).toEqual([
+      { start: 0, end: 1, isOrdered: false },
+    ]);
   });
 
   // Review of 14/10/2026: a block read after a jump UP the page (another column) gave a negative gap, under the limit.
   it("a block at the item-text x but ABOVE the last item (another column) is no tail", () => {
     expect(findBulletRuns([bullet(600, { wrap: [90] }), bullet(560, { wrap: [90] }), plain(700, 90)])).toEqual([
-      { start: 0, end: 1 },
+      { start: 0, end: 1, isOrdered: false },
     ]);
   });
 
   it("a block elsewhere than the item-text x is no tail and no obstacle", () => {
-    expect(findBulletRuns([bullet(600), bullet(580), plain(568, 72)])).toEqual([{ start: 0, end: 1 }]);
+    expect(findBulletRuns([bullet(600), bullet(580), plain(568, 72)])).toEqual([
+      { start: 0, end: 1, isOrdered: false },
+    ]);
+  });
+
+  it("Word's arrow bullet « → » opens a simple run like « • » (04-nserc p15, 15/12/2026)", () => {
+    expect(findBulletRuns([bullet(600, { char: "→", wrap: [90] }), bullet(560, { char: "→" })])).toEqual([
+      { start: 0, end: 1, isOrdered: false },
+    ]);
+  });
+
+  it("a lone number « 1. » set apart from its text, with a hanging indent, opens an ORDERED simple run (01-use-of-force p40)", () => {
+    // Not indented against the body: the numbers stand at the body's left edge, their text one tab further.
+    expect(
+      findBulletRuns([
+        bullet(600, { char: "1.", text: 108 }),
+        bullet(580, { char: "2.", text: 108, wrap: [108, 108] }),
+      ]),
+    ).toEqual([{ start: 0, end: 1, isOrdered: true }]);
+  });
+
+  it("a contents entry (leader dots and a page number) opens no simple run: 08-tbs p2, 11-pmogo p2, 55-PA p2", () => {
+    const entry = (y: number, char: string): ListCandidate => {
+      const lines: BlockLine[] = [{ text: `${char} Purpose … 6`, left: 72, y, lead: { text: char, nextLeft: 108 } }];
+      return {
+        isIndented: false,
+        marker: readMarker(lines[0]!.text),
+        ...readBlockLayout(lines, (text) => text.endsWith("… 6")),
+      };
+    };
+    expect(findBulletRuns([entry(600, "1."), entry(580, "2.")])).toEqual([]);
+  });
+
+  it("a lone number right before a bullet run ends where the bullets start: the bullets stay a list (08-tbs p3)", () => {
+    expect(findBulletRuns([bullet(620, { char: "1." }), bullet(600), bullet(580)])).toEqual([
+      { start: 1, end: 2, isOrdered: false },
+    ]);
+  });
+
+  it("numbers that do not follow, or numbers mixed with bullets, are no simple run", () => {
+    expect(findBulletRuns([bullet(600, { char: "1." }), bullet(580, { char: "3." })])).toEqual([]);
+    // A number glued in one run with its text is no lone marker.
+    expect(findBulletRuns([bullet(600, { char: "1. Foo" }), bullet(580, { char: "2. Bar" })])).toEqual([]);
   });
 
   it("a single bullet is not a list", () => {

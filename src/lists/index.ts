@@ -9,6 +9,7 @@ export {
   findBulletRuns,
   findItemTextLeft,
   findListRuns,
+  isSimpleRunMarker,
   quantiseIndent,
   readBlockLayout,
   readMarker,

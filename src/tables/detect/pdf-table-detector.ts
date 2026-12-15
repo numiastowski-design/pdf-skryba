@@ -56,6 +56,7 @@ import { fragmentsInRowExtent, refineGrids } from "../refine/grid-refinements";
 import { createDocumentMarkBudget, keepsPageMarks, type VisibleMark } from "../../extractor/pdf-visible-marks";
 import type { PageSignalRules } from "./page-signal-rules";
 import { walkPage } from "./page-walk";
+import { refusingAlignedFamily } from "../families";
 
 /** The table candidate of one page. */
 export interface PageTableGrid {
@@ -182,6 +183,21 @@ function gridHoldsItsContent(grid: TableGrid, fragmentsByLine: readonly Fragment
   if (inRange.length === 0) return false;
   const { ambiguous, outside } = assignFragmentsToCells(inRange, grid, merge);
   return ambiguous.length === 0 && outside.length === 0;
+}
+
+/** Does a borderless case family refuse this grid? Read on the text of its cells, each cell's fragments in reading
+ *  order. */
+function isRefusedByFamily(grid: TableGrid, fragmentsByLine: readonly Fragment[][]): boolean {
+  const { cells } = assignFragmentsToCells(fragmentsInRowExtent(grid, fragmentsByLine.flat()), grid);
+  const cellTexts = cells.map((row) =>
+    row.map((cell) =>
+      cell
+        .map((fragment) => fragment.text)
+        .join("")
+        .trim(),
+    ),
+  );
+  return refusingAlignedFamily({ cellTexts }) !== undefined;
 }
 
 /** The two-stage detector, orchestrated per page: the vector-line prefilter first (reads the grid FROM the document when
@@ -342,7 +358,11 @@ export async function detectPdfPageSignals(
         : undefined;
       // The SECOND OPINION — see `gridHoldsItsContent`. A grid discarded here costs no table: it would have been refused
       // at rendering anyway.
-      const grid = candidate && gridHoldsItsContent(candidate, fragmentsByLine) ? candidate : undefined;
+      // Then the borderless CASE FAMILIES (`../families/index.ts`): a list set with a hanging indent is no table.
+      const grid =
+        candidate && gridHoldsItsContent(candidate, fragmentsByLine) && !isRefusedByFamily(candidate, fragmentsByLine)
+          ? candidate
+          : undefined;
       grids.push({
         pageIndex,
         origin: "alignment-no-borders",

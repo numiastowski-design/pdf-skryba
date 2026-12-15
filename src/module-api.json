@@ -138,6 +138,7 @@
     "function findItemTextLeft",
     "function findListRuns",
     "function induceMarkers",
+    "function isSimpleRunMarker",
     "function quantiseIndent",
     "function readBlockLayout",
     "function readLeadingMarkerToken",
