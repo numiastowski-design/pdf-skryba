@@ -23,6 +23,7 @@ import { TABLE_OF_CONTENTS_LINE } from "./table-of-contents-line";
 export interface AlignmentFacts {
   readonly lines: readonly AlignedLine[];
   readonly container: HorizontalSpan;
+  /** Sorted ascending (`../alignment.ts#alignmentReader`): a family searches it by halves. */
   readonly uncentredLefts: readonly number[];
 }
 

@@ -112,6 +112,16 @@ describe("family « single line at the text edge »: one line on the left edge o
     expect(alignmentOf([line(72, 537.9)], AREA, [73])).toBe("center");
   });
 
+  it("the edges are searched by halves: the boundary holds on both sides, among many edges", () => {
+    // Sorted edges around 72: 71 and 73 are exactly SAME_LINE_PT away (not shared), 71.1 and 72.9 are within it.
+    const far = [10, 20, 30, 71, 73, 100, 200, 300];
+    // Failure value: undefined, if an edge exactly 1 apart were taken.
+    expect(alignmentOf([line(72, 537.9)], AREA, far)).toBe("center");
+    // Failure values: « center », if the search missed the edge below, then the edge above.
+    expect(alignmentOf([line(72, 537.9)], AREA, [10, 20, 71.1, 73, 100])).toBeUndefined();
+    expect(alignmentOf([line(72, 537.9)], AREA, [10, 20, 71, 72.9, 100])).toBeUndefined();
+  });
+
   it("a single centred line no uncentred line shares an edge with stays centred (55-PA p3, the running header)", () => {
     // « 2021-2022 Annual Report to Parliament on the Privacy Act » 189 → 420.5. Failure value: undefined.
     expect(alignmentOf([line(189, 420.5)], AREA, [72, 73])).toBe("center");
@@ -139,9 +149,10 @@ describe("family « rotated text »: a block with a turned line is neither centr
     expect(alignmentOf([turned(70, 100)], AREA, NONE)).toBeUndefined();
   });
 
-  it("a turned line on the container's centre is not centred, even in a block of horizontal lines", () => {
-    // Failure value: « center ».
-    expect(alignmentOf([line(40, 60), turned(40, 60)], AREA, NONE)).toBeUndefined();
+  it("two turned lines centred on the container and on each other are not centred", () => {
+    // 30 → 70 then 45 → 55: centres both 50, centre difference 0 < left 15 and right 15, so the family « lines sharing
+    // an edge » lets them through. Failure value: « center ».
+    expect(alignmentOf([turned(30, 70), turned(45, 55)], AREA, NONE)).toBeUndefined();
     expect(refusingFamilyOf("center", { lines: [turned(40, 60)], container: AREA, uncentredLefts: NONE })?.name).toBe(
       "rotated text",
     );

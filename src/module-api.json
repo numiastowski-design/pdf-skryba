@@ -192,7 +192,7 @@
     "function startsNewItem",
     "function valueColumnStarts",
     "function withShortLeaders",
-    "function withoutAlignmentInTables",
+    "function withoutAlignmentInTablesAndLists",
     "type ContainerBox"
   ],
   "reading": [

@@ -214,7 +214,7 @@ const flushParagraph = (
   const blockLines = lines.slice(pending.first, pending.first + pending.count);
   const candidate = candidateOf(blockLines, measures.bodyIndent, induced);
   candidates.push(candidate);
-  // A list item keeps no alignment: a block opening with a marker is left as it is (`./alignment.ts`).
+  // A block opening with a marker is not measured; the other blocks of a list are stripped (`./alignment-scope.ts`).
   const align = candidate.marker === undefined ? policy.alignOf?.(blockLines) : undefined;
   const isSmall = level === undefined && policy.isSmallSize?.(lines[pending.first]!.fontSize) === true;
   const block: IRBlock =

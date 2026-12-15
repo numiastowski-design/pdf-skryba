@@ -10,8 +10,11 @@
  *
  *  A FAMILY VETOES before this rule answers (`./alignment-families/`, 15/12/2026): a population the rule misreads.
  *
- *  NOT here: which container a block is read in (`./alignment-container.ts`), nor what is aligned — table cells, list
- *  items, figures and blocks set beside another keep no alignment (their callers never ask).
+ *  A line its container does not hold (a negative gap on either side) gives its block no alignment: abstain.
+ *
+ *  NOT here: which container a block is read in (`./alignment-container.ts`), nor what keeps an alignment. A block set
+ *  beside another and a block opening with a marker are never measured (`./pdf-paragraphs.ts`); table cells and list
+ *  items are measured, then stripped (`./alignment-scope.ts`).
  *  Called by: `./pdf-paragraphs.ts#flushParagraph`, for paragraphs and headings alike. */
 
 import type { IRBlock } from "doc-ir";
@@ -39,6 +42,8 @@ export interface AlignedLine extends HorizontalSpan {
 const lineAlignment = (line: HorizontalSpan, container: HorizontalSpan): BlockAlignment | undefined => {
   const gapLeft = line.left - container.left;
   const gapRight = container.right - line.right;
+  // A line its container does not hold: the discriminant is undefined there (a negative gap beats every distance).
+  if (gapLeft < 0 || gapRight < 0) return undefined;
   const centreOffset = Math.abs((line.left + line.right) / 2 - (container.left + container.right) / 2);
   if (centreOffset < gapLeft && centreOffset < gapRight) return "center";
   if (gapRight < gapLeft && gapRight < centreOffset) return "right";
@@ -68,9 +73,11 @@ export const alignmentReader = <L extends AlignedLine>(
   containerOf: ((lines: readonly L[]) => HorizontalSpan | undefined) | undefined,
 ): ((lines: readonly L[]) => BlockAlignment | undefined) | undefined => {
   if (containerOf === undefined) return undefined;
-  const uncentredLefts = segment.flatMap((line) => {
-    const container = containerOf([line]);
-    return container !== undefined && lineAlignment(line, container) === "center" ? [] : [line.left];
-  });
+  const uncentredLefts = segment
+    .flatMap((line) => {
+      const container = containerOf([line]);
+      return container !== undefined && lineAlignment(line, container) === "center" ? [] : [line.left];
+    })
+    .sort((a, b) => a - b);
   return (lines) => alignmentOf(lines, containerOf(lines), uncentredLefts);
 };

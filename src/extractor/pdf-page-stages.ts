@@ -43,7 +43,7 @@ import {
   asidePictureReader,
   createAlignmentContainerReader,
   paragraphsFromSegment,
-  withoutAlignmentInTables,
+  withoutAlignmentInTablesAndLists,
 } from "../paragraphs";
 import type { PdfTextRun } from "./pdf-source";
 
@@ -246,8 +246,8 @@ const flowingPage: PageStage = {
     const imageAnchors = placeImages(laid.imageCandidates);
     laid.placeDocumentImages(imageAnchors.flatMap((anchor) => anchor.blocks));
     return {
-      // A table the plan made of the page's prose keeps no alignment (`paragraphs/alignment-scope.ts`).
-      blocks: withoutAlignmentInTables(
+      // A table the plan made of the page's prose, and a list, keep no alignment (`paragraphs/alignment-scope.ts`).
+      blocks: withoutAlignmentInTablesAndLists(
         readPageWithImages(
           page.items,
           imageAnchors,
@@ -303,7 +303,7 @@ const gridPage: PageStage = {
         movesSideBlocks: false,
       }),
     );
-    return blocks === undefined ? undefined : { blocks: withoutAlignmentInTables(blocks) };
+    return blocks === undefined ? undefined : { blocks: withoutAlignmentInTablesAndLists(blocks) };
   },
 };
 

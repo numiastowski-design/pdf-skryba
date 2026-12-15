@@ -42,10 +42,21 @@ describe("the alignment of a block, measured against its container", () => {
   });
 
   it("a block is set right only when EVERY line is set right", () => {
-    // Each line narrower than its left gap (`./alignment-families/table-of-contents-line.ts`).
+    // No leader dots on these lines: the family « table of contents line » does not refuse them
+    // (`./alignment-families/table-of-contents-line.ts`).
     expect(alignmentOf([line(70, 100), line(60, 100)], CONTAINER, [])).toBe("right");
     // A right line above a centred one: neither. Failure value: « right ».
     expect(alignmentOf([line(70, 100), line(40, 60)], CONTAINER, [])).toBeUndefined();
+  });
+
+  it("a line not contained in its container gives its block no alignment (abstain)", () => {
+    // Body area 72 → 540. Line 45 → 575 overflows both sides: gap left -27, gap right -35, centre offset 4. Failure
+    // value: « right » (a negative gap beats every distance).
+    expect(alignmentOf([line(45, 575)], { left: 72, right: 540 }, [])).toBeUndefined();
+    // Line 72 → 545 overflows on the right by 5: failure value « right ».
+    expect(alignmentOf([line(72, 545)], { left: 72, right: 540 }, [])).toBeUndefined();
+    // One overflowing line in a block of right-set lines: failure value « right ».
+    expect(alignmentOf([line(70, 100), line(60, 101)], CONTAINER, [])).toBeUndefined();
   });
 
   it("no container, or no line: no alignment (abstain)", () => {
