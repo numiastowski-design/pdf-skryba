@@ -11,6 +11,24 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.18.0] - 2026-12-15
+
+### Added
+
+- Paragraphs and headings carry the alignment the page shows: `align: "center"` or `"right"`, measured on the page
+  against the column or the document's body text area, by comparison and without a threshold (the gap on each side
+  against the offset of the line's centre; ties stay left). A block is aligned only when every one of its lines is;
+  table cells and list items keep none. Measured on the 79 PDFs of the bench: 368 blocks centred and 150 set right,
+  out of 10 111.
+- Four alignment families, applied before the general rule: a table-of-contents line (leader dots) is never set right;
+  lines sharing a left edge are never centred; a single line on the text's left edge is never centred; rotated text
+  gets no alignment. A line that sticks out of its container by 1 pt or more gets none either.
+
+### Changed
+
+- `withoutAlignmentInTablesAndLists` and `createAlignmentContainerReader` added to the first-party paragraph
+  entries.
+
 ## [4.17.0] - 2026-12-15
 
 ### Added
