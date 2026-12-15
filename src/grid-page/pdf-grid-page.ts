@@ -50,9 +50,12 @@ export function gridPageBlocks<T extends PositionedItem>(
   toBlocks: (segment: T[][], containerRight: number) => IRBlock[],
 ): IRBlock[] | undefined {
   const lines = groupItemsIntoLines(items).map((line) => [...line].sort((a, b) => a.x - b.x));
-  const sections = gridSections(lines);
-  if (sections.every((section) => section.length === 1)) return undefined;
+  // Whether the page goes to the grid is the general rule's call, families aside: a page whose only side-by-side rows a
+  // family reads whole (06-homes p9, a term and its wrapping definition) stays on the grid, where those rows are
+  // paragraphs; let go, the next stage read them as a table of three columns.
+  if (gridSections(lines).every((section) => section.length === 1)) return undefined;
   const { right } = textEdges(items);
+  const sections = gridSections(lines, { textRight: right });
   return sections.flatMap((section): IRBlock[] =>
     section.length === 1
       ? toBlocks(section[0]!, right)

@@ -42,6 +42,13 @@ export const PARAGRAPH_BREAK_GAP_RATIO = 2.2;
  *  0.82 em (10-lpc p22) further. */
 export const WRAP_PITCH_SPREAD_EM = 0.3;
 
+/** A visual line of a cell continues the one above only if their sizes are at most this many points apart
+ *  (`./cell-text.ts#nextWordDidNotFit`). STARTING VALUE TO CALIBRATE, between two populations measured on 15/12/2026:
+ *  one sentence whose link is set a point smaller, « copied to » 12 pt over « lpc@lowpay.gov.uk, as an attachment. »
+ *  11 pt (10-lpc p24), 1 pt; a rate over the list under it, « 32 % acceptance rate » 13 pt over « SSHRC invited 50
+ *  experts » 11 pt (06-sshrcs p45), 2 pt. */
+export const WRAP_SIZE_SPREAD_PT = 1;
+
 /** A cell line ends deliberately when the next line's first word would have fitted with this much spare room (em of
  *  the line's size). Taken from `paragraphs/pdf-line-breaks.ts#DELIBERATE_BREAK_SPARE_EM` on 10/12/2026; now the
  *  tables' own. */

@@ -95,7 +95,7 @@ describe("recomposeCellText — a bullet opening the lower line ends the wrap (1
   });
 });
 
-describe("recomposeCellText — « the next word did not fit » needs one font size (review of 15/12/2026)", () => {
+describe("recomposeCellText — « the next word did not fit » needs sizes at most a point apart (review of 15/12/2026)", () => {
   /** A visual line of glyphs `size` high and `advance` wide, from the left margin. */
   const line = (text: string, y: number, size: number, advance: number): Fragment[] =>
     [...text].map((ch, i) => ({ text: ch, x: WIDE.left + 1 + i * advance, y, width: advance, height: size }));
@@ -107,8 +107,13 @@ describe("recomposeCellText — « the next word did not fit » needs one font s
     expect(recomposeCellText([...upper, ...line("zetazetaze end", 690, 8, 12)], WIDE)).toHaveLength(1);
   });
 
-  it("a lower line set in another size is never the upper line's wrap (the paragraph level asks the same)", () => {
+  it("a lower line set two points apart is never the upper line's wrap (06-sshrcs p45, a 13 pt rate over an 11 pt list)", () => {
     // Failure value: one line, the two sizes re-joined as one sentence.
-    expect(recomposeCellText([...upper, ...line("zetazetaze end", 688, 9, 12)], WIDE)).toHaveLength(2);
+    expect(recomposeCellText([...upper, ...line("zetazetaze end", 686, 10, 12)], WIDE)).toHaveLength(2);
+  });
+
+  it("a lower line one point smaller still continues it (10-lpc p24, « copied to » 12 pt over its 11 pt address)", () => {
+    // Failure value: two lines, « … copied to » cut from « lpc@lowpay.gov.uk, as an attachment. ».
+    expect(recomposeCellText([...upper, ...line("zetazetaze end", 691, 7, 12)], WIDE)).toHaveLength(1);
   });
 });

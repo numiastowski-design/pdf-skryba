@@ -8,6 +8,7 @@
 import { computeMaximum, computeMinimum } from "../util";
 import { readMarker } from "../lists";
 import type { PositionedItem } from "../model";
+import { wholeRowsOf, type GridRowFacts } from "./families";
 
 /** A square of a Rhodia pad, 5 mm. Starting value of the trial; the page's left edge is taken at x = 0. */
 export const GRID_SQUARE_PT = (5 * 72) / 25.4;
@@ -99,21 +100,50 @@ function rowsOf<T extends PositionedItem>(lines: readonly (readonly T[])[]): T[]
   return rows.map((row) => row.items);
 }
 
+/** What the grid families measure on a row (`./families/index.ts#GridRowFacts`). The width of the first word is the
+ *  first written item's width, prorated by characters: an item carries no glyph widths. */
+function rowFacts(row: {
+  line: readonly PositionedItem[];
+  pieces: readonly (readonly PositionedItem[])[];
+}): GridRowFacts {
+  const first = row.line.find((item) => !isBlank(item));
+  const word = first?.text.trim().split(/\s/u)[0] ?? "";
+  return {
+    pieces: row.pieces.map((piece) => extentOf(piece)),
+    y: row.line[0]!.y,
+    size: computeMaximum(row.line, (item) => item.fontSize),
+    firstWordWidth: first === undefined ? 0 : (first.width * word.length) / Math.max(1, first.text.length),
+  };
+}
+
 /**
  * The sections of some lines, top first, each line's items left to right, two lines of one row taken as one (`rowsOf`):
  * 1. a line of two to five pieces opens a section of as many cells;
  * 2. a line of one piece that starts on the square of a cell right of the first, in the section just above, goes on in
  *    that cell (« Formation Graphisme Web » under « 2001 | Formation développement web »);
  * 3. every other line goes to the section of one column above, or opens one.
+ * A row a family reads whole (`./families`, a term and its wrapping definition) is one line opening a section of one
+ * column. `textRight`, the right edge of the page's text, is what the families measure a full line against; without it
+ * they abstain.
  */
 export function gridSections<T extends PositionedItem>(
   lines: readonly (readonly T[])[],
-  square = GRID_SQUARE_PT,
+  { square = GRID_SQUARE_PT, textRight }: { square?: number; textRight?: number } = {},
 ): GridSection<T>[] {
+  const rows = rowsOf(lines)
+    .map((line) => ({ line, pieces: withMarkerJoined(piecesOf(line, square)) }))
+    .filter((row) => row.pieces.length > 0);
+  const wholeRows = wholeRowsOf({ rows: rows.map(rowFacts), square, textRight });
   const sections: GridSection<T>[] = [];
-  for (const line of rowsOf(lines)) {
-    const pieces = withMarkerJoined(piecesOf(line, square));
-    if (pieces.length === 0) continue;
+  for (const [rowIndex, row] of rows.entries()) {
+    const { line, pieces } = row;
+    // A row a family reads whole is one line, its items and the white between them (`./families`). It OPENS a section
+    // of one column, as its cells did: the lines above it stay a reading of their own (08-tbs p9, the list above
+    // « 6.1 | Roles and Responsibilities … » kept its shape).
+    if (wholeRows.has(rowIndex)) {
+      sections.push([[[...line]]]);
+      continue;
+    }
     const last = sections[sections.length - 1];
     if (pieces.length >= 2 && pieces.length <= MAX_CELLS) {
       sections.push(pieces.map((piece) => [piece]));

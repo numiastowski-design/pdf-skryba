@@ -5,12 +5,12 @@ import { describe, expect, it } from "vitest";
 import type { PositionedItem } from "../model";
 import { gridSections } from "./pdf-grid-rows";
 
-const item = (x: number, x1: number, text: string, y = 0): PositionedItem => ({
+const item = (x: number, x1: number, text: string, y = 0, fontSize = 9): PositionedItem => ({
   text,
   x,
   y,
   width: x1 - x,
-  fontSize: 9,
+  fontSize,
 });
 const textsOf = (sections: ReturnType<typeof gridSections>): string[][][] =>
   sections.map((section) => section.map((cell) => cell.map((line) => line.map((piece) => piece.text).join(""))));
@@ -105,5 +105,56 @@ describe("gridSections", () => {
   it("keeps a line of more than five pieces whole, in the section of one column", () => {
     const line = [0, 1, 2, 3, 4, 5].map((index) => item(71 + index * 60, 90 + index * 60, `c${index}`));
     expect(textsOf(gridSections([line]))).toEqual([[["c0c1c2c3c4c5"]]]);
+  });
+
+  describe("a term, a tab, its definition wrapping back under the term (06-homes p9, 15/12/2026)", () => {
+    // The x ranges and baselines of 06-homes-england p9: terms at 64.3, definitions at 180 (216.1 after a long term),
+    // the text's right edge at 559.3, lines 15.8 pt apart, paragraphs 31.6 pt apart, 12 pt.
+    const definitions = [
+      [item(64.3, 148.7, "“the Application”", 624.9), item(180, 442.8, "means the application", 624.9)],
+      [item(64.3, 128.9, "“the Agency”", 593.2), item(180, 290.8, "means Homes England", 593.2)],
+      [item(64.3, 181.1, "“the User Organisation”", 561.7), item(216.1, 559.3, "means the registered", 561.7)],
+      [item(64.3, 259.5, "the Services pursuant to the Application", 545.8)],
+      [item(64.3, 133, "“the Services”", 451), item(180, 559, "means the services", 451)],
+      [item(64.3, 416.9, "as available through its", 435.2)],
+    ].map((row) => row.map((piece) => ({ ...piece, fontSize: 12 })));
+
+    it("reads every definition of the run whole, the wrapped ones and their siblings on the same tab, each opening a section", () => {
+      expect(textsOf(gridSections(definitions, { textRight: 559.3 }))).toEqual([
+        [["“the Application”means the application"]],
+        [["“the Agency”means Homes England"]],
+        [["“the User Organisation”means the registered", "the Services pursuant to the Application"]],
+        [["“the Services”means the services", "as available through its"]],
+      ]);
+    });
+
+    it("keeps the cells when the definition does not reach the text's right edge (it did not wrap)", () => {
+      const short = [
+        [item(64.3, 133, "“the Services”", 451, 12), item(180, 400, "means the services", 451, 12)],
+        [item(64.3, 416.9, "as available through its", 435.2, 12)],
+      ];
+      expect(textsOf(gridSections(short, { textRight: 559.3 }))).toEqual([
+        [["“the Services”"], ["means the services"]],
+        [["as available through its"]],
+      ]);
+    });
+
+    it("keeps the cells when the line under it stands a paragraph white away", () => {
+      const apart = [
+        [item(64.3, 133, "“the Services”", 451, 12), item(180, 559, "means the services", 451, 12)],
+        [item(64.3, 416.9, "as available through its", 419.4, 12)],
+      ];
+      expect(textsOf(gridSections(apart, { textRight: 559.3 }))).toEqual([
+        [["“the Services”"], ["means the services"]],
+        [["as available through its"]],
+      ]);
+    });
+
+    it("abstains without the text's right edge", () => {
+      expect(textsOf(gridSections(definitions.slice(4)))).toEqual([
+        [["“the Services”"], ["means the services"]],
+        [["as available through its"]],
+      ]);
+    });
   });
 });

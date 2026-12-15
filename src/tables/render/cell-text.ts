@@ -28,6 +28,7 @@ import {
   CELL_RESEAT,
   PARAGRAPH_BREAK_GAP_RATIO,
   WRAP_PITCH_SPREAD_EM,
+  WRAP_SIZE_SPREAD_PT,
 } from "./rules";
 import { joinGlyphs } from "./cell-words";
 import { isNumberAlone, wordWouldHaveFitted } from "./cell-line-breaks";
@@ -354,7 +355,8 @@ const wrapSeparator = (upperLine: string, lowerLine: string): string => {
  *    document does not hold (« 7, » + « 6 », « Total - » + « 12,00 »), and after anything else it glues two values of a
  *    list (06-sshrcs, « 630 (SSHRC) » over « 423 (CGS) »). A wrap that happens to open on a figure stays broken;
  *  - an unreadable first word (advance 0) or line size (0): no question, no answer;
- *  - two sizes: a line set in another size than the one above is no wrap of it (as `./pdf-cell-paragraphs.ts` asks);
+ *  - two sizes: a line set more than `WRAP_SIZE_SPREAD_PT` larger or smaller than the one above is no wrap of it (a rate
+ *    over its list, 06-sshrcs p45); a link set a point smaller still continues its sentence (10-lpc p24);
  *  - an upper line of ONE token: a word the cell cut (« Mandator / y », orn p31, decided by `isCutWord` with the
  *    document's own words), a short entry of a narrow column (« FRANCAIS » over « Mme FINELLE »), or a column of one
  *    value per line, where every line fills (the degenerate case of `hasNoAsymmetry`): the room cannot tell them apart.
@@ -378,7 +380,8 @@ const nextWordDidNotFit = (
     /\s/u.test(upper) &&
     line.firstWordWidth > 0 &&
     previous.fontSize > 0 &&
-    previous.fontSize === line.size &&
+    line.size > 0 &&
+    Math.abs(previous.fontSize - line.size) <= WRAP_SIZE_SPREAD_PT &&
     gap / line.size <= PARAGRAPH_BREAK_GAP_RATIO &&
     (gap - cell.pitch) / line.size <= WRAP_PITCH_SPREAD_EM &&
     readMarker(lower) === undefined &&
