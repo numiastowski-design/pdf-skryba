@@ -212,6 +212,7 @@ const tablePage: PageStage = {
         flattenedGrid = true;
       },
       laid.isDocumentWord,
+      laid.bodyTextArea?.right,
     );
     if (!rendered) return undefined;
     laid.placeDocumentImages(rendered);
@@ -263,6 +264,7 @@ const flowingPage: PageStage = {
               isSmallSize: page.isSmallSize,
               centredContainer: laid.centredContainer,
               alignmentContainer: alignmentContainerOf(laid),
+              bodyTextRight: laid.bodyTextArea?.right,
               asidePicture: asidePictureReader(laid.imageCandidates),
               drawnBulletBefore: laid.drawnBulletBefore,
               // A page with column cuts is read in columns: no small block moves below its neighbours there.
@@ -299,6 +301,7 @@ const gridPage: PageStage = {
         isSmallSize: page.isSmallSize,
         centredContainer: laid.centredContainer,
         alignmentContainer: alignmentContainerOf(laid),
+        bodyTextRight: laid.bodyTextArea?.right,
         drawnBulletBefore: laid.drawnBulletBefore,
         movesSideBlocks: false,
       }),

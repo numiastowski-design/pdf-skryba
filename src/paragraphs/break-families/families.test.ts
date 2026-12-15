@@ -1,0 +1,108 @@
+/** The families of a line break on their measured facts (`./index.ts`). Each case names its failure value, distinct
+ *  from the expected one. */
+import { describe, expect, it } from "vitest";
+
+import type { Line } from "../../model";
+import { familyDecidingBreak, type BreakFacts } from "./index";
+
+const line = (left: number, right: number, text: string, fontSize = 9.96, firstWordWidth = 20): Line => ({
+  y: 700,
+  fontSize,
+  text,
+  runs: [{ text, isBold: false }],
+  left,
+  right,
+  firstWordWidth,
+  firstWordEstimate: firstWordWidth,
+  maxInnerGap: 0,
+});
+
+const facts = (previous: Line, next: Line, more: Partial<BreakFacts> = {}): BreakFacts => ({
+  previous,
+  line: next,
+  marginRight: 540,
+  containerWidth: () => undefined,
+  bodyTextRight: undefined,
+  ...more,
+});
+
+describe("family « stacked facts »: lines opening with a figure or a label of one shape are items", () => {
+  it("two percentages at one left open two paragraphs (06-sshrcs p8)", () => {
+    // « 21.5% Assistant Professor » 323.2 → 428.0, « 10.3% Other » 323.2 → 374.2. Failure value: undefined.
+    const verdict = familyDecidingBreak(
+      facts(line(323.2, 428.0, "21.5% Assistant Professor"), line(323.2, 374.2, "10.3% Other", 9.96, 25)),
+    );
+    expect(verdict?.name).toBe("stacked facts");
+    expect(verdict?.breaks).toBe(true);
+  });
+
+  it("two labels of one shape at one left open two paragraphs (06-sshrcs p8)", () => {
+    // Failure value: undefined.
+    expect(
+      familyDecidingBreak(
+        facts(
+          line(323.2, 533.6, "English: speak 99%, read 99%, write 99%, aural 98%"),
+          line(323.2, 540.5, "French: speak 68.5%, read 84%, write 60%, aural 81%"),
+        ),
+      )?.name,
+    ).toBe("stacked facts");
+  });
+
+  it("leaves prose, different shapes, and lines at different lefts", () => {
+    // Failure value: the family named for each.
+    const prose = facts(line(72, 530, "The Secretariat is located in the"), line(72, 400, "National Capital Region"));
+    const shapes = facts(line(72, 530, "21.5% Assistant Professor"), line(72, 400, "39% Associate Professor"));
+    const lefts = facts(line(72, 530, "21.5% Assistant Professor"), line(90, 400, "10.3% Other"));
+    const words = facts(line(72, 530, "English speak"), line(72, 400, "French speak"));
+    for (const pair of [prose, shapes, lefts, words]) expect(familyDecidingBreak(pair)).toBeUndefined();
+  });
+});
+
+describe("family « centred wrap in its container »: the centred rule's wrap is final", () => {
+  // 01-use-of-force p43: « Figure 1: Report » 82.8 → 159.9, « Type Question » 86.8 → 156.0, « Type » 21.3 pt, in a frame
+  // 98.9 pt wide; the page's margin 537.7.
+  const previous = line(82.8, 159.9, "Figure 1: Report");
+  const next = line(86.8, 156.0, "Type Question", 9.96, 21.3);
+
+  it("a centred pair whose next word did not fit in its frame goes on", () => {
+    // Failure value: undefined (the left-margin rule then cuts it).
+    const verdict = familyDecidingBreak(facts(previous, next, { marginRight: 537.7, containerWidth: () => 98.9 }));
+    expect(verdict?.name).toBe("centred wrap in its container");
+    expect(verdict?.breaks).toBe(false);
+  });
+
+  it("leaves a centred pair whose next word fitted, one with no container, and an uncentred pair", () => {
+    // Failure value: the family named for each.
+    expect(familyDecidingBreak(facts(previous, next, { containerWidth: () => 300 }))).toBeUndefined();
+    expect(familyDecidingBreak(facts(previous, next))).toBeUndefined();
+    expect(
+      familyDecidingBreak(facts(line(72, 300, "words"), line(72, 200, "words"), { containerWidth: () => 98.9 })),
+    ).toBeUndefined();
+  });
+});
+
+describe("family « margin past the text area »: lines inside the area are measured against its edge", () => {
+  // 07-gba-plus p7: « 4 Page 8 … Open Government » 72.0 → 526.6, « Portal (canada.ca) » 72.0 → 151.3 (« Portal » 25.7 pt);
+  // the margin 577.4, set by a figure caption; the body text area's right edge 540.
+  const previous = line(72, 526.6, "4 Page 8 GC HR and Pay – AI Virtual Assistant - Open Government");
+  const next = line(72, 151.3, "Portal (canada.ca)", 9.96, 25.7);
+
+  it("a line that wraps against the area's edge goes on", () => {
+    // Failure value: undefined (against 577.4 the break is deliberate: 50.8 pt of room for 25.7).
+    const verdict = familyDecidingBreak(facts(previous, next, { marginRight: 577.4, bodyTextRight: 540 }));
+    expect(verdict?.name).toBe("margin past the text area");
+    expect(verdict?.breaks).toBe(false);
+  });
+
+  it("leaves a margin inside the area, an unknown area, a short line and a line past the area", () => {
+    // Failure value: the family named for each.
+    expect(familyDecidingBreak(facts(previous, next, { marginRight: 538, bodyTextRight: 540 }))).toBeUndefined();
+    expect(familyDecidingBreak(facts(previous, next, { marginRight: 577.4 }))).toBeUndefined();
+    expect(
+      familyDecidingBreak(facts(line(72, 400, "short"), next, { marginRight: 577.4, bodyTextRight: 540 })),
+    ).toBeUndefined();
+    expect(
+      familyDecidingBreak(facts(line(72, 560, "wide"), next, { marginRight: 577.4, bodyTextRight: 540 })),
+    ).toBeUndefined();
+  });
+});

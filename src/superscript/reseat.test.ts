@@ -9,10 +9,13 @@ const TRAILING_CALL_GAP_EM = 0.3;
 
 type Item = { x: number; y: number; width: number; text: string; size: number };
 const item = (text: string, x: number, y: number, size: number, width = 6): Item => ({ text, x, y, width, size });
-// Groups top to bottom: the raised call's own group above, its host line below.
-const groups = (): Item[][] => [[item("2", 30, 104, 7)], [item("Total", 0, 100, 12, 30)]];
+// Groups top to bottom: the raised call's own group above, its host line below. The call starts 2 pt (0.17 em) past
+// the line's end: inside the cells' reach (0.3 em), past the touch of a note call (0.1 em,
+// `./families/note-call-touching-line-end.ts`; until 15/12/2026 this case started AT the edge, x 30, which that family
+// now takes as a call).
+const groups = (): Item[][] => [[item("2", 32, 104, 7)], [item("Total", 0, 100, 12, 30)]];
 
-describe("reseatSuperscripts — a call that starts at its host line's right edge", () => {
+describe("reseatSuperscripts — a call that starts just past its host line's right edge", () => {
   it("🔴 under the page flow's rules it is left where it is", () => {
     // FAILS WITH: [["Total", "2"]] (the trailing bound reached the page flow).
     expect(reseatSuperscripts(groups(), (it) => it.size, PAGE_FLOW_RESEAT).map((g) => g.map((it) => it.text))).toEqual([
@@ -129,5 +132,22 @@ describe("reseatSuperscripts — a drop cap is not a host for the lines above it
       ["et en célébrant joyeusement sa", "tuel. Une semaine"],
       ["6", "C'", "du mois de mars", "vitalité. Une manière de mon-"],
     ]);
+  });
+});
+
+describe("reseatSuperscripts — a note call touching the end of its line (08-tbs p6, « employees.5 », 15/12/2026)", () => {
+  // « …has 1,756 employees. » 78.0 → 477.9 at 12 pt, baseline 209.7; « 5 » 8.04 pt at 478.1, baseline 213.7: it starts
+  // 0.2 pt past the line's end, outside the span the page flow reseats into.
+  const page = (host: string): Item[][] => [[item("5", 478.1, 213.7, 8.04, 4.1)], [item(host, 78, 209.7, 12, 399.9)]];
+
+  it("🔴 a call after a word joins its line", () => {
+    // FAILS WITH: [["5"], ["The Secretariat … employees."]] — a paragraph « 5 » before its sentence.
+    const out = reseatSuperscripts(page("has 1,756 employees."), (it) => it.size, PAGE_FLOW_RESEAT);
+    expect(out.filter((g) => g.length > 0).map((g) => g.map((it) => it.text))).toEqual([["has 1,756 employees.", "5"]]);
+  });
+
+  it("counter-proof: after a line that ends with a digit it stays (a grid's next value)", () => {
+    const out = reseatSuperscripts(page("employees 1,756"), (it) => it.size, PAGE_FLOW_RESEAT);
+    expect(out.map((g) => g.map((it) => it.text))).toEqual([["5"], ["employees 1,756"]]);
   });
 });

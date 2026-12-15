@@ -1,0 +1,45 @@
+/** FAMILY « STACKED FACTS »: a block of short facts, one per line and no bullet (« 21.5% Assistant Professor » then
+ *  « 10.3% Other »; « English: speak 99%, … » then « French: speak 68.5%, … »). Each line is an item, but nothing in the
+ *  geometry says so: the next line's first word did not fit in the room left (06-sshrcs p8: « 10.3% » is 25.0 pt wide,
+ *  3.8 pt of spare against the 4.5 the rule asks; « French: » 30.3 pt for 6.9 pt left), so the lines were joined.
+ *  Two readings must agree: both lines start at the same left, and their first words have the same SHAPE (each capital
+ *  read A, each run of small letters a, each run of digits 9: « 21.5% » and « 10.3% » read « 9.9% », « English: » and
+ *  « French: » read « Aa: »), a shape that carries a digit or ends with a colon. Prose wraps on words, whose shapes are
+ *  letters alone (« a », « Aa »): a sentence going on never starts its next line with the shape of its first one's
+ *  figure or label but by chance, and a family vetoes the join only when both do.
+ *  Decides: the condition of this family. Called by: `./index.ts`. */
+import { SAME_LINE_PT } from "../rules";
+import type { BreakFamily } from "./index";
+
+/** A first word's shape: each capital A, each run of small letters a, each run of digits 9, the rest as it is. */
+const shapeOf = (text: string): string =>
+  (/^\s*(\S+)/u.exec(text)?.[1] ?? "")
+    .replace(/\p{Lu}/gu, "A")
+    .replace(/\p{Ll}+/gu, "a")
+    .replace(/\p{Nd}+/gu, "9");
+/** A shape that is a figure or a label: it carries a digit, or ends with a colon. */
+const isFactShape = (shape: string): boolean => shape.includes("9") || shape.endsWith(":");
+
+export const STACKED_FACTS: BreakFamily = {
+  name: "stacked facts",
+  breaks: true,
+  applies: ({ previous, line }) => {
+    if (Math.abs(previous.left - line.left) > SAME_LINE_PT) return false;
+    const shape = shapeOf(line.text);
+    return isFactShape(shape) && shapeOf(previous.text) === shape;
+  },
+  specimens: [
+    {
+      file: "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf",
+      page: 8,
+      blocks: [
+        /^English: speak 99%, read 99%, write 99%, aural 98%$/u,
+        /^French: speak 68\.5%, read 84%, write 60%, aural 81%$/u,
+        /^21\.5% Assistant Professor$/u,
+        /^10\.3% Other$/u,
+      ],
+      date: "2026-12-15",
+      why: "review of 15/12: two lines of figures, each its own fact, published as one paragraph",
+    },
+  ],
+};
