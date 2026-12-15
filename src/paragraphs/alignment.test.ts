@@ -59,6 +59,17 @@ describe("the alignment of a block, measured against its container", () => {
     expect(alignmentOf([line(70, 100), line(60, 101)], CONTAINER, [])).toBeUndefined();
   });
 
+  it("an overflow smaller than SAME_LINE_PT counts as contained; from SAME_LINE_PT on, the block abstains", () => {
+    // 07-gba p1, page number « 1 » 533.7 → 540.1 in the body area 72.0 → 539.7: out by 0.4 pt. Failure value: undefined.
+    expect(alignmentOf([line(533.7, 540.1)], { left: 72.0, right: 539.7 }, [])).toBe("right");
+    // 38-SOP p4, running header 152 → 539 in 56.7 → 537.3: out by 1.7 pt. Failure value: « right », with no bound.
+    expect(alignmentOf([line(152, 539)], { left: 56.7, right: 537.3 }, [])).toBeUndefined();
+    // 14-policing FR p35, heading 72 → 561.1 in 72.0 → 540.3: out by 20.8 pt. Failure value: « right ».
+    expect(alignmentOf([line(72, 561.1)], { left: 72.0, right: 540.3 }, [])).toBeUndefined();
+    // Exactly SAME_LINE_PT out on the right: the bound is strict. Failure value: « right », with a non-strict bound.
+    expect(alignmentOf([line(70, 101)], CONTAINER, [])).toBeUndefined();
+  });
+
   it("no container, or no line: no alignment (abstain)", () => {
     expect(alignmentOf([line(40, 60)], undefined, [])).toBeUndefined();
     expect(alignmentOf([], CONTAINER, [])).toBeUndefined();

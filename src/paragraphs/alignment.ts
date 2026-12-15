@@ -10,7 +10,8 @@
  *
  *  A FAMILY VETOES before this rule answers (`./alignment-families/`, 15/12/2026): a population the rule misreads.
  *
- *  A line its container does not hold (a negative gap on either side) gives its block no alignment: abstain.
+ *  A line its container does not hold (out by SAME_LINE_PT or more on either side) gives its block no alignment:
+ *  abstain. Out by less, the line counts as held, its gap as 0.
  *
  *  NOT here: which container a block is read in (`./alignment-container.ts`), nor what keeps an alignment. A block set
  *  beside another and a block opening with a marker are never measured (`./pdf-paragraphs.ts`); table cells and list
@@ -20,6 +21,7 @@
 import type { IRBlock } from "doc-ir";
 
 import { refusingFamilyOf } from "./alignment-families";
+import { SAME_LINE_PT } from "./rules";
 
 /** The alignments a block can carry; left is the absence of one. */
 export type BlockAlignment = NonNullable<Extract<IRBlock, { kind: "paragraph" }>["align"]>;
@@ -40,10 +42,13 @@ export interface AlignedLine extends HorizontalSpan {
 
 /** The alignment of one line in its container; `undefined` is left. */
 const lineAlignment = (line: HorizontalSpan, container: HorizontalSpan): BlockAlignment | undefined => {
-  const gapLeft = line.left - container.left;
-  const gapRight = container.right - line.right;
-  // A line its container does not hold: the discriminant is undefined there (a negative gap beats every distance).
-  if (gapLeft < 0 || gapRight < 0) return undefined;
+  const rawLeft = line.left - container.left;
+  const rawRight = container.right - line.right;
+  // A line its container does not hold: the discriminant is undefined there (a negative gap beats every distance). An
+  // overflow under SAME_LINE_PT counts as held, its gap as 0 (owner, 15/12/2026: 07-gba's page numbers, out by 0.4 pt).
+  if (rawLeft <= -SAME_LINE_PT || rawRight <= -SAME_LINE_PT) return undefined;
+  const gapLeft = Math.max(rawLeft, 0);
+  const gapRight = Math.max(rawRight, 0);
   const centreOffset = Math.abs((line.left + line.right) / 2 - (container.left + container.right) / 2);
   if (centreOffset < gapLeft && centreOffset < gapRight) return "center";
   if (gapRight < gapLeft && gapRight < centreOffset) return "right";
