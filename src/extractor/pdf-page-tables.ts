@@ -80,6 +80,18 @@ export function renderPageTables(
     xMax: grid.colBoundaries[grid.colBoundaries.length - 1]!,
   }));
   const claimedBy = claimingRegions(imageCandidates, boxes);
+  // A glyph inside ANOTHER region's box is that region's: two tables side by side share a band
+  // (`tables/detect/side-by-side-grids.ts`), and each would otherwise refuse the other's text as outside its columns.
+  // Stacked regions share no band, so this takes nothing from them.
+  const isInside = (glyph: GlyphFragment, box: (typeof boxes)[number]): boolean => {
+    const x = glyph.x + glyph.width / 2;
+    const y = glyph.y + glyph.height / 2;
+    return x >= box.xMin && x <= box.xMax && y >= box.bottom && y <= box.top;
+  };
+  const glyphsOf = (regionIndex: number): readonly GlyphFragment[] =>
+    boxes.length < 2
+      ? glyphs
+      : glyphs.filter((glyph) => !boxes.some((box, other) => other !== regionIndex && isInside(glyph, box)));
   const rendered = regions
     .map((region, regionIndex) => ({
       ...boxes[regionIndex]!,
@@ -87,7 +99,7 @@ export function renderPageTables(
       // band is consumed.
       blocks: renderTableRegion(
         region.grid,
-        glyphs,
+        glyphsOf(regionIndex),
         region.merge,
         imageCandidates.flatMap((candidate, candidateIndex) =>
           claimedBy[candidateIndex] === regionIndex ? [candidate] : [],

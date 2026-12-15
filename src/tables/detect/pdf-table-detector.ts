@@ -52,6 +52,7 @@ import { findCellsByIntersection, isBoxesInVoidsRegion } from "./intersection-ce
 import { detectMergedCells } from "./merged-cells";
 import { withoutUnderlines } from "./underlines";
 import { buildGridsFromVectorLines, removeImageFrames } from "./vector-grid";
+import { splitSideBySideGrids } from "./side-by-side-grids";
 import { fragmentsInRowExtent, refineGrids } from "../refine/grid-refinements";
 import { createDocumentMarkBudget, keepsPageMarks, type VisibleMark } from "../../extractor/pdf-visible-marks";
 import type { PageSignalRules } from "./page-signal-rules";
@@ -291,7 +292,15 @@ export async function detectPdfPageSignals(
     // fall to the alignment path. Tried and set aside: a page-wide « non-axis edge of a few points » rule, whose populations
     // overlap real tables. Known leftover: a lone box (1x1) stays a one-cell table. A curve gives no edge at all.
     const gridLines = removeImageFrames(withoutUnderlines(classified, allFragments), imageBoxes);
-    const allVectorGrids = refineGrids(buildGridsFromVectorLines(gridLines), fragmentsByLine, gridLines, filled);
+    // Two tables side by side, voted as one grid, are split at the gutter no rule crosses (`./side-by-side-grids.ts`);
+    // never a diagram of boxes in voids, which stays whole and is dropped below.
+    const built = splitSideBySideGrids(
+      buildGridsFromVectorLines(gridLines),
+      gridLines,
+      fragmentsByLine.flat(),
+      (grid) => isBoxesInVoidsRegion(grid, boxes),
+    );
+    const allVectorGrids = refineGrids(built, fragmentsByLine, gridLines, filled);
     const vectorGrids = allVectorGrids.filter((grid) => !isBoxesInVoidsRegion(grid, boxes));
     if (allVectorGrids.length > 0 && vectorGrids.length === 0) {
       grids.push({ pageIndex, origin: "no-grid" });

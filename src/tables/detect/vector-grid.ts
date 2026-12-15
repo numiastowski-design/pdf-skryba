@@ -157,7 +157,8 @@ export function buildGridsFromVectorLines(lines: readonly ClassifiedLine[]): Tab
     // accepted region. The rendering assumes the same, since it walks down the page alternating prose and table. The
     // vote's group is consumed anyway, or the same region would be elected again.
     //
-    // Written limit: two tables side by side at the same height overlap vertically, so the second is dropped.
+    // Written limit: two tables side by side at the same height overlap vertically, so the second is dropped. When the
+    // vote takes both into ONE grid (their verticals agree), `./side-by-side-grids.ts` splits it at the gutter.
     if (!overlapsAnyGrid(verdict, grids)) grids.push(verdict);
   }
   return grids;

@@ -62,6 +62,7 @@ import type { ColumnText } from "../columns";
 import type { DeclaredZone, RowForm, RowPlace } from "../model";
 import { cellOfLines } from "../images";
 import { formedRow } from "./pdf-formed-rows";
+import { zonesAroundTitles } from "./pdf-row-titles";
 import { zoneReading, type ZoneReading } from "./pdf-row-forms";
 import type { PdfSourcePage, PdfTextRun } from "../extractor/pdf-source";
 import type { VisibleMark } from "../extractor/pdf-visible-marks";
@@ -256,6 +257,77 @@ function readingOf(
   });
 }
 
+/** A zone's runs as the coordinate table reads them. */
+const textsOf = (within: readonly Run[]): ColumnText[] =>
+  within.map((run) => ({
+    xMin: run.x,
+    xMax: run.x + run.width,
+    yMin: run.y - DESCENT_EM * run.fontSize,
+    yMax: run.y + ASCENT_EM * run.fontSize,
+    baseline: run.y,
+    fontSize: run.fontSize,
+    text: run.text,
+  }));
+
+/** A zone read as a table (rules 2 to 5): one zone per row, on the table's own separators, marked as its group's parts
+ *  from `firstPart` on, and how many parts it used; undefined when the zone is no table. */
+function tableRowsOf(
+  zone: DeclaredZone,
+  within: readonly Run[],
+  marks: readonly VisibleMark[],
+  group: number,
+  firstPart: number,
+): { zones: DeclaredZone[]; parts: number } | undefined {
+  const texts = textsOf(within);
+  const read = coordinateTable(texts, rulesAcross(marks, zone, within));
+  const cuts = read?.cuts.filter((_, index) => !isBulletColumn(read.cuts, index, within)) ?? [];
+  const table = read === undefined || cuts.length === 0 ? undefined : { ...read, cuts };
+  if (table === undefined || isSideBySide(table, within) || hasIndependentSides(zone.cuts, texts)) return undefined;
+  const rowEdges = [table.top ?? zone.top, ...table.splits, zone.bottom];
+  const reading = table.ruled === true ? undefined : readingOf(table, rowEdges, within, marks);
+  const edges = reading?.edges ?? rowEdges;
+  const form: { form?: RowForm } = reading === undefined ? {} : { form: reading.form };
+  // A lone row (a title between two tables, `CoordinateTable.lone`) gets no zone, so its lines read whole; the rows
+  // under it are another table (another group). Groups stay apart from one zone to the next.
+  const lone = new Set(reading?.edges === undefined ? table.lone : []);
+  let part = firstPart;
+  const zones = edges.slice(1).flatMap((bottom, row) => {
+    if (lone.has(row)) {
+      part += 1;
+      return [];
+    }
+    return [{ top: edges[row]!, bottom, cuts: table.cuts, rows: group * MAX_TABLE_PARTS + part, ...form }];
+  });
+  return { zones, parts: part - firstPart + 1 };
+}
+
+/** The zone read as tables around its titles (`./pdf-row-titles.ts`), each part a table of its own; undefined when
+ *  it holds no title, or when a part with text reads as no table (two readings must agree). */
+function tablesAroundTitles(
+  zone: DeclaredZone,
+  within: readonly Run[],
+  marks: readonly VisibleMark[],
+  group: number,
+): DeclaredZone[] | undefined {
+  const parts = zonesAroundTitles(zone, within);
+  if (parts === undefined) return undefined;
+  const zones: DeclaredZone[] = [];
+  let next = 0;
+  for (const part of parts) {
+    const read = tableRowsOf(
+      part,
+      within.filter((run) => run.y < part.top && run.y > part.bottom),
+      marks,
+      group,
+      next,
+    );
+    if (read === undefined) return undefined;
+    zones.push(...read.zones);
+    next += read.parts;
+  }
+  return zones;
+}
+
 /** The zones of a page with each zone that is a table cut into one zone per row, on the table's own separators,
  *  marked as one group (`DeclaredZone.rows`). */
 export function tableZones(
@@ -270,35 +342,11 @@ export function tableZones(
     const zone = rule === undefined ? declared : { ...declared, bottom: rule };
     const within = rule === undefined ? inDeclared : inDeclared.filter((run) => run.y >= rule);
     if (isProseZone(zone.cuts, within) || isContentsZone(zone.cuts, within)) return [zone];
-    const texts = within.map((run) => ({
-      xMin: run.x,
-      xMax: run.x + run.width,
-      yMin: run.y - DESCENT_EM * run.fontSize,
-      yMax: run.y + ASCENT_EM * run.fontSize,
-      baseline: run.y,
-      fontSize: run.fontSize,
-      text: run.text,
-    }));
-    const read = coordinateTable(texts, rulesAcross(marks, zone, within));
-    const cuts = read?.cuts.filter((_, index) => !isBulletColumn(read.cuts, index, within)) ?? [];
-    const table = read === undefined || cuts.length === 0 ? undefined : { ...read, cuts };
-    if (table === undefined || isSideBySide(table, within) || hasIndependentSides(zone.cuts, texts))
-      return withoutWordSpaceCuts(zone, texts);
-    const rowEdges = [table.top ?? zone.top, ...table.splits, zone.bottom];
-    const reading = table.ruled === true ? undefined : readingOf(table, rowEdges, within, marks);
-    const edges = reading?.edges ?? rowEdges;
-    const form: { form?: RowForm } = reading === undefined ? {} : { form: reading.form };
-    // A lone row (a title between two tables, `CoordinateTable.lone`) gets no zone, so its lines read whole; the rows
-    // under it are another table (another group). Groups stay apart from one zone to the next.
-    const lone = new Set(reading?.edges === undefined ? table.lone : []);
-    let part = 0;
-    return edges.slice(1).flatMap((bottom, row) => {
-      if (lone.has(row)) {
-        part += 1;
-        return [];
-      }
-      return [{ top: edges[row]!, bottom, cuts: table.cuts, rows: group * MAX_TABLE_PARTS + part, ...form }];
-    });
+    return (
+      tablesAroundTitles(zone, within, marks, group) ??
+      tableRowsOf(zone, within, marks, group, 0)?.zones ??
+      withoutWordSpaceCuts(zone, textsOf(within))
+    );
   });
 }
 
