@@ -88,12 +88,12 @@ describe("ourOpsOfPage: the page's operator stream, read from our document", () 
   });
 });
 
-/** A one-page PDF whose content is `content`, with Helvetica as /F1. */
-function pdfWithContent(content: string): Uint8Array {
+/** A one-page PDF whose content is `content`, with Helvetica as /F1, and `resources` added to the page's. */
+function pdfWithContent(content: string, resources = ""): Uint8Array {
   const objects: string[] = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>",
-    "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    `<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >>${resources} >> /Contents 5 0 R >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
   ];
@@ -172,6 +172,23 @@ describe("ourOpsOfPage: the show arguments carry our glyphs", () => {
       ["restore", []],
       // Back to the unknown space after the Q: one component is no colour in it.
       ["setStrokeColourUnknown", null],
+    ]);
+  });
+
+  it("gs states the fill opacity `ca` and the stroke opacity `CA` of its graphics state (§11.6.4.4)", () => {
+    const doc = openPdfObjects(pdfWithContent("/GS0 gs", " /ExtGState << /GS0 << /ca 0.4 /CA 0.5 >> >>"));
+    const ops = readPageOperators(doc, doc.readPages()[0]!).map((o) => [o.operator, o.operands]);
+    // Failure value: [["setGState", [[["ca", 0.4]]]]], the stroke opacity dropped.
+    expect(ops).toEqual([
+      [
+        "setGState",
+        [
+          [
+            ["ca", 0.4],
+            ["CA", 0.5],
+          ],
+        ],
+      ],
     ]);
   });
 

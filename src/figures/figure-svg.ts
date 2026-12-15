@@ -2,11 +2,11 @@
  * A vector figure (`./vector-figures.ts`) drawn as ONE SVG, and its words in reading order (decided 08/12/2026: one
  * rendering per element, the figure is a picture; its words go in the picture's alternative text).
  *
- * The SVG: `viewBox` = the figure's box in points, y turned down, numbers rounded to 0.01 pt (the same bytes twice).
+ * The SVG: `viewBox` = the figure's box in points, widened by half its widest stroke, y turned down, numbers rounded to 0.01 pt (the same bytes twice).
  * Its marks and its words IN THE ORDER THE PAGE PAINTED THEM (15/12/2026: a chart's gridlines under its bars, a word a
  * later shape covers under it; before, every fill, then every stroke, then every word): a fill as one `<path>` holding
  * its subpaths under its rule (nonzero, or even-odd for `f*`: a ring keeps its hole, 14/12/2026), in its colour or its
- * gradient (a `<linearGradient>` before it); a stroke as one `<line>` in its colour and width (15/12/2026: Word's chart
+ * gradient (a `<linearGradient>` before it); a stroke as one `<line>` in its colour, width and opacity (`CA`, §11.6.4.4; a fill's `ca` likewise) (15/12/2026: Word's chart
  * lines, blue and 2.25 pt, came out grey hairlines, 06 p63), round-capped so the segments of one line join; a picture as one `<image>` with its own pixels,
  * a PNG in a `data:` URL (05-libya's Word shapes and their shadows, 15/12/2026), placed by its matrix; a word as one
  * `<text>` per run at its baseline, in its own colour (black when it has none), its measured width held by
@@ -69,7 +69,13 @@ function gradientElement(gradient: NonNullable<FigureMark["gradient"]>, id: stri
   );
 }
 
+/** A mark's partial opacity (§11.6.4.4: `ca` for a fill, `CA` for a stroke); nothing when opaque. */
+const opacityAttribute = (paint: "fill" | "stroke", mark: FigureMark): string =>
+  mark.opacity === undefined ? "" : ` ${paint}-opacity="${number(mark.opacity)}"`;
+
 function markElements(mark: FigureMark, box: Box, id: string): string[] {
+  // At opacity 0 a mark paints nothing (a chart's frame at `CA 0`, 06 p9): it bounded the figure, it is not drawn.
+  if (mark.opacity === 0) return [];
   if (mark.kind === "fill" && mark.shapes !== undefined) {
     const shapes = mark.shapes.filter((shape) => shape.length >= 2);
     if (shapes.length === 0) return [];
@@ -80,7 +86,7 @@ function markElements(mark: FigureMark, box: Box, id: string): string[] {
     const rule = mark.isEvenOdd === true ? ' fill-rule="evenodd"' : "";
     return [
       ...(gradient === undefined ? [] : [gradient]),
-      `<path d="${shapes.map((shape) => shapePath(shape, box)).join("")}" fill="${fill}"${rule}/>`,
+      `<path d="${shapes.map((shape) => shapePath(shape, box)).join("")}" fill="${fill}"${rule}${opacityAttribute("fill", mark)}/>`,
     ];
   }
   if (mark.kind === "stroke" && mark.line !== undefined) {
@@ -92,7 +98,7 @@ function markElements(mark: FigureMark, box: Box, id: string): string[] {
     const thickness =
       number(width) === "0" ? 'stroke-width="1" vector-effect="non-scaling-stroke"' : `stroke-width="${number(width)}"`;
     return [
-      `<line x1="${number(x1 - box.xMin)}" y1="${number(box.yMax - y1)}" x2="${number(x2 - box.xMin)}" y2="${number(box.yMax - y2)}" stroke="${colour}" ${thickness} stroke-linecap="round"/>`,
+      `<line x1="${number(x1 - box.xMin)}" y1="${number(box.yMax - y1)}" x2="${number(x2 - box.xMin)}" y2="${number(box.yMax - y2)}" stroke="${colour}" ${thickness} stroke-linecap="round"${opacityAttribute("stroke", mark)}/>`,
     ];
   }
   return [];
@@ -169,7 +175,16 @@ const UNDATED = Number.POSITIVE_INFINITY;
 
 /** The figure as one SVG document. `imageHref` gives the pixels of its pictures, if it holds any. */
 export function figureSvg(figure: VectorFigure, imageHref?: ImageHref): string {
-  const { box } = figure;
+  // A stroke paints half its width on each side of its path (§8.5.3.2): the picture reaches past the figure's box by
+  // half its widest stroke, or a frame on the box's edge loses its outer half (06 p63, 15/12/2026: the right side of a
+  // chart's 0.75 pt frame vanished in Confluence).
+  const pad = Math.max(0, ...figure.marks.map((mark) => (mark.kind === "stroke" ? (mark.width ?? 0) / 2 : 0)));
+  const box = {
+    xMin: figure.box.xMin - pad,
+    xMax: figure.box.xMax + pad,
+    yMin: figure.box.yMin - pad,
+    yMax: figure.box.yMax + pad,
+  };
   const width = number(box.xMax - box.xMin);
   const height = number(box.yMax - box.yMin);
   const marks = [

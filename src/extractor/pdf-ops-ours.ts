@@ -284,13 +284,13 @@ function emitOperator(
 }
 
 /** The entries of the named graphics state parameter dictionary (§8.4.5), as `[[key, value], ...]` for `gs`. Only the
- *  fill opacity `ca` is carried (the table detector reads nothing else); a missing resource or a non-number gives no entry. */
+ *  opacities are carried (§11.6.4.4): `ca` for fills, `CA` for strokes (a figure draws a transparent stroke so,
+ *  `figures/figure-svg.ts`); a missing resource or a non-number gives no entry. */
 function readExtGStateEntries(doc: PdfObjectsDocument, frame: StreamFrame, name: string | undefined): unknown[] {
   if (name === undefined) return [];
-  const states = doc.resolveDictionary(frame.resources?.get("ExtGState"));
-  const state = doc.resolveDictionary(states?.get(name));
-  const alpha = readNumber(doc.resolve(state?.get("ca")));
-  return alpha === undefined ? [] : [["ca", alpha]];
+  const state = doc.resolveDictionary(doc.resolveDictionary(frame.resources?.get("ExtGState"))?.get(name));
+  const alphas = ["ca", "CA"].map((key) => [key, readNumber(doc.resolve(state?.get(key)))]);
+  return alphas.filter(([, alpha]) => alpha !== undefined);
 }
 
 /** `q` saves the text state's font, `Q` restores it; both go on to the table like any other operator. */

@@ -7,7 +7,8 @@
  *  11/12/2026): a layout judgement this file receives. A stroke shows its sides, never the area it encloses.
  *  NOT here: the walk over the operators, the graphics state and the layers (`tables/detect/page-walk.ts#walkPage`, the one
  *  walker of a page, which calls these functions); what the boxes mean (`columns/page-columns.ts`).
- *  Written limits: a white stroke counts as visible (its colour is read for the figures only, 15/12/2026); a stroke's
+ *  Written limits: a stroke at stroke opacity 0 is kept, at opacity 0 (see `paintedPathMarks`), so it still bounds a
+ *  page column; a white stroke counts as visible (its colour is read for the figures only, 15/12/2026); a stroke's
  *  width is not added to its box; a diagonal stroke side counts as its whole box; a
  *  stroked curve stops at its first curve (`decodePathSubpaths`), so a rounded frame is partly absent (a filled one keeps
  *  its curves as chords, `hasCurves`, 14/12/2026); a white fill
@@ -56,6 +57,8 @@ export interface VisibleMark extends MarkBox {
   /** A fill painted with an axial gradient we read (`./pdf-shading-ours.ts`), its matrix mapping pattern space to the
    *  page. Such a fill has no `color`. */
   gradient?: AxialGradient;
+  /** A fill's or a stroke's partial opacity, `ca` or `CA` of the graphics state (§11.6.4.4); absent, opaque. */
+  opacity?: number;
 }
 
 /** Past this many points, a fill keeps no shapes (and no figure is drawn from it): a bound on ONE fill. Starting value to
@@ -291,7 +294,7 @@ function strokeMarks(path: PdfPathOperand, state: MarkState, limit: number): Vis
   const half = width / 2;
   // What a figure draws the stroke with (`figures/figure-svg.ts`): Word's chart lines came out grey hairlines (06 p63).
   const colour = "strokeColor" in state ? state.strokeColor : "#000000";
-  const paint = { width, ...(colour === undefined ? {} : { color: colour }) };
+  const paint = { width, ...(colour === undefined ? {} : { color: colour }), ...opacityOf(state.strokeAlpha) };
   const clip =
     state.clip === undefined || half === 0 || state.clip.xMin > state.clip.xMax || state.clip.yMin > state.clip.yMax
       ? state.clip
@@ -332,7 +335,10 @@ export function paintedPathMarks(
 ): VisibleMark[] {
   const paint = path.paint ?? "";
   const seenFill = FILLS.test(paint) && isSeenFill(state.isFillUnknown ? undefined : state.fillColor, state.fillAlpha);
-  const seenStroke = STROKES.test(paint) && state.strokeAlpha > 0;
+  // A stroke at stroke opacity 0 stays a mark, carrying its opacity: Word frames a chart's area so (06 p9, the donut's
+  // frame at `CA 0`), and that frame bounds the figure (`figures/figure-frames.ts`), which draws nothing of it. Until
+  // 15/12/2026 `CA` was not read at all, and every such stroke counted as visible here.
+  const seenStroke = STROKES.test(paint);
   if (seenFill) {
     const box = pathBox(path, state.matrix);
     const visible = box === undefined ? undefined : cutToClip(box, state.clip);
@@ -356,10 +362,13 @@ export function paintedPathMarks(
 
 /** What a fill is painted with: its colour; a gradient read; nothing known (a pattern we do not read, a space we do not
  *  convert). A colour not read is never the stale one of the graphics state: until 15/12/2026 it came out black. */
-function fillPaintOf(state: MarkState): { color?: string; gradient?: AxialGradient } {
-  if (!state.isFillUnknown) return { color: state.fillColor };
-  return state.fillGradient === undefined ? {} : { gradient: state.fillGradient };
+function fillPaintOf(state: MarkState): { color?: string; gradient?: AxialGradient; opacity?: number } {
+  if (!state.isFillUnknown) return { color: state.fillColor, ...opacityOf(state.fillAlpha) };
+  return state.fillGradient === undefined ? {} : { gradient: state.fillGradient, ...opacityOf(state.fillAlpha) };
 }
+
+/** An opacity below 1 as a mark carries it, 0 included; none at full opacity (or past it, a value no reader honours). */
+const opacityOf = (alpha: number): { opacity?: number } => (alpha < 1 ? { opacity: alpha } : {});
 
 /** Does the path's box reach past the box of its decoded points? Then a curve was lost (see `VisibleMark.isCurved`). */
 function isCurveLost(path: PdfPathOperand, matrix: Matrix2D): boolean {

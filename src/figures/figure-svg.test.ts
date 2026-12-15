@@ -70,6 +70,18 @@ describe("figureSvg", () => {
     expect(figureSvg({ ...base, marks: [stroke] })).toContain('stroke="#808080"');
   });
 
+  it("draws a stroke and a fill at their partial opacity, none written at full opacity (ISO 32000-2 §11.6.4.4)", () => {
+    const base = figure();
+    const line = { x1: 120, y1: 220, x2: 280, y2: 220 };
+    const stroke = { kind: "stroke" as const, xMin: 120, xMax: 280, yMin: 220, yMax: 220, line, opacity: 0.5 };
+    // Failure value: no stroke-opacity, the transparent stroke drawn solid.
+    expect(figureSvg({ ...base, marks: [stroke] })).toContain('stroke-opacity="0.5"');
+    expect(figureSvg({ ...base, marks: [{ ...base.marks[0]!, opacity: 0.25 }] })).toContain('fill-opacity="0.25"');
+    expect(figureSvg(base)).not.toContain("opacity");
+    // At opacity 0, nothing is drawn (06 p9, the donut's frame). Failure value: a <line> at stroke-opacity 0.
+    expect(figureSvg({ ...base, marks: [{ ...stroke, opacity: 0 }] })).not.toContain("<line");
+  });
+
   it("draws a gradient fill through a linearGradient carried by the pattern's matrix and the figure's", () => {
     const base = figure();
     const { color: _colour, ...bar } = base.marks[0]!;

@@ -50,7 +50,10 @@ export const breaksOnGeometry = (previous: Line, line: Line, context: SegmentCon
   if (family !== undefined) return family.breaks;
   if (isCentredPair(previous, line) && !continuesCentredLine(previous, line, containerWidth())) return true;
   const asideLimit = context.asideLimitOf(previous);
-  return asideLimit === undefined
-    ? isDeliberateBreak(previous, line, context.marginRight)
-    : fallsShortBesideAPicture(previous, asideLimit) || opensASiblingItem(previous, line);
+  if (asideLimit === undefined) return isDeliberateBreak(previous, line, context.marginRight);
+  // Beside a picture too, a line that stops short ends its paragraph only when the next word would have fitted before
+  // the lines' edge (07-gba p7, 15/12/2026: « … in mind. For » stops 23 pt short of that edge, 4.6 characters, and
+  // « example, » is 47.8 pt wide). A next word of unknown width leaves the decision to the shortfall alone.
+  const nextWordFits = line.firstWordWidth === 0 || isDeliberateBreak(previous, line, asideLimit);
+  return (fallsShortBesideAPicture(previous, asideLimit) && nextWordFits) || opensASiblingItem(previous, line);
 };

@@ -71,7 +71,15 @@ export function closedFrames(marks: readonly FrameMark[]): Box[] {
     for (const right of verticals) {
       if (right.at - left.at < MIN_SIDE_PT || !close(left.from, right.from) || !close(left.to, right.to)) continue;
       if (!joins(left.to, left.at, right.at) || !joins(left.from, left.at, right.at)) continue;
-      const frame = { xMin: left.at, xMax: right.at, yMin: left.from, yMax: left.to };
+      // The frame spans its four sides: two frames side by side whose bottoms lie 0.65 pt apart share a side within
+      // MEET_PT, and a frame read from its neighbour's side, its bottom taken from that side, left its own bottom side
+      // outside the figure (06 p63, 15/12/2026).
+      const frame = {
+        xMin: left.at,
+        xMax: right.at,
+        yMin: Math.min(left.from, right.from),
+        yMax: Math.max(left.to, right.to),
+      };
       if (
         !frames.some(
           (known) =>
