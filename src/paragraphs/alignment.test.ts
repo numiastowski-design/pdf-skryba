@@ -42,7 +42,8 @@ describe("the alignment of a block, measured against its container", () => {
   });
 
   it("a block is set right only when EVERY line is set right", () => {
-    expect(alignmentOf([line(70, 100), line(50, 100)], CONTAINER)).toBe("right");
+    // Each line narrower than its left gap (`./alignment-families/table-of-contents-line.ts`).
+    expect(alignmentOf([line(70, 100), line(60, 100)], CONTAINER)).toBe("right");
     // A right line above a centred one: neither. Failure value: « right ».
     expect(alignmentOf([line(70, 100), line(40, 60)], CONTAINER)).toBeUndefined();
   });

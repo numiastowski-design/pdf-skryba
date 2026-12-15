@@ -8,11 +8,15 @@
  *  tie is left (a full-width justified line has every distance at zero). A block takes an alignment only when EVERY one
  *  of its lines has it: one line that disagrees leaves the block left.
  *
+ *  A FAMILY VETOES before this rule answers (`./alignment-families/`, 15/12/2026): a population the rule misreads.
+ *
  *  NOT here: which container a block is read in (`./alignment-container.ts`), nor what is aligned — table cells, list
  *  items, figures and blocks set beside another keep no alignment (their callers never ask).
  *  Called by: `./pdf-paragraphs.ts#flushParagraph`, for paragraphs and headings alike. */
 
 import type { IRBlock } from "doc-ir";
+
+import { refusingFamilyOf } from "./alignment-families";
 
 /** The alignments a block can carry; left is the absence of one. */
 export type BlockAlignment = NonNullable<Extract<IRBlock, { kind: "paragraph" }>["align"]>;
@@ -33,13 +37,14 @@ const lineAlignment = (line: HorizontalSpan, container: HorizontalSpan): BlockAl
   return undefined;
 };
 
-/** The alignment of a block: the one EVERY line shares, or `undefined` (left) — and `undefined` when there is no line
- *  or no container to measure against. */
+/** The alignment of a block: the one EVERY line shares, unless a family refuses it (`./alignment-families/`), or
+ *  `undefined` (left) — and `undefined` when there is no line or no container to measure against. */
 export const alignmentOf = (
   lines: readonly HorizontalSpan[],
   container: HorizontalSpan | undefined,
 ): BlockAlignment | undefined => {
   if (container === undefined || lines.length === 0) return undefined;
   const first = lineAlignment(lines[0]!, container);
-  return lines.every((line) => lineAlignment(line, container) === first) ? first : undefined;
+  if (first === undefined || !lines.every((line) => lineAlignment(line, container) === first)) return undefined;
+  return refusingFamilyOf(first, { lines, container }) === undefined ? first : undefined;
 };

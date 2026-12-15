@@ -157,7 +157,7 @@ export const isWideForItsPitch = (line: Line, next: Line, medianGap: number): bo
  * Trap: a hanging indent passes it (the item's first line and its continuation can share a centre);
  * `hangsFromMarker` covers that case.
  */
-export const isCentredPair = (line: Line, next: Line): boolean => {
+export const isCentredPair = (line: Pick<Line, "left" | "right">, next: Pick<Line, "left" | "right">): boolean => {
   const centre = Math.abs((line.left + line.right) / 2 - (next.left + next.right) / 2);
   return centre < Math.abs(line.left - next.left) && centre < Math.abs(line.right - next.right);
 };
