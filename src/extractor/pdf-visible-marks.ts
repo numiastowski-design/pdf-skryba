@@ -17,6 +17,7 @@
 
 import { applyMatrix, type LineSegment, type Matrix2D } from "doc-ir/internal";
 import type { PdfPathOperand } from "./pdf-ops";
+import type { AxialGradient } from "./pdf-shading-ours";
 
 export interface MarkBox {
   xMin: number;
@@ -42,6 +43,9 @@ export interface VisibleMark extends MarkBox {
   hasCurves?: true;
   /** A fill painted under the even-odd rule (`f*`, `B*`, `b*`; ISO 32000-1 §8.5.3.3.3): a figure draws its holes so. */
   isEvenOdd?: true;
+  /** A fill painted with an axial gradient we read (`./pdf-shading-ours.ts`), its matrix mapping pattern space to the
+   *  page. Such a fill has no `color`. */
+  gradient?: AxialGradient;
 }
 
 /** Past this many points, a fill keeps no shapes (and no figure is drawn from it): a bound on ONE fill. Starting value to
@@ -168,6 +172,8 @@ export interface MarkState {
   isFillUnknown: boolean;
   fillAlpha: number;
   strokeAlpha: number;
+  /** The gradient of a pattern fill, its matrix mapping to the page (`./pdf-shading-ours.ts`). */
+  fillGradient?: AxialGradient;
   /** The stroke's line width in user space (§8.4.3.2); absent, a hairline. */
   lineWidth?: number;
 }
@@ -319,7 +325,7 @@ export function paintedPathMarks(
       {
         ...visible,
         kind: "fill",
-        color: state.fillColor,
+        ...fillPaintOf(state),
         ...rule,
         ...fillDrawing(path, state.matrix, box!, shapesLeft),
       },
@@ -327,6 +333,13 @@ export function paintedPathMarks(
   }
   const strokes = seenStroke ? strokeMarks(path, state, limit) : [];
   return isCurveLost(path, state.matrix) ? strokes.map((mark) => ({ ...mark, isCurved: true as const })) : strokes;
+}
+
+/** What a fill is painted with: its colour; a gradient read; nothing known (a pattern we do not read, a space we do not
+ *  convert). A colour not read is never the stale one of the graphics state: until 15/12/2026 it came out black. */
+function fillPaintOf(state: MarkState): { color?: string; gradient?: AxialGradient } {
+  if (!state.isFillUnknown) return { color: state.fillColor };
+  return state.fillGradient === undefined ? {} : { gradient: state.fillGradient };
 }
 
 /** Does the path's box reach past the box of its decoded points? Then a curve was lost (see `VisibleMark.isCurved`). */

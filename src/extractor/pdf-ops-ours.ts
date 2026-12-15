@@ -30,6 +30,8 @@ import {
 import { formatReferenceKey, type PdfDictionary, type PdfStream, type PdfValue } from "./pdf-objects/objects";
 import { childScopeOf, SCOPE_SEPARATOR } from "./pdf-font-bridge";
 import { formatCmykHex, formatGreyHex, formatRgbHex } from "./pdf-colour-ours";
+import { componentsOfSpace, convertColourInSpace, DEVICE_SPACE_COMPONENTS } from "./pdf-colour-spaces";
+import { readAxialPattern } from "./pdf-shading-ours";
 import {
   chargeFormCall,
   appendStringGlyphs,
@@ -278,6 +280,11 @@ function emitFillSpaceOperator(
       ? { operator: "setFillColourUnknown", operands: null }
       : { operator: "setFillRGBColor", operands: [inSpace] },
   );
+  // A pattern, named by the last operand (§8.7.3.2): its gradient follows the unknown colour, for the walkers that draw
+  // it (`pdf-shading-ours.ts`); every other walker reads the colour as unknown, as before.
+  const patternName = op === "scn" ? readName(operands.at(-1)) : undefined;
+  const gradient = patternName === undefined ? undefined : readAxialPattern(context.doc, frame.resources, patternName);
+  if (gradient !== undefined) out.push({ operator: "setFillGradient", operands: gradient });
   return true;
 }
 
@@ -630,27 +637,6 @@ function emitForm(context: PageContext, frame: StreamFrame, name: string, form: 
  * What would reopen it: a measured discriminant (clip rectangles of one agreeing height, repeated, each immediately
  * followed by the text drawn inside it), AND a reason to read clip paths that the published structure cannot give. */
 
-/** Components of a colour space whose operands we can convert WITHOUT colour management, by its name
- *  (ISO 32000-1 §8.6.4 device spaces, §8.6.5.2-3 CIE-based grey and RGB). Anything else — Lab, Indexed, Separation,
- *  DeviceN, Pattern — stays out: its operands are not colour components we could read. */
-const DEVICE_SPACE_COMPONENTS: ReadonlyMap<string, number> = new Map([
-  ["DeviceGray", 1],
-  ["CalGray", 1],
-  ["DeviceRGB", 3],
-  ["CalRGB", 3],
-  ["DeviceCMYK", 4],
-]);
-
-/** The components of a space written as an ARRAY: `[/ICCBased stream]`, `[/CalGray dict]`, `[/CalRGB dict]`. */
-function countArraySpaceComponents(doc: PdfObjectsDocument, items: readonly PdfValue[]): number | undefined {
-  const family = doc.resolve(items[0]);
-  const cieBased = family?.kind === "name" ? DEVICE_SPACE_COMPONENTS.get(family.value) : undefined;
-  if (cieBased !== undefined) return cieBased;
-  if (family?.kind !== "name" || family.value !== "ICCBased") return undefined;
-  const components = readNumber(doc.resolve(doc.resolveDictionary(items[1])?.get("N")));
-  return components === 1 || components === 3 || components === 4 ? components : undefined;
-}
-
 /** How many components the space `name` has, when we can convert it; `undefined` otherwise.
  *
  * 🔴 WHY: without it a fill painted in a named space (`/Cs1 cs` then `0.65 sc`) kept the LAST colour understood —
@@ -668,18 +654,7 @@ function countSpaceComponents(
 ): number | undefined {
   const direct = name === undefined ? undefined : DEVICE_SPACE_COMPONENTS.get(name);
   if (direct !== undefined || name === undefined) return direct;
-  const value = doc.resolve(doc.resolveDictionary(frame.resources?.get("ColorSpace"))?.get(name));
-  if (value?.kind === "name") return DEVICE_SPACE_COMPONENTS.get(value.value);
-  return value?.kind === "array" ? countArraySpaceComponents(doc, value.items) : undefined;
-}
-
-/** The `#rrggbb` of `sc`/`scn` operands read in a space of `components` components, or `undefined` when the count does
- *  not match — then the colour stays UNKNOWN rather than being guessed. */
-function convertColourInSpace(components: number | undefined, values: readonly number[]): string | undefined {
-  if (components === undefined || values.length !== components) return undefined;
-  if (components === 1) return formatGreyHex(values[0]!);
-  if (components === 3) return formatRgbHex(values[0]!, values[1]!, values[2]!);
-  return formatCmykHex(values[0]!, values[1]!, values[2]!, values[3]!);
+  return componentsOfSpace(doc, doc.resolve(doc.resolveDictionary(frame.resources?.get("ColorSpace"))?.get(name)));
 }
 
 /** The fill colour a device colour operator sets (`g`, `rg`, `k`, §8.6.8), as a `#rrggbb` string. Any other

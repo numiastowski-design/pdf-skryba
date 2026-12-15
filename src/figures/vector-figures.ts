@@ -79,6 +79,21 @@ export interface FigureMark {
   hasCurves?: true;
   /** A fill painted under the even-odd rule: its holes are drawn so (`./figure-svg.ts`). */
   isEvenOdd?: true;
+  /** A fill painted with an axial gradient (`extractor/pdf-shading-ours.ts`): its axis in pattern space, the matrix to
+   *  the page, its stops. Drawn so (`./figure-svg.ts`). */
+  gradient?: {
+    readonly from: { readonly x: number; readonly y: number };
+    readonly to: { readonly x: number; readonly y: number };
+    readonly matrix: {
+      readonly a: number;
+      readonly b: number;
+      readonly c: number;
+      readonly d: number;
+      readonly e: number;
+      readonly f: number;
+    };
+    readonly stops: readonly { readonly offset: number; readonly color: string }[];
+  };
 }
 
 export interface Box {

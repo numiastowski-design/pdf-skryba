@@ -282,6 +282,12 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["UNIT_SQUARE", "4"],
   },
   {
+    file: "extractor/glyph-overpaint.ts",
+    reason:
+      "the identity of a glyph: one mark painted twice, its position read to a hundredth of a point (float noise)",
+    items: ["100"],
+  },
+  {
     file: "extractor/glyph-positions.ts",
     reason: "ISO 32000-1 §9.4.4 text space: Tz in percent, glyph widths in thousandths, no rise",
     items: ["NO_RISE", "100", "1000"],
@@ -424,6 +430,12 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     reason:
       "font format facts: a six-number /FontMatrix, the Italic flag (bit 7) of ISO 32000-1 table 123, a name pattern",
     items: ["6", "64", "a regular expression"],
+  },
+  {
+    file: "extractor/pdf-font-objects.ts",
+    reason:
+      "glyph visibility under a clip: a /FontBBox top (4 numbers, thousandths) believed from half an em (a broken box under it) to one em",
+    items: ["GLYPH_TOP_FLOOR_EM", "0.5", "1000", "4"],
   },
   {
     file: "extractor/pdf-fonts/bounds.ts",
@@ -850,7 +862,24 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   {
     file: "extractor/pdf-ops-ours.ts",
     reason: "operator format facts (ISO 32000-1 table 74): device colour operands and components, six-number matrices",
-    items: ["DEVICE_COLOUR_OPERANDS", "DEVICE_SPACE_COMPONENTS", "a regular expression", "3", "4", "6"],
+    items: ["DEVICE_COLOUR_OPERANDS", "a regular expression", "3", "4", "6"],
+  },
+  {
+    file: "extractor/pdf-shading-ours.ts",
+    reason:
+      "shading format facts (ISO 32000-1 §8.7.4.5.3, §7.10.3-4): pattern and shading types 2, function types 2 and 3, four Coords, two Domain and Extend items, a six-number /Matrix",
+    items: ["2", "3", "4", "6"],
+  },
+  {
+    file: "extractor/pdf-shading-ours.ts",
+    reason:
+      "caps against hostile input on a gradient: stitching depth and stops; the samples of a curved exponential function, drawing only",
+    items: ["MAX_STITCH_DEPTH", "MAX_STOPS", "EXPONENT_SAMPLES", "64", "9"],
+  },
+  {
+    file: "extractor/pdf-colour-spaces.ts",
+    reason: "colour space facts (ISO 32000-1 §8.6.4-5): the components of the device, CIE-based and ICCBased spaces",
+    items: ["DEVICE_SPACE_COMPONENTS", "3", "4"],
   },
   {
     file: "extractor/pdf-ops.ts",

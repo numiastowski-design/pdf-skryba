@@ -43,6 +43,7 @@ import {
   segmentInClip,
   shadingMark,
   type MarkBox,
+  type MarkState,
   type VisibleMark,
 } from "../../extractor/pdf-visible-marks";
 import type { WalkRules } from "./page-signal-rules";
@@ -156,6 +157,12 @@ interface WalkState {
   /** The fill colour is in a space we do not convert (`setFillColourUnknown`). Read for the visible marks only: the fill
    *  colour of `filled` keeps its old meaning. */
   isFillUnknown: boolean;
+  /** The default space of the stream being walked, in page space: the page's, or a form's at its call. A pattern's space
+   *  hangs from it, not from the CTM of the fill (ISO 32000-1 §8.7.3.1). */
+  patternBase: Matrix2D;
+  /** The gradient of the pattern fill in force (`setFillGradient`, `extractor/pdf-shading-ours.ts`), its matrix already
+   *  mapped to the page. Read for the visible marks only. */
+  fillGradient?: NonNullable<MarkState["fillGradient"]>;
 }
 
 /** What one walk over a page's operators carries from one operator to the next, and what it collects. */
@@ -206,7 +213,7 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
       const formMatrix = readFormMatrix(args);
       stack.form((current) => {
         const matrix = formMatrix === undefined ? current.matrix : composeMatrix(formMatrix, current.matrix);
-        return { ...current, matrix, clip: formWindow(readFormBBox(args), matrix, current.clip) };
+        return { ...current, matrix, patternBase: matrix, clip: formWindow(readFormBBox(args), matrix, current.clip) };
       });
       return;
     }
@@ -221,10 +228,18 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
       // The colour arrives as a hexadecimal STRING (`"#f80a0a"`), never as three numbers.
       state.fillColor = String((args as string[])[0] ?? state.fillColor);
       state.isFillUnknown = false;
+      delete state.fillGradient;
       return;
     case "setFillColourUnknown":
       state.isFillUnknown = true;
+      delete state.fillGradient;
       return;
+    case "setFillGradient": {
+      // The pattern's gradient (`extractor/pdf-shading-ours.ts`), after the unknown colour the operator reader sets.
+      const gradient = args as NonNullable<MarkState["fillGradient"]>;
+      state.fillGradient = { ...gradient, matrix: composeMatrix(gradient.matrix, state.patternBase) };
+      return;
+    }
     case "setGState":
       state.fillAlpha = readAlpha(args, state.fillAlpha, "ca");
       state.strokeAlpha = readAlpha(args, state.strokeAlpha, "CA");
@@ -431,6 +446,7 @@ export function walkPage(
       strokeAlpha: 1,
       clip: undefined,
       isFillUnknown: false,
+      patternBase: IDENTITY_MATRIX,
     }),
     markedIsArtifact: [],
     artifactDepth: 0,

@@ -52,6 +52,36 @@ describe("figureSvg", () => {
     expect(svg.indexOf("<path")).toBeLessThan(svg.indexOf("<text"));
   });
 
+  it("draws a fill of an unknown colour light grey, never black (05-libya's Word shapes, black blocks until 15/12/2026)", () => {
+    const base = figure();
+    const { color: _colour, ...unknown } = base.marks[0]!;
+    // Failure value: fill="#000000", every shape of the figure a black block.
+    expect(figureSvg({ ...base, marks: [unknown] })).toContain('fill="#d9d9d9"');
+  });
+
+  it("draws a gradient fill through a linearGradient carried by the pattern's matrix and the figure's", () => {
+    const base = figure();
+    const { color: _colour, ...bar } = base.marks[0]!;
+    const gradient = {
+      from: { x: 0, y: 0 },
+      to: { x: 0, y: 80 },
+      matrix: { a: 1, b: 0, c: 0, d: 1, e: 150, f: 220 },
+      stops: [
+        { offset: 0, color: "#e5eeff" },
+        { offset: 0.5, color: "#a3c4ff" },
+        { offset: 1, color: "#e5eeff" },
+      ],
+    };
+    const svg = figureSvg({ ...base, marks: [{ ...bar, gradient }] });
+    // The axis from y 220 to 300 on the page: SVG y 180 down to 100, x 50 (the bar's left).
+    expect(svg).toContain(
+      '<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="80" gradientTransform="matrix(1 0 0 -1 50 180)">',
+    );
+    expect(svg).toContain('<stop offset="0.5" stop-color="#a3c4ff"/>');
+    expect(svg).toContain('fill="url(#g0)"');
+    expect(svg.indexOf("<linearGradient")).toBeLessThan(svg.indexOf("<path"));
+  });
+
   it("escapes the words: a label is text, never markup", () => {
     // Failure value: a raw « <more> » that breaks the picture.
     expect(figureSvg(figure())).toContain(">Title &amp; &lt;more&gt;</text>");

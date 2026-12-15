@@ -28,18 +28,16 @@ import {
   INVISIBLE_TEXT_MODES,
   readGlyphs,
   isUnreadFontKept,
-  type FontScaleOf,
-  type FontTopOf,
   type GlyphFragment,
   type HidePolicy,
-  type SymbolFontOf,
 } from "./glyph-positions";
 import { groupGlyphsIntoRuns, type RunCutRules } from "./glyph-runs";
 import { shouldDropModeHidden } from "./pdf-hidden-text";
 import { hasReadableRuns } from "./readable-text";
 import { openGlyphSource, type GlyphMemo } from "./pdf-glyph-source";
 import { readPageFontFacts } from "./pdf-symbol-page";
-import { declaredSymbolTable, type FontFacts, type SymbolTable } from "./pdf-symbol-verdict";
+import type { FontFacts } from "./pdf-symbol-verdict";
+import { pageFontReaders, type PageFontReaders } from "./pdf-page-font-readers";
 import { readOutline, type PdfOutlineEntry } from "./pdf-outline";
 import { readDocumentInfo } from "./pdf-document-info";
 import { readPageLinkAnnotations } from "./pdf-links-ours";
@@ -606,23 +604,6 @@ function createLayerConfigReader(document: PdfObjectsDocument): () => LayerConfi
   };
 }
 
-/** The glyph-space scale of a Type 3 font (`FontMatrix[0]`, read from our font object), `undefined` for any other
- *  font. */
-const createFontScaleReader =
-  (fontObjectOf: (name: string) => FontFacts | undefined): FontScaleOf =>
-  (name) => {
-    const font = fontObjectOf(name);
-    if (font?.isType3Font !== true) return undefined;
-    const scale = font.fontMatrix?.[0];
-    return typeof scale === "number" && Number.isFinite(scale) && scale !== 0 ? scale : undefined;
-  };
-
-/** The symbol table of the font under this key, if any. A font that cannot be read has none (ignorance, never a verdict). */
-const createSymbolFontReader =
-  (symbolVerdict: (name: string) => SymbolTable | undefined): SymbolFontOf =>
-  (name) =>
-    symbolVerdict(name);
-
 /** The layers' visibility for a page: every layer shows unless the page names an optional-content section. */
 function createLayerVisibility(ctx: ReadContext, namesLayer: boolean): (group: unknown) => boolean {
   const config = namesLayer ? ctx.readLayerConfig() : undefined;
@@ -661,15 +642,10 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
 
   const fonts = readPageFontFacts(ctx.ourDoc, entry);
   const fontObjectOf = (name: string): FontFacts | undefined => fonts.get(name);
-  const symbolVerdict = (name: string): SymbolTable | undefined => declaredSymbolTable(fonts.get(name));
-  const fontScaleOf = createFontScaleReader(fontObjectOf);
-  const symbolFontOf = createSymbolFontReader(symbolVerdict);
   const pageObjectId = pageObjectIdOf(entry);
   const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = entry.visibleBox;
 
-  const fontTopOf = (name: string): number | undefined => fonts.get(name)?.glyphTop;
-  const readers = { fontScaleOf, symbolFontOf, fontTopOf };
-  const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, readers);
+  const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, pageFontReaders(fonts));
   // The operator reader closes a cut page with its marker: the operators past the cut already carry no glyph.
   const cut = glyphsUnavailable === undefined && ops.at(-1)?.operator === GLYPHS_CUT_OPERATOR;
   const sameFont = createSameFontTest(fonts);
@@ -703,13 +679,6 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
     runs,
     reference,
   };
-}
-
-/** What the glyph walk asks of a page's fonts, by resource name. */
-interface PageFontReaders {
-  readonly fontScaleOf: FontScaleOf;
-  readonly symbolFontOf: SymbolFontOf;
-  readonly fontTopOf: FontTopOf;
 }
 
 /** The glyphs of a page, or why they could not be built. A glyph of a font we could not read, which the filter of the

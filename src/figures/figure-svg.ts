@@ -3,7 +3,7 @@
  * rendering per element, the figure is a picture; its words go in the picture's alternative text).
  *
  * The SVG: `viewBox` = the figure's box in points, y turned down, numbers rounded to 0.01 pt (the same bytes twice).
- * Fills first, in their colour, one `<path>` per fill holding its subpaths under its rule (nonzero, or even-odd for
+ * Fills first, in their colour or their gradient (a `<linearGradient>` before the fill, 15/12/2026), one `<path>` per fill holding its subpaths under its rule (nonzero, or even-odd for
  * `f*`: a ring keeps its hole, 14/12/2026); then the strokes, one `<line>` each; then the words, one
  * `<text>` per run at its baseline, in its own colour (black when it has none), its measured width held by `textLength`. No font, script, image or external
  * reference: the only SVG shape seen rendered in a Confluence cell (PLATFORM-STATUS §50).
@@ -15,6 +15,10 @@ import type { Box, FigureMark, FigureRun, VectorFigure } from "./vector-figures"
 
 const STROKE_GREY = "#808080";
 const STROKE_WIDTH_PT = 0.75;
+/** A fill whose colour was not read (a pattern we do not draw, a space we do not convert): light grey, the shape shown
+ *  and its colour plainly not claimed. Black was drawn until 15/12/2026, and every Word shape of 05-libya came out a
+ *  black block. */
+const UNKNOWN_FILL_GREY = "#d9d9d9";
 /** Two runs on one line: baselines closer than this share of the font size. */
 const SAME_LINE_SHARE = 0.5;
 
@@ -40,14 +44,35 @@ function shapePath(shape: readonly { x: number; y: number }[], box: Box): string
   );
 }
 
-function markElements(mark: FigureMark, box: Box): string[] {
+/** A fill's gradient as an SVG `linearGradient` in the figure's own space: the PDF axis in pattern space, carried by a
+ *  `gradientTransform` that is the pattern's matrix followed by the figure's (x less its left, y turned down from its
+ *  top). Its stops as read; an SVG gradient pads past its ends as the read shading extends. */
+function gradientElement(gradient: NonNullable<FigureMark["gradient"]>, id: string, box: Box): string | undefined {
+  const stops = gradient.stops.filter((stop) => isHexColour(stop.color));
+  if (stops.length < 2) return undefined;
+  const { a, b, c, d, e, f } = gradient.matrix;
+  const transform = [a, -b, c, -d, e - box.xMin, box.yMax - f].map(number).join(" ");
+  const { from, to } = gradient;
+  return (
+    `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${number(from.x)}" y1="${number(from.y)}" x2="${number(to.x)}" y2="${number(to.y)}" gradientTransform="matrix(${transform})">` +
+    stops.map((stop) => `<stop offset="${number(stop.offset)}" stop-color="${stop.color}"/>`).join("") +
+    "</linearGradient>"
+  );
+}
+
+function markElements(mark: FigureMark, box: Box, id: string): string[] {
   if (mark.kind === "fill" && mark.shapes !== undefined) {
-    const fill = mark.color !== undefined && isHexColour(mark.color) ? mark.color : "#000000";
     const shapes = mark.shapes.filter((shape) => shape.length >= 2);
     if (shapes.length === 0) return [];
+    const gradient = mark.gradient === undefined ? undefined : gradientElement(mark.gradient, id, box);
+    const colour = mark.color !== undefined && isHexColour(mark.color) ? mark.color : UNKNOWN_FILL_GREY;
+    const fill = gradient === undefined ? colour : `url(#${id})`;
     // One path for all the fill's subpaths, under its own rule: a ring keeps its hole (§8.5.3.3).
     const rule = mark.isEvenOdd === true ? ' fill-rule="evenodd"' : "";
-    return [`<path d="${shapes.map((shape) => shapePath(shape, box)).join("")}" fill="${fill}"${rule}/>`];
+    return [
+      ...(gradient === undefined ? [] : [gradient]),
+      `<path d="${shapes.map((shape) => shapePath(shape, box)).join("")}" fill="${fill}"${rule}/>`,
+    ];
   }
   if (mark.kind === "stroke" && mark.line !== undefined) {
     const { x1, y1, x2, y2 } = mark.line;
@@ -113,7 +138,7 @@ export function figureSvg(figure: VectorFigure): string {
   const drawnFills = figure.marks.filter((mark) => mark.kind === "fill" && mark.shapes !== undefined);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="${escapeAttribute("Arial, Helvetica, sans-serif")}">`,
-    ...marks.flatMap((mark) => markElements(mark, box)),
+    ...marks.flatMap((mark, index) => markElements(mark, box, `g${String(index)}`)),
     ...figure.runs.filter((run) => run.text.trim() !== "").map((run) => textElement(run, box, drawnFills)),
     "</svg>",
   ].join("");

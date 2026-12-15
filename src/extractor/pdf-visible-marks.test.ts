@@ -354,3 +354,43 @@ describe("the mark budgets the collector keeps (11/12/2026: its caps stay its ow
     expect(keepsPageMarks(budget, [mark])).toBe(false);
   });
 });
+
+describe("walkPage: a pattern fill (15/12/2026, 05-libya's Word shapes)", () => {
+  const marksOf = (ops: Op[]) =>
+    walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];
+  const unknown: Op = { operator: "setFillColourUnknown", operands: null };
+  const gradient = {
+    from: { x: 0, y: 0 },
+    to: { x: 0, y: 10 },
+    matrix: { a: 1, b: 0, c: 0, d: 1, e: 5, f: 0 },
+    stops: [
+      { offset: 0, color: "#e5eeff" },
+      { offset: 1, color: "#a3c4ff" },
+    ],
+  };
+  const withGradient: Op = { operator: "setFillGradient", operands: gradient };
+
+  it("an unknown colour is no colour, never the stale one of the graphics state", () => {
+    const [mark] = marksOf([fillColour("#000000"), unknown, path("fill", 10, 10, 20, 20)]);
+    // Failure value: « #000000 », the black of before the pattern.
+    expect(mark?.color).toBeUndefined();
+    expect(mark?.gradient).toBeUndefined();
+  });
+
+  it("a gradient read is carried by the fill, its matrix mapped from the default space of its stream, not by the CTM", () => {
+    const form: Op = { operator: "paintFormXObjectBegin", operands: [[2, 0, 0, 2, 100, 0], null] };
+    const formEnd: Op = { operator: "paintFormXObjectEnd", operands: null };
+    // In a form drawn at ×2 from x 100: the pattern space hangs from the form's space, whatever `cm` says after it.
+    const [mark] = marksOf([form, cm(3, 3, 0, 0), unknown, withGradient, path("fill", 1, 1, 2, 2), formEnd]);
+    // Failure value: the pattern's own matrix (e 5), or one through the CTM (a 6).
+    expect(mark?.gradient?.matrix).toEqual({ a: 2, b: 0, c: 0, d: 2, e: 110, f: 0 });
+    expect(mark?.gradient?.stops).toEqual(gradient.stops);
+    expect(mark?.color).toBeUndefined();
+  });
+
+  it("a colour set after the gradient ends it", () => {
+    const [mark] = marksOf([unknown, withGradient, fillColour("#ff0000"), path("fill", 10, 10, 20, 20)]);
+    expect(mark?.gradient).toBeUndefined();
+    expect(mark?.color).toBe("#ff0000");
+  });
+});

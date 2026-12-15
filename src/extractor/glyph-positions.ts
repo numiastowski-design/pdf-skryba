@@ -76,6 +76,7 @@ import {
 import { formWindow, isOutsideWindow, type PageBox } from "./pdf-form-window";
 import { narrowClip, readAlpha } from "./pdf-visible-marks";
 import { dropDoubleDraws } from "./glyph-double-draw";
+import { collapseOverpaint } from "./glyph-overpaint";
 import { composeAccents } from "./glyph-accents";
 import { createShelterList, isOnBarePage, rememberPainting, type ShelterList } from "./glyph-shelters";
 import { applyFillColourOperator, glyphColourOf, isFilledWhite } from "./glyph-colours";
@@ -130,7 +131,7 @@ export interface GlyphFragment {
    *
    *  Is 1 everywhere, except where the producer goes over its own stroke.
    *  It is not a glyph counter: it is an attribute of THIS glyph —
-   *  see the definition at the top of `collapseOverpaint`.
+   *  see the definition at the top of `glyph-overpaint.ts#collapseOverpaint`.
    *
    *  It carries information that the merge would otherwise destroy, and that serves as a
    *  SECOND signal for `colspan`: a generator may paint the label of a merged
@@ -761,18 +762,15 @@ function readHiddenMark(layerHidden: boolean, textRenderMode: number, whiteOnPag
 
 const NO_RISE: Readonly<{ x: number; y: number }> = Object.freeze({ x: 0, y: 0 });
 
-/** The scale of a font's glyph space, asked of the caller once per font name per walk. */
-function readFontScale(walk: GlyphWalk, fontName: string): number | undefined {
-  if (walk.fontScaleOf === undefined) return undefined;
-  if (!walk.fontScales.has(fontName)) walk.fontScales.set(fontName, walk.fontScaleOf(fontName));
-  return walk.fontScales.get(fontName);
-}
-
-/** How high a font's glyphs reach, asked of the caller once per font name per walk. */
-function fontTopInWalk(walk: GlyphWalk, fontName: string): number | undefined {
-  if (walk.fontTopOf === undefined) return undefined;
-  if (!walk.fontTops.has(fontName)) walk.fontTops.set(fontName, walk.fontTopOf(fontName));
-  return walk.fontTops.get(fontName);
+/** What the caller answers of a font, asked once per font name per walk; `undefined` when the caller asks nothing. */
+function askOncePerFont<T>(
+  answers: Map<string, T | undefined>,
+  ask: ((fontName: string) => T | undefined) | undefined,
+  fontName: string,
+): T | undefined {
+  if (ask === undefined) return undefined;
+  if (!answers.has(fontName)) answers.set(fontName, ask(fontName));
+  return answers.get(fontName);
 }
 
 /** The rendering matrix of a glyph's INK: its em box lowered to the top its font declares. A clipped label of a shape
@@ -780,13 +778,6 @@ function fontTopInWalk(walk: GlyphWalk, fontName: string): number | undefined {
  *  longer published. */
 const inkMatrix = (rendering: Matrix2D, top: number | undefined): Matrix2D =>
   top === undefined ? rendering : { ...rendering, c: rendering.c * top, d: rendering.d * top };
-
-/** Is the font the Symbol font, asked of the caller once per font name per walk. */
-function symbolTableInWalk(walk: GlyphWalk, fontName: string): SymbolTable | undefined {
-  if (walk.symbolFontOf === undefined) return undefined;
-  if (!walk.symbolFonts.has(fontName)) walk.symbolFonts.set(fontName, walk.symbolFontOf(fontName));
-  return walk.symbolFonts.get(fontName);
-}
 
 /** 🔴 WE ABSTAIN RATHER THAN PUBLISH AN INVENTED CHARACTER. When nothing says what a code paints — a glyph named `g03`,
  *  a CID without `/ToUnicode` — reading the CODE as if it were a character gives U+0003 for `g03`: a CONTROL character.
@@ -845,8 +836,8 @@ function showGlyphs(
   const items = (Array.isArray(args) ? args[0] : undefined) as unknown[] | undefined;
   if (!Array.isArray(items)) return;
   const { ctm, fontSize, fontName, rise, textRenderMode, horizontalScaling } = walk.stack.current;
-  const fontScale = readFontScale(walk, fontName);
-  const symbolTable = symbolTableInWalk(walk, fontName);
+  const fontScale = askOncePerFont(walk.fontScales, walk.fontScaleOf, fontName);
+  const symbolTable = askOncePerFont(walk.symbolFonts, walk.symbolFontOf, fontName);
   const mcid = walk.markedContent.innermostMcid;
   const isArtifact = walk.markedContent.isInArtifact;
   for (const item of items) {
@@ -897,7 +888,11 @@ function showGlyphs(
         ...readGlyphMark(walk, isLayerVisible, textRenderMode, {
           height,
           em: glyphBox(origin, nextOrigin, textRenderingMatrix),
-          ink: glyphBox(origin, nextOrigin, inkMatrix(textRenderingMatrix, fontTopInWalk(walk, fontName))),
+          ink: glyphBox(
+            origin,
+            nextOrigin,
+            inkMatrix(textRenderingMatrix, askOncePerFont(walk.fontTops, walk.fontTopOf, fontName)),
+          ),
         }),
       });
       // Its verdict waits for what gets painted: `settleClipGlyphs` gives it at the `Q` that closes its clip.
@@ -937,11 +932,7 @@ export function readGlyphs(
 }
 
 /** The walk at the start of a page: the initial graphics state (§8.4.1, black fill §8.6.8), no text object open. */
-function createGlyphWalk(
-  fontScaleOf: FontScaleOf | undefined,
-  symbolFontOf: SymbolFontOf | undefined,
-  fontTopOf: FontTopOf | undefined,
-): GlyphWalk {
+function createGlyphWalk(fontScaleOf?: FontScaleOf, symbolFontOf?: SymbolFontOf, fontTopOf?: FontTopOf): GlyphWalk {
   return {
     layers: new HiddenLayerStack(),
     stack: new GraphicsStateStack<TextState>({
@@ -974,49 +965,4 @@ function createGlyphWalk(
     fontTopOf,
     fontTops: new Map(),
   };
-}
-
-/**
- * A GLYPH IS IDENTIFIED BY ITS CHARACTER AND ITS POSITION.
- *
- * Two marks at the same point are not two characters: they are **one mark
- * painted twice**. This function therefore removes nothing — it applies the
- * definition. The conservation property of `layout/cell-text` holds
- * entirely under this definition, and **there is no exception here to
- * delimit**.
- *
- * **The wording is deliberate.** Written as a "narrow exception", someone
- * would find it one day and widen it — *since the principle is
- * already breached*. Written as the definition of what a glyph IS, it
- * opens nothing.
- *
- * **No restriction of context, and that is intended.** The merge does not
- * only apply to merged cells: two strictly co-located glyphs
- * are a paint duplicate everywhere. Restricting would protect against nothing
- * and add a condition that would have to be explained.
- *
- * **It is the STRICT condition that protects**: same character, same position.
- * Two different characters at the same point, or the same character at distinct
- * points, are never merged — they come out as they are.
- *
- * The position tolerance is 0.01 pt, a hundredth of the PDF point: far
- * below any real typographic gap, and just enough to absorb the
- * noise of a matrix composition. The first occurrence is kept,
- * hence the reading order of the document too.
- */
-function collapseOverpaint(glyphs: readonly GlyphFragment[]): GlyphFragment[] {
-  const seen = new Map<string, GlyphFragment>();
-  const collapsed: GlyphFragment[] = [];
-  for (const glyph of glyphs) {
-    const key = `${Math.round(glyph.x * 100)}|${Math.round(glyph.y * 100)}|${glyph.text}`;
-    const first = seen.get(key);
-    if (first === undefined) {
-      const kept = { ...glyph };
-      seen.set(key, kept);
-      collapsed.push(kept);
-      continue;
-    }
-    first.paintCount += 1;
-  }
-  return collapsed;
 }
