@@ -11,7 +11,7 @@ import type { IRBlock } from "doc-ir";
 type TableBlock = Extract<IRBlock, { kind: "table" }>;
 import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
-import { CASE_FAMILIES } from "./index";
+import { ALIGNED_GRID_FAMILIES, CASE_FAMILIES } from "./index";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -62,4 +62,17 @@ describe("case families: each specimen still publishes what its family decides",
       });
     }
   }
+});
+
+describe("borderless grid families: each specimen's page publishes no table, and its list", () => {
+  for (const family of ALIGNED_GRID_FAMILIES)
+    for (const specimen of family.specimens)
+      it(`${family.name}: ${specimen.file} page ${specimen.page} publishes a list of ${specimen.items} items`, async () => {
+        const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, specimen.file))));
+        const blocks = pages[specimen.page - 1] ?? [];
+        // FAILS WITH (15/12/2026, 04-nserc p10): a 5 × 2 table, « → » alone in every first cell.
+        expect(tablesOf(blocks).length).toBe(0);
+        const lists = blocks.filter((block) => block.kind === "list");
+        expect(lists.map((list) => list.items.length)).toContain(specimen.items);
+      }, 120_000);
 });

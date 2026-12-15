@@ -28,7 +28,8 @@ import { SAME_LINE_PT } from "./rules";
  * « x » or as a private code point, and only the font would tell. The font is not read here; the glyph reader
  * translates the Symbol and Wingdings fonts before (`extractor/pdf-symbol-verdict.ts`, 12/12/2026).
  */
-/** The bullet characters the list reader knows, once. « → » since 10/12/2026: Word's arrow bullet, glossary 04 p28.
+/** The bullet characters the list reader knows, once. « → » since 10/12/2026: Word's arrow bullet, glossary 04 p28
+ *  (an opening of the simple run too since 15/12/2026, `BULLET_LEAD_CHARS`).
  *  « ◼ » since 12/12/2026: Word's square bullet painted in Wingdings, now read as what it draws (47-GrandSoissons p4). */
 const BULLET_CHARS = "•▪◦‣·●⁃→◼";
 /** A line opening on a bullet. Its behaviour, with the four other marker patterns below, is frozen as a matrix in
@@ -214,8 +215,13 @@ export function findListRuns(candidates: readonly ListCandidate[]): ListRun[] {
 /**
  * THE SIMPLE BULLETED RUN. A run of consecutive paragraph blocks is a bulleted list when ALL of these hold:
  *   - at least `MIN_ITEMS` items, each opening on a real bullet character
- *     (• ▪ ◦ ‣ ●) that is a run of its own: not a dash, not a symbol-font letter
+ *     (• ▪ ◦ ‣ ● ◼ →) that is a run of its own: not a dash, not a symbol-font letter
  *     (« x »), not glued to its text (`readBlockLayout`);
+ *   - OR, every item of the run, on a lone number « 1. » / « 1) » that is a run of its own (`ORDERED_LEAD`), the
+ *     numbers following exactly (first, first+1…): an ORDERED simple run, which the ordered path publishes with the
+ *     document's own numbers (`collectOrderedPieces`). Born 15/12/2026 on 01-use-of-force p40: « 1. » and « 2. » at
+ *     the body's left edge, their text one tab further, the second item wrapped under its text. Not indented, so
+ *     `findListRuns` never saw them. A run mixing bullets and numbers is none;
  *   - the markers are at one x, the item texts at one x right of the marker, and
  *     every wrapped line of an item is at the item-text x, never back at the
  *     marker x (each within `BULLET_RUN_MAX_DRIFT_PT`);
@@ -238,8 +244,14 @@ const BULLET_RUN_MAX_DRIFT_PT = SAME_LINE_PT;
 /** How much farther than the list's own line pitch a tail may start, in points: the same noise. Starting value to calibrate. */
 const BULLET_TAIL_MAX_GAP_SLACK_PT = 1;
 
-const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●", "◼"]);
-const ANY_BULLET_LEAD = /[•▪◦‣●◼]/u;
+/** « → » since 15/12/2026 (04-nserc p15: seven arrow items published as paragraphs opening on « → »). */
+const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●", "◼", "→"]);
+const ANY_BULLET_LEAD = /[•▪◦‣●◼→]/u;
+/** A lone number with its separator, as a run of its own: the marker of an ordered simple run. */
+const ORDERED_LEAD = /^(\d{1,2})[.)]$/u;
+
+/** A text that is one simple-run marker and nothing else: a bullet of `BULLET_LEAD_CHARS` or a lone number. */
+export const isSimpleRunMarker = (text: string): boolean => BULLET_LEAD_CHARS.has(text) || ORDERED_LEAD.test(text);
 
 /** The pieces of a line `readBlockLayout` needs: its text, left edge, baseline (decreasing down the page) and its first two items. */
 export interface BlockLine {
@@ -265,10 +277,18 @@ export interface BulletLead {
   continuationLefts: number[];
   /** Another bullet character after the first one, anywhere in the block. */
   hasSecondBullet: boolean;
+  /** The number of a lone-number marker (`ORDERED_LEAD`); absent on a bullet. */
+  value?: number;
 }
 
-/** What the simple-bullet rule reads of a block's lines: where the block sits, and its bullet if it opens on a real one of its own. */
-export function readBlockLayout(lines: readonly BlockLine[]): { geometry?: BlockGeometry; bullet?: BulletLead } {
+/** What the simple-bullet rule reads of a block's lines: where the block sits, and its bullet if it opens on a real one of
+ *  its own. A CONTENTS ENTRY (a line `isContentsLine`: it ends in leader dots and a page number, as the paragraph reader
+ *  reads it) opens no run: « 1. Purpose … 6 » is an entry of a table of contents, not an item (15/12/2026, 08-tbs p2,
+ *  11-pmogo p2, 18-rapport p2, 55-PA p2: their numbered contents came out as ordered lists). */
+export function readBlockLayout(
+  lines: readonly BlockLine[],
+  isContentsLine: (text: string) => boolean = () => false,
+): { geometry?: BlockGeometry; bullet?: BulletLead } {
   const firstLine = lines[0];
   if (firstLine === undefined) return {};
   const lastLine = lines[lines.length - 1]!;
@@ -280,10 +300,12 @@ export function readBlockLayout(lines: readonly BlockLine[]): { geometry?: Block
     ...(pitches.length > 0 ? { pitch: computeMaximum(pitches, (pitch) => pitch) } : {}),
   };
   const leadText = firstLine.lead?.text.trim();
+  const number = leadText === undefined ? null : ORDERED_LEAD.exec(leadText);
   if (
+    lines.some((line) => isContentsLine(line.text)) ||
     firstLine.lead === undefined ||
     leadText === undefined ||
-    !BULLET_LEAD_CHARS.has(leadText) ||
+    (!BULLET_LEAD_CHARS.has(leadText) && number === null) ||
     !firstLine.text.trimStart().startsWith(leadText)
   )
     return { geometry };
@@ -299,6 +321,7 @@ export function readBlockLayout(lines: readonly BlockLine[]): { geometry?: Block
       textLeft: firstLine.lead.nextLeft,
       continuationLefts: lines.slice(1).map((line) => line.left),
       hasSecondBullet: ANY_BULLET_LEAD.test(textAfterLead),
+      ...(number === null ? {} : { value: Number(number[1]) }),
     },
   };
 }
@@ -309,6 +332,8 @@ export interface BulletRun {
   end: number;
   /** The index of the unmarked block that goes on with the last item, when there is one. */
   tail?: number;
+  /** Every item opens on a lone number, and the numbers follow. */
+  isOrdered: boolean;
 }
 
 const isNear = (a: number, b: number): boolean => Math.abs(a - b) <= BULLET_RUN_MAX_DRIFT_PT;
@@ -322,8 +347,14 @@ export function findBulletRuns(candidates: readonly ListCandidate[]): BulletRun[
       index++;
       continue;
     }
+    // A run holds one kind of marker: a lone number next to bullets is the end of one run and the start of another.
+    const isNumbered = candidates[index]!.bullet!.value !== undefined;
     let end = index;
-    while (candidates[end + 1]?.bullet !== undefined) end++;
+    while (
+      candidates[end + 1]?.bullet !== undefined &&
+      (candidates[end + 1]!.bullet!.value !== undefined) === isNumbered
+    )
+      end++;
     const run = checkBulletRun(candidates, index, end);
     if (run !== undefined) runs.push(run);
     index = end + 1;
@@ -339,6 +370,7 @@ const largestOf = (values: readonly number[]): number | undefined =>
  *  no second bullet inside an item? */
 const isSimpleBulletRun = (items: readonly BulletLead[], markerLeft: number, textLeft: number): boolean =>
   textLeft - markerLeft > BULLET_RUN_MAX_DRIFT_PT &&
+  isOneKindOfMarker(items) &&
   items.every(
     (item) =>
       isNear(item.markerLeft, markerLeft) &&
@@ -347,12 +379,21 @@ const isSimpleBulletRun = (items: readonly BulletLead[], markerLeft: number, tex
       item.continuationLefts.every((left) => isNear(left, textLeft)),
   );
 
+/** All bullets, or all numbers following exactly from the first. */
+const isOneKindOfMarker = (items: readonly BulletLead[]): boolean => {
+  const first = items[0]?.value;
+  return first === undefined
+    ? items.every((item) => item.value === undefined)
+    : items.every((item, index) => item.value === first + index);
+};
+
 /** The bulleted run from `start` to `end` with its tail, or `undefined` when the run is not simple. */
 const checkBulletRun = (candidates: readonly ListCandidate[], start: number, end: number): BulletRun | undefined => {
   if (end - start + 1 < MIN_ITEMS) return undefined;
   const items = candidates.slice(start, end + 1).map((candidate) => candidate.bullet!);
   const { markerLeft, textLeft } = items[0]!;
   if (!isSimpleBulletRun(items, markerLeft, textLeft)) return undefined;
+  const isOrdered = items[0]!.value !== undefined;
 
   const nextCandidate = candidates[end + 1];
   if (
@@ -361,7 +402,7 @@ const checkBulletRun = (candidates: readonly ListCandidate[], start: number, end
     nextCandidate.bullet !== undefined ||
     !isNear(nextCandidate.geometry.firstLeft, textLeft)
   )
-    return { start, end };
+    return { start, end, isOrdered };
   const pitches = candidates.slice(start, end + 1).flatMap((candidate) => candidate.geometry?.pitch ?? []);
   // ITEMS WITHOUT A WRAPPED LINE STILL HAVE A LINE SPACING: the pitch between two consecutive one-line items
   // (five one-line questions followed by a block at the text's x must stay a list).
@@ -376,7 +417,9 @@ const checkBulletRun = (candidates: readonly ListCandidate[], start: number, end
   if (spacing === undefined) return undefined;
   const gap = candidates[end]!.geometry!.lastY - nextCandidate.geometry.firstY;
   // The tail lies BELOW the last item: a block read after a jump up the page (another column) is never one.
-  return gap > 0 && gap <= spacing + BULLET_TAIL_MAX_GAP_SLACK_PT ? { start, end, tail: end + 1 } : { start, end };
+  return gap > 0 && gap <= spacing + BULLET_TAIL_MAX_GAP_SLACK_PT
+    ? { start, end, tail: end + 1, isOrdered }
+    : { start, end, isOrdered };
 };
 
 /**

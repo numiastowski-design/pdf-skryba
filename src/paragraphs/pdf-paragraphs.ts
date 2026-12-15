@@ -188,7 +188,7 @@ const candidateOf = (blockLines: readonly Line[], bodyIndent: number, induced: r
     marker,
     left: computeMinimum(blockLines, (line) => line.left),
     ...(textLeft !== undefined ? { textLeft } : {}),
-    ...readBlockLayout(blockLines),
+    ...readBlockLayout(blockLines, endsWithPageLeader),
   };
 };
 
@@ -434,6 +434,8 @@ export const paragraphsFromLines = (
  *
  * An ORDERED run goes through `collectOrderedPieces`: an unnumbered block is an item's next paragraph or closes the list, and a
  * list whose numbers do not follow exactly is published as paragraphs keeping their written numbers.
+ * An ordered simple run (`lists/list.ts#findBulletRuns`, lone numbers with a hanging indent) takes the same path, its tail
+ * included: the tail sits at the item's text, so it is that item's next paragraph.
  */
 const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandidate[]): IRBlock[] => {
   const none: ListCandidate = { isIndented: false, marker: undefined };
@@ -447,10 +449,10 @@ const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandida
     ...runs.map((run) => ({ ...run, tail: undefined as number | undefined, simpleBullet: false })),
     ...bulletRunList.map((run) => ({
       start: run.start,
-      end: run.end,
-      tail: run.tail,
-      isOrdered: false,
-      simpleBullet: true,
+      end: run.isOrdered ? (run.tail ?? run.end) : run.end,
+      tail: run.isOrdered ? undefined : run.tail,
+      isOrdered: run.isOrdered,
+      simpleBullet: !run.isOrdered,
     })),
   ].sort((a, b) => a.start - b.start);
 

@@ -1,11 +1,15 @@
-/** CASE FAMILIES OF A RULED GRID: named layouts, each born from a real document, decided BEFORE the general rules of
- *  `../render/pdf-table-render.ts` (the trajectory decided on 13/12/2026: every new case becomes a family; later, their
- *  specimens train a small embedded model).
+/** CASE FAMILIES OF A GRID: named layouts, each born from a real document (the trajectory decided on 13/12/2026: every
+ *  new case becomes a family; later, their specimens train a small embedded model). Two kinds:
+ *   - families of a RULED grid, decided BEFORE the general rules of `../render/pdf-table-render.ts`;
+ *   - families of a BORDERLESS grid (the alignment path), which REFUSE the grid before it is built: the page is then
+ *     read as prose, as if no grid had been found.
  *  Decides: which family, if any, a grid's measured facts fall in, and what that family publishes.
- *  Also gathers those facts from what the render measured (`gridFactsOf`).
- *  NOT here: the measuring itself (column widths, content columns), and the rendering (`../render/pdf-table-render.ts`).
- *  Called by: `../render/pdf-table-render.ts#renderTableRegion`. */
+ *  Also gathers the ruled grid's facts from what the render measured (`gridFactsOf`).
+ *  NOT here: the measuring itself (column widths, content columns, the cells' texts), and the rendering
+ *  (`../render/pdf-table-render.ts`).
+ *  Called by: `../render/pdf-table-render.ts#renderTableRegion`, `../detect/pdf-table-detector.ts`. */
 import { FILL_IN_FORM } from "./fill-in-form";
+import { HANGING_INDENT_LIST } from "./hanging-indent-list";
 
 /** What the reader has already measured on a ruled grid, nothing more: a family is written in these facts only. */
 export interface GridFacts {
@@ -65,4 +69,35 @@ export function gridFactsOf(
     widestEmptyColumnShare: width > 0 ? Math.max(0, ...emptyWidths) / width : 0,
     images,
   };
+}
+
+/** What the detector has read of a borderless grid it is about to build: the text of each cell, row by row, top down,
+ *  spaces trimmed (« » for an empty cell). */
+export interface AlignedGridFacts {
+  readonly cellTexts: readonly (readonly string[])[];
+}
+
+/** A page where a borderless family was seen: the page publishes no table, and a list of `items` items. */
+export interface AlignedGridSpecimen {
+  /** Under `fixtures/`. */
+  readonly file: string;
+  /** Counted from 1, as a reader of the PDF counts. */
+  readonly page: number;
+  readonly items: number;
+  readonly date: string;
+  readonly why: string;
+}
+
+/** A family that REFUSES a borderless grid: its text is read as prose. */
+export interface AlignedGridFamily {
+  readonly name: string;
+  readonly refuses: (facts: AlignedGridFacts) => boolean;
+  readonly specimens: readonly AlignedGridSpecimen[];
+}
+
+export const ALIGNED_GRID_FAMILIES: readonly AlignedGridFamily[] = [HANGING_INDENT_LIST];
+
+/** The first borderless family that refuses this grid, or `undefined`: the grid is then built. */
+export function refusingAlignedFamily(facts: AlignedGridFacts): AlignedGridFamily | undefined {
+  return ALIGNED_GRID_FAMILIES.find((family) => family.refuses(facts));
 }
