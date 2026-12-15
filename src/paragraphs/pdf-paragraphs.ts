@@ -36,7 +36,9 @@ import {
   type Marker,
 } from "../lists";
 import { linesFromGroups } from "../lines";
-import type { ImageCandidate, Line, PositionedItem, TextRun } from "../model";
+import type { Line, PositionedItem, TextRun } from "../model";
+import { asideLimitsOf, fallsShortBesideAPicture } from "./pdf-aside-limits";
+import { alignmentOf, type HorizontalSpan } from "./alignment";
 import {
   changesSize,
   continuesCentredLine,
@@ -88,6 +90,8 @@ interface HeadingPolicy {
   readonly headingLevelOf: ((size: number) => HeadingLevel | undefined) | undefined;
   /** Smaller than the body of the page (`headings/page-scale.ts#scaleOfPage`): the paragraph comes out as « Small text ». */
   readonly isSmallSize: ((size: number) => boolean) | undefined;
+  /** The container a block's alignment is measured in (`./alignment-container.ts`); absent, no block is aligned. */
+  readonly alignmentContainer: ((lines: readonly Line[]) => HorizontalSpan | undefined) | undefined;
 }
 
 /** The paragraph being gathered. */
@@ -207,13 +211,18 @@ const flushParagraph = (
   if (pending.runs.length === 0) return;
   const level = headingOf(pending, policy);
   const inlines = inlinesFromRuns(pending.runs);
-  candidates.push(candidateOf(lines.slice(pending.first, pending.first + pending.count), measures.bodyIndent, induced));
+  const blockLines = lines.slice(pending.first, pending.first + pending.count);
+  const candidate = candidateOf(blockLines, measures.bodyIndent, induced);
+  candidates.push(candidate);
+  // A list item keeps no alignment: a block opening with a marker is left as it is (`./alignment.ts`).
+  const align =
+    candidate.marker === undefined ? alignmentOf(blockLines, policy.alignmentContainer?.(blockLines)) : undefined;
   const isSmall = level === undefined && policy.isSmallSize?.(lines[pending.first]!.fontSize) === true;
   const block: IRBlock =
     level === undefined
       ? { kind: "paragraph", inlines, ...(isSmall ? { size: "small" as const } : {}) }
       : { kind: "heading", level, inlines };
-  blocks.push(block);
+  blocks.push(align === undefined ? block : { ...block, align });
   pending.runs = [];
   pending.count = 0;
 };
@@ -284,58 +293,6 @@ const appendLineBreak = (current: TextRun[]): void => {
 const opensWithNoteNumber = (line: Line): boolean => {
   const first = line.runs.find((run) => run.text.trim() !== "");
   return first?.isSuperscript === true && /^\d+$/.test(first.text.trim());
-};
-
-/**
- * A COLUMN RUNNING ALONGSIDE A PICTURE IS MEASURED AGAINST ITS OWN LINES: a line is judged against the lines that touch
- * the same picture, with a slack of this many characters. A picture narrows the column it stands beside: those lines stop
- * at the picture, far short of the SEGMENT's margin, so `isDeliberateBreak` would call every one of them deliberate and
- * publish the column as one paragraph per line. The reference for such a line is the right edge of the lines sharing its
- * picture, and nothing else moves. Starting value to calibrate.
- *
- * WHY NOT THE PICTURE'S OWN EDGE: the lines' own edge needs no gutter constant and says what the text actually did.
- * WHY NOT A MARGIN SHARED BY N LINES anywhere on the page: it collapses on ragged-right text where no pair of lines shares
- * an edge (`measureSegment`). Beside a picture the group is given by the geometry, not by a count.
- *
- * WRITTEN LIMIT: this heals only a column that runs beside a picture. A ragged-right column with no picture keeps its
- * staircase.
- */
-const SLACK_CHARS_BESIDE_A_PICTURE = 4;
-
-/** `line` stops more than `SLACK_CHARS_BESIDE_A_PICTURE` characters short of `limit`, the right edge of the lines that
- *  share its picture. The character width is the line's OWN mean advance — its width over its character count — so no
- *  font metric is read and the measure follows the size of the text it judges. */
-const fallsShortBesideAPicture = (line: Line, limit: number): boolean => {
-  const characters = line.text.length;
-  if (characters === 0) return false;
-  const advance = (line.right - line.left) / characters;
-  return advance > 0 && limit - line.right > SLACK_CHARS_BESIDE_A_PICTURE * advance;
-};
-
-/** The right edge each line is judged against when it runs beside a picture: the furthest right reached by the lines
- *  sharing that same picture. Read once per segment, so the question costs nothing per line. */
-const asideLimitsOf = (
-  lines: readonly Line[],
-  asidePicture: ((line: Line) => number | undefined) | undefined,
-  marginRight: number,
-): ((line: Line) => number | undefined) => {
-  if (asidePicture === undefined) return () => undefined;
-  // A PICTURE THAT STANDS BEYOND THE SEGMENT'S OWN MARGIN NARROWS NOTHING: it belongs to another column of the page,
-  // and the lines here already reach their end. Without this the photo of a third column would take over the reading
-  // of the first one.
-  const narrowingPicture = (line: Line): number | undefined => {
-    const picture = asidePicture(line);
-    return picture !== undefined && picture < marginRight ? picture : undefined;
-  };
-  const edges = new Map<number, number>();
-  for (const line of lines) {
-    const picture = narrowingPicture(line);
-    if (picture !== undefined) edges.set(picture, Math.max(edges.get(picture) ?? line.right, line.right));
-  }
-  return (line) => {
-    const picture = narrowingPicture(line);
-    return picture === undefined ? undefined : edges.get(picture);
-  };
 };
 
 /** What the segment lends to the paragraph decision: its other lines, its right margin, and the two readers that
@@ -423,11 +380,13 @@ export const paragraphsFromLines = (
   /** The right edge of the container the segment is set in (`SegmentReading.containerRight`). Absent, the segment's
    *  widest line sets the margin, as before. */
   containerRight?: number,
+  /** The container a block's alignment is measured in (`./alignment-container.ts`). Absent, no block is aligned. */
+  alignmentContainer?: (lines: readonly Line[]) => HorizontalSpan | undefined,
 ): IRBlock[] => {
   const lines = movesSideBlocks ? sideBlocksBelowTheirNeighbours(givenLines) : givenLines;
   const measures = measureSegment(lines, containerRight);
   const asideLimitOf = asideLimitsOf(lines, asidePicture, measures.marginRight);
-  const policy: HeadingPolicy = { headingLevelOf, isSmallSize };
+  const policy: HeadingPolicy = { headingLevelOf, isSmallSize, alignmentContainer };
   const blocks: IRBlock[] = [];
   /** One list candidate per emitted block, in the same order — see `findListRuns`. */
   const candidates: ListCandidate[] = [];
@@ -632,15 +591,9 @@ export interface SegmentReading {
    *  section of a page read on its grid is set in the page's text, not in its widest line (trial of 09/12/2026,
    *  `grid-page/pdf-grid-page.ts`). Absent, the segment's widest line sets the margin. */
   containerRight?: number | undefined;
+  /** The container a block's alignment is measured in (`./alignment-container.ts`). Absent, no block is aligned. */
+  alignmentContainer?: ((lines: readonly Line[]) => HorizontalSpan | undefined) | undefined;
 }
-
-/** THE PICTURE A LINE RUNS BESIDE, identified by its left edge: one whose box holds the line's baseline and which
- *  starts to the right of where the line stops. The lines it answers for are measured against each other
- *  (`fallsShortBesideAPicture`). */
-export const asidePictureReader =
-  (pictures: readonly ImageCandidate[]) =>
-  (line: Line): number | undefined =>
-    pictures.find((picture) => line.y <= picture.top && line.y >= picture.bottom && picture.xMin >= line.right)?.xMin;
 
 /** The lines a painted bullet opens, marked so (`Line.opensWithDrawnBullet`); the others as they are. */
 const withDrawnBullets = (lines: Line[], { drawnBulletBefore: opens }: SegmentReading): Line[] =>
@@ -661,4 +614,6 @@ export const paragraphsFromSegment = (
     reading.asidePicture,
     reading.movesSideBlocks ?? true,
     reading.containerRight,
+    // A block set beside another keeps no alignment, as it takes no heading.
+    shouldClassifyTextSizes ? reading.alignmentContainer : undefined,
   );

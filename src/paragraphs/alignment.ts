@@ -1,0 +1,45 @@
+/** THE ALIGNMENT OF A BLOCK, read from its geometry (decided 15/12/2026, the owner: measured on the PDF's own page). It
+ *  DECIDES, for the lines of one paragraph or heading and the container they are read in, whether the block is centred,
+ *  set right, or left (the default, never written).
+ *
+ *  A line is CENTRED when its centre sits closer to the container's centre than either of its edges sits to the
+ *  container's edge; SET RIGHT when its right gap is smaller than both its left gap and its centre offset; LEFT
+ *  otherwise. A comparison, not a threshold, in the manner of `./pdf-line-breaks.ts#isCentredPair`: no tolerance, and a
+ *  tie is left (a full-width justified line has every distance at zero). A block takes an alignment only when EVERY one
+ *  of its lines has it: one line that disagrees leaves the block left.
+ *
+ *  NOT here: which container a block is read in (`./alignment-container.ts`), nor what is aligned — table cells, list
+ *  items, figures and blocks set beside another keep no alignment (their callers never ask).
+ *  Called by: `./pdf-paragraphs.ts#flushParagraph`, for paragraphs and headings alike. */
+
+import type { IRBlock } from "doc-ir";
+
+/** The alignments a block can carry; left is the absence of one. */
+export type BlockAlignment = NonNullable<Extract<IRBlock, { kind: "paragraph" }>["align"]>;
+
+/** A horizontal span on the page, in PDF points. */
+export interface HorizontalSpan {
+  readonly left: number;
+  readonly right: number;
+}
+
+/** The alignment of one line in its container; `undefined` is left. */
+const lineAlignment = (line: HorizontalSpan, container: HorizontalSpan): BlockAlignment | undefined => {
+  const gapLeft = line.left - container.left;
+  const gapRight = container.right - line.right;
+  const centreOffset = Math.abs((line.left + line.right) / 2 - (container.left + container.right) / 2);
+  if (centreOffset < gapLeft && centreOffset < gapRight) return "center";
+  if (gapRight < gapLeft && gapRight < centreOffset) return "right";
+  return undefined;
+};
+
+/** The alignment of a block: the one EVERY line shares, or `undefined` (left) — and `undefined` when there is no line
+ *  or no container to measure against. */
+export const alignmentOf = (
+  lines: readonly HorizontalSpan[],
+  container: HorizontalSpan | undefined,
+): BlockAlignment | undefined => {
+  if (container === undefined || lines.length === 0) return undefined;
+  const first = lineAlignment(lines[0]!, container);
+  return lines.every((line) => lineAlignment(line, container) === first) ? first : undefined;
+};

@@ -12,5 +12,8 @@ export {
   type ContainerBox,
 } from "./pdf-line-breaks";
 export { bodyTextAreaOf } from "./body-text-area";
-export { asidePictureReader, paragraphsFromLines, paragraphsFromSegment } from "./pdf-paragraphs";
+export { paragraphsFromLines, paragraphsFromSegment } from "./pdf-paragraphs";
+export { asidePictureReader } from "./pdf-aside-limits";
+export { createAlignmentContainerReader } from "./alignment-container";
+export { withoutAlignmentInTables } from "./alignment-scope";
 export { withShortLeaders } from "./pdf-leader-dots";

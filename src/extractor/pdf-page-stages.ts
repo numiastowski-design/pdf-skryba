@@ -39,7 +39,12 @@ import type { ImageCandidate, Line, PositionedItem } from "../model";
 import type { PagePlanReader } from "../page-plan";
 import { renderPageTables } from "./pdf-page-tables";
 import type { PageMarkers } from "./pdf-page-markers";
-import { asidePictureReader, paragraphsFromSegment } from "../paragraphs";
+import {
+  asidePictureReader,
+  createAlignmentContainerReader,
+  paragraphsFromSegment,
+  withoutAlignmentInTables,
+} from "../paragraphs";
 import type { PdfTextRun } from "./pdf-source";
 
 /** What the table and flowing stages need and the scanned stage reads only in part: the markers, the figures and the
@@ -50,6 +55,9 @@ export interface PageLayout extends PageMarkers {
   /** The width of the container two lines share, for the centred-pair rule
    *  (`paragraphs/pdf-line-breaks.ts#createCentredContainerReader`). */
   centredContainer: (line: Line, next: Line, segment: readonly Line[]) => number | undefined;
+  /** The document's body text area (`paragraphs/body-text-area.ts`): with the page's cuts, the container a block's
+   *  alignment is measured in (`paragraphs/alignment-container.ts`). Absent when the document has none. */
+  bodyTextArea: { left: number; right: number } | undefined;
   /** The page's large images, not read yet. */
   imageCandidates: readonly ImageCandidate[];
   /** Keeps for publication the images of the blocks that were KEPT. */
@@ -216,6 +224,11 @@ const tablePage: PageStage = {
   },
 };
 
+/** The container a block's alignment is measured in on this page: its column between the page's cuts, else the body
+ *  text area (`paragraphs/alignment-container.ts`). The table stage does not ask: its prose and cells keep no alignment. */
+const alignmentContainerOf = (laid: PageLayout): ReturnType<typeof createAlignmentContainerReader> =>
+  createAlignmentContainerReader(laid.planner.cuts, laid.planner.bound, laid.bodyTextArea);
+
 /**
  * THE STAGE THAT CLOSES THE LIST: whatever no stage above claimed is read as flowing text — images first, then the band
  * reading inside each vertical chunk, then paragraphs inside each band.
@@ -233,26 +246,30 @@ const flowingPage: PageStage = {
     const imageAnchors = placeImages(laid.imageCandidates);
     laid.placeDocumentImages(imageAnchors.flatMap((anchor) => anchor.blocks));
     return {
-      blocks: readPageWithImages(
-        page.items,
-        imageAnchors,
-        // The plan carries every cut of the document, not the dominant one alone: a four-column page has three.
-        laid.planner,
-        { layout: page.bandLayout, framed: page.framed, frames: laid.frames },
-        (segment, reading) =>
-          paragraphsFromSegment(segment, {
-            isBold: page.isBold,
-            wordWidthAt: laid.wordWidthAt,
-            markerBefore: laid.markerBefore,
-            headingLevelOf: page.headingLevelOf,
-            isSmallSize: page.isSmallSize,
-            centredContainer: laid.centredContainer,
-            asidePicture: asidePictureReader(laid.imageCandidates),
-            drawnBulletBefore: laid.drawnBulletBefore,
-            // A page with column cuts is read in columns: no small block moves below its neighbours there.
-            movesSideBlocks: (reading?.movesSideBlocks ?? true) && laid.planner.cuts.length === 0,
-          }),
-        page.declaredRank,
+      // A table the plan made of the page's prose keeps no alignment (`paragraphs/alignment-scope.ts`).
+      blocks: withoutAlignmentInTables(
+        readPageWithImages(
+          page.items,
+          imageAnchors,
+          // The plan carries every cut of the document, not the dominant one alone: a four-column page has three.
+          laid.planner,
+          { layout: page.bandLayout, framed: page.framed, frames: laid.frames },
+          (segment, reading) =>
+            paragraphsFromSegment(segment, {
+              isBold: page.isBold,
+              wordWidthAt: laid.wordWidthAt,
+              markerBefore: laid.markerBefore,
+              headingLevelOf: page.headingLevelOf,
+              isSmallSize: page.isSmallSize,
+              centredContainer: laid.centredContainer,
+              alignmentContainer: alignmentContainerOf(laid),
+              asidePicture: asidePictureReader(laid.imageCandidates),
+              drawnBulletBefore: laid.drawnBulletBefore,
+              // A page with column cuts is read in columns: no small block moves below its neighbours there.
+              movesSideBlocks: (reading?.movesSideBlocks ?? true) && laid.planner.cuts.length === 0,
+            }),
+          page.declaredRank,
+        ),
       ),
     };
   },
@@ -281,11 +298,12 @@ const gridPage: PageStage = {
         headingLevelOf: page.headingLevelOf,
         isSmallSize: page.isSmallSize,
         centredContainer: laid.centredContainer,
+        alignmentContainer: alignmentContainerOf(laid),
         drawnBulletBefore: laid.drawnBulletBefore,
         movesSideBlocks: false,
       }),
     );
-    return blocks === undefined ? undefined : { blocks };
+    return blocks === undefined ? undefined : { blocks: withoutAlignmentInTables(blocks) };
   },
 };
 

@@ -5,8 +5,8 @@
   "extractor/pdf-objects/parse.ts": 487,
   "extractor/pdf-objects/streams.ts": 412,
   "extractor/pdf-ops-ours.ts": 523,
-  "paragraphs/pdf-paragraphs.ts": 437,
+  "paragraphs/pdf-paragraphs.ts": 416,
   "extractor/pdf-source.ts": 575,
-  "extractor/pdf.ts": 421,
+  "extractor/pdf.ts": 419,
   "furniture/page-furniture.ts": 460
 }

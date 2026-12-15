@@ -181,6 +181,7 @@
   "paragraphs": [
     "function asidePictureReader",
     "function bodyTextAreaOf",
+    "function createAlignmentContainerReader",
     "function createCentredContainerReader",
     "function createFirstWordWidthReader",
     "function hangsFromMarker",
@@ -191,6 +192,7 @@
     "function startsNewItem",
     "function valueColumnStarts",
     "function withShortLeaders",
+    "function withoutAlignmentInTables",
     "type ContainerBox"
   ],
   "reading": [

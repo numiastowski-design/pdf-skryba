@@ -23,12 +23,9 @@
  */
 
 import { foldLayeredHeaders } from "../tables";
-import type { PageLanguage } from "doc-ir";
+import type { IRBlock, PageLanguage, PdfTextUnreadReason, ReaderLimits } from "doc-ir";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
-import type { IRBlock } from "doc-ir";
-import { type ReaderLimits } from "doc-ir";
 import { unpublishedPartNotices, withholdOversizedTables } from "doc-ir/internal";
-import type { PdfTextUnreadReason } from "doc-ir";
 import { computeGridBand } from "../layout";
 import { createExtractionCost, count, type ExtractionCost } from "./extraction-cost";
 import { openEmbeddedImages, type EmbeddedImageReader } from "./pdf-embedded-images";
@@ -247,6 +244,7 @@ const pageLayoutReader = (
         scale.bodyTextArea,
         valueColumnStarts(linesFromItems(pageItems)),
       ),
+      bodyTextArea: scale.bodyTextArea,
       imageCandidates: planner.watchPictures(candidates),
       placeDocumentImages: place,
       cut,
