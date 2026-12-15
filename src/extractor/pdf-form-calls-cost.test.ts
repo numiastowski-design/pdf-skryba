@@ -89,7 +89,7 @@ function pdfDrawingForm(calls: number, formBody: string): Uint8Array {
 
 /** Operators that add nothing in any state: an operator no table maps, a path never painted, a `Do` of an absent name
  *  and one of a name that is not a stream, and the one painted path. */
-const SILENT_FORM = `${"0 w /Z Do /N Do ".repeat(3_000)}0 0 m 5 5 l S ${"0 0 m ".repeat(3_000)}`;
+const SILENT_FORM = `${"0 j /Z Do /N Do ".repeat(3_000)}0 0 m 5 5 l S ${"0 0 m ".repeat(3_000)}`;
 const SILENT_OPERATORS = 12_003;
 const CALLS = 300;
 

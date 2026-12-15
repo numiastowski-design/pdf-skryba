@@ -59,6 +59,17 @@ describe("figureSvg", () => {
     expect(figureSvg({ ...base, marks: [unknown] })).toContain('fill="#d9d9d9"');
   });
 
+  it("🔴 draws a stroke in its colour and its width; one not read in mid grey (06 p63: a blue line a grey hairline until 15/12/2026)", () => {
+    const base = figure();
+    const line = { x1: 120, y1: 220, x2: 280, y2: 220 };
+    const stroke = { kind: "stroke" as const, xMin: 120, xMax: 280, yMin: 220, yMax: 220, line };
+    // Failure value: stroke="#808080" stroke-width="0.75" whatever the page painted.
+    expect(figureSvg({ ...base, marks: [{ ...stroke, color: "#4472c4", width: 2.25 }] })).toContain(
+      'stroke="#4472c4" stroke-width="2.25"',
+    );
+    expect(figureSvg({ ...base, marks: [stroke] })).toContain('stroke="#808080"');
+  });
+
   it("draws a gradient fill through a linearGradient carried by the pattern's matrix and the figure's", () => {
     const base = figure();
     const { color: _colour, ...bar } = base.marks[0]!;

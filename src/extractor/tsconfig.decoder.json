@@ -25,6 +25,7 @@
     "glyph-runs.ts",
     "glyph-shelters.ts",
     "pdf-ccitt-images.ts",
+    "pdf-colour-operators.ts",
     "pdf-colour-ours.ts",
     "pdf-colour-spaces.ts",
     "pdf-decrypt.ts",

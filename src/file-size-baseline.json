@@ -4,7 +4,7 @@
   "extractor/pdf-objects/document.ts": 518,
   "extractor/pdf-objects/parse.ts": 487,
   "extractor/pdf-objects/streams.ts": 412,
-  "extractor/pdf-ops-ours.ts": 523,
+  "extractor/pdf-ops-ours.ts": 468,
   "paragraphs/pdf-paragraphs.ts": 415,
   "extractor/pdf-source.ts": 575,
   "extractor/pdf.ts": 419,

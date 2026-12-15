@@ -861,8 +861,13 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   },
   {
     file: "extractor/pdf-ops-ours.ts",
-    reason: "operator format facts (ISO 32000-1 table 74): device colour operands and components, six-number matrices",
-    items: ["DEVICE_COLOUR_OPERANDS", "a regular expression", "3", "4", "6"],
+    reason: "operator format facts (ISO 32000-1 table 74): six-number matrices, components",
+    items: ["a regular expression", "3", "4", "6"],
+  },
+  {
+    file: "extractor/pdf-colour-operators.ts",
+    reason: "operator format facts (ISO 32000-1 table 74): device colour operands and components, fill and stroke",
+    items: ["DEVICE_COLOUR_OPERANDS", "3", "4"],
   },
   {
     file: "extractor/pdf-shading-ours.ts",

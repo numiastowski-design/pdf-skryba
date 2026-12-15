@@ -7,8 +7,8 @@
  *  11/12/2026): a layout judgement this file receives. A stroke shows its sides, never the area it encloses.
  *  NOT here: the walk over the operators, the graphics state and the layers (`tables/detect/page-walk.ts#walkPage`, the one
  *  walker of a page, which calls these functions); what the boxes mean (`columns/page-columns.ts`).
- *  Written limits: the stroke COLOUR is not read by our operator decoding (only the fill colour is), so a white stroke
- *  counts as visible; a stroke's width is not added to its box; a diagonal stroke side counts as its whole box; a
+ *  Written limits: a white stroke counts as visible (its colour is read for the figures only, 15/12/2026); a stroke's
+ *  width is not added to its box; a diagonal stroke side counts as its whole box; a
  *  stroked curve stops at its first curve (`decodePathSubpaths`), so a rounded frame is partly absent (a filled one keeps
  *  its curves as chords, `hasCurves`, 14/12/2026); a white fill
  *  hides nothing under it; a clip (a clipping path, a form XObject's /BBox) is approximated by its bounding box; a
@@ -35,6 +35,9 @@ export interface VisibleMark extends MarkBox {
   shapes?: { x: number; y: number }[][];
   /** A stroke: its two ends, which its box does not give (a falling line and a rising one share a box). */
   line?: { x1: number; y1: number; x2: number; y2: number };
+  /** A stroke: its line width in points, the graphics state's through the CTM (§8.4.3.2; 0 is the thinnest line the
+   *  device draws). Its `color` is the stroke colour (§8.6.8), absent in a space we do not convert. */
+  width?: number;
   /** The path's box reaches past its decoded points: a curve was lost on the way (the subpath decoder stops at the first
    *  one). A figure holding such a mark is not drawn: it would come out without its curve. */
   isCurved?: true;
@@ -186,6 +189,8 @@ export interface MarkState {
   fillGradient?: AxialGradient;
   /** The stroke's line width in user space (§8.4.3.2); absent, a hairline. */
   lineWidth?: number;
+  /** The stroke colour (§8.6.8); `undefined` in a space we do not convert. Absent, black (the start of a page). */
+  strokeColor?: string | undefined;
 }
 
 const isFiniteBox = (box: MarkBox): boolean =>
@@ -282,7 +287,11 @@ function strokeMarks(path: PdfPathOperand, state: MarkState, limit: number): Vis
   // A stroke paints half its width on each side of its path: a side lying just outside the clip still shows its inner
   // half. Word clips a chart 0.03 pt inside its frame's top side, which was dropped (06 p100, 09/12/2026).
   const { a, b, c, d } = state.matrix;
-  const half = ((state.lineWidth ?? 0) * Math.sqrt(Math.abs(a * d - b * c))) / 2;
+  const width = (state.lineWidth ?? 0) * Math.sqrt(Math.abs(a * d - b * c));
+  const half = width / 2;
+  // What a figure draws the stroke with (`figures/figure-svg.ts`): Word's chart lines came out grey hairlines (06 p63).
+  const colour = "strokeColor" in state ? state.strokeColor : "#000000";
+  const paint = { width, ...(colour === undefined ? {} : { color: colour }) };
   const clip =
     state.clip === undefined || half === 0 || state.clip.xMin > state.clip.xMax || state.clip.yMin > state.clip.yMax
       ? state.clip
@@ -306,7 +315,7 @@ function strokeMarks(path: PdfPathOperand, state: MarkState, limit: number): Vis
         clip,
       );
       if (side !== undefined)
-        marks.push({ ...side, kind: "stroke", line: { x1: from.x, y1: from.y, x2: to.x, y2: to.y } });
+        marks.push({ ...side, kind: "stroke", ...paint, line: { x1: from.x, y1: from.y, x2: to.x, y2: to.y } });
     }
   }
   return marks;

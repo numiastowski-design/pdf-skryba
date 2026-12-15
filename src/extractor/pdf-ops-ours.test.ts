@@ -148,6 +148,33 @@ describe("ourOpsOfPage: the show arguments carry our glyphs", () => {
     ]);
   });
 
+  it("🔴 the stroke colour and the line width are stated (§8.6.8, §8.4.3.2): Word's chart lines kept no colour (06 p63, 15/12/2026)", () => {
+    const content =
+      "0.5 w 0.267 0.447 0.769 RG 0 g 0.2 G 0 0 0 1 K /DeviceRGB CS 1 0 0 SC 0 1 0 SCN /Unknown CS 1 SC q /DeviceGray CS Q 0.3 SC";
+    const doc = openPdfObjects(pdfWithContent(content));
+    const ops = readPageOperators(doc, doc.readPages()[0]!).map((o) => [o.operator, o.operands]);
+    // Failure value: the fill colour alone ([["setFillRGBColor", ["#000000"]]]), the width and the strokes dropped.
+    expect(ops).toEqual([
+      ["setLineWidth", [0.5]],
+      ["setStrokeRGBColor", ["#4472c4"]],
+      ["setFillRGBColor", ["#000000"]],
+      ["setStrokeRGBColor", ["#333333"]],
+      // CMYK black through the reader's conversion (`pdf-colour-ours.ts`), as a fill's `k`.
+      ["setStrokeRGBColor", ["#2c2e35"]],
+      // `CS` resets the stroke colour to the space's initial one, black (§8.6.8).
+      ["setStrokeRGBColor", ["#000000"]],
+      ["setStrokeRGBColor", ["#ff0000"]],
+      ["setStrokeRGBColor", ["#00ff00"]],
+      ["setStrokeColourUnknown", null],
+      ["setStrokeColourUnknown", null],
+      ["save", []],
+      ["setStrokeRGBColor", ["#000000"]],
+      ["restore", []],
+      // Back to the unknown space after the Q: one component is no colour in it.
+      ["setStrokeColourUnknown", null],
+    ]);
+  });
+
   it("Q restores the font from before the q (§8.4.1)", () => {
     const doc = openPdfObjects(pdfWithContent("BT /F1 12 Tf q /F1 9 Tf Q (D) Tj ET"));
     const shown = readPageOperators(doc, doc.readPages()[0]!).find((o) => o.operator === "showText")!;

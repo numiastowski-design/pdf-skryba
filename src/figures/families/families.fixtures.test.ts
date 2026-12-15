@@ -85,6 +85,23 @@ describe("families of curved ink: what they must not take (14/12/2026)", () => {
     expect(paths).toContain("#a31984 11");
   });
 
+  it("🔴 06 p63: the charts' lines are drawn in their colour and width, never grey hairlines (15/12/2026)", async () => {
+    // FAILS WITH (before the stroke was read): « expected [ '#808080 0.75' ] to include '#4472c4 2.25' ».
+    const svgs = ((await extracted(SSHRC)).images ?? [])
+      .filter((image) => image.mimeType === "image/svg+xml")
+      .map((image) => new TextDecoder().decode(image.bytes))
+      .filter((svg) => svg.includes("Canada and the Circular"));
+    expect(svgs).toHaveLength(1);
+    const strokes = new Set(
+      [...svgs[0]!.matchAll(/<line [^>]*stroke="(#[0-9a-f]{6})" stroke-width="([0-9.]+)"/gu)].map(
+        ([, colour, width]) => `${colour!} ${width!}`,
+      ),
+    );
+    // The success rate and the applications in blue, the awards in orange, 2.25 pt as the page paints them.
+    expect([...strokes]).toContain("#4472c4 2.25");
+    expect([...strokes]).toContain("#ed7d31 2.25");
+  });
+
   for (const page of [1, 7])
     it(`38-SOP p${String(page)}: the « WITHDRAWN » watermark, drawn in curves, is no figure`, async () => {
       const { texts, alts } = blocksOf(
@@ -127,6 +144,20 @@ describe("painted shapes: drawn once, in their paint (15/12/2026)", () => {
     expect(svgs[0]!.match(/<image /gu)).toHaveLength(18);
     expect(svgs[0]!.match(/<linearGradient /gu)).toHaveLength(4);
     expect(svgs[0]).toContain('href="data:image/png;base64,');
+  });
+
+  it("🔴 05-libya p3: the arrows are black and 2 pt, the boxes' outlines in their colour (grey until 15/12/2026)", async () => {
+    const svgs = ((await extracted(LIBYA)).images ?? [])
+      .filter((image) => image.mimeType === "image/svg+xml")
+      .map((image) => new TextDecoder().decode(image.bytes))
+      .filter((svg) => svg.includes("Organization design and"));
+    const strokes = [...svgs[0]!.matchAll(/<line [^>]*stroke="(#[0-9a-f]{6})" stroke-width="([0-9.]+)"/gu)].map(
+      ([, colour, width]) => `${colour!} ${width!}`,
+    );
+    // Failure value: every stroke « #808080 0.75 ».
+    expect(strokes).toContain("#000000 2");
+    expect(strokes).toContain("#4a7ebb 0.75");
+    expect(strokes).not.toContain("#808080 0.75");
   });
 
   it("05-libya p4: the caption half under a shape stays a heading", async () => {

@@ -9,7 +9,7 @@
  *  🔴 LIMITS, written: (1) the vertical advance is not computed: the glyphs of a vertically written font are only marked
  *  (`vmetric`, see `verticalGlyphs`) and the position reader refuses them; (2) the images are not decoded here:
  *  `paintImageXObject` carries the resource name, and our image readers (`pdf-images.ts` and the decoders) read the picture; (3) a colour in another space than
- *  the device ones is not converted (`fillColourOf`).
+ *  the device ones and those `pdf-colour-spaces.ts` reads is not converted (`pdf-colour-operators.ts`).
  *  NOT here: what the operators mean (`glyph-positions.ts`, `tables/detect/page-walk.ts`), the fonts (`pdf-font-*.ts`). */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
@@ -29,9 +29,14 @@ import {
 } from "./pdf-form-program";
 import { formatReferenceKey, type PdfDictionary, type PdfStream, type PdfValue } from "./pdf-objects/objects";
 import { childScopeOf, SCOPE_SEPARATOR } from "./pdf-font-bridge";
-import { formatCmykHex, formatGreyHex, formatRgbHex } from "./pdf-colour-ours";
-import { componentsOfSpace, convertColourInSpace, DEVICE_SPACE_COMPONENTS } from "./pdf-colour-spaces";
-import { readAxialPattern } from "./pdf-shading-ours";
+import {
+  createColourSpaces,
+  DEVICE_COLOUR_OPERANDS,
+  emitColourOperator,
+  SPACE_COLOUR_OPERATORS,
+  trackSavedColourSpaces,
+  type ColourSpaces,
+} from "./pdf-colour-operators";
 import {
   chargeFormCall,
   appendStringGlyphs,
@@ -67,6 +72,8 @@ const DIRECTLY_MAPPED_OPERATORS: Readonly<Record<string, string>> = {
   TD: "setLeadingMoveText",
   "T*": "nextLine",
   sh: "paintShading",
+  // The line width (§8.4.3.2): a figure draws a stroke at it, the tables read a rule's thickness from it.
+  w: "setLineWidth",
 };
 
 /** The value of a number operand; `undefined` for anything else. */
@@ -132,10 +139,9 @@ interface StreamFrame {
   readonly scope: string;
   readonly depth: number;
   readonly text: FontStack;
-  /** The NON-STROKING colour space `cs` set, as its number of components when we can convert it — see
-   *  `countSpaceComponents`. `undefined` means « a space we do not convert », and then `sc`/`scn` stay unknown. Saved and
-   *  restored by `q`/`Q` like the font, and a form starts from its caller's (§8.10.1). */
-  readonly fill: { components: number | undefined; saved: (number | undefined)[] };
+  /** The colour spaces `cs` and `CS` set (`pdf-colour-operators.ts`): saved and restored by `q`/`Q` like the font, and a
+   *  form starts from its caller's (§8.10.1). */
+  readonly colours: ColourSpaces;
 }
 
 /** The operator stream of one page. A page with no content has no operator. */
@@ -160,7 +166,7 @@ export function readPageOperators(
       scope: "",
       depth: 0,
       text: { font: { state: DEFAULT_FONT_CODE_READER, vertical: false }, saved: [] },
-      fill: { components: undefined, saved: [] },
+      colours: createColourSpaces(),
     },
     out,
   );
@@ -197,10 +203,7 @@ function createOpsCompiler(): (operator: ContentOperator) => CompiledOperator<Op
 }
 
 /** The operators `emitOperator` emits whatever their operands and the state. */
-const ALWAYS_EMITTED = new Set(["Tj", "'", '"', "TJ", "EMC", "BDC", "BMC", "gs", "cs", "sc", "scn"]);
-
-/** The device colour operators and their number of operands (`readDeviceFillColour`). */
-const DEVICE_COLOUR_OPERANDS: Readonly<Record<string, number>> = { g: 1, rg: 3, k: 4 };
+const ALWAYS_EMITTED = new Set(["Tj", "'", '"', "TJ", "EMC", "BDC", "BMC", "gs", ...SPACE_COLOUR_OPERATORS]);
 
 /** Whether `emitOperator` emits something for this operator. Read from its operands only: an operator for which this
  *  is false does nothing in any state (`q` and `Q`, the only ones that change it, always emit), and is never walked.
@@ -249,45 +252,6 @@ function emitContentStream(context: PageContext, frame: StreamFrame, out: PdfOpe
   });
 }
 
-/** `cs`, then `sc`/`scn`: the non-stroking colour, read in the space the stream NAMED. True when the operator was one
- *  of those three. A space we cannot convert, or an operand count that does not match it, leaves the colour UNKNOWN —
- *  `pdf-source.ts` then answers « I do not know » rather than keeping a colour the document never asked for. */
-function emitFillSpaceOperator(
-  context: PageContext,
-  frame: StreamFrame,
-  op: string,
-  operands: readonly PdfValue[],
-  out: PdfOperator[],
-): boolean {
-  if (op === "cs") {
-    frame.fill.components = countSpaceComponents(context.doc, frame, readName(operands[0]));
-    // §8.6.8: setting the space resets the colour to the space's initial value — black for the three device spaces.
-    out.push(
-      frame.fill.components === undefined
-        ? { operator: "setFillColourUnknown", operands: null }
-        : { operator: "setFillRGBColor", operands: ["#000000"] },
-    );
-    return true;
-  }
-  if (op !== "sc" && op !== "scn") return false;
-  // Read HERE and not taken from the caller: the operands are mapped only for the three operators that need them.
-  const values = operands.map(readNumber);
-  const inSpace = values.every((value): value is number => value !== undefined)
-    ? convertColourInSpace(frame.fill.components, values)
-    : undefined;
-  out.push(
-    inSpace === undefined
-      ? { operator: "setFillColourUnknown", operands: null }
-      : { operator: "setFillRGBColor", operands: [inSpace] },
-  );
-  // A pattern, named by the last operand (§8.7.3.2): its gradient follows the unknown colour, for the walkers that draw
-  // it (`pdf-shading-ours.ts`); every other walker reads the colour as unknown, as before.
-  const patternName = op === "scn" ? readName(operands.at(-1)) : undefined;
-  const gradient = patternName === undefined ? undefined : readAxialPattern(context.doc, frame.resources, patternName);
-  if (gradient !== undefined) out.push({ operator: "setFillGradient", operands: gradient });
-  return true;
-}
-
 /** One operator that is not a path operator. Operators outside the table are dropped: no walker reads them. */
 function emitOperator(
   context: PageContext,
@@ -306,17 +270,12 @@ function emitOperator(
     out.push({ operator: "setGState", operands: [readExtGStateEntries(context.doc, frame, readName(operands[0]))] });
     return;
   }
-  const colour = readDeviceFillColour(operator, numbers, allNumbers);
-  if (colour !== undefined) {
-    out.push({ operator: "setFillRGBColor", operands: [colour] });
-    return;
-  }
-  // 🔴 A FILL COLOUR WE DO NOT CONVERT IS SAID OUT LOUD. `sc`, `scn` and `cs` set the fill colour in a
-  // space we do not read (a separation, an indexed or ICC space, a pattern): converting it is the limit written at the
-  // top of this file. Silence would be worse than the limit — the reader of the stream would keep the LAST colour it
-  // understood, and a stencil (`/ImageMask`, painted with the fill colour) would be published in a colour the document
-  // never asked for. This marker lets `pdf-source.ts` answer « I do not know » and count the picture instead.
-  if (emitFillSpaceOperator(context, frame, operator, operands, out)) return;
+  // 🔴 A COLOUR WE DO NOT CONVERT IS SAID OUT LOUD (`pdf-colour-operators.ts`): a space we do not read (a separation,
+  // an indexed space, a pattern) sets the colour UNKNOWN. Silence would be worse than the limit — the reader of the
+  // stream would keep the LAST colour it understood, and a stencil (`/ImageMask`, painted with the fill colour) would be
+  // published in a colour the document never asked for. This marker lets `pdf-source.ts` answer « I do not know ».
+  const colours = { doc: context.doc, resources: frame.resources, spaces: frame.colours };
+  if (emitColourOperator(colours, operator, operands, out)) return;
   // `Object.hasOwn`, never a bare lookup: the operator comes from the FILE, and `toString` or `__proto__` would
   // otherwise find something on `Object.prototype` (the same guard as `./pdf-objects/content.ts#readBareWordValue`).
   if (!Object.hasOwn(DIRECTLY_MAPPED_OPERATORS, operator)) return;
@@ -334,15 +293,9 @@ function readExtGStateEntries(doc: PdfObjectsDocument, frame: StreamFrame, name:
   return alpha === undefined ? [] : [["ca", alpha]];
 }
 
-/** The non-stroking colour SPACE follows the very same stack as the font: `q` saves it, `Q` restores it (§8.4.2). */
-const trackSavedFillSpace = (frame: StreamFrame, op: string): void => {
-  if (op === "q" && frame.fill.saved.length < GRAPHICS_STATE_MAX_DEPTH) frame.fill.saved.push(frame.fill.components);
-  else if (op === "Q" && frame.fill.saved.length > 0) frame.fill.components = frame.fill.saved.pop();
-};
-
 /** `q` saves the text state's font, `Q` restores it; both go on to the table like any other operator. */
 function trackSavedFont(frame: StreamFrame, op: string): void {
-  trackSavedFillSpace(frame, op);
+  trackSavedColourSpaces(frame.colours, op);
   if (op === "q" && frame.text.saved.length < GRAPHICS_STATE_MAX_DEPTH) frame.text.saved.push(frame.text.font);
   if (op !== "Q") return;
   const restored = frame.text.saved.pop();
@@ -621,7 +574,7 @@ function emitForm(context: PageContext, frame: StreamFrame, name: string, form: 
     scope: childScope,
     depth: frame.depth + 1,
     text: { font: frame.text.font, saved: [] },
-    fill: { components: frame.fill.components, saved: [] },
+    colours: createColourSpaces(frame.colours),
   };
   emitContentStream(context, child, out);
   out.push({ operator: "paintFormXObjectEnd", operands: [] });
@@ -636,42 +589,6 @@ function emitForm(context: PageContext, frame: StreamFrame, name: string, form: 
  *    that frequent cannot mean « cell » by itself; it would need a second, discriminating condition that is not measured.
  * What would reopen it: a measured discriminant (clip rectangles of one agreeing height, repeated, each immediately
  * followed by the text drawn inside it), AND a reason to read clip paths that the published structure cannot give. */
-
-/** How many components the space `name` has, when we can convert it; `undefined` otherwise.
- *
- * 🔴 WHY: without it a fill painted in a named space (`/Cs1 cs` then `0.65 sc`) kept the LAST colour understood —
- * black, most often — and the two greys of the bands behind a document's headings, the whole signal of its heading
- * levels, were flattened to one black.
- *
- * ⚠️ `/Alternate` IS NOT TRUSTED, on purpose. ISO 32000-1 §8.6.5.5 (Table 66) says `N` is 1, 3 or 4 and matches the
- * profile, and that a reader without colour management falls back on DeviceGray / DeviceRGB / DeviceCMYK according to
- * `N`, with no tint transform. A real file may declare `N = 1` with `/Alternate /DeviceRGB`, so the fallback is read
- * from `N` alone, and the operand COUNT must match it before anything is converted. */
-function countSpaceComponents(
-  doc: PdfObjectsDocument,
-  frame: StreamFrame,
-  name: string | undefined,
-): number | undefined {
-  const direct = name === undefined ? undefined : DEVICE_SPACE_COMPONENTS.get(name);
-  if (direct !== undefined || name === undefined) return direct;
-  return componentsOfSpace(doc, doc.resolve(doc.resolveDictionary(frame.resources?.get("ColorSpace"))?.get(name)));
-}
-
-/** The fill colour a device colour operator sets (`g`, `rg`, `k`, §8.6.8), as a `#rrggbb` string. Any other
- *  operator, or a colour with the wrong number of components, sets nothing here: the caller keeps the colour it had.
- *  A colour in another space goes through `cs` and `sc`/`scn` (`emitFillSpaceOperator`). */
-function readDeviceFillColour(
-  op: string,
-  numbers: readonly (number | undefined)[],
-  allNumbers: boolean,
-): string | undefined {
-  if (!allNumbers) return undefined;
-  const values = numbers as number[];
-  if (op === "g" && values.length === 1) return formatGreyHex(values[0]!);
-  if (op === "rg" && values.length === 3) return formatRgbHex(values[0]!, values[1]!, values[2]!);
-  if (op === "k" && values.length === 4) return formatCmykHex(values[0]!, values[1]!, values[2]!, values[3]!);
-  return undefined;
-}
 
 /** A plain JavaScript value of a content operand (what the walkers read): numbers, names as text, arrays as arrays. */
 function toPlainValue(value: PdfValue): unknown {

@@ -17,6 +17,7 @@ import { openPdfObjects } from "./pdf-objects/document";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { readPageOperators } from "./pdf-ops-ours";
 import { readPageOperators as oracleReadPageOperators } from "./pdf-ops-ours.oracle.test.support";
+import type { PdfOperator } from "./pdf-ops";
 
 /** The operators a stream may hold: some emit, some change the state, some do nothing, some draw. */
 const VOCABULARY = [
@@ -65,6 +66,9 @@ const VOCABULARY = [
   "T*",
   "1 2 Td",
   "0 w",
+  "/DeviceRGB CS",
+  "0.2 SC",
+  "0 0 1 RG",
   "foo",
   "toString",
   "/A Do",
@@ -75,6 +79,12 @@ const VOCABULARY = [
   "/I Do",
   "5 Do",
 ];
+
+/** The operators the reader emits since the oracle was frozen, which the oracle cannot give: the line width and the
+ *  stroke colour (15/12/2026). Left out of the reader's output before the comparison; the rest must agree. */
+const NEWER_OPERATORS = new Set(["setLineWidth", "setStrokeRGBColor", "setStrokeColourUnknown"]);
+const sinceOracle = (ops: readonly PdfOperator[]): PdfOperator[] =>
+  ops.filter((op) => !NEWER_OPERATORS.has(op.operator));
 
 /** The XObject names a dictionary may hold, and what each one is. */
 const XOBJECT_TARGETS: Readonly<Record<string, string>> = {
@@ -167,7 +177,7 @@ describe("a form walked from its program gives what the walk of every operator g
         const oracle = openPdfObjects(bytes);
         for (const [index, page] of ours.readPages().entries()) {
           const expected = outcomeOf(() => oracleReadPageOperators(oracle, oracle.readPages()[index]!));
-          expect(outcomeOf(() => readPageOperators(ours, page))).toEqual(expected);
+          expect(outcomeOf(() => sinceOracle(readPageOperators(ours, page)))).toEqual(expected);
         }
       }),
       { numRuns: 400 },

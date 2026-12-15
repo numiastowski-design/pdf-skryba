@@ -64,6 +64,24 @@ describe("walkPage: the visible marks of a page (04/12/2026, page columns)", () 
     ).toBe(true);
   });
 
+  it("🔴 a stroke keeps its colour and its width through the CTM, black and 1 unit by default (§8.4.1; 06 p63, 15/12/2026)", () => {
+    const strokesOf = (ops: Op[]) =>
+      (walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, undefined, { collectVisible: true }).visible ?? []).map((mark) => [
+        mark.color,
+        mark.width,
+      ]);
+    const line = path("stroke", 10, 20, 100, 0);
+    const blue: Op = { operator: "setStrokeRGBColor", operands: ["#4472c4"] };
+    const width: Op = { operator: "setLineWidth", operands: [2.25] };
+    // Failure value: [undefined, undefined], the line drawn a grey hairline.
+    expect(strokesOf([blue, width, cm(2, 2, 0, 0), line])[0]).toEqual(["#4472c4", 4.5]);
+    expect(strokesOf([line])[0]).toEqual(["#000000", 1]);
+    // A colour in a space we do not convert is said unknown, never the colour of before; a q…Q keeps it inside.
+    const unknown: Op = { operator: "setStrokeColourUnknown", operands: null };
+    expect(strokesOf([blue, unknown, line])[0]).toEqual([undefined, 1]);
+    expect(strokesOf([save, blue, width, restore, line])[0]).toEqual(["#000000", 1]);
+  });
+
   it("an image is cut to its clip: only what shows counts", () => {
     const ops = [path("endPath", 50, 50, 100, 100, true), cm(300, 300, 0, 0), image];
     // Failure value: ["image", 0, 0, 300, 300] (the placement box).
