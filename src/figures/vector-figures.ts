@@ -78,6 +78,8 @@ export interface FigureMark {
   color?: string;
   shapes?: { x: number; y: number }[][];
   line?: { x1: number; y1: number; x2: number; y2: number };
+  /** A stroke's line width in points (`extractor/pdf-visible-marks.ts`); its `color` is the stroke colour. */
+  width?: number;
   isCurved?: true;
   /** A fill drawn with curves, kept as chords: drawn only when a family of curved ink holds its group (`./families/`). */
   hasCurves?: true;

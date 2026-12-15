@@ -6,20 +6,24 @@
  * Its marks and its words IN THE ORDER THE PAGE PAINTED THEM (15/12/2026: a chart's gridlines under its bars, a word a
  * later shape covers under it; before, every fill, then every stroke, then every word): a fill as one `<path>` holding
  * its subpaths under its rule (nonzero, or even-odd for `f*`: a ring keeps its hole, 14/12/2026), in its colour or its
- * gradient (a `<linearGradient>` before it); a stroke as one `<line>`; a picture as one `<image>` with its own pixels,
+ * gradient (a `<linearGradient>` before it); a stroke as one `<line>` in its colour and width (15/12/2026: Word's chart
+ * lines, blue and 2.25 pt, came out grey hairlines, 06 p63), round-capped so the segments of one line join; a picture as one `<image>` with its own pixels,
  * a PNG in a `data:` URL (05-libya's Word shapes and their shadows, 15/12/2026), placed by its matrix; a word as one
  * `<text>` per run at its baseline, in its own colour (black when it has none), its measured width held by
  * `textLength`. No font, script or external reference. An SVG with pictures in `data:` URLs renders in Confluence
  * (observed 15/12/2026 on the publisher's test page; PLATFORM-STATUS §50 of the publisher).
  *
- * Written limits: the stroke colour and width are not read (a stroke is drawn mid grey, 0.75 pt); the font is a
+ * Written limits: a stroke whose colour was not read (a space we do not convert) is drawn mid grey; the dashes, caps
+ * and joins of a stroke are not read (every stroke is drawn solid, round-capped); the font is a
  * generic sans serif (widths held, shapes not); a clip is not applied inside the figure (a picture is drawn whole); a
  * picture whose pixels were not read is left out. Pure.
  */
 import type { Box, FigureMark, FigureRun, VectorFigure } from "./vector-figures";
 
+/** A stroke whose colour was not read: mid grey, the line shown and its colour plainly not claimed. */
 const STROKE_GREY = "#808080";
-const STROKE_WIDTH_PT = 0.75;
+/** A stroke whose width was not given: the PDF's initial line width, 1 unit (§8.4.1, table 51). */
+const DEFAULT_STROKE_WIDTH_PT = 1;
 /** A fill whose colour was not read (a pattern we do not draw, a space we do not convert): light grey, the shape shown
  *  and its colour plainly not claimed. Black was drawn until 15/12/2026, and every Word shape of 05-libya came out a
  *  black block. */
@@ -81,8 +85,14 @@ function markElements(mark: FigureMark, box: Box, id: string): string[] {
   }
   if (mark.kind === "stroke" && mark.line !== undefined) {
     const { x1, y1, x2, y2 } = mark.line;
+    const colour = mark.color !== undefined && isHexColour(mark.color) ? mark.color : STROKE_GREY;
+    const width = mark.width ?? DEFAULT_STROKE_WIDTH_PT;
+    // Width 0 is « the thinnest line the device can render » (§8.4.3.2): one pixel, whatever the picture's scale. So is a
+    // width that rounds to 0, which SVG would not draw at all.
+    const thickness =
+      number(width) === "0" ? 'stroke-width="1" vector-effect="non-scaling-stroke"' : `stroke-width="${number(width)}"`;
     return [
-      `<line x1="${number(x1 - box.xMin)}" y1="${number(box.yMax - y1)}" x2="${number(x2 - box.xMin)}" y2="${number(box.yMax - y2)}" stroke="${STROKE_GREY}" stroke-width="${number(STROKE_WIDTH_PT)}"/>`,
+      `<line x1="${number(x1 - box.xMin)}" y1="${number(box.yMax - y1)}" x2="${number(x2 - box.xMin)}" y2="${number(box.yMax - y2)}" stroke="${colour}" ${thickness} stroke-linecap="round"/>`,
     ];
   }
   return [];

@@ -60,6 +60,7 @@ export const DECODER_STAGE: readonly string[] = [
   "extractor/glyph-shelters.ts",
   "extractor/marked-content-stack.ts",
   "extractor/pdf-ccitt-images.ts",
+  "extractor/pdf-colour-operators.ts",
   "extractor/pdf-colour-ours.ts",
   "extractor/pdf-colour-spaces.ts",
   "extractor/pdf-decrypt.ts",

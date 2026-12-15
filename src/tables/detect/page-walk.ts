@@ -157,6 +157,9 @@ interface WalkState {
   /** The fill colour is in a space we do not convert (`setFillColourUnknown`). Read for the visible marks only: the fill
    *  colour of `filled` keeps its old meaning. */
   isFillUnknown: boolean;
+  /** The stroke colour (§8.6.8, black at the start of a page), `undefined` in a space we do not convert. Read for the
+   *  visible marks only. */
+  strokeColor: string | undefined;
   /** The default space of the stream being walked, in page space: the page's, or a form's at its call. A pattern's space
    *  hangs from it, not from the CTM of the fill (ISO 32000-1 §8.7.3.1). */
   patternBase: Matrix2D;
@@ -221,8 +224,17 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
       // `cm` (§8.4.4): the operand matrix is concatenated to the CTM, already decoded into one shape.
       state.matrix = composeMatrix(args as Matrix2D, state.matrix);
       return;
-    case "setLineWidth":
-      state.lineWidth = (args as number[])[0] ?? state.lineWidth;
+    case "setLineWidth": {
+      // A width is a number at least 0 (§8.4.3.2); anything else from the file leaves the width as it was.
+      const width = (args as unknown[] | null)?.[0];
+      if (typeof width === "number" && Number.isFinite(width) && width >= 0) state.lineWidth = width;
+      return;
+    }
+    case "setStrokeRGBColor":
+      state.strokeColor = String((args as string[])[0] ?? state.strokeColor);
+      return;
+    case "setStrokeColourUnknown":
+      state.strokeColor = undefined;
       return;
     case "setFillRGBColor":
       // The colour arrives as a hexadecimal STRING (`"#f80a0a"`), never as three numbers.
@@ -448,6 +460,7 @@ export function walkPage(
       strokeAlpha: 1,
       clip: undefined,
       isFillUnknown: false,
+      strokeColor: "#000000",
       patternBase: IDENTITY_MATRIX,
     }),
     markedIsArtifact: [],
