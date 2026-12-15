@@ -43,40 +43,8 @@ import type { Fragment } from "doc-ir/internal";
 import { readMarker } from "../../lists";
 import type { Line } from "../../model";
 import { SAME_LINE_PT } from "../rules";
-import { DELIBERATE_BREAK_SPARE_EM, PARAGRAPH_BREAK_GAP_RATIO } from "./rules";
-
-/**
- * A PIECE THAT IS ONLY A NUMBER — a grade, an amount, a percentage, a count.
- *
- * The grammar is SHORT AND CLOSED, on the model of
- * `furniture/page-furniture.ts#PAGE_NUMBER_ALONE`: an optional sign, digits with
- * an optional thousands separator, an optional decimal part behind a comma OR a
- * dot, and an optional percent or currency symbol on either side. Nothing else
- * — no exotic case is invented, and there is no threshold anywhere in it.
- *
- * It is asked of BOTH pieces: a number never continues a sentence, and no
- * sentence continues into a number.
- */
-// eslint-disable-next-line sonarjs/super-linear-regex -- judged safe: runs on one trimmed table-cell line
-const NUMBER_ALONE = /^[-+−–]?\s*[€$£¥]?\s*\d+(?:[\s.,]\d{3})*(?:[.,]\d+)?\s*[%€$£¥]?$/u;
-
-/** True when the piece, once trimmed, is nothing but a number. */
-export const isNumberAlone = (text: string): boolean => NUMBER_ALONE.test(text.trim());
-
-const ENDS_ON_A_FIGURE = /\d[.,]?$/u;
-const OPENS_ON_A_FIGURE = /^\d/u;
-
-/**
- * THE JOIN WOULD FABRICATE A NUMBER — the gravest defect a reader can produce. A line ending « 7, » followed by a line
- * opening « 6 » does not give a badly assembled sentence when joined: it gives `7,6`, A VALUE THAT IS NOWHERE IN THE
- * DOCUMENT. With a dot, « 7. » then « 6 » gives `7.6`. An invented FIGURE is worse than an invented word, because the
- * page looks perfectly normal and the number is false.
- *
- * Refused whenever the first piece ends on a digit — with a comma, with a dot, or with nothing at all, which would run
- * two digits together — and the second opens on a digit.
- */
-export const wouldFabricateNumber = (previous: string, next: string): boolean =>
-  ENDS_ON_A_FIGURE.test(previous.trimEnd()) && OPENS_ON_A_FIGURE.test(next.trimStart());
+import { PARAGRAPH_BREAK_GAP_RATIO } from "./rules";
+import { isNumberAlone, wordWouldHaveFitted, wouldFabricateNumber } from "./cell-line-breaks";
 
 /** A cell line dressed as a page line, so that the SAME predicates decide inside a cell and outside one — copying them
  *  here would let the two copies drift. Only the fields those predicates read carry a measurement. */
@@ -103,8 +71,7 @@ const asLine = (line: CellLine): Line => ({
  *  room, before the margin; a marker on an outdented line, or on a flush line after a marker of its kind, opens an
  *  item. */
 const isDeliberateBreak = (line: Line, next: Line, marginRight: number): boolean =>
-  next.firstWordWidth > 0 &&
-  marginRight - line.right - next.firstWordWidth >= DELIBERATE_BREAK_SPARE_EM * line.fontSize;
+  next.firstWordWidth > 0 && wordWouldHaveFitted(line.right, next.firstWordWidth, marginRight, line.fontSize);
 const startsNewItem = (line: Line, next: Line): boolean => {
   const marker = readMarker(next.text);
   if (marker === undefined) return false;

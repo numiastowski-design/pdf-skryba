@@ -26,7 +26,9 @@ describe("49-GrandSoissons page 9: the header cut into lines falls into shape", 
     expect(big.map((t) => t.rows.length)).toEqual([4, 7]);
     const header = big[0]!.rows[0]!.cells;
     expect(paragraphs(header[0]!)).toEqual(["Fournisseur"]);
-    expect(paragraphs(header[1]!).map((s) => s.trim())).toEqual(["Volume acheté\ndurant\nl’exercice\n2020 en m3"]);
+    // 15/12/2026: « durant » did not fit after « Volume acheté » in this centred cell, so that line is a wrap and joins
+    // (`tables/render/cell-text.ts#nextWordDidNotFit`); the one-word lines below keep their breaks.
+    expect(paragraphs(header[1]!).map((s) => s.trim())).toEqual(["Volume acheté durant\nl’exercice\n2020 en m3"]);
     // the row under the header is a data row, not a piece of the header
     expect(big[0]!.rows[1]!.cells.map((c) => paragraphs(c).join(" ")).join(" ")).not.toContain("2020 en m3");
     // the second table keeps its own header rows

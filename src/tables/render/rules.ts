@@ -35,6 +35,13 @@ export const MIN_ITEMS = 2;
  *  `paragraphs/pdf-paragraphs.ts#PARAGRAPH_BREAK_GAP_RATIO`; now the tables' own. */
 export const PARAGRAPH_BREAK_GAP_RATIO = 2.2;
 
+/** A visual line of a cell continues the one above only if it sits at most this many em (of its size) further below
+ *  than the cell's own line pitch (`./cell-text.ts#nextWordDidNotFit`). STARTING VALUE TO CALIBRATE, between two
+ *  populations measured on 15/12/2026: the wraps of the specimen cells (03 p4, 10 p7, 02 p13-14) sit at the cell's
+ *  pitch, within 0.1 em; two entries separated by Word's space after a paragraph sit 0.55 em (06-sshrcs p66) and
+ *  0.82 em (10-lpc p22) further. */
+export const WRAP_PITCH_SPREAD_EM = 0.3;
+
 /** A cell line ends deliberately when the next line's first word would have fitted with this much spare room (em of
  *  the line's size). Taken from `paragraphs/pdf-line-breaks.ts#DELIBERATE_BREAK_SPARE_EM` on 10/12/2026; now the
  *  tables' own. */

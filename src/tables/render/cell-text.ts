@@ -13,7 +13,7 @@
 import { computeMinimum } from "../../util";
 import { measureFirstWordWidth } from "../../layout";
 import { groupByBaseline } from "../../layout";
-import { reseatListMarkers } from "../../lists";
+import { readMarker, reseatListMarkers } from "../../lists";
 import { reseatSuperscripts } from "../../superscript";
 import type { Fragment } from "doc-ir/internal";
 import { clusterPositions } from "../detect/position-clusters";
@@ -26,8 +26,11 @@ import {
   SUPERSCRIPT_MIN_RISE_EM,
   CELL_MARKER_RESEAT,
   CELL_RESEAT,
+  PARAGRAPH_BREAK_GAP_RATIO,
+  WRAP_PITCH_SPREAD_EM,
 } from "./rules";
 import { joinGlyphs } from "./cell-words";
+import { isNumberAlone, wordWouldHaveFitted } from "./cell-line-breaks";
 import { SAME_LINE_PT, SIZE_STEP_PT } from "../rules";
 
 /** The column boundaries that delimit the cell, in page space. */
@@ -60,9 +63,9 @@ export interface CellLine {
   /**
    * THE GEOMETRY OF THE LINE, CARRIED BUT NOT READ HERE.
    *
-   * This module decides where a logical line STARTS and ENDS; whether two logical lines are the two halves of one
-   * sentence is a different question, asked one level up (`./pdf-cell-paragraphs.ts`) because it needs the
-   * typographer's rule (`paragraphs/pdf-line-breaks.ts#isDeliberateBreak`). The measurements it stands on are made here
+   * This module decides where a logical line STARTS and ENDS (between visual lines, the typographer's question included:
+   * `nextWordDidNotFit`); whether two logical lines are the two halves of one sentence is a different question, asked
+   * one level up (`./pdf-cell-paragraphs.ts`) with the same predicate (`./cell-line-breaks.ts`). The measurements it stands on are made here
    * and nowhere else: recomposing the visual lines a second time outside would duplicate the reading, and the two
    * copies would drift.
    */
@@ -118,10 +121,12 @@ export interface CellLine {
  * In an 18.6 pt column, every value fills: the threshold no longer separates anything there. The degeneracy guard, in
  * `recomposeCellText`, handles this case; the threshold itself must not be moved to answer it.
  *
- * **WRITTEN LIMIT (decided 10/12/2026): a narrow cell may keep one line break too many.** The fill is measured against
- * the whole cell, margins included: in a label cell 112.9 pt wide, Word wraps « Requirement for » at 92.7 pt (82 %), so
- * the wrap is kept and the cell shows two lines (07-moj p21; also 282 p9, 49 p6 p8 p9, 03 p4, 38 p8). No word is lost.
- * Tried and set aside: measuring the fill against the cell less its margins (86 % there) moved 237 pages of 120 PDFs.
+ * **A WRAP THE FILL MISSES IS CAUGHT BY THE ROOM (15/12/2026).** The fill is measured against the whole cell, margins
+ * included: in a label cell 112.9 pt wide, Word wraps « Requirement for » at 92.7 pt (82 %), under the threshold (07-moj
+ * p21; also 03 p4, 38 p8, 49 p6 p8 p9). The written limit of 10/12/2026 kept those breaks; the second reading,
+ * `nextWordDidNotFit`, now joins a line of two words or more whose next word would not have fitted. The threshold itself
+ * did not move. Tried and set aside: measuring the fill against the cell less its margins (86 % there) moved 237 pages
+ * of 120 PDFs.
  */
 const WRAP_FILL_RATIO = 0.85;
 
@@ -324,6 +329,76 @@ const wrapSeparator = (upperLine: string, lowerLine: string): string => {
   return isOneToken && /[\p{L}\p{N}]$/u.test(upper) && /^\p{Ll}/u.test(lower) ? "" : " ";
 };
 
+/**
+ * THE SECOND READING OF A WRAP: THE NEXT WORD DID NOT FIT. The body text's own question (`./cell-line-breaks.ts`), asked
+ * between two visual lines against the cell's USEFUL right edge (`usefulRight`): when the lower line's first word would
+ * not have fitted after the upper line, the layout engine wrapped it, whatever share of the cell the upper line fills.
+ *
+ * WHY, ON THE PAGE. The fill threshold (`WRAP_FILL_RATIO`) misses a wrap that a long next word forces early: in a cell
+ * 251.7 pt wide, « Processing costs increase dramatically if the IT » stops at 83 % because « systems » (36.0 pt) did not
+ * fit in the 32.1 pt left (03-guide p4). Measured on the four specimen pages (03 p4, 10 p7, 02 p13-14): every wrap leaves
+ * a room of -61.6 to -0.1 pt once the next word is placed; every real break that has a next line leaves 23 pt or more
+ * (a bullet, a blank line, a new entry). The spare is the body text's, `DELIBERATE_BREAK_SPARE_EM`.
+ *
+ * WHAT IT ABSTAINS ON, each a refusal rather than a join:
+ *  - a lower line further below than a paragraph blank (`PARAGRAPH_BREAK_GAP_RATIO`, the body text's signal 2): a wrap
+ *    sits one line pitch below, 1.15 to 1.40 em on the specimen pages; two entries the sweep glued without this reading
+ *    sat 2.26 em (10-lpc p22, « Mark awarded » over « Maximum mark available ») and 2.6 em apart (55-PA p14);
+ *  - a lower line further below than the cell's own line pitch by more than `WRAP_PITCH_SPREAD_EM`: Word's space after
+ *    a paragraph, smaller than a blank line. 06-sshrcs p66, a centred list of partners in a 79 pt column: the lines of
+ *    one name sit 13.4 pt apart, two names 19.5 pt (0.55 em more), and « Arts (CCA) » glued « Mitacs » without it;
+ *  - a lower line opening on a list marker (`lists#readMarker`): an item, not a continuation;
+ *  - a piece that is only a number, above or below (`isNumberAlone`): two grades of a narrow column never fit side by
+ *    side, and are never one value;
+ *  - a lower line opening on a figure: after a figure, a hyphen or an underscore the junction would write a number the
+ *    document does not hold (« 7, » + « 6 », « Total - » + « 12,00 »), and after anything else it glues two values of a
+ *    list (06-sshrcs, « 630 (SSHRC) » over « 423 (CGS) »). A wrap that happens to open on a figure stays broken;
+ *  - an unreadable first word (advance 0) or line size (0): no question, no answer;
+ *  - an upper line of ONE token: a word the cell cut (« Mandator / y », orn p31, decided by `isCutWord` with the
+ *    document's own words), a short entry of a narrow column (« FRANCAIS » over « Mme FINELLE »), or a column of one
+ *    value per line, where every line fills (the degenerate case of `hasNoAsymmetry`): the room cannot tell them apart.
+ *    With two words or more, a line of prose; and `wrapSeparator`'s one-token glue (J1) can never fire on it;
+ *  - a cell of no width.
+ *
+ * IT DECIDES WHERE THE FILL CANNOT: in a cell whose every line fills (`hasNoAsymmetry`) the fill says nothing, the room
+ * still does. 10-pco p7, « Provides advice to CISD/IMST… »: five lines of prose filling 88 % to 92 % of a 275 pt cell,
+ * which the degeneracy guard left as five broken lines.
+ */
+const nextWordDidNotFit = (
+  previous: BuildingLine,
+  line: VisualLine,
+  cell: { usefulRight: number; width: number; pitch: number },
+): boolean => {
+  const upper = previous.lastVisualText.trim();
+  const lower = line.text.trim();
+  const gap = previous.endMiddle - line.middle;
+  return (
+    cell.width > 0 &&
+    /\s/u.test(upper) &&
+    line.firstWordWidth > 0 &&
+    previous.fontSize > 0 &&
+    line.size > 0 &&
+    gap / line.size <= PARAGRAPH_BREAK_GAP_RATIO &&
+    (gap - cell.pitch) / line.size <= WRAP_PITCH_SPREAD_EM &&
+    readMarker(lower) === undefined &&
+    !isNumberAlone(upper) &&
+    !isNumberAlone(lower) &&
+    !/^\d/u.test(lower) &&
+    !wordWouldHaveFitted(previous.right, line.firstWordWidth, cell.usefulRight, previous.fontSize)
+  );
+};
+
+/** The smallest step between two consecutive visual lines that both carry a measurable size; `Infinity` when none. */
+const linePitchOf = (lines: readonly VisualLine[]): number => {
+  let pitch = Infinity;
+  for (let index = 1; index < lines.length; index++) {
+    const upper = lines[index - 1]!;
+    const lower = lines[index]!;
+    if (upper.size > 0 && lower.size > 0) pitch = Math.min(pitch, upper.middle - lower.middle);
+  }
+  return pitch;
+};
+
 /** One visual line of a cell (its glyphs, left to right) with its measures; `width` is the cell's. */
 const visualLineOf = (line: Fragment[], width: number): VisualLine => {
   const firstGlyph = line[0]!;
@@ -419,6 +494,11 @@ export function recomposeCellText(
   // FROM TWO LINES ONLY: with a single one, there is no junction to decide, and "all of them fill" would say nothing.
   const hasNoAsymmetry = visualLines.length >= 2 && visualLines.every((line) => line.fill >= WRAP_FILL_RATIO);
   const opensWrap = (line: VisualLine): boolean => !hasNoAsymmetry && line.fill >= WRAP_FILL_RATIO;
+  // The edge the text could have reached: the drawn edge less the table's measured padding. Unmeasured, the drawn edge
+  // alone: more room, so fewer joins — the biased error is the visible break.
+  // The cell's own line pitch: the smallest step between two consecutive measurable visual lines (a wrap sits one pitch
+  // below the line it continues). Infinite with fewer than two such lines: no pitch, no spread to compare.
+  const room = { usefulRight: bounds.right - (cutWords?.padding ?? 0), width, pitch: linePitchOf(visualLines) };
 
   const logicalLines: BuildingLine[] = [];
   for (const line of visualLines) {
@@ -428,7 +508,13 @@ export function recomposeCellText(
     const isCut = previous !== undefined && isCutWord(previous, line, width, cutWords);
     // A bullet opening the line never continues a sentence: a filled line above it is not its wrap (10-lpc p36,
     // « our work involves: • carrying out… »). The bullet glyphs only (`./rules.ts#BULLET`), never a dash.
-    const isWrap = previous?.pendingWrap === true && !BULLET.test(line.text);
+    // A line with no ink is the document's own empty paragraph: it never continues the line above, filled or not (10-pco
+    // p7, the blank lines between the responsibilities of one stakeholder).
+    const isWrap =
+      previous !== undefined &&
+      line.text.trim().length > 0 &&
+      !BULLET.test(line.text) &&
+      (previous.pendingWrap || nextWordDidNotFit(previous, line, room));
     if (previous !== undefined && (isWrap || isCut)) {
       joinWrappedLine(previous, line, opensWrap(line), isCut ? "" : wrapSeparator(previous.lastVisualText, line.text));
       continue;

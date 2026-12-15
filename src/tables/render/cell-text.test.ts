@@ -98,16 +98,15 @@ describe("recomposeCellText — retour à la ligne contre vrai saut", () => {
     expect(recomposeCellText(cell, WIDE).map((l) => l.text)).toEqual(["premiere pleine deuxieme pleine fin"]);
   });
 
-  it("la réserve de la garde, écrite comme un CHOIX : un vrai paragraphe sans asymétrie EST découpé", () => {
-    // A paragraph whose every line ends at the cell's edge gives no signal: it is split, ugly and visible rather
-    // than wrong and invisible. This test records that the case was seen and accepted.
+  it("la réserve de la garde est levée par la place : un paragraphe sans asymétrie dont le mot suivant n'entrait pas est JOINT", () => {
+    // A paragraph whose every line ends at the cell's edge gives the fill no signal; the room does: « et » would not
+    // have fitted after « au bout ». Real case: 10-pco p7, five lines of prose filling 88 % to 92 % (15/12/2026).
     const cell = [
       ...filled("un paragraphe qui va au bout", 700, WIDE, 0.95),
       ...filled("et dont la suite aussi", 690, WIDE, 0.95),
     ];
     expect(recomposeCellText(cell, WIDE).map((l) => l.text)).toEqual([
-      "un paragraphe qui va au bout",
-      "et dont la suite aussi",
+      "un paragraphe qui va au bout et dont la suite aussi",
     ]);
   });
 
