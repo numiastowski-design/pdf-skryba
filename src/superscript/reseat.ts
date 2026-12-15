@@ -13,7 +13,7 @@ import {
   SUPERSCRIPT_MAX_RISE_EM,
   SUPERSCRIPT_MAX_SIZE_RATIO,
 } from "./rules";
-import { isFamilyNoteNumber } from "./families";
+import { isFamilyNoteNumber, isFamilyTrailingCall } from "./families";
 
 /** The thresholds a reseating reads. A caller with its own reading (the table cells, `tables/render/rules.ts`) passes its own
  *  copies, so tuning one never moves the other; the page flow takes `PAGE_FLOW_RESEAT` (this module's `./rules.ts`). */
@@ -119,8 +119,7 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
   // first" bounds that risk.
   const extents = groups.map((host) => ({ baseline: host[0]!.y, ...measureHostExtent(host) }));
   // An ordinal suffix just past a host that ends with a digit (`./rules.ts#ORDINAL_SUFFIX`).
-  // Accepted limit (14/12/2026): a note call touching the end of a line that ends with a word (`40-School` p1, « school¹ »,
-  // 0.27 pt past it) stays a block of its own: nothing tells it from a tight grid's next value (`./reseat.test.ts`).
+  // A note call touching the end of a line that ends with a word is a family's (`./families/note-call-touching-line-end.ts`).
   const endsWithDigit = groups.map((host) => /\d\s*$/u.test(lastTextOf(host)));
   const followsNumber = (item: T, hostIndex: number, hostSize: number): boolean => {
     const { right } = extents[hostIndex]!;
@@ -131,6 +130,13 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
       item.x - right <= rules.ordinalTouchEm * hostSize
     );
   };
+  const touchesLineEnd = (item: T, hostIndex: number, hostSize: number): boolean =>
+    rules.noteNumberFamilies &&
+    isFamilyTrailingCall({
+      text: (item.text ?? "").trim(),
+      gapEm: (item.x - extents[hostIndex]!.right) / hostSize,
+      hostEndsWithDigit: endsWithDigit[hostIndex] === true,
+    });
   const isOverHost = (item: T, hostIndex: number, gap: number, hostSize: number): boolean => {
     const { left, right } = extents[hostIndex]!;
     // A number that opens its note ends just before the line's left edge (`LEADING_CALL_GAP_EM`); a call that
@@ -157,7 +163,11 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
       const hostSize = findSizeUnder(item, groups[hostIndex]!, sizeOf);
       if (!(item.y - baseline <= rules.superscriptMaxRiseEm * hostSize)) continue;
       if (!(sizeOf(item) <= rules.superscriptMaxSizeRatio * hostSize)) continue;
-      if (isOverHost(item, hostIndex, trailingGapEm, hostSize) || followsNumber(item, hostIndex, hostSize))
+      if (
+        isOverHost(item, hostIndex, trailingGapEm, hostSize) ||
+        followsNumber(item, hostIndex, hostSize) ||
+        touchesLineEnd(item, hostIndex, hostSize)
+      )
         return hostIndex;
     }
     return undefined;

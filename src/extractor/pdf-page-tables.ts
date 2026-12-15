@@ -68,6 +68,8 @@ export function renderPageTables(
   recordFlattened?: () => void,
   /** Is this token written whole in the document? For the words a cell cut without a hyphen (`renderTableRegion`). */
   isDocumentWord?: (token: string) => boolean,
+  /** The right edge of the document's body text area, for the prose around the tables (`paragraphs/body-text-area.ts`). */
+  bodyTextRight?: number,
 ): IRBlock[] | undefined {
   // AN IMAGE WHOSE CENTRE IS INSIDE A GRID'S BOX, ON BOTH AXES, goes into that grid's cell if the grid renders. An image
   // beside a table — in its height, not its width — stays in the page flow: a small grid would otherwise swallow the
@@ -112,7 +114,7 @@ export function renderPageTables(
     paragraphsFromSegment(
       segment,
       // A page with a table is read as a table: no small block moves below its neighbours (`paragraphs/pdf-side-blocks.ts`).
-      { isBold, wordWidthAt, markerBefore, headingLevelOf, centredContainer, movesSideBlocks: false },
+      { isBold, wordWidthAt, markerBefore, headingLevelOf, centredContainer, movesSideBlocks: false, bodyTextRight },
       isClassified,
     );
   const prose = (items: readonly PdfTextRun[]): IRBlock[] => {

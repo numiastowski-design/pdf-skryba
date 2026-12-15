@@ -37,18 +37,14 @@ import {
 } from "../lists";
 import { linesFromGroups } from "../lines";
 import type { Line, PositionedItem, TextRun } from "../model";
-import { asideLimitsOf, fallsShortBesideAPicture } from "./pdf-aside-limits";
+import { asideLimitsOf } from "./pdf-aside-limits";
+import { breaksOnGeometry, type SegmentContext } from "./geometric-break";
 import { alignmentReader, type BlockAlignment, type HorizontalSpan } from "./alignment";
 import {
   changesSize,
-  continuesCentredLine,
   endsWithPageLeader,
-  hangsFromMarker,
-  isCentredPair,
-  isDeliberateBreak,
   isWideForItsPitch,
   startsNewItem,
-  opensASiblingItem,
   stopsShortAfterMarker,
 } from "./pdf-line-breaks";
 
@@ -156,6 +152,8 @@ const measureSegment = (lines: readonly Line[], containerRight = 0): SegmentMeas
   // `reading/pdf-bands.ts#columnEdge`). It repairs that case, but it collapses on ragged-right text where no pair of lines shares
   // its right edge, and glues a list item to the next paragraph. The discriminant is not defined, so we do not decide.
   // The real cause is elsewhere: a footer that `furniture/page-furniture.ts` does not recognise.
+  // A margin set PAST the document's body text area, by a caption beside the text for one, is a family's
+  // (`./break-families/margin-past-the-text-area.ts`, 15/12/2026): the lines inside the area are measured against its edge.
   // A segment set in a wider container (`SegmentReading.containerRight`) is judged against that container's edge.
   const marginRight = Math.max(containerRight, lines.length > 0 ? computeMaximum(lines, (line) => line.right) : 0);
   return { marginRight, medianGap: medianGapOf(lines), bodyIndent: bodyIndentOf(lines) };
@@ -294,42 +292,6 @@ const opensWithNoteNumber = (line: Line): boolean => {
   return first?.isSuperscript === true && /^\d+$/.test(first.text.trim());
 };
 
-/** What the segment lends to the paragraph decision: its other lines, its right margin, and the two readers that
- *  answer a question about a PAIR of lines — the same for every line of the segment. */
-interface SegmentContext {
-  readonly lines: readonly Line[];
-  readonly marginRight: number;
-  readonly centredContainerWidth:
-    ((line: Line, next: Line, segment: readonly Line[]) => number | undefined) | undefined;
-  readonly asideLimitOf: (line: Line) => number | undefined;
-  /** Is a size a heading size on this page? For two heading lines of one block (`headings/pdf-heading-blocks.ts`). */
-  readonly isHeadingSize: (size: number) => boolean;
-  /** The segment's median baseline gap (`medianGapOf`), 0 when unknown: its own line pitch. */
-  readonly medianGap: number;
-}
-
-/**
- * THE GEOMETRIC HALF of the paragraph decision: `previous` is short, and the question is whether it is short BECAUSE the
- * author ended there.
- *
- * THE LINE ABOVE IS JUDGED ON THE OBSTACLE *IT* HAD. The question asked here is « does `previous` stop short? », so only
- * `previous`'s own geometry can answer it. Were both lines required to share the picture, the pair crossing the
- * picture's BOTTOM edge would fall back on the segment's margin — a width `previous` could never reach, the picture being
- * in the way — and the line would be declared deliberately short and cut.
- */
-const breaksOnGeometry = (previous: Line, line: Line, context: SegmentContext): boolean => {
-  if (hangsFromMarker(previous, line)) return false;
-  if (
-    isCentredPair(previous, line) &&
-    !continuesCentredLine(previous, line, context.centredContainerWidth?.(previous, line, context.lines))
-  )
-    return true;
-  const asideLimit = context.asideLimitOf(previous);
-  return asideLimit === undefined
-    ? isDeliberateBreak(previous, line, context.marginRight)
-    : fallsShortBesideAPicture(previous, asideLimit) || opensASiblingItem(previous, line);
-};
-
 /** Does `line` open a new paragraph after `previous`? A font-size change, a large vertical gap, a new list item, a note
  *  number opening the line, a centred pair or a deliberate break (see the predicates of `pdf-line-breaks.ts`). */
 /** How `line` joins the paragraph `previous` belongs to: it opens a new one, it goes on after a space, or — two heading
@@ -381,6 +343,8 @@ export const paragraphsFromLines = (
   containerRight?: number,
   /** The container a block's alignment is measured in (`./alignment-container.ts`). Absent, no block is aligned. */
   alignmentContainer?: (lines: readonly Line[]) => HorizontalSpan | undefined,
+  /** The right edge of the document's body text area (`./body-text-area.ts`). Absent, no break family reads it. */
+  bodyTextRight?: number,
 ): IRBlock[] => {
   const lines = movesSideBlocks ? sideBlocksBelowTheirNeighbours(givenLines) : givenLines;
   const measures = measureSegment(lines, containerRight);
@@ -401,6 +365,7 @@ export const paragraphsFromLines = (
     asideLimitOf,
     isHeadingSize: (size) => headingLevelOf?.(size) !== undefined,
     medianGap: measures.medianGap,
+    bodyTextRight,
   };
 
   for (const [index, line] of lines.entries()) {
@@ -592,6 +557,8 @@ export interface SegmentReading {
   containerRight?: number | undefined;
   /** The container a block's alignment is measured in (`./alignment-container.ts`). Absent, no block is aligned. */
   alignmentContainer?: ((lines: readonly Line[]) => HorizontalSpan | undefined) | undefined;
+  /** The right edge of the document's body text area (`./body-text-area.ts`). Absent, no break family reads it. */
+  bodyTextRight?: number | undefined;
 }
 
 /** The lines a painted bullet opens, marked so (`Line.opensWithDrawnBullet`); the others as they are. */
@@ -615,4 +582,5 @@ export const paragraphsFromSegment = (
     reading.containerRight,
     // A block set beside another keeps no alignment, as it takes no heading.
     shouldClassifyTextSizes ? reading.alignmentContainer : undefined,
+    reading.bodyTextRight,
   );

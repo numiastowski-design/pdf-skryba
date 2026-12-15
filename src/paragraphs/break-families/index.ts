@@ -1,0 +1,54 @@
+/** CASE FAMILIES OF A LINE BREAK (the trajectory decided on 13/12/2026: every new case becomes a family; later, their
+ *  specimens train a small embedded model). The geometric half of the paragraph decision (`../geometric-break.ts`) asks
+ *  whether a line stops short because the author ended there; a review of the bench pages (15/12/2026) found pairs it
+ *  misreads, each a family here. A family DECIDES the pair when its measured condition holds: the lines go on, or a new
+ *  paragraph opens; when none holds, the general rule answers.
+ *  Decides: which family, if any, decides one pair of lines (`familyDecidingBreak`).
+ *  NOT here: the general rule (`../geometric-break.ts`, `../pdf-line-breaks.ts`), the breaks no geometry is asked for
+ *  (a size change, a wide gap, a marker: `../pdf-paragraphs.ts#junctionOf`).
+ *  Called by: `../geometric-break.ts#breaksOnGeometry`, before the general rule. */
+import type { Line } from "../../model";
+import { CENTRED_WRAP_IN_ITS_CONTAINER } from "./centred-wrap-in-its-container";
+import { MARGIN_PAST_THE_TEXT_AREA } from "./margin-past-the-text-area";
+import { STACKED_FACTS } from "./stacked-facts";
+
+/** What a family measures: the pair, the segment's right margin, the width of the container the pair shares
+ *  (`../pdf-line-breaks.ts#createCentredContainerReader`, read on demand: a search among the page's boxes) and the right edge of the document's body text area
+ *  (`../body-text-area.ts`), each `undefined` when unknown. */
+export interface BreakFacts {
+  readonly previous: Line;
+  readonly line: Line;
+  readonly marginRight: number;
+  readonly containerWidth: () => number | undefined;
+  readonly bodyTextRight: number | undefined;
+}
+
+/** A page where the family was seen: each pattern must match the whole text of one paragraph or heading of the page
+ *  (spaces folded). */
+export interface BreakSpecimen {
+  /** Under `fixtures/`. */
+  readonly file: string;
+  /** Counted from 1, as a reader of the PDF counts. */
+  readonly page: number;
+  readonly blocks: readonly RegExp[];
+  readonly date: string;
+  readonly why: string;
+}
+
+export interface BreakFamily {
+  readonly name: string;
+  /** What the family decides when it applies: `true`, a new paragraph opens; `false`, the line goes on. */
+  readonly breaks: boolean;
+  readonly applies: (facts: BreakFacts) => boolean;
+  readonly specimens: readonly BreakSpecimen[];
+}
+
+export const BREAK_FAMILIES: readonly BreakFamily[] = [
+  STACKED_FACTS,
+  CENTRED_WRAP_IN_ITS_CONTAINER,
+  MARGIN_PAST_THE_TEXT_AREA,
+];
+
+/** The first family that decides this pair; `undefined` when none does, and the general rule answers. */
+export const familyDecidingBreak = (facts: BreakFacts): BreakFamily | undefined =>
+  BREAK_FAMILIES.find((family) => family.applies(facts));
