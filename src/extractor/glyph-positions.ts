@@ -80,6 +80,8 @@ import { collapseOverpaint } from "./glyph-overpaint";
 import { composeAccents } from "./glyph-accents";
 import { createShelterList, isOnBarePage, rememberPainting, type ShelterList } from "./glyph-shelters";
 import { applyFillColourOperator, glyphColourOf, isFilledWhite } from "./glyph-colours";
+import { coveredGlyphs, createCoverList, rememberCover, type CoverList } from "./glyph-covers";
+import { MarkedContentStack } from "./marked-content-stack";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
 
@@ -161,11 +163,12 @@ export interface GlyphFragment {
    * optional content whose group is OFF (§8.11), `"paint"` for a glyph filled WHITE on the bare page — a typesetter's
    * marks drawn after `1 g`, for instance. A white glyph over a non-white box painted before it on the page is shown.
    * Written limit: only white is the page's colour here; a text painted in the colour of a coloured box is not caught.
+   * `"cover"` a glyph wholly under a solid opaque rectangle filled after it (`./glyph-covers.ts`, ISO 32000-2 §8.2).
    * `"size"` marks a glyph under `MIN_VISIBLE_HEIGHT`; `"clip"` a glyph wholly outside the window in force (its forms'
    * `/BBox`, ISO 32000-1 §8.10.1, and its clipping paths, §8.5.4) or a mode 7 glyph through which nothing was painted.
    * The rule is "nothing invisible is published".
    */
-  hiddenReason?: "mode" | "layer" | "paint" | "size" | "clip";
+  hiddenReason?: "mode" | "layer" | "paint" | "size" | "clip" | "cover";
   /** Set ONLY by `readGlyphs`, on a glyph in a `NOT_PAINTED_MODES` mode that is NOT hidden (mode 7): published, but
    *  not counted as visible text of the page. */
   isUnpainted?: true;
@@ -272,6 +275,8 @@ interface TextState {
   fillColour: string | undefined;
   /** The fill opacity (`ca` of a `gs`, §11.6.4.4), 1 on a fresh page; saved and restored with the graphics state. */
   fillAlpha: number;
+  /** A `gs` was applied (§8.4.5): its blend mode or soft mask, which we do not read, may let a fill show through. */
+  hasGraphicsStateDictionary: boolean;
   /** `TL`. Moves nothing by itself: read by `T*` and set by `TD`. */
   leading: number;
   /** `Tz` / 100 (Th). */
@@ -320,7 +325,7 @@ export const INVISIBLE_TEXT_MODES: ReadonlySet<number> = new Set([3]);
 
 /** Is a glyph a viewer does not show left out? A hidden layer always; a mode 3 glyph only when `shouldDropModeHidden`. */
 export const isGlyphDropped = (hidden: GlyphFragment["hiddenReason"], shouldDropModeHidden: boolean): boolean =>
-  hidden === "layer" || hidden === "paint" || (hidden === "mode" && shouldDropModeHidden);
+  hidden === "layer" || hidden === "paint" || hidden === "cover" || (hidden === "mode" && shouldDropModeHidden);
 
 /** How `buildGlyphFragments` treats glyphs a viewer does not show ("nothing invisible is published"). */
 export interface HidePolicy {
@@ -427,36 +432,6 @@ const isFilteredOut = (
     ? readable
     : hide !== undefined && isGlyphDropped(hidden, hide.shouldDropModeHidden);
 
-/** The open marked-content levels of a page: their `/MCID`s and which are an `/Artifact`. Both answers a glyph needs are kept
- *  up to date on push and pop, so that reading them is O(1) however deep the stack (a hostile page opens a million `BDC`
- *  without `EMC`; scanning the stack at each glyph would be quadratic). */
-export class MarkedContentStack {
-  /** For each level, the innermost mcid defined at that level or below (a `BMC` without mcid inherits). */
-  private readonly mcids: (number | undefined)[] = [];
-  private readonly artifacts: boolean[] = [];
-  private artifactDepth = 0;
-
-  push(mcid: number | undefined, artifact: boolean): void {
-    this.mcids.push(mcid ?? this.innermostMcid);
-    this.artifacts.push(artifact);
-    if (artifact) this.artifactDepth += 1;
-  }
-
-  pop(): void {
-    if (this.mcids.length === 0) return;
-    this.mcids.pop();
-    if (this.artifacts.pop() === true) this.artifactDepth -= 1;
-  }
-
-  get innermostMcid(): number | undefined {
-    return this.mcids[this.mcids.length - 1];
-  }
-
-  get isInArtifact(): boolean {
-    return this.artifactDepth > 0;
-  }
-}
-
 /** What the walk over one page's operators carries from one operator to the next. */
 interface GlyphWalk {
   /** `BDC /OC` sections have their own stack, independent of `q`/`Q`. */
@@ -472,6 +447,8 @@ interface GlyphWalk {
   /** The boxes of every NON-white fill and every image painted so far, in page space: what shelters a white glyph drawn
    *  over them (`./glyph-shelters.ts`). */
   readonly shelters: ShelterList;
+  /** The opaque rectangles filled so far, over the glyphs painted before them (`./glyph-covers.ts`). */
+  readonly covers: CoverList;
   readonly fontScaleOf: FontScaleOf | undefined;
   /** `fontScaleOf` answers, by font name. */
   readonly fontScales: Map<string, number | undefined>;
@@ -531,6 +508,7 @@ function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk):
     }
     case "setGState":
       stack.current.fillAlpha = readAlpha(args, stack.current.fillAlpha, "ca");
+      stack.current.hasGraphicsStateDictionary = true;
       return true;
     case "setTextRenderingMode":
       stack.current.textRenderMode = typeof args === "number" ? args : readNumberOperand(args, 0);
@@ -543,6 +521,8 @@ function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk):
 /** A painting operator: its box joins what shelters white text (`./glyph-shelters.ts#rememberPainting`), and a paint
  *  counts for the mode 7 glyphs. Returns false for any other operator. */
 function applyShelterOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
+  const context = { glyphsBefore: walk.glyphs.length, isLayerHidden: walk.layers.isHidden };
+  rememberCover(walk.covers, op, args, walk.stack.current, context);
   const painted = rememberPainting(walk.shelters, op, args, walk.stack.current);
   if (painted === undefined) return false;
   if (painted) walk.paintsSoFar += 1;
@@ -928,6 +908,8 @@ export function readGlyphs(
   }
 
   settleClipGlyphs(walk, -1);
+  if (isLayerVisible !== undefined)
+    for (const index of coveredGlyphs(walk.glyphs, walk.covers)) walk.glyphs[index]!.hiddenReason = "cover";
   return walk.glyphs;
 }
 
@@ -948,6 +930,7 @@ function createGlyphWalk(fontScaleOf?: FontScaleOf, symbolFontOf?: SymbolFontOf,
       wordSpacing: 0,
       fillColour: "#000000",
       fillAlpha: 1,
+      hasGraphicsStateDictionary: false,
     }),
     textMatrix: IDENTITY_MATRIX,
     lineMatrix: IDENTITY_MATRIX,
@@ -955,6 +938,7 @@ function createGlyphWalk(fontScaleOf?: FontScaleOf, symbolFontOf?: SymbolFontOf,
     section: 0,
     markedContent: new MarkedContentStack(),
     shelters: createShelterList(),
+    covers: createCoverList(),
     depth: 0,
     paintsSoFar: 0,
     clipGlyphs: [],

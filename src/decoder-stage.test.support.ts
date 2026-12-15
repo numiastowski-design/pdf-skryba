@@ -282,6 +282,22 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["UNIT_SQUARE", "4"],
   },
   {
+    file: "extractor/glyph-covers.ts",
+    reason: "caps against hostile input: covers per page, and the glyph tests they spend",
+    items: ["MAX_COVER_RECTANGLES_PER_PAGE", "5000", "MAX_COVER_TESTS_PER_PAGE", "2000000"],
+  },
+  {
+    file: "extractor/glyph-covers.ts",
+    reason:
+      "glyph visibility, which glyphs a later opaque rectangle hides (ISO 32000-2 §8.2): the reach of a glyph's box below and above its baseline, in its size",
+    items: ["DESCENT_EM", "0.3", "ASCENT_EM", "1.2"],
+  },
+  {
+    file: "extractor/glyph-covers.ts",
+    reason: "geometry: a rectangle has four corners, two distinct x and two distinct y",
+    items: ["4", "2"],
+  },
+  {
     file: "extractor/glyph-overpaint.ts",
     reason:
       "the identity of a glyph: one mark painted twice, its position read to a hundredth of a point (float noise)",

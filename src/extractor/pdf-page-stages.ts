@@ -38,6 +38,7 @@ import type { ContainerBox } from "../paragraphs";
 import type { ImageCandidate, Line, PositionedItem } from "../model";
 import type { PagePlanReader } from "../page-plan";
 import { renderPageTables } from "./pdf-page-tables";
+import { withoutFigureGrids } from "../figures";
 import type { PageMarkers } from "./pdf-page-markers";
 import {
   asidePictureReader,
@@ -184,8 +185,12 @@ const boundedCutOf = (cut: ColumnCut | undefined): { cut: number; above: number 
 const tablePage: PageStage = {
   name: "table-page",
   run: (page) => {
-    const { regions } = page;
+    // A grid whose every word a figure draws is that figure's own lines: its words are in the figure's picture.
+    const regions = withoutFigureGrids(page.regions, page.rawItems, page.items);
     if (regions === undefined || regions.length === 0) return undefined;
+    // `bands` holds one band per detected region, in their order: the regions left out take theirs with them.
+    const bands =
+      regions === page.regions ? page.bands : page.bands.filter((_, i) => regions.includes(page.regions![i]!));
     const laid = page.layout();
     const boundedCut = boundedCutOf(laid.cut);
     const deliberateRemovals: string[] = [];
@@ -203,7 +208,7 @@ const tablePage: PageStage = {
       laid.imageCandidates,
       laid.centredContainer,
       (text) => deliberateRemovals.push(text),
-      page.bands,
+      bands,
       (bands) => {
         tableBands = bands;
       },
