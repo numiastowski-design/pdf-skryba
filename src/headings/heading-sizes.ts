@@ -34,7 +34,7 @@ import { findMode } from "../util";
  *    paragraphs, text whole; their colour is not published (a written limit of the app).
  *
  * WRITTEN LIMITS OF THE BODY-RELATIVE RULE, accepted with it:
- *  · On a real school report (body 6.5) the sizes 8, 9 and 10, fields of a header block, are at least 1.2 x the body
+ *  · On a real school report (body 6.5) the sizes 8, 9 and 10, fields of a header block, are at least the ratio times the body
  *    and become headings. Pinned in `heading-sizes.test.ts`.
  *  · A size used by one glyph WITH a letter or digit still takes a rank of its own and shifts the levels below it; a
  *    symbol-only size does not (see SYMBOL SIZES on `classifySizes`).
@@ -62,8 +62,26 @@ import { findMode } from "../util";
  * headings.
  *
  * Limit: it rests on seven documents from one producer, a threshold and not a state-of-the-art measure.
+ *
+ * LOWERED TO 1.15 (15/12/2026), measured against the page and not the .docx (owner, 14/12: « bold and big in the PDF
+ * staying bold and big in Confluence is enough »; a line clearly bigger than the body must not come out as body). On
+ * the 20 PDFs of `fixtures/docx-heading-reel/`, the lines between 1.08 and 1.2 times the document's body:
+ *
+ *   ratio  Word ladder   lines  what they are on the page
+ *   1.167  14 over 12    345    sub-headings (07-gba « Limitations », « System Design »; 01, 14 « 1.1.3 … »;
+ *                               12-orn « Key Words »), chart labels; a few cover lines (« October 2024 »)
+ *   1.182  13 over 11    160    sub-headings (06-sshrc « New in 2023-24 », « Competition observations »), chart labels
+ *   1.143  16 over 14      7    09-terms « Check Point (CP) 1 … »
+ *   1.083 to 1.111              running prose and table text as often as sub-headings (03, 04, 10, 11, 23, 25)
+ *
+ * 1.15 sits between 1.143 and 1.167. Moving from 1.2 to 1.15 turned 285 paragraphs into headings on 11 of the 20
+ * documents, no word lost or invented, nothing changed on the 34 PDFs of `fixtures/pdf/`; seen against the page: section
+ * titles, FAQ questions, table names, and two cover blocks (15-guide, 16-rapport, grey lines under the title). A size
+ * that is the body of a page stays no heading (`./page-scale.ts`): 02-policing's appendix, set in 14 over a 12 body.
+ * Cost accepted (the biased side, visible): a cover line at 1.17 becomes a heading, bold and big as it is in the PDF.
+ * Still a starting value to calibrate: the 1.143 population is too small to place it.
  */
-export const DEFAULT_HEADING_SIZE_RATIO = 1.2;
+export const DEFAULT_HEADING_SIZE_RATIO = 1.15;
 
 /** The storage format has six levels: deeper sizes stack on the last one. */
 export const MAX_LEVEL = 6;
