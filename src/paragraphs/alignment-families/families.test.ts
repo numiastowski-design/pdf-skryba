@@ -2,39 +2,56 @@
  *  (`../alignment.ts#alignmentOf`), which they veto. Each case names its failure value, distinct from the expected one. */
 import { describe, expect, it } from "vitest";
 
-import { alignmentOf } from "../alignment";
+import { alignmentOf, type AlignedLine } from "../alignment";
 import { refusingFamilyOf } from "./index";
 
-const line = (left: number, right: number): { left: number; right: number } => ({ left, right });
+const line = (left: number, right: number, text = "words"): AlignedLine => ({ left, right, text });
+const NONE: readonly number[] = [];
 
-describe("family « table of contents line »: never right", () => {
-  // 02-policing p4, body area 72.0 → 540.2: « 3.1 Data Cleaning, Validation, … 30 » runs 84 → 539.7.
+describe("family « table of contents line »: a line with leader dots is never right", () => {
+  // 02-policing p4, body area 72.0 → 540.2: « 3.1 Data Cleaning, Validation, …… 30 » runs 84 → 539.7.
   const AREA = { left: 72.0, right: 540.2 };
+  const ENTRY = "3.1 Data Cleaning, Validation, and Quality Assurance ....................... 30";
 
-  it("a line wider than its left gap is no right candidate", () => {
-    // Gap left 12, width 455.7. Failure value: « right » (gap right 0.5 < gap left 12 < centre offset).
-    expect(alignmentOf([line(84, 539.7)], AREA)).toBeUndefined();
-    expect(refusingFamilyOf("right", { lines: [line(84, 539.7)], container: AREA })?.name).toBe(
-      "table of contents line",
-    );
+  it("a line ending in leader dots and a page number is no right candidate", () => {
+    // Failure value: « right » (gap right 0.5 < gap left 12 < centre offset).
+    expect(alignmentOf([line(84, 539.7, ENTRY)], AREA, NONE)).toBeUndefined();
+    expect(
+      refusingFamilyOf("right", { lines: [line(84, 539.7, ENTRY)], container: AREA, uncentredLefts: NONE })?.name,
+    ).toBe("table of contents line");
   });
 
-  it("a line narrower than its left gap stays right (10-lpc p2, « Date: 13 July 2026 »)", () => {
-    // 10-lpc p2, body area 49.6 → 523.6: gap left 367.2, width 100.2. Failure value: undefined, if the comparison
-    // were inverted.
-    const area = { left: 49.6, right: 523.6 };
-    expect(alignmentOf([line(362.8, 517), line(416.8, 517)], area)).toBe("right");
-    expect(refusingFamilyOf("right", { lines: [line(416.8, 517)], container: area })).toBeUndefined();
+  it("one line of the block with leader dots is enough (10-lpc p3, an entry wrapped over two lines)", () => {
+    // Failure value: « right ».
+    expect(
+      alignmentOf(
+        [
+          line(83.1, 458, "Part E: Publicity Announcements, Transparency, Freedom of Information and"),
+          line(83.1, 523, "Environmental Regulations ...................... 17"),
+        ],
+        { left: 49.6, right: 523.6 },
+        NONE,
+      ),
+    ).toBeUndefined();
   });
 
-  it("a tie between gap and width is no right candidate: the gap must be WIDER", () => {
-    // Container 0 → 100, line 50 → 100: gap left 50, width 50. Failure value: « right » with a non-strict test.
-    expect(alignmentOf([line(50, 100)], { left: 0, right: 100 })).toBeUndefined();
+  it("a right-set line without leader dots stays right, however wide (10-lpc, the running header)", () => {
+    // 10-lpc, body area 49.6 → 523.6: « ITT Reference Number: LPC 2026/03 2 » runs 215.5 → 523.3, wider (307.8) than
+    // its left gap (165.9). Failure value: undefined (the condition of 15/12 morning: gap left wider than the line).
+    expect(
+      alignmentOf([line(215.5, 523.3, "ITT Reference Number: LPC 2026/03 2")], { left: 49.6, right: 523.6 }, NONE),
+    ).toBe("right");
   });
 
-  it("refuses only « right »: a centred line is none of its business", () => {
+  it("refuses only « right »", () => {
     // Failure value: the family named, if it refused every alignment.
-    expect(refusingFamilyOf("center", { lines: [line(10, 90)], container: { left: 0, right: 100 } })).toBeUndefined();
+    expect(
+      refusingFamilyOf("center", {
+        lines: [line(10, 90, ENTRY)],
+        container: { left: 0, right: 100 },
+        uncentredLefts: NONE,
+      }),
+    ).toBeUndefined();
   });
 });
 
@@ -44,30 +61,70 @@ describe("family « lines sharing an edge »: a block of two lines or more is ce
 
   it("two lines sharing a left edge are not centred, even when each is centred in its container", () => {
     // Centre difference 2.05 > left difference 0. Failure value: « center » (each centre offset < both gaps).
-    expect(alignmentOf([line(72, 530.7), line(72, 526.6)], AREA)).toBeUndefined();
-    expect(refusingFamilyOf("center", { lines: [line(72, 530.7), line(72, 526.6)], container: AREA })?.name).toBe(
-      "lines sharing an edge",
-    );
+    expect(alignmentOf([line(72, 530.7), line(72, 526.6)], AREA, NONE)).toBeUndefined();
+    expect(
+      refusingFamilyOf("center", { lines: [line(72, 530.7), line(72, 526.6)], container: AREA, uncentredLefts: NONE })
+        ?.name,
+    ).toBe("lines sharing an edge");
   });
 
   it("two lines centred on each other stay centred (05-libya p1, « Faculty … University, » / « Turkey »)", () => {
     // Centre difference 0.05 < left 149.2 and right 149.1. Failure value: undefined.
-    expect(alignmentOf([line(61.7, 391.9), line(210.9, 242.8)], { left: 56.7, right: 397.0 })).toBe("center");
+    expect(alignmentOf([line(61.7, 391.9), line(210.9, 242.8)], { left: 56.7, right: 397.0 }, NONE)).toBe("center");
   });
 
   it("two lines whose right edges agree worse than their centres are not set right", () => {
-    // Container 0 → 100, lines 70 → 98 and 72 → 100: each right on its own (gap left 70 and 72 > width 28); right
-    // difference 2 = left difference 2, centre difference 2: not strictly better. Failure value: « right ».
-    expect(alignmentOf([line(70, 98), line(72, 100)], { left: 0, right: 100 })).toBeUndefined();
+    // Container 0 → 100, lines 70 → 98 and 72 → 100: right difference 2 = left difference 2 = centre difference 2:
+    // not strictly better. Failure value: « right ».
+    expect(alignmentOf([line(70, 98), line(72, 100)], { left: 0, right: 100 }, NONE)).toBeUndefined();
   });
 
   it("two lines sharing a right edge stay set right", () => {
     // Right difference 0 < left 10 and centre 5. Failure value: undefined.
-    expect(alignmentOf([line(70, 100), line(60, 100)], { left: 0, right: 100 })).toBe("right");
+    expect(alignmentOf([line(70, 100), line(60, 100)], { left: 0, right: 100 }, NONE)).toBe("right");
   });
 
-  it("a single line is none of its business: the general rule judges it", () => {
+  it("a single line is none of its business", () => {
     // Failure value: the family named for a block of one line.
-    expect(refusingFamilyOf("center", { lines: [line(72, 530.7)], container: AREA })).toBeUndefined();
+    expect(
+      refusingFamilyOf("center", { lines: [line(72, 530.7)], container: AREA, uncentredLefts: NONE }),
+    ).toBeUndefined();
+  });
+});
+
+describe("family « single line at the text edge »: one line on the left edge of an uncentred line is not centred", () => {
+  // 55-PA p3, container 30.8 → 580.9: « The Privacy Act (PA) protects … » runs 72 → 537.9; the prose the general rule
+  // leaves left starts at 72 (« collects, stores, … » 72 → 411.4).
+  const AREA = { left: 30.8, right: 580.9 };
+
+  it("a single centred line whose left edge an uncentred line shares is not centred", () => {
+    // Failure value: « center » (centre offset 1.0 < gaps 41.2 and 43.0).
+    expect(alignmentOf([line(72, 537.9)], AREA, [72, 189])).toBeUndefined();
+    expect(refusingFamilyOf("center", { lines: [line(72, 537.9)], container: AREA, uncentredLefts: [72] })?.name).toBe(
+      "single line at the text edge",
+    );
+  });
+
+  it("within SAME_LINE_PT, strictly: 0.9 apart shares the edge, 1 apart does not", () => {
+    // 05-libya p1: the title starts at 57.7, « ABSTRACT » at 56.8 (0.9 apart). Failure value: « center ».
+    expect(alignmentOf([line(72, 537.9)], AREA, [72.9])).toBeUndefined();
+    // Failure value: undefined with a non-strict comparison.
+    expect(alignmentOf([line(72, 537.9)], AREA, [73])).toBe("center");
+  });
+
+  it("a single centred line no uncentred line shares an edge with stays centred (55-PA p3, the running header)", () => {
+    // « 2021-2022 Annual Report to Parliament on the Privacy Act » 189 → 420.5. Failure value: undefined.
+    expect(alignmentOf([line(189, 420.5)], AREA, [72, 73])).toBe("center");
+  });
+
+  it("a block of two lines is none of its business", () => {
+    // Failure value: the family named for two lines.
+    expect(
+      refusingFamilyOf("center", {
+        lines: [line(61.7, 391.9), line(210.9, 242.8)],
+        container: { left: 56.7, right: 397.0 },
+        uncentredLefts: [61.7],
+      }),
+    ).toBeUndefined();
   });
 });

@@ -38,7 +38,7 @@ import {
 import { linesFromGroups } from "../lines";
 import type { Line, PositionedItem, TextRun } from "../model";
 import { asideLimitsOf, fallsShortBesideAPicture } from "./pdf-aside-limits";
-import { alignmentOf, type HorizontalSpan } from "./alignment";
+import { alignmentReader, type BlockAlignment, type HorizontalSpan } from "./alignment";
 import {
   changesSize,
   continuesCentredLine,
@@ -90,8 +90,8 @@ interface HeadingPolicy {
   readonly headingLevelOf: ((size: number) => HeadingLevel | undefined) | undefined;
   /** Smaller than the body of the page (`headings/page-scale.ts#scaleOfPage`): the paragraph comes out as « Small text ». */
   readonly isSmallSize: ((size: number) => boolean) | undefined;
-  /** The container a block's alignment is measured in (`./alignment-container.ts`); absent, no block is aligned. */
-  readonly alignmentContainer: ((lines: readonly Line[]) => HorizontalSpan | undefined) | undefined;
+  /** The alignment of a block among the lines of its segment (`./alignment.ts`); absent, no block is aligned. */
+  readonly alignOf: ((lines: readonly Line[]) => BlockAlignment | undefined) | undefined;
 }
 
 /** The paragraph being gathered. */
@@ -215,8 +215,7 @@ const flushParagraph = (
   const candidate = candidateOf(blockLines, measures.bodyIndent, induced);
   candidates.push(candidate);
   // A list item keeps no alignment: a block opening with a marker is left as it is (`./alignment.ts`).
-  const align =
-    candidate.marker === undefined ? alignmentOf(blockLines, policy.alignmentContainer?.(blockLines)) : undefined;
+  const align = candidate.marker === undefined ? policy.alignOf?.(blockLines) : undefined;
   const isSmall = level === undefined && policy.isSmallSize?.(lines[pending.first]!.fontSize) === true;
   const block: IRBlock =
     level === undefined
@@ -386,7 +385,7 @@ export const paragraphsFromLines = (
   const lines = movesSideBlocks ? sideBlocksBelowTheirNeighbours(givenLines) : givenLines;
   const measures = measureSegment(lines, containerRight);
   const asideLimitOf = asideLimitsOf(lines, asidePicture, measures.marginRight);
-  const policy: HeadingPolicy = { headingLevelOf, isSmallSize, alignmentContainer };
+  const policy: HeadingPolicy = { headingLevelOf, isSmallSize, alignOf: alignmentReader(lines, alignmentContainer) };
   const blocks: IRBlock[] = [];
   /** One list candidate per emitted block, in the same order — see `findListRuns`. */
   const candidates: ListCandidate[] = [];

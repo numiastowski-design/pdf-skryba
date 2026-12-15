@@ -27,6 +27,12 @@ export interface HorizontalSpan {
   readonly right: number;
 }
 
+/** A line as the alignment reads it: its edges, and its text for the families that read it
+ *  (`./alignment-families/table-of-contents-line.ts`). */
+export interface AlignedLine extends HorizontalSpan {
+  readonly text: string;
+}
+
 /** The alignment of one line in its container; `undefined` is left. */
 const lineAlignment = (line: HorizontalSpan, container: HorizontalSpan): BlockAlignment | undefined => {
   const gapLeft = line.left - container.left;
@@ -38,13 +44,31 @@ const lineAlignment = (line: HorizontalSpan, container: HorizontalSpan): BlockAl
 };
 
 /** The alignment of a block: the one EVERY line shares, unless a family refuses it (`./alignment-families/`), or
- *  `undefined` (left) — and `undefined` when there is no line or no container to measure against. */
+ *  `undefined` (left) — and `undefined` when there is no line or no container to measure against. `uncentredLefts`: the
+ *  left edges of the lines around the block that the rule does not call centred (`alignmentReader`). */
 export const alignmentOf = (
-  lines: readonly HorizontalSpan[],
+  lines: readonly AlignedLine[],
   container: HorizontalSpan | undefined,
+  uncentredLefts: readonly number[],
 ): BlockAlignment | undefined => {
   if (container === undefined || lines.length === 0) return undefined;
   const first = lineAlignment(lines[0]!, container);
   if (first === undefined || !lines.every((line) => lineAlignment(line, container) === first)) return undefined;
-  return refusingFamilyOf(first, { lines, container }) === undefined ? first : undefined;
+  return refusingFamilyOf(first, { lines, container, uncentredLefts }) === undefined ? first : undefined;
+};
+
+/** The alignment of each block of a segment: the lines of the segment that the rule, read line by line in each one's
+ *  own container, does not call centred lend their left edges to the families (`alignmentOf`). The segment is what the
+ *  paragraph reader holds: a band or a column of the page, not always the whole page. No container reader, no
+ *  alignment reader: no block is aligned. */
+export const alignmentReader = <L extends AlignedLine>(
+  segment: readonly L[],
+  containerOf: ((lines: readonly L[]) => HorizontalSpan | undefined) | undefined,
+): ((lines: readonly L[]) => BlockAlignment | undefined) | undefined => {
+  if (containerOf === undefined) return undefined;
+  const uncentredLefts = segment.flatMap((line) => {
+    const container = containerOf([line]);
+    return container !== undefined && lineAlignment(line, container) === "center" ? [] : [line.left];
+  });
+  return (lines) => alignmentOf(lines, containerOf(lines), uncentredLefts);
 };

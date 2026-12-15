@@ -35,10 +35,12 @@ const alignments = (blocks: readonly IRBlock[]): [string, string][] =>
   );
 
 describe("alignment measured on 05-libya (15/12/2026)", () => {
-  it("page 1: the title block and the page number are centred, the abstract and the body are left", async () => {
-    // Failure value: every entry « left » (no alignment read).
+  it("page 1: author, affiliation, e-mail and page number are centred, the title, the abstract and the body left", async () => {
+    // Failure value: every entry « left » (no alignment read). The one-line title starts at 57.7, within SAME_LINE_PT of
+    // « ABSTRACT » (56.8): the family « single line at the text edge » leaves it left, an accepted consequence (owner,
+    // 15/12/2026). Failure value for it: « center », as before the family.
     expect(alignments((await pages())[0] ?? [])).toEqual([
-      ["A Comparison of An Educa", "center"],
+      ["A Comparison of An Educa", "left"],
       ["Hussin R. A. Elzawi", "center"],
       ["Faculty of Economics and", "center"],
       ["E-mail: helzawi@ogr.kast", "center"],
