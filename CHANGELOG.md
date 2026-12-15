@@ -11,6 +11,28 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.17.0] - 2026-12-15
+
+### Added
+
+- A vector figure draws its marks and its words in the order the page painted them: a chart's gridlines under its
+  bars, a word a later shape covers under it (before: every fill, then every stroke, then every word).
+- A vector figure draws the page's pictures it holds with their own pixels (a PNG in a `data:` URL), and the page no
+  longer publishes those pictures beside it.
+- Axial gradients (shading pattern type 2, functions of type 2 or 3) are read from fill patterns and drawn in a
+  figure's SVG as a `linearGradient`.
+- A family of figures, « shapes painted with pictures »: Word shapes whose shadows and glows are exported as pictures
+  (at least two pictures each lying within 14 pt of a shape's sides, at most one other) are drawn as one figure. A word
+  painted before the drawing, under it, stays text. Measured on the 193 public PDFs of the repository: one document,
+  two pages.
+
+### Fixed
+
+- A fill whose colour is in a space this reader does not convert no longer inherits the previous colour of the
+  graphics state (Word shapes came out black); a figure draws it light grey.
+- A glyph cut by its clip is judged by its ink, up to the top of its font's `/FontBBox`, not by its em box: a word a
+  page's clip hides by 0.6 pt is no longer kept.
+
 ## [4.16.2] - 2026-12-14
 
 ### Fixed
