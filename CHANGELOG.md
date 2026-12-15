@@ -11,6 +11,34 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.19.0] - 2026-12-15
+
+### Fixed
+
+- Table cells: a line the PDF merely wrapped is joined to the next one (the first word of the next line would not
+  have fit), so a cell reads as sentences; a list, a leading figure, a new paragraph or a size change above 1 pt
+  keeps its break.
+- Paragraphs: a note call touching the end of its line stays on its word as a superscript; a centred caption and a
+  paragraph beside a wider caption are no longer cut in two; stacked facts of the same shape ("English: …",
+  "21.5% …") are no longer run together.
+- Lists: arrow bullets ("→") and hand-typed numbers ("1.", "1)") at the text's left edge make lists, keeping the
+  document's numbers; a hanging-indent list is no longer read as a two-column table; contents entries never make
+  lists.
+- Tables: two tables side by side, each closed by its own rules, are read as two tables; a title between stacked
+  tables of figures is read as a title, not as a row.
+- Text a later opaque rectangle paints over (a cover's background) is not published; a chart's axis labels are no
+  longer published as a stray paragraph under the chart.
+- Vector figures keep their strokes' colour, width and opacity; a frame keeps its four sides.
+- A heading may be 1.15 times the body text size (was 1.2): sub-headings set at 14 pt on 12 pt are headings.
+- A text column beside a picture is measured against the picture's edge; the reading order beside a raised picture
+  stops at the next region.
+- Families added: a contents line with short leaders or none is never set right; a term, a tab and its definition
+  wrapping back under the term is one paragraph.
+
+### Changed
+
+- `withoutFigureGrids` and `isSimpleRunMarker` added to the first-party entries.
+
 ## [4.18.0] - 2026-12-15
 
 ### Added
