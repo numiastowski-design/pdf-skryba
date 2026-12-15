@@ -29,6 +29,7 @@ import {
   readGlyphs,
   isUnreadFontKept,
   type FontScaleOf,
+  type FontTopOf,
   type GlyphFragment,
   type HidePolicy,
   type SymbolFontOf,
@@ -666,7 +667,9 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const pageObjectId = pageObjectIdOf(entry);
   const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = entry.visibleBox;
 
-  const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf);
+  const fontTopOf = (name: string): number | undefined => fonts.get(name)?.glyphTop;
+  const readers = { fontScaleOf, symbolFontOf, fontTopOf };
+  const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, readers);
   // The operator reader closes a cut page with its marker: the operators past the cut already carry no glyph.
   const cut = glyphsUnavailable === undefined && ops.at(-1)?.operator === GLYPHS_CUT_OPERATOR;
   const sameFont = createSameFontTest(fonts);
@@ -702,14 +705,20 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   };
 }
 
+/** What the glyph walk asks of a page's fonts, by resource name. */
+interface PageFontReaders {
+  readonly fontScaleOf: FontScaleOf;
+  readonly symbolFontOf: SymbolFontOf;
+  readonly fontTopOf: FontTopOf;
+}
+
 /** The glyphs of a page, or why they could not be built. A glyph of a font we could not read, which the filter of the
  *  published text would have KEPT (`fontUnread`), is only computed when the glyphs were built: a page whose whole text
  *  is unread keeps that reason. */
 function readPageGlyphs(
   ops: PdfOperator[],
   ctx: ReadContext,
-  fontScaleOf: FontScaleOf,
-  symbolFontOf: SymbolFontOf,
+  readers: PageFontReaders,
 ): {
   glyphs: GlyphFragment[];
   hide: HidePolicy | undefined;
@@ -717,7 +726,7 @@ function readPageGlyphs(
   glyphsUnavailable: PdfTextUnreadReason | undefined;
 } {
   try {
-    return { ...buildPageGlyphs(ops, ctx, fontScaleOf, symbolFontOf), glyphsUnavailable: undefined };
+    return { ...buildPageGlyphs(ops, ctx, readers), glyphsUnavailable: undefined };
   } catch (error) {
     // NOT narrowed: the page is published without its text rather than failing the document, and the loss
     // is SAID — the error is classified into a closed word, then dropped (a native error can carry what the file chose).
@@ -760,12 +769,11 @@ export function classifyTextUnreadReason(error: unknown): PdfTextUnreadReason {
 function buildPageGlyphs(
   ops: PdfOperator[],
   ctx: ReadContext,
-  fontScaleOf: FontScaleOf,
-  symbolFontOf: SymbolFontOf,
+  readers: PageFontReaders,
 ): { glyphs: GlyphFragment[]; hide: HidePolicy | undefined; fontUnread: boolean } {
   const { candidate, namesLayer } = scanHiddenCandidates(ops);
   const isLayerVisible = candidate ? createLayerVisibility(ctx, namesLayer) : undefined;
-  const all = readGlyphs(ops, isLayerVisible, fontScaleOf, symbolFontOf);
+  const all = readGlyphs(ops, isLayerVisible, readers.fontScaleOf, readers.symbolFontOf, readers.fontTopOf);
   const hide: HidePolicy | undefined =
     isLayerVisible === undefined ? undefined : { isLayerVisible, shouldDropModeHidden: shouldDropModeHidden(all) };
   return { glyphs: filterGlyphs(all, hide), hide, fontUnread: isUnreadFontKept(all, hide) };

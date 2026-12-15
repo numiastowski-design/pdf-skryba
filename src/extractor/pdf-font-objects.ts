@@ -27,6 +27,25 @@ export interface FontFacts {
   readonly missingFile?: boolean;
   readonly isType3Font?: boolean;
   readonly fontMatrix?: readonly number[] | undefined;
+  /** How high above the baseline the font's glyphs reach, in em: the top of the descriptor's `/FontBBox` (§9.8.1, « the
+   *  smallest rectangle enclosing the shape that would result if all of the glyphs of the font were placed with their
+   *  origins coincident »), read in thousandths. Not for a Type 3 (its box is in glyph space). */
+  readonly glyphTop?: number;
+}
+
+/** A `/FontBBox` top below half an em is taken for a broken box (`[0 0 0 0]` is common), never for a font: no
+ *  alphabet's capitals stand under half an em. Above one em, one em: the box of a glyph never grows past what it was
+ *  before this reading, so that this reading only ever hides MORE of what lies outside a clip, never less. */
+const GLYPH_TOP_FLOOR_EM = 0.5;
+
+/** The top of a font's `/FontBBox`, in em, between half an em and one; `undefined` when the box says nothing usable. */
+function readGlyphTop(doc: PdfObjectsDocument, descriptor: PdfDictionary | undefined): number | undefined {
+  const box = doc.resolve(descriptor?.get("FontBBox"));
+  if (box?.kind !== "array" || box.items.length !== 4) return undefined;
+  const top = doc.resolve(box.items[3]);
+  if (top?.kind !== "number" || !Number.isFinite(top.value)) return undefined;
+  const em = top.value / 1000;
+  return em < GLYPH_TOP_FLOOR_EM ? undefined : Math.min(em, 1);
 }
 
 /** The value of a name; `undefined` for anything else. */
@@ -69,6 +88,9 @@ export function classifyItalic(
   return standardFontOf(name) !== undefined || flags !== undefined ? false : undefined;
 }
 
+const glyphTopOf = (glyphTop: number | undefined): { glyphTop?: number } =>
+  glyphTop === undefined ? {} : { glyphTop };
+
 /** The font object of a font dictionary. */
 export function readFontFacts(doc: PdfObjectsDocument, font: PdfDictionary): FontFacts {
   const baseFont = readName(doc.resolve(font.get("BaseFont")));
@@ -89,5 +111,6 @@ export function readFontFacts(doc: PdfObjectsDocument, font: PdfDictionary): Fon
     missingFile: !isEmbedded,
     isType3Font: isType3,
     ...(isType3 ? { fontMatrix: readFontMatrix(doc, font) } : {}),
+    ...glyphTopOf(isType3 ? undefined : readGlyphTop(doc, descriptor)),
   };
 }

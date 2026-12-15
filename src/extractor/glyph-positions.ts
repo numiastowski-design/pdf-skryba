@@ -194,6 +194,10 @@ export interface GlyphFragment {
  *  `undefined` for any other font. Called once per font name per walk. */
 export type FontScaleOf = (fontName: string) => number | undefined;
 
+/** How high above the baseline a font's glyphs reach, in em (`FontFacts.glyphTop`), `undefined` for one em. Called once
+ *  per font name per walk. Only the clip verdict reads it (`readGlyphMark`): every other rule keeps the em box. */
+export type FontTopOf = (fontName: string) => number | undefined;
+
 /** The symbol table of the font under this name (`symbolFontText`, `wingdingsFontText` of `doc-ir`), or none. Called
  *  once per font name per walk. */
 export type SymbolFontOf = (fontName: string) => SymbolTable | undefined;
@@ -473,6 +477,9 @@ interface GlyphWalk {
   readonly symbolFontOf: SymbolFontOf | undefined;
   /** `symbolFontOf` answers, by font name. */
   readonly symbolFonts: Map<string, SymbolTable | undefined>;
+  readonly fontTopOf: FontTopOf | undefined;
+  /** `fontTopOf` answers, by font name. */
+  readonly fontTops: Map<string, number | undefined>;
   /** Mode 7: a clip text is visible only through what is painted through it. Three values say it: the
    *  current `q`/`Q` depth, the number of paints since the page began, and the clip glyphs not yet judged. */
   depth: number;
@@ -734,17 +741,14 @@ function readGlyphMark(
   walk: GlyphWalk,
   isLayerVisible: ((group: unknown) => boolean) | undefined,
   textRenderMode: number,
-  height: number,
-  origin: { x: number; y: number },
-  next: { x: number; y: number },
-  rendering: Matrix2D,
+  glyph: { readonly height: number; readonly em: PageBox; readonly ink: PageBox },
 ): HiddenMark {
-  if (height < MIN_VISIBLE_HEIGHT) return SIZE_MARK;
-  // The glyph's box is measured inside a window only (a form, a clipping path): without one there is none to leave.
+  if (glyph.height < MIN_VISIBLE_HEIGHT) return SIZE_MARK;
+  // The glyph's INK is measured inside a window only (a form, a clipping path): without one there is none to leave.
   const { window } = walk.stack.current;
-  if (window !== undefined && isOutsideWindow(glyphBox(origin, next, rendering), window)) return CLIP_MARK;
+  if (window !== undefined && isOutsideWindow(glyph.ink, window)) return CLIP_MARK;
   if (isLayerVisible === undefined) return NO_MARK;
-  const white = isWhiteOnBarePageAt(walk, glyphBox(origin, next, rendering));
+  const white = isWhiteOnBarePageAt(walk, glyph.em);
   return readHiddenMark(walk.layers.isHidden, textRenderMode, white);
 }
 
@@ -763,6 +767,19 @@ function readFontScale(walk: GlyphWalk, fontName: string): number | undefined {
   if (!walk.fontScales.has(fontName)) walk.fontScales.set(fontName, walk.fontScaleOf(fontName));
   return walk.fontScales.get(fontName);
 }
+
+/** How high a font's glyphs reach, asked of the caller once per font name per walk. */
+function fontTopInWalk(walk: GlyphWalk, fontName: string): number | undefined {
+  if (walk.fontTopOf === undefined) return undefined;
+  if (!walk.fontTops.has(fontName)) walk.fontTops.set(fontName, walk.fontTopOf(fontName));
+  return walk.fontTops.get(fontName);
+}
+
+/** The rendering matrix of a glyph's INK: its em box lowered to the top its font declares. A clipped label of a shape
+ *  (Word, 05-libya p3: « Theory » set 0.6 pt under its box's window, its em box reaching into it, its ink not) is no
+ *  longer published. */
+const inkMatrix = (rendering: Matrix2D, top: number | undefined): Matrix2D =>
+  top === undefined ? rendering : { ...rendering, c: rendering.c * top, d: rendering.d * top };
 
 /** Is the font the Symbol font, asked of the caller once per font name per walk. */
 function symbolTableInWalk(walk: GlyphWalk, fontName: string): SymbolTable | undefined {
@@ -877,7 +894,11 @@ function showGlyphs(
         ...(mcid === undefined ? {} : { mcid }),
         isArtifact,
         ...glyphColourOf(walk.stack.current),
-        ...readGlyphMark(walk, isLayerVisible, textRenderMode, height, origin, nextOrigin, textRenderingMatrix),
+        ...readGlyphMark(walk, isLayerVisible, textRenderMode, {
+          height,
+          em: glyphBox(origin, nextOrigin, textRenderingMatrix),
+          ink: glyphBox(origin, nextOrigin, inkMatrix(textRenderingMatrix, fontTopInWalk(walk, fontName))),
+        }),
       });
       // Its verdict waits for what gets painted: `settleClipGlyphs` gives it at the `Q` that closes its clip.
       if (textRenderMode === CLIP_ONLY_MODE)
@@ -898,8 +919,9 @@ export function readGlyphs(
   isLayerVisible?: (group: unknown) => boolean,
   fontScaleOf?: FontScaleOf,
   symbolFontOf?: SymbolFontOf,
+  fontTopOf?: FontTopOf,
 ): GlyphFragment[] {
-  const walk = createGlyphWalk(fontScaleOf, symbolFontOf);
+  const walk = createGlyphWalk(fontScaleOf, symbolFontOf, fontTopOf);
   for (let i = 0; i < ops.length; i++) {
     const { operator, operands } = ops[i]!;
     if (operator === "showText" || operator === "showSpacedText") {
@@ -915,7 +937,11 @@ export function readGlyphs(
 }
 
 /** The walk at the start of a page: the initial graphics state (§8.4.1, black fill §8.6.8), no text object open. */
-function createGlyphWalk(fontScaleOf: FontScaleOf | undefined, symbolFontOf: SymbolFontOf | undefined): GlyphWalk {
+function createGlyphWalk(
+  fontScaleOf: FontScaleOf | undefined,
+  symbolFontOf: SymbolFontOf | undefined,
+  fontTopOf: FontTopOf | undefined,
+): GlyphWalk {
   return {
     layers: new HiddenLayerStack(),
     stack: new GraphicsStateStack<TextState>({
@@ -945,6 +971,8 @@ function createGlyphWalk(fontScaleOf: FontScaleOf | undefined, symbolFontOf: Sym
     fontScales: new Map(),
     symbolFontOf,
     symbolFonts: new Map(),
+    fontTopOf,
+    fontTops: new Map(),
   };
 }
 

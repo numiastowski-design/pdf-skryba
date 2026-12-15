@@ -160,3 +160,27 @@ describe("the italic of a font, read from what the PDF declares (05/11/2026)", (
     expect(classifyItalic(undefined, undefined, undefined)).toBeUndefined();
   });
 });
+
+describe("ourFontObject: how high the glyphs reach, from /FontBBox", () => {
+  const withBox = (box: string) =>
+    fontOf(`<< /Type /Font /Subtype /TrueType /BaseFont /Calibri /FontDescriptor << /FontBBox ${box} >> >>`).glyphTop;
+
+  it("reads the top of the descriptor's /FontBBox, in em", () => {
+    expect(withBox("[-503 -250 1240 750]")).toBe(0.75);
+  });
+
+  it("keeps one em at most, and abstains on a box under half an em or not made of four numbers", () => {
+    expect(withBox("[-200 -300 1200 1100]")).toBe(1);
+    expect(withBox("[0 0 0 0]")).toBeUndefined();
+    expect(withBox("[0 0 1000]")).toBeUndefined();
+    expect(withBox("[0 0 1000 /x]")).toBeUndefined();
+  });
+
+  it("reads none for a Type 3, whose box is in glyph space", () => {
+    expect(
+      fontOf(
+        "<< /Type /Font /Subtype /Type3 /FontMatrix [0.001 0 0 0.001 0 0] /FontDescriptor << /FontBBox [0 0 1 1] >> >>",
+      ).glyphTop,
+    ).toBeUndefined();
+  });
+});

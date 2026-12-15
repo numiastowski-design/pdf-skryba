@@ -204,6 +204,34 @@ describe("readGlyphs - form XObjects and the other operators", () => {
     ).toEqual(["a:-", "b:-"]);
   });
 
+  it("a clipping path is left by a glyph's INK, up to the top its font declares, not by its em box", () => {
+    // 05-libya p3: « Theory » set 0.6 pt under the window of its Word shape, its em box reaching into it, its ink not.
+    // The glyph "a" sits at y 700..710 (10 pt); the window starts at y 708. Failure value: « a:- », the label published.
+    const window: NamedOperator = {
+      operator: "constructPath",
+      operands: {
+        paint: "endPath",
+        clip: true,
+        subpaths: [
+          [
+            { x: 0, y: 708 },
+            { x: 600, y: 708 },
+            { x: 600, y: 800 },
+            { x: 0, y: 800 },
+          ],
+        ],
+      },
+    };
+    const readWithTop = (top: number | undefined) =>
+      readGlyphs([...header, window, ...show("a")], visible, undefined, undefined, () => top).map(
+        (g) => `${g.text}:${g.hiddenReason ?? "-"}`,
+      );
+    expect(readWithTop(0.75)).toEqual(["a:clip"]);
+    // A font that declares nothing keeps its em box: a glyph partly inside is shown.
+    expect(readWithTop(undefined)).toEqual(["a:-"]);
+    expect(readWithTop(0.85)).toEqual(["a:-"]);
+  });
+
   it("a form is a graphics state of its own: cm, Tf and Tc inside it are gone after its end", () => {
     const ops: NamedOperator[] = [
       ...header,
