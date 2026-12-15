@@ -16,7 +16,7 @@ import { bandedSplit } from "../reading";
 import { createImageRegion, placeImages } from "../images";
 import { groupItemsIntoLines } from "../lines";
 import type { ImageCandidate, Line, PositionedItem } from "../model";
-import { paragraphsFromSegment } from "../paragraphs";
+import { asidePictureReader, paragraphsFromSegment } from "../paragraphs";
 import { interleaveRegions } from "../images";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "./pdf-source";
@@ -122,11 +122,23 @@ export function renderPageTables(
   // The prose around the tables is read in bands here: a page with a grid never reaches the band reading of the main
   // loop, so the bounded cut must act in this function. Every prose chunk goes through it: a chunk below the bound
   // holds no eligible line and comes back as one segment.
+  // A text column beside a picture is measured against its own lines, as on a page without a grid (07-gba p7, 15/12/2026:
+  // the lines beside a screenshot came out one paragraph each, measured against the page's margin).
+  const asidePicture = asidePictureReader(imageCandidates);
   const asBlocks = (segment: PdfTextRun[][], isClassified = true): IRBlock[] =>
     paragraphsFromSegment(
       segment,
       // A page with a table is read as a table: no small block moves below its neighbours (`paragraphs/pdf-side-blocks.ts`).
-      { isBold, wordWidthAt, markerBefore, headingLevelOf, centredContainer, movesSideBlocks: false, bodyTextRight },
+      {
+        isBold,
+        wordWidthAt,
+        markerBefore,
+        headingLevelOf,
+        centredContainer,
+        movesSideBlocks: false,
+        bodyTextRight,
+        asidePicture,
+      },
       isClassified,
     );
   const prose = (items: readonly PdfTextRun[]): IRBlock[] => {

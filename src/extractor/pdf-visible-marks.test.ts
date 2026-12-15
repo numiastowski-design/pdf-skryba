@@ -113,8 +113,24 @@ describe("walkPage: the visible marks of a page (04/12/2026, page columns)", () 
     expect(visibleOf([layer, path("fill", 10, 20, 100, 50), emc], (group) => group !== "off")).toEqual([]);
   });
 
-  it("a stroke at stroke opacity 0 is not visible", () => {
-    expect(visibleOf([alpha("CA", 0), path("stroke", 10, 20, 100, 50)])).toEqual([]);
+  it("a stroke at a partial stroke opacity carries it, a fill its fill opacity; at 1, none is written (§11.6.4.4)", () => {
+    const opacities = (ops: Op[]) =>
+      (walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, undefined, { collectVisible: true }).visible ?? []).map(
+        (mark) => mark.opacity,
+      );
+    // Failure value: [undefined, …], the transparent stroke drawn solid.
+    expect(opacities([alpha("CA", 0.5), path("stroke", 10, 20, 100, 50)])).toEqual([0.5, 0.5, 0.5, 0.5]);
+    expect(opacities([alpha("ca", 0.25), path("fill", 10, 20, 100, 50)])).toEqual([0.25]);
+    expect(opacities([alpha("CA", 0.5), path("fill", 10, 20, 100, 50)])).toEqual([undefined]);
+  });
+
+  it("a stroke at stroke opacity 0 stays a mark, at opacity 0: a chart's invisible frame bounds its figure (06 p9)", () => {
+    // Until 15/12/2026 `CA` never reached the walk, so such a stroke was a mark like any other; the figure draws none of
+    // it (`figures/figure-svg.ts`). Failure value: [], the donut of 06 p9 losing its title and legend.
+    const marks = walkPage(PAGE_SIGNAL_RULES, [alpha("CA", 0), path("stroke", 10, 20, 100, 50)], 600, 800, undefined, {
+      collectVisible: true,
+    }).visible;
+    expect(marks?.map((mark) => mark.opacity)).toEqual([0, 0, 0, 0]);
   });
 
   it("a mark with non-finite coordinates is dropped", () => {

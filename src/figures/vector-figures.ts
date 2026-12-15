@@ -97,6 +97,8 @@ export interface FigureMark {
     readonly e: number;
     readonly f: number;
   };
+  /** A partial opacity (`extractor/pdf-visible-marks.ts#VisibleMark.opacity`); absent, opaque. */
+  opacity?: number;
   /** A fill painted with an axial gradient (`extractor/pdf-shading-ours.ts`): its axis in pattern space, the matrix to
    *  the page, its stops. Drawn so (`./figure-svg.ts`). */
   gradient?: {

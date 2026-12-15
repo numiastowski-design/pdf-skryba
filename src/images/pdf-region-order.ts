@@ -84,6 +84,8 @@ export function interleaveRegions(
     return list;
   };
   let above = Number.POSITIVE_INFINITY;
+  // How far down an image raised to its top edge published the lines beside it (`besideRun`).
+  const reachedDown = new Map<PageRegion, number>();
   for (const band of computeReadingOrder(regions)) {
     let pending = kept.filter((run) => centerOf(run) < above);
     // ⚠️ PAIRING ONLY APPLIES INSIDE A BAND, and that is half of the rule. Between two stacked bands the vertical sweep
@@ -124,17 +126,31 @@ export function interleaveRegions(
       out.push(...prose(give(mine.filter(before))));
       out.push(...region.blocks);
       // ⚠️ AN IMAGE RAISED TO ITS TOP EDGE PUBLISHES RIGHT AFTER ITSELF the block it stands beside — and that is not a
-      // comfort, it is the only place those lines can go. The cursor below does NOT move with the frontier (see there),
-      // so nothing downstream would ever publish them.
-      if (frontier !== median) out.push(...prose(give(mine.filter((run) => !before(run) && centerOf(run) >= median))));
+      // comfort, it is the only place those lines can go. The cursor below does NOT move with the frontier, only down to
+      // the lines published here (see there), so nothing downstream would ever publish them.
+      // Raised, it publishes in ONE reading every line it covers and the lines that go on beside it below
+      // (`besideRun`): read in two calls, cut at its median, one paragraph beside it came out two (07-gba p7,
+      // 15/12/2026: « … this and other » / « features were designed … »).
+      if (frontier !== median) {
+        const run = besideRun(
+          region,
+          mine.filter((item) => !before(item)),
+          centerOf,
+        );
+        out.push(...prose(give(run)));
+        if (run.length > 0) reachedDown.set(region, computeMinimum(run, centerOf));
+      }
     }
     // THE CURSOR GOES DOWN WITH THE WHOLE BAND. It marks what is left to publish: moving it region by region would
-    // publish TWICE a line lying between two frontiers of the same band. It stays on the MEDIAN even when a frontier was
-    // raised, because raising one only changes WHERE a line goes out — before the image or right after it — never
-    // whether it goes out.
+    // publish TWICE a line lying between two frontiers of the same band. It stays on the MEDIAN, unless a frontier was
+    // raised and its image published lines below it (`besideRun`): the cursor goes down to the lowest of them.
     above = Math.min(
       above,
-      ...band.map((region) => (region.consumesBand ? region.bottom : (region.orderAt ?? region.top))),
+      ...band.map((region) =>
+        region.consumesBand
+          ? region.bottom
+          : Math.min(region.orderAt ?? region.top, reachedDown.get(region) ?? Infinity),
+      ),
     );
     // ⚠️ A LINE OF A BAND OF SEVERAL IMAGES CAN BE LEFT ON NEITHER SIDE: it lies below its own image's
     // median-or-frontier and above the cursor, which sits on the band's LOWEST median. No region published it, and
@@ -143,6 +159,39 @@ export function interleaveRegions(
   }
   out.push(...prose(kept.filter((run) => centerOf(run) < above)));
   return out;
+}
+
+/** The lines an image raised to its top edge publishes right after itself, among `after` (those below its frontier),
+ *  top to bottom: every line down to its median, then the lines that go on BESIDE it (entirely right or left of it) —
+ *  inside its height, all of them; below its bottom edge, those starting no further right than the column they continue
+ *  (`SAME_LINE_PT` of slack) — up to the first that does not. No other threshold: the column beside a picture ends where
+ *  a line crosses the picture's width, or, past the picture, starts inside the column, set right or indented (06-sshrcs
+ *  p47, a paragraph beside an icon that runs two lines past it, then « n = 14 … » set right; 07-gba p7, a column beside
+ *  a screenshot, then its caption; 49-GrandSoissons p8, a centred label « Importations (V2) / 809 m3 » beside a
+ *  diagram). A label set ON the picture below its median stays where the median put it (55-PA p15, the pie's « 547 »). */
+function besideRun(
+  region: PageRegion,
+  after: readonly PdfTextRun[],
+  centerOf: (run: PdfTextRun) => number,
+): PdfTextRun[] {
+  const median = region.orderAt ?? region.top;
+  const box = region.box;
+  const lines = groupVisualLines(after).sort((a, b) => computeMaximum(b, centerOf) - computeMaximum(a, centerOf));
+  const run: PdfTextRun[] = [];
+  let columnLeft = Number.POSITIVE_INFINITY;
+  for (const line of lines) {
+    const lowest = computeMinimum(line, centerOf);
+    const text = line.filter((item) => item.text.trim() !== "");
+    const left = text.length > 0 ? computeMinimum(text, (item) => item.x) : columnLeft;
+    const goesOnBeside =
+      box !== undefined &&
+      (left >= box.xMax || computeMaximum(text, (item) => item.x + item.width) <= box.xMin) &&
+      (lowest >= box.bottom || left <= columnLeft + SAME_LINE_PT);
+    if (lowest < median && !goesOnBeside) break;
+    run.push(...line);
+    columnLeft = Math.min(columnLeft, left);
+  }
+  return run;
 }
 
 /**

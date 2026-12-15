@@ -8,10 +8,10 @@
 import { SAME_LINE_PT } from "../rules";
 import type { AlignmentFamily } from "./index";
 
-/** Whether a left edge of `sorted` (ascending) lies strictly within `SAME_LINE_PT` of `left`: the first edge above
- *  `left - SAME_LINE_PT`, found by halves, must stand below `left + SAME_LINE_PT`. O(log n) per block, so a segment of
- *  n one-line blocks costs O(n log n), not O(n²) (review of 15/12/2026). */
-const hasLeftNear = (sorted: readonly number[], left: number): boolean => {
+/** How many left edges of `sorted` (ascending), up to `atMost`, lie strictly within `SAME_LINE_PT` of `left`: the first
+ *  edge above `left - SAME_LINE_PT` is found by halves, then counted on. O(log n + atMost) per block, so a segment of n
+ *  one-line blocks costs O(n log n), not O(n²) (review of 15/12/2026). */
+export const leftsNear = (sorted: readonly number[], left: number, atMost: number): number => {
   let low = 0;
   let high = sorted.length;
   while (low < high) {
@@ -19,13 +19,15 @@ const hasLeftNear = (sorted: readonly number[], left: number): boolean => {
     if (sorted[middle]! > left - SAME_LINE_PT) high = middle;
     else low = middle + 1;
   }
-  return low < sorted.length && sorted[low]! < left + SAME_LINE_PT;
+  let count = 0;
+  while (count < atMost && low + count < sorted.length && sorted[low + count]! < left + SAME_LINE_PT) count += 1;
+  return count;
 };
 
 export const SINGLE_LINE_AT_TEXT_EDGE: AlignmentFamily = {
   name: "single line at the text edge",
   refuses: ["center"],
-  applies: ({ lines, uncentredLefts }) => lines.length === 1 && hasLeftNear(uncentredLefts, lines[0]!.left),
+  applies: ({ lines, uncentredLefts }) => lines.length === 1 && leftsNear(uncentredLefts, lines[0]!.left, 1) === 1,
   specimens: [
     {
       file: "pdf/55-PA-Annual-Report-2022-Word.pdf",

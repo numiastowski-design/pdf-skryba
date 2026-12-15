@@ -380,9 +380,15 @@ const PAGE_NUMBER = `(?:\\d{1,4}|${ROMAN_LOWER}|${ROMAN_UPPER})`;
 /** 🔴 SECURITY BOUND: the regex is end-anchored, so only this many trailing characters can matter, and a hostile line of
  *  thousands of dots is never rescanned quadratically. */
 const LEADER_TAIL_CHARS = 40;
-const LEADER_THEN_PAGE = new RegExp(
-  `(?:\\.{${LEADER_DOTS_THRESHOLD},}|…{2,}|(?:\\. ){${LEADER_DOTS_THRESHOLD},})\\s*${PAGE_NUMBER}\\s*$`,
-);
+const leaderThenPage = (dots: number): RegExp =>
+  new RegExp(`(?:\\.{${dots},}|…{2,}|(?:\\. ){${dots},})\\s*${PAGE_NUMBER}\\s*$`);
+const LEADER_THEN_PAGE = leaderThenPage(LEADER_DOTS_THRESHOLD);
+/** The shortest leader Word leaves when an entry nearly fills its line: two dots (01-use_of_force, 02-policing and
+ *  14-policing p5, 55-PA p2: « … by Police .. 81 »; measured 15/12/2026 on the 1179 pages of docx-heading-reel,
+ *  docx-reel and pdf: the 4 blocks ending in 2 or 3 dots and a number are all contents entries). Too short for the paragraph
+ *  reader (an ellipsis is 3 dots); the alignment reads it (`./alignment-families/table-of-contents-line.ts`). */
+const SHORT_LEADER_DOTS = 2;
+const SHORT_LEADER_THEN_PAGE = leaderThenPage(SHORT_LEADER_DOTS);
 
 /**
  * A CONTENTS LINE ENDS ITS PARAGRAPH. A table of contents line reaches the right margin with its page number, at the body
@@ -391,3 +397,12 @@ const LEADER_THEN_PAGE = new RegExp(
  * number after a wide inner gap was tried and NOT coded: it also splits borderless tables.
  */
 export const endsWithPageLeader = (text: string): boolean => LEADER_THEN_PAGE.test(text.slice(-LEADER_TAIL_CHARS));
+
+const ENDS_IN_PAGE_NUMBER = new RegExp(`\\s${PAGE_NUMBER}\\s*$`);
+/** A line whose last word is a page number (digits, or a strict roman numeral), leader or not. */
+export const endsWithPageNumber = (text: string): boolean => ENDS_IN_PAGE_NUMBER.test(text.slice(-LEADER_TAIL_CHARS));
+
+/** A contents line by a looser reading: leader dots from two on, then a page number. A prose line ending in an ellipsis
+ *  and a number reads so too: only a judgement that costs little when wrong may use it. */
+export const endsWithShortPageLeader = (text: string): boolean =>
+  SHORT_LEADER_THEN_PAGE.test(text.slice(-LEADER_TAIL_CHARS));

@@ -35,6 +35,17 @@ describe("family « table of contents line »: a line with leader dots is never 
     ).toBeUndefined();
   });
 
+  it("a leader of two dots is a leader (01-use_of_force p5: « … by Police .. 81 », the entry too long for more)", () => {
+    // Failure value: « right ».
+    expect(
+      alignmentOf(
+        [line(84, 539.7, "7.2 Appendix B: Summary of the Principles Governing the Use of Force by Police .. 81")],
+        AREA,
+        NONE,
+      ),
+    ).toBeUndefined();
+  });
+
   it("a right-set line without leader dots stays right, however wide (10-lpc, the running header)", () => {
     // 10-lpc, body area 49.6 → 523.6: « ITT Reference Number: LPC 2026/03 2 » runs 215.5 → 523.3, wider (307.8) than
     // its left gap (165.9). Failure value: undefined (the condition of 15/12 morning: gap left wider than the line).
@@ -52,6 +63,32 @@ describe("family « table of contents line »: a line with leader dots is never 
         uncentredLefts: NONE,
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("family « contents entry without leader »: an entry on the edge of its neighbours is not set right", () => {
+  // 14-policing p5, body area 72 → 540.2: « 6.2 Annexe B : … par la police 111 » runs 83.8 → 539.4, no dot left; the
+  // entries 6.1, 6.3 and 6.4 start at 83.8 too.
+  const AREA = { left: 72, right: 540.2 };
+  const ENTRY = line(
+    83.8,
+    539.4,
+    "6.2 Annexe B : Résumé des Principes régissant le recours à la force par la police 111",
+  );
+
+  it("one line ending in a page number, its left edge another uncentred line's, is no right candidate", () => {
+    // Failure value: « right » (gap right 0.8 < gap left 11.8).
+    expect(alignmentOf([ENTRY], AREA, [72, 83.8, 83.8, 83.8, 83.8])).toBeUndefined();
+  });
+
+  it("alone on its left edge (its own edge only), it stays right", () => {
+    // Failure value: undefined, the line's own edge counted as a neighbour.
+    expect(alignmentOf([ENTRY], AREA, [72, 83.8])).toBe("right");
+  });
+
+  it("a line not ending in a page number stays right, even on a shared edge", () => {
+    // Failure value: undefined.
+    expect(alignmentOf([line(83.8, 539.4, "Our Reference: LPC 2026/03 Date: July")], AREA, [83.8, 83.8])).toBe("right");
   });
 });
 

@@ -1,0 +1,59 @@
+/** The lines beside a picture raised to its top edge, read in one go (`./pdf-region-order.ts#besideRun`), on real
+ *  pages: what joins, and what must stay apart. Each failure value was seen on the page during the change of
+ *  15/12/2026. NOT here: the synthetic cases (`./pdf-region-order.beside.test.ts`). */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import type { IRBlock } from "doc-ir";
+import { extractPdf } from "../extractor/pdf";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const textsOf = async (name: string, page: number): Promise<string[]> => {
+  const bytes = new Uint8Array(readFileSync(join(here, "../../fixtures", name)));
+  const { pages } = await extractPdf(bytes, "en", { firstPages: page });
+  return (pages[page - 1] ?? []).map((block: IRBlock) =>
+    "inlines" in block ? block.inlines.map((inline) => inline.text).join("") : "",
+  );
+};
+
+describe("a column beside a picture, read in one go", () => {
+  it("06-sshrcs p28: the sentence beside the icon is one paragraph", async () => {
+    const texts = await textsOf(
+      "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf",
+      28,
+    );
+    // Failure value (before): « … supplements granted » and « through partnered joint initiatives. » apart.
+    expect(texts).toContain(
+      "See the Joint Initiatives section for CGS M scholarships for awards and supplements granted through partnered joint initiatives.",
+    );
+  });
+
+  it("06-sshrcs p47: a paragraph running two lines past the icon stays whole, the line set right below stays out", async () => {
+    const texts = await textsOf(
+      "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf",
+      47,
+    );
+    // Failure values: « … quality of the merit » cut from « review process … » at the icon's bottom edge; « n = 14 … »
+    // cut from its second line by the column it does not continue.
+    expect(texts).toContain(
+      "100% of survey respondents rated the quality of the merit review process overall for Stage 1 and 2 as excellent (57%) or good (43%).",
+    );
+    expect(texts.some((text) => text.startsWith("n = 14 (7 Stage 1 and 7 Stage 2) (Stage 1:"))).toBe(true);
+  });
+
+  it("49-GrandSoissons p8: a centred label beside a diagram stays one paragraph", async () => {
+    const texts = await textsOf("pdf/49-GrandSoissons-RPQS-Eau-2021-PDFium.pdf", 8);
+    // Failure value: « Importations (V2) » and « 809 m3 » apart (its second line starts right of the column's edge).
+    expect(texts).toContain("Importations (V2) 809 m3");
+  });
+
+  it("55-PA p15: two labels set on a pie, either side of its median, stay apart", async () => {
+    const texts = await textsOf("pdf/55-PA-Annual-Report-2022-Word.pdf", 15);
+    // Failure value: « 2 946 547 », the labels on the picture read with the lines beside it.
+    expect(texts).toContain("2 946");
+    expect(texts).toContain("547");
+  });
+});
