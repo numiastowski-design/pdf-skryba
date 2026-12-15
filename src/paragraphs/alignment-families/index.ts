@@ -14,6 +14,7 @@
  */
 import type { AlignedLine, BlockAlignment, HorizontalSpan } from "../alignment";
 import { LINES_SHARING_AN_EDGE } from "./lines-sharing-an-edge";
+import { ROTATED_TEXT } from "./rotated-text";
 import { SINGLE_LINE_AT_TEXT_EDGE } from "./single-line-at-text-edge";
 import { TABLE_OF_CONTENTS_LINE } from "./table-of-contents-line";
 
@@ -52,6 +53,7 @@ export const ALIGNMENT_FAMILIES: readonly AlignmentFamily[] = [
   TABLE_OF_CONTENTS_LINE,
   LINES_SHARING_AN_EDGE,
   SINGLE_LINE_AT_TEXT_EDGE,
+  ROTATED_TEXT,
 ];
 
 /** The first family that refuses this alignment to this block; `undefined` when none does, and the general rule's

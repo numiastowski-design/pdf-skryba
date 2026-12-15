@@ -27,10 +27,12 @@ export interface HorizontalSpan {
   readonly right: number;
 }
 
-/** A line as the alignment reads it: its edges, and its text for the families that read it
- *  (`./alignment-families/table-of-contents-line.ts`). */
+/** A line as the alignment reads it: its edges, and its text and direction for the families that read them
+ *  (`./alignment-families/`). */
 export interface AlignedLine extends HorizontalSpan {
   readonly text: string;
+  /** Written in a turned direction (`Line.isRotated`); absent, horizontal. */
+  readonly isRotated?: true;
 }
 
 /** The alignment of one line in its container; `undefined` is left. */

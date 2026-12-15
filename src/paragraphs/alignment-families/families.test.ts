@@ -128,3 +128,27 @@ describe("family « single line at the text edge »: one line on the left edge o
     ).toBeUndefined();
   });
 });
+
+describe("family « rotated text »: a block with a turned line is neither centred nor set right", () => {
+  // 47-GrandSoissons p30, a page with /Rotate 90 read unrotated: its words are turned runs, glued across the columns.
+  const AREA = { left: 0, right: 100 };
+  const turned = (left: number, right: number): AlignedLine => ({ left, right, text: "1/4", isRotated: true });
+
+  it("a turned line set against the right edge is not set right", () => {
+    // Failure value: « right ».
+    expect(alignmentOf([turned(70, 100)], AREA, NONE)).toBeUndefined();
+  });
+
+  it("a turned line on the container's centre is not centred, even in a block of horizontal lines", () => {
+    // Failure value: « center ».
+    expect(alignmentOf([line(40, 60), turned(40, 60)], AREA, NONE)).toBeUndefined();
+    expect(refusingFamilyOf("center", { lines: [turned(40, 60)], container: AREA, uncentredLefts: NONE })?.name).toBe(
+      "rotated text",
+    );
+  });
+
+  it("a horizontal block is none of its business", () => {
+    // Failure value: undefined.
+    expect(alignmentOf([line(40, 60)], AREA, NONE)).toBe("center");
+  });
+});

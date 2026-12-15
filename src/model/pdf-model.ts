@@ -100,6 +100,8 @@ export interface Line {
   /** The size of the line's first inked item, leftmost: the size the line OPENS at. Absent when the line has no inked
    *  item. */
   startFontSize?: number;
+  /** One of the line's items is written in a turned direction (`PositionedItem.isRotated`). Absent: horizontal. */
+  isRotated?: true;
 }
 
 /** A piece of a line. One that carries a bitmap `marker` is never merged with its neighbours. */

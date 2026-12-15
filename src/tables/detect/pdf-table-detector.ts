@@ -243,6 +243,9 @@ export async function detectPdfPageSignals(
     if (bold.size > 0) boldByPage.set(pageIndex, bold);
     // Rotated runs come out BEFORE any geometric reading: their bounding box is wrong, and the gutter is the entry guard
     // of the column discriminant.
+    // Accepted limit (15/12/2026): a page with /Rotate has its content read unrotated, so a table on it is not detected
+    // (47-GrandSoissons p29–40, a 40-page document above the app's 15-page cap); reopened when a real document within the
+    // cap shows it.
     const rotated = new Set(page.runs.filter((run) => run.isRotated).map((run) => positionKey(run.x, run.y, run.text)));
     const fragmentsByLine = groupFragmentsIntoVisualLines(
       rotated.size === 0
