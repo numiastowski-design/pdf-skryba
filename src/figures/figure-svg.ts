@@ -178,7 +178,15 @@ export function figureSvg(figure: VectorFigure, imageHref?: ImageHref): string {
   // A stroke paints half its width on each side of its path (§8.5.3.2): the picture reaches past the figure's box by
   // half its widest stroke, or a frame on the box's edge loses its outer half (06 p63, 15/12/2026: the right side of a
   // chart's 0.75 pt frame vanished in Confluence).
-  const pad = Math.max(0, ...figure.marks.map((mark) => (mark.kind === "stroke" ? (mark.width ?? 0) / 2 : 0)));
+  // A stroke at opacity 0 paints nothing, so it widens nothing (`markElements` does not draw it). A width past the
+  // figure's own size is no frame a page means: it is clamped there, and the picture grows at most by that size.
+  const size = Math.max(figure.box.xMax - figure.box.xMin, figure.box.yMax - figure.box.yMin);
+  const pad = Math.max(
+    0,
+    ...figure.marks.map((mark) =>
+      mark.kind === "stroke" && mark.opacity !== 0 ? Math.min(mark.width ?? 0, size) / 2 : 0,
+    ),
+  );
   const box = {
     xMin: figure.box.xMin - pad,
     xMax: figure.box.xMax + pad,

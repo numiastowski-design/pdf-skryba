@@ -133,6 +133,22 @@ describe("walkPage: the visible marks of a page (04/12/2026, page columns)", () 
     expect(marks?.map((mark) => mark.opacity)).toEqual([0, 0, 0, 0]);
   });
 
+  it("🔴 an opacity out of [0, 1] is clamped into it: below 0 it is 0, past 1 it is full (§11.6.4.4: a number 0.0 to 1.0)", () => {
+    const opacities = (ops: Op[]) =>
+      (walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, undefined, { collectVisible: true }).visible ?? []).map(
+        (mark) => mark.opacity,
+      );
+    // FAILED WITH (before the fix): [-0.5, -0.5, -0.5, -0.5], an opacity no SVG reader takes, and the stroke not seen
+    // as transparent.
+    expect(opacities([alpha("CA", -0.5), path("stroke", 10, 20, 100, 50)])).toEqual([0, 0, 0, 0]);
+    expect(opacities([alpha("CA", 3), path("stroke", 10, 20, 100, 50)])).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("a mark with non-finite coordinates is dropped", () => {
     const broken: Op = {
       operator: "constructPath",

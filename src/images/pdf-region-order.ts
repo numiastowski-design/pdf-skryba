@@ -86,7 +86,11 @@ export function interleaveRegions(
   let above = Number.POSITIVE_INFINITY;
   // How far down an image raised to its top edge published the lines beside it (`besideRun`).
   const reachedDown = new Map<PageRegion, number>();
-  for (const band of computeReadingOrder(regions)) {
+  const bandsInOrder = computeReadingOrder(regions);
+  for (const [bandIndex, band] of bandsInOrder.entries()) {
+    // Where the next band begins: the column beside a raised image stops there (`besideRun`).
+    const next = bandsInOrder[bandIndex + 1];
+    const nextTop = next === undefined ? Number.NEGATIVE_INFINITY : computeMaximum(next, (region) => region.top);
     let pending = kept.filter((run) => centerOf(run) < above);
     // ⚠️ PAIRING ONLY APPLIES INSIDE A BAND, and that is half of the rule. Between two stacked bands the vertical sweep
     // is already the right answer — replacing it with "nearest region" would lift a line above an image it follows, for
@@ -136,6 +140,7 @@ export function interleaveRegions(
           region,
           mine.filter((item) => !before(item)),
           centerOf,
+          nextTop,
         );
         out.push(...prose(give(run)));
         if (run.length > 0) reachedDown.set(region, computeMinimum(run, centerOf));
@@ -168,11 +173,16 @@ export function interleaveRegions(
  *  a line crosses the picture's width, or, past the picture, starts inside the column, set right or indented (06-sshrcs
  *  p47, a paragraph beside an icon that runs two lines past it, then « n = 14 … » set right; 07-gba p7, a column beside
  *  a screenshot, then its caption; 49-GrandSoissons p8, a centred label « Importations (V2) / 809 m3 » beside a
- *  diagram). A label set ON the picture below its median stays where the median put it (55-PA p15, the pie's « 547 »). */
+ *  diagram). A label set ON the picture below its median stays where the median put it (55-PA p15, the pie's « 547 »).
+ *  AND THE COLUMN STOPS WHERE THE NEXT REGION IN READING ORDER BEGINS (`nextTop`, the highest top of the next band): a
+ *  table or another picture lower in that column is read in its place, and the lines below it after it (counter-review
+ *  of 15/12/2026: the text under a table came out before the table; a second icon came out after all the text beside
+ *  it). */
 function besideRun(
   region: PageRegion,
   after: readonly PdfTextRun[],
   centerOf: (run: PdfTextRun) => number,
+  nextTop: number,
 ): PdfTextRun[] {
   const median = region.orderAt ?? region.top;
   const box = region.box;
@@ -181,6 +191,7 @@ function besideRun(
   let columnLeft = Number.POSITIVE_INFINITY;
   for (const line of lines) {
     const lowest = computeMinimum(line, centerOf);
+    if (lowest < nextTop) break;
     const text = line.filter((item) => item.text.trim() !== "");
     const left = text.length > 0 ? computeMinimum(text, (item) => item.x) : columnLeft;
     const goesOnBeside =

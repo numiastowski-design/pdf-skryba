@@ -70,6 +70,19 @@ describe("figureSvg", () => {
     expect(figureSvg({ ...base, marks: [stroke] })).toContain('stroke="#808080"');
   });
 
+  it("🔴 widens the picture by half its widest VISIBLE stroke, a width past the figure's own size clamped to it", () => {
+    const base = figure();
+    const line = { x1: 120, y1: 220, x2: 280, y2: 220 };
+    const stroke = { kind: "stroke" as const, xMin: 120, xMax: 280, yMin: 220, yMax: 220, line };
+    // A 2 pt stroke: 1 pt each side (06 p63).
+    expect(figureSvg({ ...base, marks: [{ ...stroke, width: 2 }] })).toContain('viewBox="0 0 202 202"');
+    // FAILED WITH (before the fix): viewBox="0 0 220 220" — a stroke at opacity 0 paints nothing, it widens nothing.
+    expect(figureSvg({ ...base, marks: [{ ...stroke, width: 20, opacity: 0 }] })).toContain('viewBox="0 0 200 200"');
+    // FAILED WITH (before the fix): viewBox="0 0 1000200 1000200" — a stroke a million points wide, clamped to the
+    // figure's size (200 pt), widens it by 100 pt each side.
+    expect(figureSvg({ ...base, marks: [{ ...stroke, width: 1_000_000 }] })).toContain('viewBox="0 0 400 400"');
+  });
+
   it("draws a stroke and a fill at their partial opacity, none written at full opacity (ISO 32000-2 §11.6.4.4)", () => {
     const base = figure();
     const line = { x1: 120, y1: 220, x2: 280, y2: 220 };

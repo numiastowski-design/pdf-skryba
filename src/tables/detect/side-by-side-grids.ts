@@ -9,11 +9,11 @@
  *  boundaries its OWN horizontals draw (a rule covering `MIN_COVERAGE` of that side's width).
  *  Each side must be a CLOSED table at the gutter: a vertical rule at the gutter's edge runs down `MIN_COVERAGE` of that
  *  side's own rows (06 p9: 288.05 and 324.05, one piece per row, both sides). An empty spacer column of ONE table
- *  (« 2024 » | spacer | « 2023 », rules drawn cell by cell) has no such vertical, and keeps the grid whole (review of
+ *  (« 2024 » | spacer | « 2023 », rules drawn cell by cell) has no such vertical, and is not a split point (review of
  *  15/12/2026).
- *  ABSTENTION: a side left with fewer than `MIN_BOUNDARIES` rows or columns keeps the grid whole (a table ruled by its
- *  verticals alone has no horizontal over any column, so no side of it has rows); so does a diagram of boxes in voids,
- *  which the caller refuses whole.
+ *  ABSTENTION: a side left with fewer than `MIN_BOUNDARIES` rows or columns does not split at that column (a table ruled
+ *  by its verticals alone has no horizontal over any column, so no side of it has rows); a gap further right is still
+ *  tried. A diagram of boxes in voids keeps the grid whole: the caller refuses it whole.
  *  Measured on 06 p9: the gutter is 36.5 pt wide (287.8 to 324.3); its two neighbours are crossed by 19 and 11 rules.
  *
  *  Decides: where a vector grid splits into tables side by side. NOT here: the vote (`./vector-grid.ts`), the merges
@@ -65,7 +65,8 @@ const isClosedAt = (verticals: readonly Vertical[], x: number, rows: readonly nu
     rows[0]!,
   ) >= MIN_COVERAGE;
 
-/** The grid cut at its first gutter column, left part first; `undefined` when it has none. */
+/** The grid cut at its first gutter column — the leftmost empty column that passes every test, the ones before it
+ *  skipped — left part first; `undefined` when it has none. */
 function splitAtGutter(
   grid: TableGrid,
   horizontals: readonly Horizontal[],
@@ -90,9 +91,11 @@ function splitAtGutter(
     const rightColumns = columns.slice(column + 1);
     const leftRows = rowsDrawnAcross(grid, inHeight, leftColumns[0]!, leftColumns.at(-1)!);
     const rightRows = rowsDrawnAcross(grid, inHeight, rightColumns[0]!, rightColumns.at(-1)!);
-    if (leftRows.length < MIN_BOUNDARIES || rightRows.length < MIN_BOUNDARIES) return undefined;
+    // Both tests judge THIS gap only: an empty spacer column of one table fails them, and a gutter further right may
+    // still pass (counter-review of 15/12/2026).
+    if (leftRows.length < MIN_BOUNDARIES || rightRows.length < MIN_BOUNDARIES) continue;
     if (!isClosedAt(verticals, leftColumns.at(-1)!, leftRows) || !isClosedAt(verticals, rightColumns[0]!, rightRows))
-      return undefined;
+      continue;
     return [
       { rowBoundaries: leftRows, colBoundaries: leftColumns },
       { rowBoundaries: rightRows, colBoundaries: rightColumns },

@@ -128,11 +128,22 @@ function rowFacts(row: {
  */
 export function gridSections<T extends PositionedItem>(
   lines: readonly (readonly T[])[],
-  { square = GRID_SQUARE_PT, textRight }: { square?: number; textRight?: number } = {},
+  options: { square?: number; textRight?: number } = {},
 ): GridSection<T>[] {
+  return gridReading(lines, options).sections;
+}
+
+/** The sections of `gridSections`, and whether a row of these lines holds two to five pieces (`MAX_CELLS`) — which is
+ *  whether the sections, read without the families, would hold a section of several cells: rule 1 alone opens one. A
+ *  caller deciding on that and then publishing the sections reads the lines once. */
+export function gridReading<T extends PositionedItem>(
+  lines: readonly (readonly T[])[],
+  { square = GRID_SQUARE_PT, textRight }: { square?: number; textRight?: number } = {},
+): { sections: GridSection<T>[]; hasSideBySideRow: boolean } {
   const rows = rowsOf(lines)
     .map((line) => ({ line, pieces: withMarkerJoined(piecesOf(line, square)) }))
     .filter((row) => row.pieces.length > 0);
+  const hasSideBySideRow = rows.some((row) => row.pieces.length >= 2 && row.pieces.length <= MAX_CELLS);
   const wholeRows = wholeRowsOf({ rows: rows.map(rowFacts), square, textRight });
   const sections: GridSection<T>[] = [];
   for (const [rowIndex, row] of rows.entries()) {
@@ -158,5 +169,5 @@ export function gridSections<T extends PositionedItem>(
     else if (last?.length === 1) last[0]!.push(whole);
     else sections.push([[whole]]);
   }
-  return sections;
+  return { sections, hasSideBySideRow };
 }

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PositionedItem } from "../model";
-import { gridSections } from "./pdf-grid-rows";
+import { gridReading, gridSections } from "./pdf-grid-rows";
 
 const item = (x: number, x1: number, text: string, y = 0, fontSize = 9): PositionedItem => ({
   text,
@@ -156,5 +156,18 @@ describe("gridSections", () => {
         [["as available through its"]],
       ]);
     });
+  });
+});
+
+describe("gridReading: the sections and whether a row of the page stands side by side, in one pass", () => {
+  it("🔴 says whether any row holds two to five pieces, a family reading it whole or not", () => {
+    // FAILED WITH (before the change): gridReading is not a function — `gridPageBlocks` read the page twice.
+    const pair = [item(71, 99, "2018"), item(99, 110, " "), item(142, 254, "Certification SAFe SPC")];
+    const single = [item(89, 94, "•"), item(94, 97, " "), item(107, 328, "Scrum Master")];
+    expect(gridReading([pair]).hasSideBySideRow).toBe(true);
+    expect(gridReading([single]).hasSideBySideRow).toBe(false);
+    expect(textsOf(gridReading([pair], { textRight: 254 }).sections)).toEqual(
+      textsOf(gridSections([pair], { textRight: 254 })),
+    );
   });
 });

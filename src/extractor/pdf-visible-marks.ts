@@ -367,8 +367,9 @@ function fillPaintOf(state: MarkState): { color?: string; gradient?: AxialGradie
   return state.fillGradient === undefined ? {} : { gradient: state.fillGradient, ...opacityOf(state.fillAlpha) };
 }
 
-/** An opacity below 1 as a mark carries it, 0 included; none at full opacity (or past it, a value no reader honours). */
-const opacityOf = (alpha: number): { opacity?: number } => (alpha < 1 ? { opacity: alpha } : {});
+/** An opacity below 1 as a mark carries it, 0 included; none at full opacity. A value out of [0, 1] (§11.6.4.4: a number
+ *  from 0.0 to 1.0) is clamped into it: below 0 it is 0, past 1 it is full. */
+const opacityOf = (alpha: number): { opacity?: number } => (alpha < 1 ? { opacity: Math.max(0, alpha) } : {});
 
 /** Does the path's box reach past the box of its decoded points? Then a curve was lost (see `VisibleMark.isCurved`). */
 function isCurveLost(path: PdfPathOperand, matrix: Matrix2D): boolean {

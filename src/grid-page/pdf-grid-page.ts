@@ -7,7 +7,7 @@
 
 import { computeMaximum, computeMinimum } from "../util";
 import type { IRBlock } from "doc-ir";
-import { gridSections } from "./pdf-grid-rows";
+import { gridReading } from "./pdf-grid-rows";
 import { groupItemsIntoLines } from "../lines";
 import type { PositionedItem } from "../model";
 
@@ -53,9 +53,10 @@ export function gridPageBlocks<T extends PositionedItem>(
   // Whether the page goes to the grid is the general rule's call, families aside: a page whose only side-by-side rows a
   // family reads whole (06-homes p9, a term and its wrapping definition) stays on the grid, where those rows are
   // paragraphs; let go, the next stage read them as a table of three columns.
-  if (gridSections(lines).every((section) => section.length === 1)) return undefined;
+  // Read once (`gridReading`): the decision is the rows' own, the sections are the families'.
   const { right } = textEdges(items);
-  const sections = gridSections(lines, { textRight: right });
+  const { sections, hasSideBySideRow } = gridReading(lines, { textRight: right });
+  if (!hasSideBySideRow) return undefined;
   return sections.flatMap((section): IRBlock[] =>
     section.length === 1
       ? toBlocks(section[0]!, right)

@@ -60,4 +60,19 @@ describe("splitSideBySideGrids: two ruled tables side by side are two tables", (
   it("keeps the grid whole when a side draws fewer than two rows (a table ruled by its verticals alone)", () => {
     expect(splitSideBySideGrids([grid], [], [])).toEqual([grid]);
   });
+
+  it("🔴 tries the gaps further right when the first empty column is a spacer of one table", () => {
+    // The left table holds an empty spacer column (100-130), its rules drawn cell by cell around it, no vertical there;
+    // the real gutter (288-324) comes after it. FAILED WITH (before the fix): the grid whole, the search stopped at the
+    // spacer.
+    const spaced: TableGrid = { ...grid, colBoundaries: [65, 100, 130, 234, 288, 324, 480, 544] };
+    const spacedRules = [
+      ...[468, 438, 418].flatMap((y) => [horizontal(y, 65, 100), horizontal(y, 130, 233.5), horizontal(y, 234, 288)]),
+      ...rules.filter((line) => line.orientation === "vertical" || line.xMin >= 324),
+    ];
+    expect(splitSideBySideGrids([spaced], spacedRules, [])).toEqual([
+      { rowBoundaries: [468, 438, 418], colBoundaries: [65, 100, 130, 234, 288] },
+      { rowBoundaries: [468, 438, 408], colBoundaries: [324, 480, 544] },
+    ]);
+  });
 });
