@@ -30,6 +30,7 @@
   "figures": [
     "function pageVectorFigures",
     "function tableBoxesOf",
+    "function withoutFigureGrids",
     "function withoutFigureRuns",
     "type ImageHref",
     "type PageVectorFigure"

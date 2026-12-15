@@ -1,0 +1,167 @@
+/** WHAT COVERS A GLYPH: text painted, then hidden by an opaque rectangle filled AFTER it on the same page. ISO 32000-2
+ *  §8.2 (the painters model: each later object paints over the earlier ones, « completely obscuring » them when opaque)
+ *  and §11.3.5 (with the blend mode `Normal`, no soft mask and an alpha of 1, the colour painted replaces the backdrop).
+ *  Specimen: 03-toolkit p1, « Letter to Deputy Ministers » painted black at y 113, then the cover's navy rectangle
+ *  `-15 93.687 626.65 261.75 re f*` over it; no viewer shows it, pdftotext lists it (owner's review, 15/12/2026).
+ *  Decides: which fill is a cover, and which earlier glyph it hides (`GlyphFragment.hiddenReason` `"cover"`).
+ *  Every doubt keeps the text (bias « we publish »), each written:
+ *  - only a SOLID RECTANGLE: one subpath, its four corners, no curve; any other shape may have a hole or a curved edge;
+ *  - only under the INITIAL transparency state: no graphics state dictionary (`gs`) in force since the page or the
+ *    enclosing `q` began. A `gs` may set a blend mode (`BM`) or a soft mask (`SMask`), which our operators do not carry
+ *    (§8.4.5, Table 57); the initial state is `Normal`, `None`, `ca` 1 (§8.4, Table 51);
+ *  - a colour we read (a pattern or a space we do not convert may be transparent), a layer shown;
+ *  - never an image: an OCR layer lies under its scan, and an image may carry a mask;
+ *  - the glyph's WHOLE box inside the rectangle, cut to the clip in force, its box reaching `DESCENT_EM` below the
+ *    baseline and `ASCENT_EM` above it.
+ *  Written limit: a fill of more than 50 curves keeps no outline (`pdf-paths-ours.ts`, `MAX_SHAPE_POINTS`) and its
+ *  subpaths stop at the first curve, so a rectangle followed by such a curve reads as a rectangle.
+ *  NOT here: the walk (`./glyph-positions.ts#readGlyphs`, which calls these functions), the filter (`isGlyphDropped`). */
+import { applyMatrix, type Matrix2D } from "doc-ir/internal";
+import type { PageBox } from "./pdf-form-window";
+import { cutToClip } from "./pdf-visible-marks";
+
+/** HOW MANY COVERS A PAGE KEEPS. Each cover is tested against the glyphs painted before it: past the cap no cover is
+ *  kept and no glyph of the page is covered (bias « we publish »). Starting value to calibrate. */
+export const MAX_COVER_RECTANGLES_PER_PAGE = 5_000;
+/** HOW MANY GLYPH TESTS A PAGE'S COVERS MAY SPEND; past it the remaining glyphs are kept. Starting value to calibrate. */
+export const MAX_COVER_TESTS_PER_PAGE = 2_000_000;
+/** How far below its baseline, in its size, a glyph's box reaches: descenders (« g », « y ») go about 0.2 em down.
+ *  Starting value to calibrate, between the covers seen (03-toolkit p1: 1.6 em of navy below the baseline) and a cover
+ *  stopping just under a line, whose descenders would show. */
+export const DESCENT_EM = 0.3;
+/** How far above its baseline a glyph's box reaches: an accented capital stands about 0.95 em high. Same calibration. */
+export const ASCENT_EM = 1.2;
+
+/** One cover: its box on the page, and how many glyphs the page had painted when it was filled. */
+interface Cover {
+  readonly box: PageBox;
+  readonly glyphsBefore: number;
+}
+
+export interface CoverList {
+  readonly covers: Cover[];
+  isFull: boolean;
+}
+
+export const createCoverList = (): CoverList => ({ covers: [], isFull: false });
+
+/** What a cover reads of the graphics state. */
+export interface CoverState {
+  readonly ctm: Matrix2D;
+  readonly fillColour: string | undefined;
+  readonly fillAlpha: number;
+  readonly window: PageBox | undefined;
+  /** A `gs` was applied in this state: its blend mode or soft mask is unknown to us. */
+  readonly hasGraphicsStateDictionary: boolean;
+}
+
+const FILL_PAINTS = new Set(["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
+
+interface PathLike {
+  paint?: string;
+  subpaths?: { x: number; y: number }[][];
+  outlines?: unknown;
+}
+
+/** The four corners of a path that is exactly one axis-aligned rectangle with sides; `undefined` otherwise. */
+function rectangleCorners(path: PathLike): { x: number; y: number }[] | undefined {
+  if (path.outlines !== undefined || path.subpaths?.length !== 1) return undefined;
+  const points = path.subpaths[0]!;
+  const first = points[0];
+  const last = points[points.length - 1];
+  const open = first !== undefined && last !== undefined && first.x === last.x && first.y === last.y;
+  const corners = open ? points.slice(0, -1) : points;
+  if (corners.length !== 4) return undefined;
+  const xs = new Set(corners.map((point) => point.x));
+  const ys = new Set(corners.map((point) => point.y));
+  const keys = new Set(corners.map((point) => `${String(point.x)}|${String(point.y)}`));
+  return xs.size === 2 && ys.size === 2 && keys.size === 4 ? corners : undefined;
+}
+
+/** A path painting (`constructPath`) that fills a solid opaque rectangle joins the page's covers, with the count of the
+ *  glyphs painted before it. Anything else is ignored. */
+export function rememberCover(
+  list: CoverList,
+  op: string,
+  args: unknown,
+  state: CoverState,
+  context: { glyphsBefore: number; isLayerHidden: boolean },
+): void {
+  if (op !== "constructPath" || list.isFull || context.isLayerHidden || context.glyphsBefore === 0) return;
+  const { ctm, fillColour, fillAlpha, window, hasGraphicsStateDictionary } = state;
+  if (hasGraphicsStateDictionary || fillColour === undefined || fillAlpha !== 1) return;
+  const path = args as PathLike | null;
+  if (path === null || typeof path !== "object" || path.paint === undefined || !FILL_PAINTS.has(path.paint)) return;
+  // A turned or sheared rectangle is no box on the page.
+  if (!((ctm.b === 0 && ctm.c === 0) || (ctm.a === 0 && ctm.d === 0))) return;
+  const corners = rectangleCorners(path);
+  if (corners === undefined) return;
+  if (list.covers.length >= MAX_COVER_RECTANGLES_PER_PAGE) {
+    list.isFull = true;
+    return;
+  }
+  const placed = corners.map((point) => applyMatrix(ctm, point.x, point.y));
+  const box = cutToClip(
+    {
+      xMin: Math.min(...placed.map((point) => point.x)),
+      xMax: Math.max(...placed.map((point) => point.x)),
+      yMin: Math.min(...placed.map((point) => point.y)),
+      yMax: Math.max(...placed.map((point) => point.y)),
+    },
+    window,
+  );
+  if (box !== undefined) list.covers.push({ box, glyphsBefore: context.glyphsBefore });
+}
+
+/** What a cover reads of a glyph (`./glyph-positions.ts#GlyphFragment`). */
+export interface CoverableGlyph {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly matrix: Matrix2D;
+  readonly hiddenReason?: string | undefined;
+}
+
+/** The box of a glyph from its origin, its advance and its rendering matrix: `DESCENT_EM` below the baseline to
+ *  `ASCENT_EM` above it, along the text's own directions. */
+function glyphReach(glyph: CoverableGlyph): PageBox {
+  const { a, b, c, d } = glyph.matrix;
+  const along = Math.hypot(a, b);
+  const dx = along === 0 ? 0 : (a / along) * glyph.width;
+  const dy = along === 0 ? 0 : (b / along) * glyph.width;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const start of [0, 1])
+    for (const up of [-DESCENT_EM, ASCENT_EM]) {
+      xs.push(glyph.x + start * dx + up * c);
+      ys.push(glyph.y + start * dy + up * d);
+    }
+  return { xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys) };
+}
+
+const isInside = (inner: PageBox, outer: PageBox): boolean =>
+  inner.xMin >= outer.xMin && inner.xMax <= outer.xMax && inner.yMin >= outer.yMin && inner.yMax <= outer.yMax;
+
+/** At the end of the walk: the indices of the glyphs not hidden yet that lie wholly inside a cover filled after them,
+ *  which the walk marks `"cover"`. */
+export function coveredGlyphs(glyphs: readonly CoverableGlyph[], list: CoverList): Set<number> {
+  const covered = new Set<number>();
+  if (list.isFull || list.covers.length === 0) return covered;
+  let tests = 0;
+  const reaches = new Map<number, PageBox>();
+  for (const cover of list.covers) {
+    for (let index = 0; index < cover.glyphsBefore; index += 1) {
+      const glyph = glyphs[index];
+      if (glyph === undefined || glyph.hiddenReason !== undefined || covered.has(index)) continue;
+      tests += 1;
+      if (tests > MAX_COVER_TESTS_PER_PAGE) return covered;
+      let reach = reaches.get(index);
+      if (reach === undefined) {
+        reach = glyphReach(glyph);
+        reaches.set(index, reach);
+      }
+      if (isInside(reach, cover.box)) covered.add(index);
+    }
+  }
+  return covered;
+}

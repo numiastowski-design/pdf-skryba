@@ -1,7 +1,8 @@
 /** The marked-content stack read by every glyph: O(1) per glyph, however deep the stack (hostile PDF: a million BDC without EMC). */
 import { describe, expect, it } from "vitest";
 
-import { MarkedContentStack, buildGlyphFragments, type NamedOperator } from "./glyph-positions";
+import { buildGlyphFragments, type NamedOperator } from "./glyph-positions";
+import { MarkedContentStack } from "./marked-content-stack";
 
 describe("MarkedContentStack", () => {
   it("an empty stack has no mcid and is not in an artifact", () => {

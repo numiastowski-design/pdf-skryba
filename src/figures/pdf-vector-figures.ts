@@ -93,6 +93,40 @@ export function withoutFigureRuns(
   return runs.filter((run) => !isDrawnByFigure(figures, run));
 }
 
+/** A run as `withoutFigureGrids` places it. */
+interface PlacedRun {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The page's grids less those whose every word a figure draws: such a grid is the figure's own lines (a chart's axis
+ *  and gridlines), not a table. The table stage reads its cells from the page's GLYPHS, figure labels included, so it
+ *  published them a second time below the figure's picture (06-sshrcs p89, the trend chart's « 0% »).
+ *  `runs` are the page's runs, `kept` the same less those its figures draw (`withoutFigureRuns`, by identity). A run is in
+ *  a grid when its middle is. A grid holding no word at all, or a word no figure draws, stays as it was. The same array
+ *  when no figure draws a run of the page. */
+export function withoutFigureGrids<R extends { grid: TableGrid }>(
+  regions: readonly R[] | undefined,
+  runs: readonly PlacedRun[],
+  kept: readonly PlacedRun[],
+): readonly R[] | undefined {
+  if (regions === undefined || runs.length === kept.length) return regions;
+  const isKept = new Set(kept);
+  const words = runs.filter((run) => run.text.trim() !== "");
+  return regions.filter(({ grid }) => {
+    const [left, right] = [Math.min(...grid.colBoundaries), Math.max(...grid.colBoundaries)];
+    const [bottom, top] = [Math.min(...grid.rowBoundaries), Math.max(...grid.rowBoundaries)];
+    const inside = words.filter((run) => {
+      const [x, y] = [run.x + run.width / 2, run.y + run.height / 2];
+      return x >= left && x <= right && y >= bottom && y <= top;
+    });
+    return inside.length === 0 || inside.some((run) => isKept.has(run));
+  });
+}
+
 /** The tables the page's detector built (`PageTableGrid`): each one's outer box and its lines. */
 export function tableBoxesOf(
   entry: { grid?: TableGrid; regions?: readonly { grid: TableGrid }[] } | undefined,
