@@ -80,8 +80,16 @@ import { collapseOverpaint } from "./glyph-overpaint";
 import { composeAccents } from "./glyph-accents";
 import { createShelterList, isOnBarePage, rememberPainting, type ShelterList } from "./glyph-shelters";
 import { applyFillColourOperator, glyphColourOf, isFilledWhite } from "./glyph-colours";
-import { coveredGlyphs, createCoverList, rememberCover, type CoverList } from "./glyph-covers";
+import {
+  coveredGlyphs,
+  createCoverList,
+  isBoxClipPath,
+  isUnturned,
+  rememberCover,
+  type CoverList,
+} from "./glyph-covers";
 import { MarkedContentStack } from "./marked-content-stack";
+import { glyphBox, measureRiseShift } from "./glyph-boxes";
 
 export { GRAPHICS_STATE_MAX_DEPTH };
 
@@ -277,6 +285,9 @@ interface TextState {
   fillAlpha: number;
   /** A `gs` was applied (§8.4.5): its blend mode or soft mask, which we do not read, may let a fill show through. */
   hasGraphicsStateDictionary: boolean;
+  /** A text in a clipping mode joined the clip, and the clip is exactly `window`: read by `./glyph-covers.ts`. */
+  hasTextClip: boolean;
+  isClipRectangular: boolean;
   /** `TL`. Moves nothing by itself: read by `T*` and set by `TD`. */
   leading: number;
   /** `Tz` / 100 (Th). */
@@ -317,6 +328,8 @@ export const NOT_PAINTED_MODES: ReadonlySet<number> = new Set([3, 7]);
 /** Mode 7: the text only adds its outline to the clip (ISO 32000-1 §9.3.6, Table 106). The operator paints nothing
  *  itself; what follows in the same `q` may be painted through the letters. */
 const CLIP_ONLY_MODE = 7;
+/** Modes 4 to 7 add the text to the clip (Table 106): what is filled after it, until the `Q`, shows only inside it. */
+const FIRST_CLIP_MODE = 4;
 
 /** The modes whose text is HIDDEN by the rule "Nothing invisible" (what is dropped): only 3. Mode 7 is published
  *  (a gradient title exported from a slide program is visible through its clip). Bias, chosen: an
@@ -529,14 +542,6 @@ function applyShelterOperator(op: string, args: unknown, walk: GlyphWalk): boole
   return true;
 }
 
-/** The box a glyph covers on the page: from its origin to the next, and up by its height along the text's vertical
- *  (the rendering matrix's second column), so a turned glyph gives the box of its four corners. */
-function glyphBox(origin: { x: number; y: number }, next: { x: number; y: number }, rendering: Matrix2D): PageBox {
-  const xs = [origin.x, next.x, origin.x + rendering.c, next.x + rendering.c];
-  const ys = [origin.y, next.y, origin.y + rendering.d, next.y + rendering.d];
-  return { xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys) };
-}
-
 /** Is a glyph painted WHITE on the bare page — its MIDDLE over no non-white box painted before it? Then a viewer does not
  *  show it. Its origin was asked first: a cell's text set from the very edge of its fill (Word, moj guidance p23) fell
  *  a rounding error outside it, and its first letter was dropped. */
@@ -555,7 +560,8 @@ function applyFormOperator(op: string, args: unknown, walk: GlyphWalk): boolean 
     const formMatrix = readFormMatrix(args);
     stack.form((top) => {
       const next = formMatrix === undefined ? ctm : composeMatrix(formMatrix, ctm);
-      return { ...top, ctm: next, window: formWindow(readFormBBox(args), next, top.window) };
+      const isClipRectangular = top.isClipRectangular && isUnturned(next);
+      return { ...top, ctm: next, window: formWindow(readFormBBox(args), next, top.window), isClipRectangular };
     });
     walk.section += 1;
   } else if (op === "paintFormXObjectEnd") {
@@ -574,6 +580,7 @@ function narrowWindowToClipPath(args: unknown, walk: GlyphWalk): void {
   const path = args as PdfPathOperand | null;
   if (path === null || typeof path !== "object" || path.clip !== true || !Array.isArray(path.subpaths)) return;
   const top = walk.stack.current;
+  top.isClipRectangular &&= isBoxClipPath(path, top.ctm);
   top.window = narrowClip(path, { matrix: top.ctm, clip: top.window });
 }
 
@@ -740,8 +747,6 @@ function readHiddenMark(layerHidden: boolean, textRenderMode: number, whiteOnPag
   return whiteOnPage ? PAINT_MARK : NO_MARK;
 }
 
-const NO_RISE: Readonly<{ x: number; y: number }> = Object.freeze({ x: 0, y: 0 });
-
 /** What the caller answers of a font, asked once per font name per walk; `undefined` when the caller asks nothing. */
 function askOncePerFont<T>(
   answers: Map<string, T | undefined>,
@@ -786,18 +791,6 @@ function readPlacedText(
   return kept.length === 0 ? undefined : { text: glyphText(kept) };
 }
 
-/** How far the text rise moved the origin: the gap to where the same glyph would sit with a rise of zero. */
-function measureRiseShift(
-  rise: number,
-  textSpaceParameters: Matrix2D,
-  textToDevice: Matrix2D,
-  origin: { x: number; y: number },
-): { x: number; y: number } {
-  if (rise === 0) return NO_RISE;
-  const flat = applyMatrix(composeMatrix({ ...textSpaceParameters, f: 0 }, textToDevice), 0, 0);
-  return { x: origin.x - flat.x, y: origin.y - flat.y };
-}
-
 /** The horizontal displacement after a glyph, in unscaled text space (§9.4.4): `(w0 × Tfs + Tc + Tw) × Th`, `Tw` for
  *  a glyph marked `isSpace` only. `w0` is in thousandths of an em, or in glyph space scaled by `fontScale` (Type 3). */
 function computeAdvance(shown: GlyphLike, fontScale: number | undefined, state: TextState): number {
@@ -820,6 +813,7 @@ function showGlyphs(
   const symbolTable = askOncePerFont(walk.symbolFonts, walk.symbolFontOf, fontName);
   const mcid = walk.markedContent.innermostMcid;
   const isArtifact = walk.markedContent.isInArtifact;
+  if (textRenderMode >= FIRST_CLIP_MODE) walk.stack.current.hasTextClip = true;
   for (const item of items) {
     if (typeof item === "number") {
       // Kerning of a TJ: a NEGATIVE number moves to the right.
@@ -931,6 +925,8 @@ function createGlyphWalk(fontScaleOf?: FontScaleOf, symbolFontOf?: SymbolFontOf,
       fillColour: "#000000",
       fillAlpha: 1,
       hasGraphicsStateDictionary: false,
+      hasTextClip: false,
+      isClipRectangular: true,
     }),
     textMatrix: IDENTITY_MATRIX,
     lineMatrix: IDENTITY_MATRIX,

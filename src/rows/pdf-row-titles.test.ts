@@ -37,6 +37,19 @@ describe("titleLines: a line in a larger font than every figure, with no figure,
   });
 });
 
+describe("titleLines: a title is one run of text, never a row spread over the columns (review of 15/12/2026)", () => {
+  it("a column-header row set larger than the figures is no title: its words stand apart, one per column", () => {
+    // Headers 11 pt, figures 10 pt; failure value: one « title » line, the table cut under its own header row.
+    const headers = [run(56, 680, "Country", 11), run(240, 680, "Current", 11), run(340, 680, "Prior", 11)];
+    expect(titleLines([...page.slice(0, 5), ...headers])).toEqual([]);
+  });
+
+  it("a title split in runs that follow each other within a word space is still one title", () => {
+    const split = [run(54, 456.7, "Commercial and Sovereign", 11), run(54 + 24 * 5 + 3, 456.7, "Exposure", 11)];
+    expect(titleLines([...page.slice(0, 5), ...split, ...page.slice(6)])).toHaveLength(1);
+  });
+});
+
 describe("zonesAroundTitles: the zone cut around its titles", () => {
   it("gives the part above and the part below, the title in neither", () => {
     const zone = { top: 700, bottom: 380, cuts: [210, 290], inner: [] };

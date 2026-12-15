@@ -7,6 +7,10 @@
  *  THE RULE, read on the type: a line in a LARGER font than every figure of the zone, and holding no digit, is a
  *  title (a total set larger, « Total 48,072 », stays a row). The zone is cut around it: the title reads whole, outside any zone, and each part is read on its own.
  *  Measured on report 05 p7 and p8: titles 11 pt, every figure 10 pt, headers 9 and 10 pt.
+ *  A title is ONE run of text: its pieces follow each other within `MAX_TITLE_GAP_EM`. A line whose words stand apart,
+ *  one per column, is a header row set larger than the figures (headers 11 pt over figures 10 pt), not a title (review
+ *  of 15/12/2026); so are two titles side by side (06, a page of charts: « Success Rate Trend » and « Allocation and
+ *  Award Number », 92 pt apart): we abstain, the zone stays whole.
  *  ABSTENTION: under `MIN_FIGURES` figures there is no body to measure against; and the caller keeps the zone whole
  *  unless EVERY part with text reads as a table (`./pdf-row-zones.ts#tableZones`).
  *  Decides: which lines of a zone are titles, and the zones around them. NOT here: the table reading
@@ -30,6 +34,19 @@ const MIN_FIGURES = 3;
 /** Two font sizes this close are one: the reader's sizes come rounded to a quarter point. */
 const SIZE_STEP_PT = 0.25;
 
+/** The widest gap between two pieces of one title, in its size. Starting value to calibrate: a word space is about
+ *  0.25 em; on 05 p7 and p8 every title came as one piece; two titles side by side on 06 stand 6.5 em apart. */
+const MAX_TITLE_GAP_EM = 1;
+
+/** Do the pieces of a line follow each other, left to right, within `MAX_TITLE_GAP_EM`? */
+function isOneRun(line: readonly PdfTextRun[]): boolean {
+  const pieces = [...line].sort((a, b) => a.x - b.x);
+  return pieces.every((piece, index) => {
+    const previous = pieces[index - 1];
+    return previous === undefined || piece.x - (previous.x + previous.width) <= MAX_TITLE_GAP_EM * piece.fontSize;
+  });
+}
+
 const isFigure = (run: PdfTextRun): boolean => FIGURE.test(run.text) && DIGIT.test(run.text);
 
 /** The title lines of some runs, top first, each as the height its letters take. */
@@ -46,6 +63,7 @@ export function titleLines(runs: readonly PdfTextRun[]): { top: number; bottom: 
   }
   return lines
     .filter((line) => line.every((run) => run.fontSize > figureSize + SIZE_STEP_PT && !DIGIT.test(run.text)))
+    .filter(isOneRun)
     .map((line) => ({
       top: Math.max(...line.map((run) => run.y + ASCENT_EM * run.fontSize)),
       bottom: Math.min(...line.map((run) => run.y - DESCENT_EM * run.fontSize)),

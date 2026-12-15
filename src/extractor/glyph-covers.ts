@@ -10,6 +10,10 @@
  *    enclosing `q` began. A `gs` may set a blend mode (`BM`) or a soft mask (`SMask`), which our operators do not carry
  *    (§8.4.5, Table 57); the initial state is `Normal`, `None`, `ca` 1 (§8.4, Table 51);
  *  - a colour we read (a pattern or a space we do not convert may be transparent), a layer shown;
+ *  - no TEXT in the clip in force: after a text shown in a clipping mode (4 to 7), what is filled until the `Q` paints
+ *    only inside the letters' outlines (ISO 32000-1 §9.3.6, Table 106), so it covers nothing, least of all that text;
+ *  - a clip in force that is exactly its box: a clipping path other than one axis-aligned rectangle (a circle, a turned
+ *    form) is kept as its bounding box (`narrowClip`), which would hide a glyph its true shape lets through;
  *  - never an image: an OCR layer lies under its scan, and an image may carry a mask;
  *  - the glyph's WHOLE box inside the rectangle, cut to the clip in force, its box reaching `DESCENT_EM` below the
  *    baseline and `ASCENT_EM` above it.
@@ -53,6 +57,10 @@ export interface CoverState {
   readonly window: PageBox | undefined;
   /** A `gs` was applied in this state: its blend mode or soft mask is unknown to us. */
   readonly hasGraphicsStateDictionary: boolean;
+  /** A text shown in a clipping mode (`Tr` 4 to 7) has joined the clip in force (§9.3.6). */
+  readonly hasTextClip: boolean;
+  /** The clip in force is exactly `window`: every clipping path and form window was an unturned rectangle. */
+  readonly isClipRectangular: boolean;
 }
 
 const FILL_PAINTS = new Set(["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
@@ -62,6 +70,9 @@ interface PathLike {
   subpaths?: { x: number; y: number }[][];
   outlines?: unknown;
 }
+
+/** Neither turned nor sheared: a rectangle stays a box on the page. */
+export const isUnturned = (ctm: Matrix2D): boolean => (ctm.b === 0 && ctm.c === 0) || (ctm.a === 0 && ctm.d === 0);
 
 /** The four corners of a path that is exactly one axis-aligned rectangle with sides; `undefined` otherwise. */
 function rectangleCorners(path: PathLike): { x: number; y: number }[] | undefined {
@@ -88,13 +99,13 @@ export function rememberCover(
   context: { glyphsBefore: number; isLayerHidden: boolean },
 ): void {
   if (op !== "constructPath" || list.isFull || context.isLayerHidden || context.glyphsBefore === 0) return;
-  const { ctm, fillColour, fillAlpha, window, hasGraphicsStateDictionary } = state;
-  if (hasGraphicsStateDictionary || fillColour === undefined || fillAlpha !== 1) return;
+  const { ctm, fillColour, fillAlpha, window } = state;
+  if (state.hasGraphicsStateDictionary || state.hasTextClip || !state.isClipRectangular) return;
+  if (fillColour === undefined || fillAlpha !== 1) return;
   const path = args as PathLike | null;
   if (path === null || typeof path !== "object" || path.paint === undefined || !FILL_PAINTS.has(path.paint)) return;
   // A turned or sheared rectangle is no box on the page.
-  if (!((ctm.b === 0 && ctm.c === 0) || (ctm.a === 0 && ctm.d === 0))) return;
-  const corners = rectangleCorners(path);
+  const corners = isUnturned(ctm) ? rectangleCorners(path) : undefined;
   if (corners === undefined) return;
   if (list.covers.length >= MAX_COVER_RECTANGLES_PER_PAGE) {
     list.isFull = true;
@@ -112,6 +123,10 @@ export function rememberCover(
   );
   if (box !== undefined) list.covers.push({ box, glyphsBefore: context.glyphsBefore });
 }
+
+/** Is a clipping path (`W`/`W*`) exactly its box on the page: one rectangle through an unturned matrix? */
+export const isBoxClipPath = (path: unknown, ctm: Matrix2D): boolean =>
+  path !== null && typeof path === "object" && isUnturned(ctm) && rectangleCorners(path) !== undefined;
 
 /** What a cover reads of a glyph (`./glyph-positions.ts#GlyphFragment`). */
 export interface CoverableGlyph {
@@ -143,18 +158,21 @@ const isInside = (inner: PageBox, outer: PageBox): boolean =>
   inner.xMin >= outer.xMin && inner.xMax <= outer.xMax && inner.yMin >= outer.yMin && inner.yMax <= outer.yMax;
 
 /** At the end of the walk: the indices of the glyphs not hidden yet that lie wholly inside a cover filled after them,
- *  which the walk marks `"cover"`. */
+ *  which the walk marks `"cover"`. Every glyph visited counts against `MAX_COVER_TESTS_PER_PAGE`, one already covered
+ *  or hidden included (review of 15/12/2026: skipped uncounted, one page cover then 4 999 others over 100 000 glyphs
+ *  cost 23.8 s); the walk stops once no glyph is left to cover. */
 export function coveredGlyphs(glyphs: readonly CoverableGlyph[], list: CoverList): Set<number> {
   const covered = new Set<number>();
   if (list.isFull || list.covers.length === 0) return covered;
+  const coverable = glyphs.filter((glyph) => glyph.hiddenReason === undefined).length;
   let tests = 0;
   const reaches = new Map<number, PageBox>();
   for (const cover of list.covers) {
     for (let index = 0; index < cover.glyphsBefore; index += 1) {
+      tests += 1;
+      if (tests > MAX_COVER_TESTS_PER_PAGE || covered.size === coverable) return covered;
       const glyph = glyphs[index];
       if (glyph === undefined || glyph.hiddenReason !== undefined || covered.has(index)) continue;
-      tests += 1;
-      if (tests > MAX_COVER_TESTS_PER_PAGE) return covered;
       let reach = reaches.get(index);
       if (reach === undefined) {
         reach = glyphReach(glyph);

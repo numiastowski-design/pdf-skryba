@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readGlyphs, type NamedOperator } from "./glyph-positions";
-import { MAX_COVER_RECTANGLES_PER_PAGE } from "./glyph-covers";
+import { MAX_COVER_RECTANGLES_PER_PAGE, coveredGlyphs, createCoverList, type CoverableGlyph } from "./glyph-covers";
 
 const header: NamedOperator[] = [
   { operator: "beginText", operands: null },
@@ -104,4 +104,81 @@ describe("readGlyphs - text under a later opaque fill (ISO 32000-2 §8.2, §11.3
     const many = Array.from({ length: MAX_COVER_RECTANGLES_PER_PAGE }, () => rectangle(0, 0, 1, 1));
     expect(markOf([navy, ...many, cover])).toBe("-");
   });
+});
+
+describe("readGlyphs - a fill under a clipping text is no cover (ISO 32000-1 §9.3.6, Table 106)", () => {
+  const save: NamedOperator = { operator: "save", operands: null };
+  const restore: NamedOperator = { operator: "restore", operands: null };
+  const clipText = (mode: number): NamedOperator[] => [
+    { operator: "beginText", operands: null },
+    { operator: "setTextRenderingMode", operands: mode },
+    { operator: "setFont", operands: ["f1", 10] },
+    { operator: "setTextMatrix", operands: { a: 1, b: 0, c: 0, d: 1, e: 100, f: 700 } },
+    { operator: "showText", operands: [[{ unicode: "a", width: 500, isSpace: false }]] },
+    { operator: "endText", operands: null },
+  ];
+  const red: NamedOperator = { operator: "setFillRGBColor", operands: ["#ff0000"] };
+  const page = rectangle(0, 0, 612, 792, "fill");
+
+  it("`q BT 7 Tr (a) Tj ET 1 0 0 rg 0 0 612 792 re f Q`: the fill paints THROUGH the letter, it does not cover it", () => {
+    // Failure value: « cover », the clip text hidden by the very fill it reveals.
+    for (const mode of [4, 5, 6, 7]) {
+      const glyphs = readGlyphs([save, ...clipText(mode), red, page, restore], visible);
+      expect(glyphs[0]?.hiddenReason, `mode ${String(mode)}`).toBeUndefined();
+    }
+  });
+
+  it("an earlier glyph under a fill clipped by a text is not covered: only the letters' outline is painted", () => {
+    expect(markOf([save, ...clipText(7), red, page, restore])).toBe("-");
+  });
+
+  it("once the `Q` has closed the text clip, a later opaque rectangle covers again", () => {
+    expect(markOf([save, ...clipText(7), red, page, restore, navy, cover])).toBe("cover");
+  });
+
+  it("a clip that is not a rectangle abstains: its bounding box would hide a glyph its round shape lets through", () => {
+    const round: NamedOperator = {
+      operator: "constructPath",
+      operands: {
+        paint: "endPath",
+        clip: true,
+        minMax: [0, 0, 612, 792],
+        subpaths: [
+          [
+            { x: 0, y: 396 },
+            { x: 306, y: 0 },
+            { x: 612, y: 396 },
+            { x: 306, y: 792 },
+            { x: 0, y: 396 },
+          ],
+        ],
+      },
+    };
+    expect(markOf([round, navy, cover])).toBe("-");
+    // A rectangular clip still lets the cover work.
+    const box: NamedOperator = {
+      operator: "constructPath",
+      operands: { ...(rectangle(0, 0, 612, 792, "endPath").operands as object), clip: true },
+    };
+    expect(markOf([box, navy, cover])).toBe("cover");
+  });
+});
+
+describe("coveredGlyphs - cost bounded whatever is already covered", () => {
+  it("one cover over 100 000 glyphs then 4 999 more covers: under 1 s (23.8 s before)", () => {
+    const glyphs: CoverableGlyph[] = Array.from({ length: 100_000 }, (_, index) => ({
+      x: index % 600,
+      y: 700,
+      width: 0.5,
+      matrix: { a: 10, b: 0, c: 0, d: 10, e: 0, f: 0 },
+    }));
+    const whole = { xMin: -100, xMax: 1000, yMin: 0, yMax: 1000 };
+    const list = createCoverList();
+    for (let index = 0; index < MAX_COVER_RECTANGLES_PER_PAGE; index += 1)
+      list.covers.push({ box: whole, glyphsBefore: glyphs.length });
+    const t = performance.now();
+    const covered = coveredGlyphs(glyphs, list);
+    expect(performance.now() - t).toBeLessThan(1000);
+    expect(covered.size).toBe(glyphs.length);
+  }, 120_000);
 });

@@ -252,8 +252,19 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   },
   {
     file: "extractor/glyph-positions.ts",
-    reason: "text render modes, ISO 32000-1 §9.3.6 table 106 (3 invisible, 7 clip only, 1/2/5/6 stroke)",
-    items: ["NOT_PAINTED_MODES", "CLIP_ONLY_MODE", "INVISIBLE_TEXT_MODES", "STROKED_TEXT_MODES", "3", "7", "2", "6"],
+    reason: "text render modes, ISO 32000-1 §9.3.6 table 106 (3 invisible, 7 clip only, 4 to 7 clip, 1/2/5/6 stroke)",
+    items: [
+      "NOT_PAINTED_MODES",
+      "CLIP_ONLY_MODE",
+      "FIRST_CLIP_MODE",
+      "INVISIBLE_TEXT_MODES",
+      "STROKED_TEXT_MODES",
+      "3",
+      "7",
+      "4",
+      "2",
+      "6",
+    ],
   },
   {
     file: "extractor/glyph-colours.ts",
@@ -305,8 +316,13 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   },
   {
     file: "extractor/glyph-positions.ts",
-    reason: "ISO 32000-1 §9.4.4 text space: Tz in percent, glyph widths in thousandths, no rise",
-    items: ["NO_RISE", "100", "1000"],
+    reason: "ISO 32000-1 §9.4.4 text space: Tz in percent, glyph widths in thousandths",
+    items: ["100", "1000"],
+  },
+  {
+    file: "extractor/glyph-boxes.ts",
+    reason: "ISO 32000-1 §9.4.4 text space: no rise",
+    items: ["NO_RISE"],
   },
   {
     file: "extractor/glyph-positions.ts",

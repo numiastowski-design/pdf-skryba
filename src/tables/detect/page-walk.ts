@@ -230,9 +230,12 @@ function applyStateOp(op: string, args: unknown, walker: PageWalker): void {
       if (typeof width === "number" && Number.isFinite(width) && width >= 0) state.lineWidth = width;
       return;
     }
-    case "setStrokeRGBColor":
-      state.strokeColor = String((args as string[])[0] ?? state.strokeColor);
+    case "setStrokeRGBColor": {
+      // The colour arrives as a hexadecimal STRING, like the fill's; anything else leaves the colour as it was.
+      const colour = (args as unknown[] | null)?.[0];
+      if (typeof colour === "string") state.strokeColor = colour;
       return;
+    }
     case "setStrokeColourUnknown":
       state.strokeColor = undefined;
       return;

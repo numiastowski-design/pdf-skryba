@@ -94,3 +94,21 @@ describe("recomposeCellText — a bullet opening the lower line ends the wrap (1
     expect(wrapped(upper, "- highest")).toEqual([`${upper} - highest`]);
   });
 });
+
+describe("recomposeCellText — « the next word did not fit » needs one font size (review of 15/12/2026)", () => {
+  /** A visual line of glyphs `size` high and `advance` wide, from the left margin. */
+  const line = (text: string, y: number, size: number, advance: number): Fragment[] =>
+    [...text].map((ch, i) => ({ text: ch, x: WIDE.left + 1 + i * advance, y, width: advance, height: size }));
+  // Upper line: 8 pt, ends at 77 % of the cell (no wrap by fill); the lower line's first word, 120 pt wide, could not
+  // have fitted in the 80 pt left.
+  const upper = line("alpha beta gamma delta epsilon", 700, 8, 9.2);
+
+  it("control: the same size on both lines, the lines are one", () => {
+    expect(recomposeCellText([...upper, ...line("zetazetaze end", 690, 8, 12)], WIDE)).toHaveLength(1);
+  });
+
+  it("a lower line set in another size is never the upper line's wrap (the paragraph level asks the same)", () => {
+    // Failure value: one line, the two sizes re-joined as one sentence.
+    expect(recomposeCellText([...upper, ...line("zetazetaze end", 688, 9, 12)], WIDE)).toHaveLength(2);
+  });
+});

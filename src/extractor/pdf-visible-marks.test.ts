@@ -204,6 +204,26 @@ describe("walkPage: a stroke on its clip's edge (09/12/2026, 06 p100)", () => {
   });
 });
 
+describe("walkPage: a stroke colour the file does not give (review of 15/12/2026)", () => {
+  it("an `RG` with no colour after an unknown space leaves the colour unknown, never the word « undefined »", () => {
+    const marks = walkPage(
+      PAGE_SIGNAL_RULES,
+      [
+        { operator: "setStrokeColourUnknown", operands: null },
+        { operator: "setStrokeRGBColor", operands: [] },
+        path("stroke", 10, 20, 100, 0),
+      ],
+      600,
+      800,
+      undefined,
+      { collectVisible: true },
+    ).visible;
+    // Failure value: « undefined », a colour string a figure would draw with.
+    expect(marks).toHaveLength(4);
+    expect(marks?.every((mark) => mark.color === undefined)).toBe(true);
+  });
+});
+
 describe("walkPage: what a figure needs to be drawn again (08/12/2026)", () => {
   const marksOf = (ops: Op[]) =>
     walkPage(PAGE_SIGNAL_RULES, ops, 600, 800, undefined, { collectVisible: true }).visible ?? [];

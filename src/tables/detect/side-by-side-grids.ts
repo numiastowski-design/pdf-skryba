@@ -7,6 +7,10 @@
  *  THE RULE, read on the ink alone: an inner column of the grid that NO painted line crosses, anywhere in the grid's
  *  height, and that holds NO text, is a gutter, not a column. The grid splits there, and each side keeps the row
  *  boundaries its OWN horizontals draw (a rule covering `MIN_COVERAGE` of that side's width).
+ *  Each side must be a CLOSED table at the gutter: a vertical rule at the gutter's edge runs down `MIN_COVERAGE` of that
+ *  side's own rows (06 p9: 288.05 and 324.05, one piece per row, both sides). An empty spacer column of ONE table
+ *  (« 2024 » | spacer | « 2023 », rules drawn cell by cell) has no such vertical, and keeps the grid whole (review of
+ *  15/12/2026).
  *  ABSTENTION: a side left with fewer than `MIN_BOUNDARIES` rows or columns keeps the grid whole (a table ruled by its
  *  verticals alone has no horizontal over any column, so no side of it has rows); so does a diagram of boxes in voids,
  *  which the caller refuses whole.
@@ -20,11 +24,12 @@ import { CLUSTER_TOLERANCE, MIN_BOUNDARIES } from "./position-clusters";
 import { MIN_COVERAGE } from "./rules";
 
 type Horizontal = Extract<ClassifiedLine, { orientation: "horizontal" }>;
+type Vertical = Extract<ClassifiedLine, { orientation: "vertical" }>;
 
-/** The share of [low, high] that the pieces of rule at one height cover, pieces clipped to it. */
-const coveredShare = (pieces: readonly Horizontal[], low: number, high: number): number => {
+/** The share of [low, high] that the pieces of rule on one line cover, each piece given as its [from, to], clipped. */
+const coveredShare = (pieces: readonly (readonly [number, number])[], low: number, high: number): number => {
   const clipped = pieces
-    .map((piece) => [Math.max(piece.xMin, low), Math.min(piece.xMax, high)] as const)
+    .map(([from, to]) => [Math.max(from, low), Math.min(to, high)] as const)
     .filter(([from, to]) => to > from)
     .sort((a, b) => a[0] - b[0]);
   let covered = 0;
@@ -42,16 +47,29 @@ const rowsDrawnAcross = (grid: TableGrid, horizontals: readonly Horizontal[], lo
   grid.rowBoundaries.filter(
     (boundary) =>
       coveredShare(
-        horizontals.filter((line) => Math.abs(line.y - boundary) <= CLUSTER_TOLERANCE),
+        horizontals
+          .filter((line) => Math.abs(line.y - boundary) <= CLUSTER_TOLERANCE)
+          .map((line) => [line.xMin, line.xMax] as const),
         low,
         high,
       ) >= MIN_COVERAGE,
   );
 
+/** Is a side closed at `x`: do the verticals there run down `MIN_COVERAGE` of its rows' height? */
+const isClosedAt = (verticals: readonly Vertical[], x: number, rows: readonly number[]): boolean =>
+  coveredShare(
+    verticals
+      .filter((line) => Math.abs(line.x - x) <= CLUSTER_TOLERANCE)
+      .map((line) => [line.yMin, line.yMax] as const),
+    rows.at(-1)!,
+    rows[0]!,
+  ) >= MIN_COVERAGE;
+
 /** The grid cut at its first gutter column, left part first; `undefined` when it has none. */
 function splitAtGutter(
   grid: TableGrid,
   horizontals: readonly Horizontal[],
+  verticals: readonly Vertical[],
   fragments: readonly Fragment[],
 ): [TableGrid, TableGrid] | undefined {
   const columns = grid.colBoundaries;
@@ -73,6 +91,8 @@ function splitAtGutter(
     const leftRows = rowsDrawnAcross(grid, inHeight, leftColumns[0]!, leftColumns.at(-1)!);
     const rightRows = rowsDrawnAcross(grid, inHeight, rightColumns[0]!, rightColumns.at(-1)!);
     if (leftRows.length < MIN_BOUNDARIES || rightRows.length < MIN_BOUNDARIES) return undefined;
+    if (!isClosedAt(verticals, leftColumns.at(-1)!, leftRows) || !isClosedAt(verticals, rightColumns[0]!, rightRows))
+      return undefined;
     return [
       { rowBoundaries: leftRows, colBoundaries: leftColumns },
       { rowBoundaries: rightRows, colBoundaries: rightColumns },
@@ -91,8 +111,9 @@ export function splitSideBySideGrids(
   keepsWhole: (grid: TableGrid) => boolean = () => false,
 ): TableGrid[] {
   const horizontals = lines.filter((line): line is Horizontal => line.orientation === "horizontal");
+  const verticals = lines.filter((line): line is Vertical => line.orientation === "vertical");
   const split = (grid: TableGrid): TableGrid[] => {
-    const parts = splitAtGutter(grid, horizontals, fragments);
+    const parts = splitAtGutter(grid, horizontals, verticals, fragments);
     return parts === undefined ? [grid] : [parts[0], ...split(parts[1])];
   };
   return grids.flatMap((grid) => (keepsWhole(grid) ? [grid] : split(grid)));

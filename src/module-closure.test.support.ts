@@ -51,6 +51,7 @@ export const DECODER_STAGE: readonly string[] = [
   "extractor/extraction-cost.ts",
   "extractor/font-weight.ts",
   "extractor/glyph-accents.ts",
+  "extractor/glyph-boxes.ts",
   "extractor/glyph-colours.ts",
   "extractor/glyph-covers.ts",
   "extractor/glyph-double-draw.ts",
