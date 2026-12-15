@@ -3,13 +3,18 @@
  * rendering per element, the figure is a picture; its words go in the picture's alternative text).
  *
  * The SVG: `viewBox` = the figure's box in points, y turned down, numbers rounded to 0.01 pt (the same bytes twice).
- * Fills first, in their colour or their gradient (a `<linearGradient>` before the fill, 15/12/2026), one `<path>` per fill holding its subpaths under its rule (nonzero, or even-odd for
- * `f*`: a ring keeps its hole, 14/12/2026); then the strokes, one `<line>` each; then the words, one
- * `<text>` per run at its baseline, in its own colour (black when it has none), its measured width held by `textLength`. No font, script, image or external
- * reference: the only SVG shape seen rendered in a Confluence cell (PLATFORM-STATUS §50).
+ * Its marks and its words IN THE ORDER THE PAGE PAINTED THEM (15/12/2026: a chart's gridlines under its bars, a word a
+ * later shape covers under it; before, every fill, then every stroke, then every word): a fill as one `<path>` holding
+ * its subpaths under its rule (nonzero, or even-odd for `f*`: a ring keeps its hole, 14/12/2026), in its colour or its
+ * gradient (a `<linearGradient>` before it); a stroke as one `<line>`; a picture as one `<image>` with its own pixels,
+ * a PNG in a `data:` URL (05-libya's Word shapes and their shadows, 15/12/2026), placed by its matrix; a word as one
+ * `<text>` per run at its baseline, in its own colour (black when it has none), its measured width held by
+ * `textLength`. No font, script or external reference. An SVG with pictures in `data:` URLs renders in Confluence
+ * (observed 15/12/2026 on the publisher's test page; PLATFORM-STATUS §50 of the publisher).
  *
  * Written limits: the stroke colour and width are not read (a stroke is drawn mid grey, 0.75 pt); the font is a
- * generic sans serif (widths held, shapes not); a clip is not applied inside the figure. Pure.
+ * generic sans serif (widths held, shapes not); a clip is not applied inside the figure (a picture is drawn whole); a
+ * picture whose pixels were not read is left out. Pure.
  */
 import type { Box, FigureMark, FigureRun, VectorFigure } from "./vector-figures";
 
@@ -126,20 +131,60 @@ function textElement(run: FigureRun, box: Box, fills: readonly FigureMark[]): st
   return `<text x="${number(run.x - box.xMin)}" y="${number(box.yMax - run.y)}" font-size="${number(run.fontSize)}" textLength="${number(run.width)}" lengthAdjust="spacingAndGlyphs"${bold}${fill}>${text}</text>`;
 }
 
-/** The figure as one SVG document. */
-export function figureSvg(figure: VectorFigure): string {
+/** A picture's pixels as a `data:` URL (a PNG), asked of the page by resource name; `undefined` when not read. */
+export type ImageHref = (name: string) => string | undefined;
+
+/** An image mark drawn again with its own pixels: the unit square placed by its matrix (§8.9.4, its first row at the
+ *  top), then turned into the figure's space. Without its pixels, nothing is drawn: the figure keeps its shapes. */
+function imageElements(mark: FigureMark, box: Box, imageHref: ImageHref | undefined): string[] {
+  if (mark.kind !== "image" || mark.name === undefined || mark.placement === undefined) return [];
+  const href = imageHref?.(mark.name);
+  if (href === undefined) return [];
+  const { a, b, c, d, e, f } = mark.placement;
+  const transform = [a, -b, -c, d, c + e - box.xMin, box.yMax - f - d].map(number).join(" ");
+  return [
+    `<image width="1" height="1" preserveAspectRatio="none" transform="matrix(${transform})" href="${escapeAttribute(href)}"/>`,
+  ];
+}
+
+/** One element of the picture, at its place in the page's paint order (`paintedAt`); one the page did not date comes
+ *  after those it did, in the order of before: fills, strokes, words. */
+interface Painted {
+  readonly at: number;
+  readonly rank: number;
+  readonly elements: readonly string[];
+}
+
+const UNDATED = Number.POSITIVE_INFINITY;
+
+/** The figure as one SVG document. `imageHref` gives the pixels of its pictures, if it holds any. */
+export function figureSvg(figure: VectorFigure, imageHref?: ImageHref): string {
   const { box } = figure;
   const width = number(box.xMax - box.xMin);
   const height = number(box.yMax - box.yMin);
   const marks = [
     ...figure.marks.filter((mark) => mark.kind === "fill"),
     ...figure.marks.filter((mark) => mark.kind === "stroke"),
+    ...figure.marks.filter((mark) => mark.kind === "image"),
   ];
   const drawnFills = figure.marks.filter((mark) => mark.kind === "fill" && mark.shapes !== undefined);
+  const painted: Painted[] = [
+    ...marks.map((mark, index) => ({
+      at: mark.paintedAt ?? UNDATED,
+      rank: index,
+      elements: [...markElements(mark, box, `g${String(index)}`), ...imageElements(mark, box, imageHref)],
+    })),
+    ...figure.runs
+      .filter((run) => run.text.trim() !== "")
+      .map((run, index) => ({
+        at: run.paintedAt ?? UNDATED,
+        rank: marks.length + index,
+        elements: [textElement(run, box, drawnFills)],
+      })),
+  ].sort((a, b) => a.at - b.at || a.rank - b.rank);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="${escapeAttribute("Arial, Helvetica, sans-serif")}">`,
-    ...marks.flatMap((mark, index) => markElements(mark, box, `g${String(index)}`)),
-    ...figure.runs.filter((run) => run.text.trim() !== "").map((run) => textElement(run, box, drawnFills)),
+    ...painted.flatMap((item) => item.elements),
     "</svg>",
   ].join("");
 }

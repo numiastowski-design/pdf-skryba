@@ -387,6 +387,7 @@ function buildTextRun(
       first.mcid !== undefined && pageObjectId !== undefined ? `${pageObjectId}_mc${first.mcid}` : undefined,
     isArtifact: first.isArtifact === true,
     ...(typeof open.colour === "string" ? { color: open.colour } : {}),
+    paintedAt: first.runId,
   };
 }
 

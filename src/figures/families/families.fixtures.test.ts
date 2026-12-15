@@ -1,5 +1,5 @@
-/** Every specimen of every family of curved ink, replayed on its real page: the figure is still drawn, its words in its
- *  picture and out of the text. And the guards the families were born against: a watermark drawn in curves is no figure.
+/** Every specimen of every family (curved ink, chart ink, painted shapes), replayed on its real page: the figure is
+ *  still drawn, its words in its picture and out of the text. And the guards the families were born against: a watermark drawn in curves is no figure.
  *  Reads PDFs with our reader. */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
 import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
-import { CURVE_FAMILIES, INK_FAMILIES } from "./index";
+import { CURVE_FAMILIES, INK_FAMILIES, PICTURE_FAMILIES } from "./index";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -42,8 +42,8 @@ const blocksOf = (blocks: readonly IRBlock[]): { texts: string[]; alts: string[]
 
 const SSHRC = "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf";
 
-describe("families of curved ink: each specimen is still drawn", () => {
-  for (const family of [...CURVE_FAMILIES, ...INK_FAMILIES])
+describe("families of figures: each specimen is still drawn", () => {
+  for (const family of [...CURVE_FAMILIES, ...INK_FAMILIES, ...PICTURE_FAMILIES])
     for (const specimen of family.specimens)
       it(`${family.name}: ${specimen.file} page ${String(specimen.page)} draws its figure`, async () => {
         const { texts, alts } = blocksOf((await extracted(specimen.file)).pages[specimen.page - 1] ?? []);
@@ -51,7 +51,8 @@ describe("families of curved ink: each specimen is still drawn", () => {
         // p82 (the pie's slices were lost curves, refused); on 06 p38 only « Success Rate Trend » was a picture. 06 p63
         // (line on a scale): only the right chart was a picture, « 100% » a paragraph. dgf p2 (rounded bars) and 19-pmogo
         // p9 and p10 (rounded boxes): « pictures: [] », the bars loose text, the diagrams read as tables. 06 p9 (a donut,
-        // under the first pie condition): « pictures: [] ».
+        // under the first pie condition): « pictures: [] ». 05-libya p3 and p4
+        // (painted shapes, 15/12/2026): « pictures: [] », their words loose paragraphs, their shadows PNGs.
         expect(
           alts.some((alt) => alt.includes(specimen.alt)),
           `pictures: ${JSON.stringify(alts)}`,
@@ -98,5 +99,39 @@ describe("families of curved ink: what they must not take (14/12/2026)", () => {
   it("38-SOP p1: the title stays a paragraph", async () => {
     const { texts } = blocksOf((await extracted("pdf/38-SOP-Video-Appraisals-Word365.pdf")).pages[0] ?? []);
     expect(texts.some((text) => text.includes("Responsible Officer’s Standard Operating Procedure"))).toBe(true);
+  });
+});
+
+describe("painted shapes: drawn once, in their paint (15/12/2026)", () => {
+  const LIBYA = "diagrammes-reel/05-libya-qatar-org-structure-Word.pdf";
+  const kinds = (blocks: readonly IRBlock[]): string[] => {
+    const found: string[] = [];
+    walkBlocks(blocks, (block) => {
+      if (block.kind === "image") found.push(block.ref.mimeType);
+    });
+    return found;
+  };
+
+  it("05-libya p3: the shadows are drawn inside the figure, not published beside it", async () => {
+    // FAILS WITH (before the figure stopped them): ten « image/png » after the SVG, its shadows and glows twice.
+    expect(kinds((await extracted(LIBYA)).pages[2] ?? [])).toEqual(["image/svg+xml"]);
+  });
+
+  it("05-libya p3: the figure draws its 18 pictures and its gradients", async () => {
+    const svgs = ((await extracted(LIBYA)).images ?? [])
+      .filter((image) => image.mimeType === "image/svg+xml")
+      .map((image) => new TextDecoder().decode(image.bytes))
+      .filter((svg) => svg.includes("Organization design and"));
+    expect(svgs).toHaveLength(1);
+    // Failure values: 0 pictures and 0 gradients when the SVG draws neither (the first version: grey boxes, black arrows).
+    expect(svgs[0]!.match(/<image /gu)).toHaveLength(18);
+    expect(svgs[0]!.match(/<linearGradient /gu)).toHaveLength(4);
+    expect(svgs[0]).toContain('href="data:image/png;base64,');
+  });
+
+  it("05-libya p4: the caption half under a shape stays a heading", async () => {
+    const { texts } = blocksOf((await extracted(LIBYA)).pages[3] ?? []);
+    // Failure value: the caption among the figure's words, gone from the text.
+    expect(texts).toContain("Figure 2: Organization Culture");
   });
 });

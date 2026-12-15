@@ -290,11 +290,13 @@ function recordImage(walker: PageWalker, args: unknown): void {
   const area = Math.abs(a * d - b * c);
   if (walker.pageArea > 0) walker.maxImageCoverage = Math.max(walker.maxImageCoverage, area / walker.pageArea);
 
+  const name = (args as unknown[])[0];
   if (walker.visible !== undefined && !walker.layers.isHidden) {
     const mark = imageMark(state);
-    if (mark !== undefined) addMarks(walker, [mark]);
+    // Its resource name and its placement: what a figure needs to draw the picture again (`figures/figure-svg.ts`).
+    if (mark !== undefined)
+      addMarks(walker, [{ ...mark, ...(typeof name === "string" ? { name } : {}), placement: state.matrix }]);
   }
-  const name = (args as unknown[])[0];
   if (typeof name === "string") {
     const { shown, crop } = pictureWindow(state.matrix, state.clip);
     walker.imageBoxes.push({
@@ -467,7 +469,8 @@ export function walkPage(
     maxImageCoverage: 0,
   };
 
-  for (const { operator, operands } of ops) {
+  for (const [index, { operator, operands }] of ops.entries()) {
+    walker.paintedAt = index;
     switch (operator) {
       case "constructPath":
         recordPath(walker, operands);

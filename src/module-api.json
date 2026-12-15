@@ -31,6 +31,7 @@
     "function pageVectorFigures",
     "function tableBoxesOf",
     "function withoutFigureRuns",
+    "type ImageHref",
     "type PageVectorFigure"
   ],
   "furniture": [

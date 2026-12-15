@@ -45,8 +45,7 @@ import { readDeclaredStructure } from "./pdf-structure";
 import { buildLayerConfig, type LayerConfig } from "./pdf-layers";
 import { buildReferenceTextRuns } from "./pdf-reference-ours";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
-import { GraphicsStateStack } from "./pdf-ops";
-import type { PdfOperator } from "./pdf-ops";
+import { GraphicsStateStack, type PdfOperator } from "./pdf-ops";
 import type { Matrix2D } from "doc-ir/internal";
 import { setsWhiteFill } from "./glyph-colours";
 
@@ -80,6 +79,8 @@ export interface PdfTextRun {
   isItalic?: boolean;
   /** Its letters' one fill colour (`glyph-colours.ts`), `#rrggbb`, absent if black, unknown or mixed; a figure's labels. */
   color?: string;
+  /** The index of the operator that painted its first glyph, the visible marks' clock (`VisibleMark.paintedAt`). */
+  paintedAt?: number;
   /** The run was written letter-spaced and was recomposed from its glyphs (`letter-spacing/pdf-letter-spacing.ts`). Kept on
    *  purpose although no rule reads it. */
   isLetterSpaced?: true;

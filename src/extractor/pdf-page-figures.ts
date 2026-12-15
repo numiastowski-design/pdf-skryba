@@ -62,7 +62,7 @@ function nestedBlockListsOf(block: IRBlock): readonly (readonly IRBlock[])[] {
 }
 
 /** Our pixels as a PNG; `undefined` when the format is unwritable. */
-function encodePixels(pixels: PdfImageData): Uint8Array | undefined {
+export function encodePixels(pixels: PdfImageData): Uint8Array | undefined {
   const samples = pixels.data instanceof Uint8Array ? pixels.data : Uint8Array.from(pixels.data);
   const channels = pixels.format === "rgb-24" ? 3 : 4;
   return pixels.format === "gray-1"
@@ -165,15 +165,27 @@ export const findPageFigures = (
     count(cost, "imagesRead");
     return [collectDocumentImage(image.bytes, image.mimeType, blockImage.drawnWidth)];
   };
-  const imageCandidates: ImageCandidate[] = blockImages
-    // Which images a rendered table takes is decided in `renderPageTables`: only it knows which tables render.
-    .map((blockImage, order) => ({
-      top: blockImage.yMax,
-      bottom: blockImage.yMin,
-      xMin: blockImage.xMin,
-      xMax: blockImage.xMax,
-      read: () => readBlockImage(blockImage, order),
-    }));
+  // A picture a vector figure draws with its pixels is published inside that figure, not beside it.
+  const isDrawnByFigure = (blockImage: BlockImage): boolean =>
+    (page.vectorFigures ?? []).some(({ box, drawnPictures }) => {
+      const x = (blockImage.xMin + blockImage.xMax) / 2;
+      const y = (blockImage.yMin + blockImage.yMax) / 2;
+      return drawnPictures.has(blockImage.name) && x >= box.xMin && x <= box.xMax && y >= box.yMin && y <= box.yMax;
+    });
+  // Which images a rendered table takes is decided in `renderPageTables`: only it knows which tables render.
+  const imageCandidates: ImageCandidate[] = blockImages.flatMap((blockImage, order) =>
+    isDrawnByFigure(blockImage)
+      ? []
+      : [
+          {
+            top: blockImage.yMax,
+            bottom: blockImage.yMin,
+            xMin: blockImage.xMin,
+            xMax: blockImage.xMax,
+            read: () => readBlockImage(blockImage, order),
+          },
+        ],
+  );
 
   // A vector figure is drawn by us: its SVG cannot fail to read, and its words travel as its alternative text.
   const figureCandidates: ImageCandidate[] = (page.vectorFigures ?? []).map((figure) => ({

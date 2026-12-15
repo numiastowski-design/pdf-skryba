@@ -12,10 +12,12 @@
  * picture lands in the page (the image placement of `pdf-image-anchors.ts`, as for any picture).
  */
 import { figureLabels, proseRuns } from "./figure-labels";
-import { figureSvg, figureWords } from "./figure-svg";
+import { figureSvg, figureWords, type ImageHref } from "./figure-svg";
 import type { TableGrid } from "../layout";
 import type { CellGrid } from "./figure-frames";
 import { findVectorFigures, type Box } from "./vector-figures";
+import { findShapeFigures } from "./shape-figures";
+import { overlap } from "./figure-geometry";
 import type { PdfTextRun } from "../extractor/pdf-source";
 import type { VisibleMark } from "../extractor/pdf-visible-marks";
 
@@ -26,18 +28,22 @@ export interface PageVectorFigure {
   svg: string;
   words: string;
   drawnOrigins: ReadonlySet<string>;
+  /** The resource names of the page's pictures its SVG draws with their pixels: the page publishes them no more. */
+  drawnPictures: ReadonlySet<string>;
 }
 
 /** A run's origin, the key a copy of it shares. */
 const originKey = (run: { x: number; y: number }): string => `${run.x.toFixed(2)}|${run.y.toFixed(2)}`;
 
-/** The figures of one page; none when the page has no visible marks kept. `tables`: the tables the page's detector
+/** The figures of one page; none when the page has no visible marks kept. `imageHref`: the pixels of the page's
+ *  pictures a figure draws again (`./figure-svg.ts`). `tables`: the tables the page's detector
  *  built, their outer boxes for the label rule and their lines for the shaded cells (`figures/figure-frames.ts`). */
 export function pageVectorFigures(
   runs: readonly PdfTextRun[],
   marks: readonly VisibleMark[],
   page: { width: number; height: number },
   tables: readonly (Box & CellGrid)[] = [],
+  imageHref?: ImageHref,
 ): PageVectorFigure[] {
   if (marks.length === 0) return [];
   const labels = figureLabels(runs, marks, tables, page, tables);
@@ -53,12 +59,23 @@ export function pageVectorFigures(
     isRotated: run.isRotated,
     isBold: run.weight === "bold",
     color: run.color,
+    paintedAt: run.paintedAt,
   }));
-  return findVectorFigures(figureRuns, marks, page, tables).map((figure) => ({
+  const byLabels = findVectorFigures(figureRuns, marks, page, tables);
+  // The reading by shapes adds the figures whose shapes carry pictures, where the reading by labels found none.
+  const byShapes = findShapeFigures(figureRuns, marks, page).filter(
+    (figure) => !byLabels.some((other) => overlap(other.box, figure.box) > 0),
+  );
+  return [...byLabels, ...byShapes].map((figure) => ({
     box: figure.box,
-    svg: figureSvg(figure),
+    svg: figureSvg(figure, imageHref),
     words: figureWords(figure),
     drawnOrigins: new Set(figure.runs.filter((run) => run.text.trim() !== "").map(originKey)),
+    drawnPictures: new Set(
+      figure.marks.flatMap((mark) =>
+        mark.kind === "image" && mark.name !== undefined && imageHref?.(mark.name) !== undefined ? [mark.name] : [],
+      ),
+    ),
   }));
 }
 

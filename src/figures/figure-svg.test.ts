@@ -82,6 +82,44 @@ describe("figureSvg", () => {
     expect(svg.indexOf("<linearGradient")).toBeLessThan(svg.indexOf("<path"));
   });
 
+  it("draws marks and words in the order the page painted them: a word painted before a shape lies under it", () => {
+    const base = figure();
+    const [bar, rule] = base.marks;
+    const [word] = base.runs;
+    const svg = figureSvg({
+      ...base,
+      runs: [{ ...word!, paintedAt: 1 }],
+      marks: [
+        { ...rule!, paintedAt: 0 },
+        { ...bar!, paintedAt: 2 },
+      ],
+    });
+    // Failure value: fills, then strokes, then words (the rule over the bar, the word on top).
+    expect(svg.indexOf("<line")).toBeLessThan(svg.indexOf("<text"));
+    expect(svg.indexOf("<text")).toBeLessThan(svg.indexOf("<path"));
+  });
+
+  it("draws a picture with its own pixels, placed by its matrix, its first row at the top", () => {
+    const base = figure();
+    const picture = {
+      kind: "image" as const,
+      xMin: 150,
+      xMax: 250,
+      yMin: 300,
+      yMax: 340,
+      name: "Im1",
+      placement: { a: 100, b: 0, c: 0, d: 40, e: 150, f: 300 },
+    };
+    const href = (name: string) => (name === "Im1" ? "data:image/png;base64,AAAA" : undefined);
+    const svg = figureSvg({ ...base, marks: [picture] }, href);
+    // The unit square from page x 150..250, y 300..340: in the figure, x 50..150, y 60..100.
+    expect(svg).toContain(
+      '<image width="1" height="1" preserveAspectRatio="none" transform="matrix(100 0 0 40 50 60)" href="data:image/png;base64,AAAA"/>',
+    );
+    // Without its pixels, no picture: the figure keeps its other marks.
+    expect(figureSvg({ ...base, marks: [picture] })).not.toContain("<image");
+  });
+
   it("escapes the words: a label is text, never markup", () => {
     // Failure value: a raw « <more> » that breaks the picture.
     expect(figureSvg(figure())).toContain(">Title &amp; &lt;more&gt;</text>");

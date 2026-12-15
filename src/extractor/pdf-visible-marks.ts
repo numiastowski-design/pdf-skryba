@@ -43,6 +43,13 @@ export interface VisibleMark extends MarkBox {
   hasCurves?: true;
   /** A fill painted under the even-odd rule (`f*`, `B*`, `b*`; ISO 32000-1 §8.5.3.3.3): a figure draws its holes so. */
   isEvenOdd?: true;
+  /** The index of the operator that painted it in the page's operators, the clock a page's glyphs share
+   *  (`glyph-positions.ts#GlyphFragment.runId`): a figure draws its marks and its words in the order the page painted
+   *  them. */
+  paintedAt?: number;
+  /** An image: its resource name, and its placement (the CTM that maps its unit square to the page, §8.9.4). */
+  name?: string;
+  placement?: Matrix2D;
   /** A fill painted with an axial gradient we read (`./pdf-shading-ours.ts`), its matrix mapping pattern space to the
    *  page. Such a fill has no `color`. */
   gradient?: AxialGradient;
@@ -73,6 +80,8 @@ export interface MarkCollector {
   visible: VisibleMark[] | undefined;
   visibleOverflow: boolean;
   shapePoints: number;
+  /** The index of the operator being walked: each mark added carries it (`VisibleMark.paintedAt`). */
+  paintedAt?: number;
 }
 
 const pointsOf = (mark: VisibleMark): number => {
@@ -126,7 +135,8 @@ export function addMarks(collector: MarkCollector, marks: readonly VisibleMark[]
     collector.visibleOverflow = true;
     return;
   }
-  for (const mark of marks) {
+  for (const painted of marks) {
+    const mark = collector.paintedAt === undefined ? painted : { ...painted, paintedAt: collector.paintedAt };
     const points = pointsOf(mark);
     if (collector.shapePoints + points > MAX_PAGE_SHAPE_POINTS) {
       const { shapes: _dropped, ...box } = mark;

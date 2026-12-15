@@ -27,6 +27,8 @@
 import type { CurveFacts } from "./curve-facts";
 import type { InkFacts } from "./ink-facts";
 import { LINE_ON_SCALE } from "./line-on-scale";
+import { PAINTED_SHAPES } from "./painted-shapes";
+import type { PictureFacts } from "./picture-facts";
 import { PIE_CHART } from "./pie-chart";
 import { POINT_MARKERS } from "./point-markers";
 import { ROUNDED_BARS } from "./rounded-bars";
@@ -34,6 +36,7 @@ import { ROUNDED_BOXES } from "./rounded-boxes";
 
 export { curveFactsOf, type CurvedFill, type CurveFacts, type Segment } from "./curve-facts";
 export { inkFactsOf, scalesOf, type InkFacts, type InkMark, type Scales } from "./ink-facts";
+export { pictureFactsOf, type PictureFacts, type PictureMark } from "./picture-facts";
 
 /** A page where the family was seen: the figure must still be drawn, its words in its picture and out of the text. */
 export interface CurveFamilySpecimen {
@@ -64,10 +67,19 @@ export interface InkFamily {
   readonly specimens: readonly CurveFamilySpecimen[];
 }
 
+/** A family of PAINTED SHAPES: a group of marks holding pictures, which the reading by shapes draws with them
+ *  (`../shape-figures.ts`), where every other reading refuses a picture. */
+export interface PictureFamily {
+  readonly name: string;
+  readonly applies: (facts: PictureFacts) => boolean;
+  readonly specimens: readonly CurveFamilySpecimen[];
+}
+
 /** The first family that applies holds the group: rounded boxes before rounded bars, since a row of boxes holding words
  *  lines up as bars do, and only the boxes read piece by piece (review of 14/12/2026). */
 export const CURVE_FAMILIES: readonly CurveFamily[] = [POINT_MARKERS, PIE_CHART, ROUNDED_BOXES, ROUNDED_BARS];
 export const INK_FAMILIES: readonly InkFamily[] = [LINE_ON_SCALE];
+export const PICTURE_FAMILIES: readonly PictureFamily[] = [PAINTED_SHAPES];
 
 /** The family that holds a group's facts; `undefined` when none does, and the figure is refused as today. */
 export const curveFamilyOf = (facts: CurveFacts): CurveFamily | undefined =>
@@ -76,3 +88,7 @@ export const curveFamilyOf = (facts: CurveFacts): CurveFamily | undefined =>
 /** The family of chart ink that holds a group's facts; `undefined` when none does. */
 export const inkFamilyOf = (facts: InkFacts): InkFamily | undefined =>
   INK_FAMILIES.find((family) => family.applies(facts));
+
+/** The family of painted shapes that holds a group's facts; `undefined` when none does. */
+export const pictureFamilyOf = (facts: PictureFacts): PictureFamily | undefined =>
+  PICTURE_FAMILIES.find((family) => family.applies(facts));

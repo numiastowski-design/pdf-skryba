@@ -24,7 +24,6 @@
 
 import { foldLayeredHeaders } from "../tables";
 import type { PageLanguage } from "doc-ir";
-import type { PdfTableDetection } from "../layout";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { IRBlock } from "doc-ir";
 import { type ReaderLimits } from "doc-ir";
@@ -36,7 +35,7 @@ import { openEmbeddedImages, type EmbeddedImageReader } from "./pdf-embedded-ima
 import { positionKey } from "../layout";
 
 import type { PdfExtractResult, PositionedItem, TextSourceRun } from "../model";
-import { openPdfSource, createGlyphReader, readPageSignals } from "./pdf-open";
+import { openPdfSource, createGlyphReader } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
 import { scaleOfPage, withoutPageNumberHeadings } from "../headings";
@@ -46,9 +45,8 @@ import { linesFromItems } from "../lines";
 import { selectHyphenationLanguage, joinCutParagraphs, resolveCutHyphens } from "../cut-words";
 import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
-import type { PageTableGrid, PdfPageSignals } from "../tables";
-import type { MarkBox, VisibleMark } from "./pdf-visible-marks";
-import { dropOutsideTrim, findTrimBox, withTrimRemovals } from "../furniture";
+import type { PdfPageSignals } from "../tables";
+import { dropOutsideTrim, withTrimRemovals } from "../furniture";
 import {
   createCentredContainerReader,
   createFirstWordWidthReader,
@@ -59,10 +57,8 @@ import {
 import { pageMarkers } from "./pdf-page-markers";
 import { findPageFigures } from "./pdf-page-figures";
 import { createPagePlanReader, type PagePlan } from "../page-plan";
-import type { DeclaredZone } from "../model";
 import { pageColumnCut, type ColumnCut } from "../columns";
-import { drawnBulletCandidates, drawnBulletReader } from "../lists";
-import { documentZones } from "../rows";
+import { drawnBulletReader } from "../lists";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
 import { enrichRuns } from "./pdf-run-enrichment";
 
@@ -77,48 +73,8 @@ export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 
 import { imageLossOf, type ImageLoss } from "./pdf-image-loss";
 import { pdfImageUnreadNotices, pdfPartUnreadNotices, pdfTextUnreadNotices } from "./pdf-notices";
-import { pageVectorFigures, tableBoxesOf, withoutFigureRuns, type PageVectorFigure } from "../figures";
-
-/** What the second reading of the document signals (grids, cuts, bold, boxes...), indexed by page. */
-interface DocumentSignals {
-  readonly signals: PdfPageSignals;
-  readonly gridByPage: Map<number, PageTableGrid>;
-  readonly cutByPage: Map<number, PdfPageSignals["columnCuts"][number]>;
-  readonly tableDetections: PdfTableDetection[];
-  /** The column zones of each page, from what is visible on it (`pdf-page-columns.ts`). */
-  readonly zonesByPage: Map<number, DeclaredZone[]>;
-  /** The small round fills of each page that may be painted bullets (`lists/pdf-drawn-bullets.ts`), kept when the other
-   *  marks are dropped. */
-  readonly bulletsByPage: Map<number, VisibleMark[]>;
-  /** The finished page each page's crop marks draw, when all four corners say it alike (`furniture/pdf-trim-marks.ts`). */
-  readonly trimByPage: Map<number, MarkBox>;
-  /** The vector figures of each page (`pdf-vector-figures.ts`), drawn from the marks before they are dropped. */
-  readonly figuresByPage: Map<number, PageVectorFigure[]>;
-}
-
-/** The document's second reading, indexed by page. */
-const readSignals = async (source: PdfSource, cost: ExtractionCost): Promise<DocumentSignals> => {
-  const signals = await readPageSignals(source, cost);
-  const gridByPage = new Map(signals.grids.map((grid) => [grid.pageIndex, grid]));
-  const cutByPage = new Map(signals.columnCuts.map((cut) => [cut.pageIndex, cut]));
-  const tableDetections: PdfTableDetection[] = signals.grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
-  const zonesByPage = documentZones(source.pages, signals);
-  const bulletsByPage = new Map<number, VisibleMark[]>();
-  const trimByPage = new Map<number, MarkBox>();
-  const figuresByPage = new Map<number, PageVectorFigure[]>();
-  source.pages.forEach((page, pageIndex) => {
-    const marks = signals.visibleByPage.get(pageIndex) ?? [];
-    const figures = pageVectorFigures(page.runs, marks, page, tableBoxesOf(gridByPage.get(pageIndex)));
-    if (figures.length > 0) figuresByPage.set(pageIndex, figures);
-    const bullets = drawnBulletCandidates(signals.visibleByPage.get(pageIndex) ?? []);
-    if (bullets.length > 0) bulletsByPage.set(pageIndex, bullets);
-    const trim = findTrimBox(signals.visibleByPage.get(pageIndex) ?? [], { ...page, bottom: page.bottom ?? 0 });
-    if (trim !== undefined) trimByPage.set(pageIndex, trim);
-  });
-  // The marks have served: dropped now, not kept for the whole extraction (the bullet candidates alone stay).
-  signals.visibleByPage.clear();
-  return { signals, gridByPage, cutByPage, tableDetections, zonesByPage, bulletsByPage, trimByPage, figuresByPage };
-};
+import { withoutFigureRuns } from "../figures";
+import { readSignals, type DocumentSignals } from "./pdf-document-signals";
 
 /** The pictures of the document: the large ones of each page, the furniture among them, the store the kept ones go
  *  into, and which pages placed each kept one. */
@@ -155,7 +111,7 @@ const prepareImages = async (
   document: PdfObjectsDocument,
   readItems: readonly (readonly PdfTextRun[])[],
   signals: PdfPageSignals,
-  cost: ExtractionCost,
+  { cost, encodeBudget }: { cost: ExtractionCost; encodeBudget: EncodeBudget },
 ): Promise<DocumentImages> => {
   // THE LARGE IMAGES. Their reader is opened only if there is one.
   const blockImagesAll = readItems.map((_, pageIndex) => signals.blockImagesByPage.get(pageIndex) ?? []);
@@ -173,7 +129,7 @@ const prepareImages = async (
       else pages.add(pageIndex);
     },
   });
-  return { blockImagesAll, readEmbedded, store, storeForPage, pagesOfImage, encodeBudget: createEncodeBudget() };
+  return { blockImagesAll, readEmbedded, store, storeForPage, pagesOfImage, encodeBudget };
 };
 
 // NO READING ORDER DECLARED BY THE DOCUMENT (trial of 09/12/2026, branch `essai-quadrillage-app`; owner: « rien garder
@@ -566,7 +522,9 @@ export const extractPdf = async (
   const enriched = enrichRuns(source, readItems, glyphsByPage);
   const { originalOf } = enriched;
   const sourceRun: DocumentRead["sourceRun"] = (run) => originalOf.get(run) ?? run;
-  const detected = await readSignals(source, cost);
+  // One encoding budget for the document: the pictures its figures draw and the pictures it publishes.
+  const encodeBudget = createEncodeBudget();
+  const detected = await readSignals(source, cost, encodeBudget);
   // Text wholly outside the finished page its crop marks draw is dropped before the layout reads it (`furniture/pdf-trim-marks.ts`).
   const { items, removedByPage: trimmedByPage } = dropOutsideTrim(enriched.items, detected.trimByPage);
 
@@ -583,7 +541,7 @@ export const extractPdf = async (
     source.pages.map((page) => page.bottom ?? 0),
     { evidence: opts?.columns ?? "gutter" },
   );
-  const images = await prepareImages(source.document, readItems, detected.signals, cost);
+  const images = await prepareImages(source.document, readItems, detected.signals, { cost, encodeBudget });
 
   const doc: DocumentRead = {
     source,

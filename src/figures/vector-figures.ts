@@ -46,6 +46,7 @@ import {
   type Segment,
 } from "./families";
 import { chartInkOver, closedFrames, type CellGrid } from "./figure-frames";
+import { area, centreIn, groupsOf, near, overlap, runBox, runCentre, union, type Box } from "./figure-geometry";
 
 /** A text run as the figures read it. */
 export interface FigureRun {
@@ -62,6 +63,9 @@ export interface FigureRun {
   /** The run reads as prose (`./figure-labels.ts#proseRuns`): a figure's labels never grow through the first or last
    *  line of a paragraph (`edge`), and an ink group whose labels reach a long stretch (`long`) is no figure's. */
   prose?: "long" | "edge" | undefined;
+  /** The index of the operator that painted it (`extractor/pdf-source.ts#PdfTextRun.paintedAt`): its place among the
+   *  marks in the figure's picture (`./figure-svg.ts`). */
+  paintedAt?: number | undefined;
 }
 
 /** A painted mark as the figures read it (`extractor/pdf-visible-marks.ts#VisibleMark`). */
@@ -79,6 +83,18 @@ export interface FigureMark {
   hasCurves?: true;
   /** A fill painted under the even-odd rule: its holes are drawn so (`./figure-svg.ts`). */
   isEvenOdd?: true;
+  /** The index of the operator that painted it (`extractor/pdf-visible-marks.ts#VisibleMark.paintedAt`). */
+  paintedAt?: number;
+  /** An image: its resource name and the matrix that places its unit square on the page (§8.9.4). */
+  name?: string;
+  placement?: {
+    readonly a: number;
+    readonly b: number;
+    readonly c: number;
+    readonly d: number;
+    readonly e: number;
+    readonly f: number;
+  };
   /** A fill painted with an axial gradient (`extractor/pdf-shading-ours.ts`): its axis in pattern space, the matrix to
    *  the page, its stops. Drawn so (`./figure-svg.ts`). */
   gradient?: {
@@ -96,12 +112,7 @@ export interface FigureMark {
   };
 }
 
-export interface Box {
-  xMin: number;
-  xMax: number;
-  yMin: number;
-  yMax: number;
-}
+export type { Box } from "./figure-geometry";
 
 /** One figure: its box, the runs it draws (taken out of the page's text), the marks it draws. */
 export interface VectorFigure<R extends FigureRun = FigureRun> {
@@ -168,65 +179,6 @@ const MAX_FIGURE_PATHS = 2_000;
  *  took a second (review of 10/12/2026). Past it, no figure on the page. */
 const MAX_PAGE_PAIRS = MAX_REGION_MARKS * MAX_REGION_MARKS;
 export const MAX_FIGURE_POINTS = 20_000;
-
-const runBox = (run: FigureRun): Box => ({
-  xMin: run.x,
-  xMax: run.x + run.width,
-  yMin: run.y - 0.22 * run.fontSize,
-  yMax: run.y + 0.78 * run.fontSize,
-});
-const runCentre = (run: FigureRun): { x: number; y: number } => {
-  const box = runBox(run);
-  return { x: (box.xMin + box.xMax) / 2, y: (box.yMin + box.yMax) / 2 };
-};
-const near = (a: Box, b: Box, gap: number): boolean =>
-  a.xMin - gap <= b.xMax && b.xMin - gap <= a.xMax && a.yMin - gap <= b.yMax && b.yMin - gap <= a.yMax;
-const union = (boxes: readonly Box[]): Box => {
-  let box = { ...boxes[0]! };
-  for (const other of boxes)
-    box = {
-      xMin: Math.min(box.xMin, other.xMin),
-      xMax: Math.max(box.xMax, other.xMax),
-      yMin: Math.min(box.yMin, other.yMin),
-      yMax: Math.max(box.yMax, other.yMax),
-    };
-  return box;
-};
-const area = (box: Box): number => Math.max(0, box.xMax - box.xMin) * Math.max(0, box.yMax - box.yMin);
-const overlap = (a: Box, b: Box): number =>
-  area({
-    xMin: Math.max(a.xMin, b.xMin),
-    xMax: Math.min(a.xMax, b.xMax),
-    yMin: Math.max(a.yMin, b.yMin),
-    yMax: Math.min(a.yMax, b.yMax),
-  });
-const centreIn = (box: Box, inside: Box): boolean => {
-  const x = (box.xMin + box.xMax) / 2;
-  const y = (box.yMin + box.yMax) / 2;
-  return x >= inside.xMin && x <= inside.xMax && y >= inside.yMin && y <= inside.yMax;
-};
-
-/** Items grouped by nearness (union-find); the caller bounds their number. */
-function groupsOf<T>(items: readonly T[], boxOf: (item: T) => Box, gap: number): T[][] {
-  const parent = items.map((_, index) => index);
-  const find = (index: number): number => {
-    let root = index;
-    while (parent[root] !== root) root = parent[root]!;
-    parent[index] = root;
-    return root;
-  };
-  for (let a = 0; a < items.length; a += 1)
-    for (let b = a + 1; b < items.length; b += 1)
-      if (near(boxOf(items[a]!), boxOf(items[b]!), gap)) parent[find(a)] = find(b);
-  const groups = new Map<number, T[]>();
-  items.forEach((item, index) => {
-    const root = find(index);
-    const group = groups.get(root);
-    if (group === undefined) groups.set(root, [item]);
-    else group.push(item);
-  });
-  return [...groups.values()];
-}
 
 const isSolid = (mark: FigureMark): boolean =>
   mark.kind === "fill" && mark.xMax - mark.xMin >= SOLID_PT && mark.yMax - mark.yMin >= SOLID_PT;
