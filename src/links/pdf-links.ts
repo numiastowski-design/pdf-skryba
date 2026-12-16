@@ -310,6 +310,48 @@ export const buildPageLinkTie = <T extends PdfTextRun>(
     const spans = buildSpans(linkAt, links);
     if (spans.length > 0) spansByRun.set(placedRun.run, spans);
   }
+  bridgePunctuationRuns(runs, glyphsByBaseline, links, abstained, spansByRun, glyphLink);
   for (const [glyph, href] of glyphLink) if (href !== null) hrefByGlyph.set(glyph, href);
   return { spansByRun, hrefByGlyph };
 };
+
+/** The target a run's spans carry at its very end (`atEnd`) or very start, if any. */
+function targetAtEdge(text: string, spans: readonly PdfLinkSpan[] | undefined, atEnd: boolean): string | undefined {
+  const span = atEnd ? spans?.at(-1) : spans?.[0];
+  if (span === undefined) return undefined;
+  return (atEnd ? span.end === text.trimEnd().length : span.start === text.length - text.trimStart().length)
+    ? span.href
+    : undefined;
+}
+
+/**
+ * Rule 4 ACROSS RUNS (16/12/2026, 15-trousse p14): punctuation painted as a run of its own — the two hyphens of
+ * « SPAC.DGSGCHHubinfo-HCMSBHubinfo.PSPC@tpsgc-pwgsc.gc.ca » are set in another font — has no word for rule 2 to tie,
+ * and the address was published as three links with two plain hyphens. Such a run takes a target when two readings
+ * agree: the runs painted just before and just after it, on its baseline, carry that target at their touching ends;
+ * and the centre of each of its glyphs lies inside a live rectangle of that target (rule 1).
+ */
+function bridgePunctuationRuns<T extends PdfTextRun>(
+  runs: readonly T[],
+  glyphsByBaseline: readonly GlyphFragment[],
+  links: readonly PdfLinkAnnotation[],
+  abstained: ReadonlySet<number>,
+  spansByRun: Map<T, PdfLinkSpan[]>,
+  glyphLink: Map<GlyphFragment, string | null>,
+): void {
+  for (let index = 1; index + 1 < runs.length; index++) {
+    const [before, run, after] = [runs[index - 1]!, runs[index]!, runs[index + 1]!];
+    if (run.isRotated || spansByRun.has(run) || run.text.trim() === "" || WORD_CHARACTER.test(run.text)) continue;
+    const href = targetAtEdge(before.text, spansByRun.get(before), true);
+    if (href === undefined || targetAtEdge(after.text, spansByRun.get(after), false) !== href) continue;
+    if (Math.abs(before.y - run.y) > CENTRE_WINDOW.baselineEm * run.fontSize) continue;
+    if (Math.abs(after.y - run.y) > CENTRE_WINDOW.baselineEm * run.fontSize) continue;
+    const own = findRunGlyphs(run, glyphsByBaseline, CENTRE_WINDOW);
+    const isInside = (glyph: GlyphFragment): boolean =>
+      links.some((link, linkIndex) => link.url === href && !abstained.has(linkIndex) && centreIn(link.rect, glyph));
+    if (own.length === 0 || !own.every(isInside)) continue;
+    const start = run.text.length - run.text.trimStart().length;
+    spansByRun.set(run, [{ start, end: run.text.trimEnd().length, href }]);
+    for (const glyph of own) if (!glyphLink.has(glyph)) glyphLink.set(glyph, href);
+  }
+}

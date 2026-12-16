@@ -337,3 +337,29 @@ export function readPathOperand(args: unknown, OPS?: Record<string, number>): Pd
     ...(box === undefined ? {} : { minMax: box }),
   };
 }
+
+/** `transform` and `setTextMatrix` ALREADY arrive as a `Matrix2D` (`pdf-ops-ours.ts`, `pdf-ops.ts#decodeOperators`). The glyph walk
+ *  (`./glyph-positions.ts`) only knows ordinary matrices; if it receives anything else, it throws rather than build on an invented
+ *  geometry. */
+export const readDecodedMatrix = (args: unknown, op: string): Matrix2D => {
+  const m = args as Partial<Matrix2D> | undefined;
+  if (
+    m === undefined ||
+    typeof m.a !== "number" ||
+    typeof m.b !== "number" ||
+    typeof m.c !== "number" ||
+    typeof m.d !== "number" ||
+    typeof m.e !== "number" ||
+    typeof m.f !== "number"
+  ) {
+    // An INTERNAL contract broken, never the file's fault: `UNKNOWN`, which a page's reason reads as `unexpected`.
+    throw new ReaderError("UNKNOWN", `${op}: expected a decoded matrix (see pdf-ops.decodeOps), got something else`);
+  }
+  return { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f };
+};
+
+/** The operand at `index` when it is a number, else 0. */
+export const readNumberAt = (args: unknown, index: number): number => {
+  const operand: unknown = Array.isArray(args) ? args[index] : undefined;
+  return typeof operand === "number" ? operand : 0;
+};

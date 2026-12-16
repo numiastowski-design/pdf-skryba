@@ -21,6 +21,7 @@
     "type RowsMeet"
   ],
   "cut-words": [
+    "function isAddressCutAcrossLines",
     "function isCutAcrossLines",
     "function joinCutParagraphs",
     "function markCutWord",

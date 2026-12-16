@@ -318,3 +318,42 @@ describe("linkTieOfPage: one tie for the whole page, read per run and per glyph"
     expect(buildPageLinkTie([far.run], far.glyphs, [over(0, 8, site, 100, 700)]).spansByRun.size).toBe(0);
   });
 });
+
+describe("linkSpansOfPage: punctuation painted as a run of its own between two pieces of one link", () => {
+  const MAIL = "mailto:a-b@c-d.ca";
+  // « a-b@c » then « - » then « d.ca », three runs on one baseline (15-trousse p14: the hyphens of an address in another
+  // font), the link's rectangle over all three.
+  const first = runAt("a-b@c", 100);
+  const hyphen = runAt("-", 125);
+  const last = runAt("d.ca", 130);
+  const glyphs = [...first.glyphs, ...hyphen.glyphs, ...last.glyphs];
+  const spansOf = (links: readonly PdfLinkAnnotation[]): string[] => {
+    const spans = findPageLinkSpans([first.run, hyphen.run, last.run], glyphs, links);
+    return [first.run, hyphen.run, last.run].map((run) =>
+      (spans.get(run) ?? []).map((span) => `${run.text.slice(span.start, span.end)} -> ${span.href}`).join(","),
+    );
+  };
+
+  it("takes the link both neighbours carry when its glyphs lie inside the link's rectangle", () => {
+    // FAILS WITH (16/12/2026): expected [ 'a-b@c -> mailto:a-b@c-d.ca', …(2) ] to deeply equal
+    // [ 'a-b@c -> mailto:a-b@c-d.ca', …(2) ] (the middle entry '' : two links with a plain « - » between them).
+    expect(spansOf([{ url: MAIL, rect: [99, 698, 151, 711] }])).toEqual([
+      `a-b@c -> ${MAIL}`,
+      `- -> ${MAIL}`,
+      `d.ca -> ${MAIL}`,
+    ]);
+  });
+
+  it("stays plain when its glyph lies outside every rectangle, or when its neighbours carry different targets", () => {
+    const apart = [
+      { url: MAIL, rect: [99, 698, 124, 711] as const },
+      { url: MAIL, rect: [129, 698, 151, 711] as const },
+    ];
+    expect(spansOf(apart)[1]).toBe("");
+    const two = [
+      { url: MAIL, rect: [99, 698, 127.4, 711] as const },
+      { url: "https://other.example/", rect: [127.6, 698, 151, 711] as const },
+    ];
+    expect(spansOf(two)[1]).toBe("");
+  });
+});
