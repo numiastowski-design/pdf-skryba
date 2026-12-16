@@ -9,6 +9,11 @@
  *     on every line), and is published as one row of columns: no word lost, its rows not read.
  *     Tried and dropped the same day: a page layout instead (nine pages moved); the publisher's wiki degrades a
  *     layout inside a tab, and a PDF is published one tab per page (`page-plan/pdf-image-anchors.ts`).
+ *     Accepted limit (16/12/2026): a figures statement on a page that has NO column zone is not read here at all, and
+ *     its rows are published as paragraphs, every word kept (`documentZones` gives none): 17-fr p11 and its twin 05
+ *     p11 (« Tableau des flux de trésorerie liés au Trésor », the statement under a title, its note across the page
+ *     under it), 17-fr p17 (the credit-quality table under a page of prose). Why the page columns find no zone there is
+ *     not isolated.
  *  2. Elsewhere the zone is a TABLE read by the coordinates of its text (`tables/coordinates/coordinate-table.ts`): its own column
  *     separators replace the zone's cuts, and each of its rows is a zone of its own for the reading
  *     (`reading/pdf-bands.ts`); their one-row tables are then one table. The lines above its first row leave the zone.

@@ -14,6 +14,12 @@
  * The rows are the bands and the gaps between them. Anything else abstains. A header row above, or a white row under
  * the last band, is not read here (`./header-above-grid.ts`).
  *
+ * Written limit (16/12/2026): the end of a banded table carried over to the next page with ONE grey row there is no
+ * stack: 16 p7, three rows « Cotisations syndicales – Du … », the middle one shaded. The grey row is a one-row table, the
+ * white ones are read as lines, each label's second line after its figures (« Cotisations syndicales 50 29 58 % 21 42 %
+ * 0 % – Du 18 au 22 nov. »); every word kept. Tables are not joined across pages, so the stack of the page before does
+ * not count.
+ *
  * Not here: the vector grid (`tables/detect/vector-grid.ts`), the merges (`tables/detect/merged-cells.ts`, which reads a white row as unpainted).
  * Pure: fills and fragments in, grids out.
  * Called by: `./grid-refinements.ts`.
