@@ -4,6 +4,9 @@
  *  1. A zone with PROSE on both sides of each of its cuts (`columns/pdf-article-verdict.ts#isProseColumn`: full lines, ten
  *     font sizes long) is read column by column. The fill alone took a column of right-aligned figures for prose.
  *     Accepted limit (14/12/2026): it is published as a one-row table, so its photos sit in the cells (booklet p13).
+ *     Accepted limit (16/12/2026): a figures table whose columns end against the zone's cut fills its sides as prose
+ *     does (`05-canada` p9, « Cash Flow Realized on Loans »: labels and right-aligned figures reach the cut at 223.6 pt
+ *     on every line), and is published as one row of columns: no word lost, its rows not read.
  *     Tried and dropped the same day: a page layout instead (nine pages moved); the publisher's wiki degrades a
  *     layout inside a tab, and a PDF is published one tab per page (`page-plan/pdf-image-anchors.ts`).
  *  2. Elsewhere the zone is a TABLE read by the coordinates of its text (`tables/coordinates/coordinate-table.ts`): its own column
