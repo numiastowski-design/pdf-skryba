@@ -78,10 +78,10 @@ export const isDeliberateBreak = (line: Line, next: Line, marginRight: number): 
   marginRight - line.right - nextUnitWidth(line, next, marginRight) >= DELIBERATE_BREAK_SPARE_EM * line.fontSize;
 
 /**
- * THE UNIT A LINE END CANNOT SPLIT (16/12/2026): a word processor keeps « 45 services », « 6 décembre », « « impliqué » »
- * together with a no-break space its PDF draws as an ordinary one (`./no-break-group.ts`). Asked of « 45 » alone,
- * « would it have fitted? » said yes and cut 35 sentences of the review of 15 documents (14-policing-fr p35 « reçus des » |
- * « 45 services », 11-pmogo p7 « plus de » | « 40 000 employés », 16-exact p4 « au » | « 6 décembre 2024 »).
+ * THE UNIT A LINE END CANNOT SPLIT (16/12/2026): a word processor keeps a number and its word, a date, or a quoted word
+ * and its guillemets together with a no-break space its PDF draws as an ordinary one (`./no-break-group.ts`). Asked of
+ * the number alone, « would it have fitted? » said yes and cut 35 sentences of the review of 15 documents
+ * (14-policing-fr p35, 11-pmogo p7, 16-exact p4: each cut before a number that opens its line).
  * Two readings must agree before the group is asked: the TEXT goes on (no sentence end above, no list marker below) and the
  * GEOMETRY does (the line starts at the left of the line above, or further left: a first-line indent; and the line above
  * FILLS at least `GROUP_LINE_FILL` of its width up to the margin). A paragraph that opens on a number after a sentence
@@ -91,8 +91,8 @@ export const isDeliberateBreak = (line: Line, next: Line, marginRight: number): 
  * then « 51722 REIMS CEDEX », fill 0.45). Starting value to calibrate; measured 16/12/2026: the joined continuations of
  * the specimens fill 0.79 (06-sshrcs p8) to 0.95 (14-policing-fr p39), the address 0.45.
  * Written limits (16/12/2026): a line ending on a semicolon ends its sentence for `endsSentence`, so 14-policing-fr p90
- * « (6,1 pour cent; » | « 54 incidents) » stays cut; a group of words the conventions do not mark (« Compte du Canada »,
- * 17-canada-account-fr p11 and p17) cannot be read; « ce qui » | « suit : » (11-pmogo p27) stays cut, the colon being
+ * (a percentage, a semicolon, then a number opening the next line) stays cut; a group of words the conventions do not mark (a proper name of
+ * three words, 17-canada-account-fr p11 and p17) cannot be read; a two-word line end before a colon (11-pmogo p27) stays cut, the colon being
  * no group (`./no-break-group.ts`).
  */
 const GROUP_LINE_FILL = 0.5;
