@@ -11,6 +11,14 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.20.0] - 2026-12-16
+
+### Added
+
+- Tables of contents: entries that step right by level become nested bullet lists, as in the PDF ("4.3 Reporting
+  Officer" a bullet, "4.3.1 Length of Service" a bullet inside it); the shallowest level stays paragraphs. Applied
+  only when the left edge and the depth of the section number agree; otherwise the contents stay as they were.
+
 ## [4.19.0] - 2026-12-15
 
 ### Fixed
