@@ -9,6 +9,7 @@
  *  Called by: `../geometric-break.ts#breaksOnGeometry`, before the general rule. */
 import type { Line } from "../../model";
 import { CENTRED_WRAP_IN_ITS_CONTAINER } from "./centred-wrap-in-its-container";
+import { LABEL_VALUE_LINES } from "./label-value-lines";
 import { MARGIN_PAST_THE_TEXT_AREA } from "./margin-past-the-text-area";
 import { STACKED_FACTS } from "./stacked-facts";
 
@@ -45,6 +46,7 @@ export interface BreakFamily {
 
 export const BREAK_FAMILIES: readonly BreakFamily[] = [
   STACKED_FACTS,
+  LABEL_VALUE_LINES,
   CENTRED_WRAP_IN_ITS_CONTAINER,
   MARGIN_PAST_THE_TEXT_AREA,
 ];

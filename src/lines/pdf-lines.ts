@@ -395,6 +395,7 @@ export const linesFromGroups = (
         ...(leadingCap === undefined ? {} : { opensWithDropCap: true as const }),
         ...(byX.length > 0 ? { endFontSize: byX[byX.length - 1]!.fontSize, startFontSize: byX[0]!.fontSize } : {}),
         ...(group.some((item) => item.isRotated === true) ? { isRotated: true as const } : {}),
+        ...(group.every((item) => item.isFurniture === true) ? { isFurniture: true as const } : {}),
       };
     })
     .map(settleSoftHyphens);

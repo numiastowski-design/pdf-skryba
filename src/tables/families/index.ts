@@ -9,14 +9,15 @@
  *  NOT here: the measuring itself (column widths, content columns, the cells' texts, the rules:
  *  `../detect/row-ruling.ts`), and the rendering (`../render/pdf-table-render.ts`).
  *  Called by: `../render/pdf-table-render.ts#renderTableRegion`, `../detect/pdf-table-detector.ts`. */
-import { FILL_IN_FORM } from "./fill-in-form";
+import { FILL_IN_FORM, fieldColumnsOf, fieldsOf, type BuiltCell } from "./fill-in-form";
 import { HANGING_INDENT_LIST } from "./hanging-indent-list";
 import { RULED_LIST } from "./ruled-list";
 import type { RowRuling } from "../detect/row-ruling";
 import { groupFragmentsIntoVisualLines } from "../detect/fragment-cells";
 import type { Fragment } from "doc-ir/internal";
 
-export type { RowRuling };
+export type { BuiltCell, RowRuling };
+export { fieldColumnsOf, formHeaderRows } from "./fill-in-form";
 
 /** What the reader has already measured on a ruled grid, nothing more: a family is written in these facts only. */
 export interface GridFacts {
@@ -25,8 +26,11 @@ export interface GridFacts {
   readonly rows: number;
   /** Columns that carry text or an image. */
   readonly contentColumns: number;
-  /** The widest column that carries nothing, as a share of the grid's width; 0 when every column carries something. */
-  readonly widestEmptyColumnShare: number;
+  /** The columns of the blank FIELDS (`./fill-in-form.ts#fieldColumnsOf`), together, as a share of the grid's width; 0
+   *  with none. */
+  readonly blankFieldShare: number;
+  /** The blank cells that follow a filled one in their row, banners left out (`./fill-in-form.ts#fieldsOf`). */
+  readonly fields: number;
   readonly images: number;
   /** Row boundaries a thin rule crosses from side to side (`../detect/row-ruling.ts`); 0 for a grid read without rules. */
   readonly ruledBoundaries: number;
@@ -75,17 +79,20 @@ export function gridFactsOf(
   cells: readonly (readonly (readonly Fragment[])[])[],
   images: number,
   ruling: RowRuling | undefined,
+  /** The cells as the render built them, merges applied, row by row. */
+  built: readonly (readonly BuiltCell[])[],
 ): GridFacts {
   const linesPerRow = cells.map(
     (row) => groupFragmentsIntoVisualLines(row.flat().filter((glyph) => glyph.text.trim().length > 0)).length,
   );
   const width = columnWidths.reduce((sum, columnWidth) => sum + columnWidth, 0);
-  const emptyWidths = columnWidths.filter((_, col) => !contentColumns.has(col));
+  const fieldColumns = fieldColumnsOf(columnWidths, contentColumns, built);
   return {
     drawnColumns: columnWidths.length,
     rows: linesPerRow.length,
     contentColumns: columnWidths.filter((_, col) => contentColumns.has(col)).length,
-    widestEmptyColumnShare: width > 0 ? Math.max(0, ...emptyWidths) / width : 0,
+    blankFieldShare: width > 0 ? [...fieldColumns].reduce((sum, col) => sum + columnWidths[col]!, 0) / width : 0,
+    fields: fieldsOf(fieldColumns, contentColumns, built),
     images,
     ruledBoundaries: ruling?.ruledBoundaries ?? 0,
     closedRows: ruling?.closedRows ?? 0,

@@ -106,3 +106,39 @@ describe("family « margin past the text area »: lines inside the area are meas
     ).toBeUndefined();
   });
 });
+
+describe("family « label-value lines »: a label closed by a colon, its value in the other weight, line after line", () => {
+  /** A line « label value », the label and the value in the given weights. */
+  const labelled = (left: number, label: string, value: string, labelBold = false, valueBold = true): Line => ({
+    ...line(left, left + 200, `${label} ${value}`),
+    runs: [
+      { text: `${label} `, isBold: labelBold },
+      { text: value, isBold: valueBold },
+    ],
+  });
+
+  it("two such lines at one left open two paragraphs (12-orn p102)", () => {
+    // « Parent Table: ORN_ROAD_CLASS » then « Primary Key(s): EVENT_ID ». Failure value: undefined.
+    // FAILS WITH (16/12/2026): expected undefined to be 'label-value lines' // Object.is equality
+    const verdict = familyDecidingBreak(
+      facts(labelled(36, "Parent Table:", "ORN_ROAD_CLASS"), labelled(36, "Primary Key(s):", "EVENT_ID")),
+    );
+    expect(verdict?.name).toBe("label-value lines");
+    expect(verdict?.breaks).toBe(true);
+  });
+
+  it("leaves one weight, a long label, a lone label line and lines at different lefts", () => {
+    // Failure value: the family named for each.
+    const oneWeight = facts(
+      labelled(36, "Parent Table:", "ORN_ROAD_CLASS", false, false),
+      labelled(36, "Primary Key(s):", "EVENT_ID", false, false),
+    );
+    const longLabel = facts(
+      labelled(36, "The reasons we give here:", "first"),
+      labelled(36, "Primary Key(s):", "EVENT_ID"),
+    );
+    const prose = facts(line(36, 500, "a sentence that wraps onto"), labelled(36, "Primary Key(s):", "EVENT_ID"));
+    const lefts = facts(labelled(36, "Parent Table:", "ORN"), labelled(54, "Primary Key(s):", "EVENT_ID"));
+    for (const pair of [oneWeight, longLabel, prose, lefts]) expect(familyDecidingBreak(pair)).toBeUndefined();
+  });
+});
