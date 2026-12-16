@@ -325,3 +325,27 @@ describe("figureWords", () => {
     expect(figureWords({ ...twoCharts, frames: [left] })).toBe("Left Right 700 1000");
   });
 });
+
+describe("a turned run is drawn turned (16/12/2026, 16-exactitude p6's axis title)", () => {
+  it("rotates its text about its origin, reading upward", () => {
+    const turned = {
+      ...figure(),
+      runs: [
+        {
+          text: "Results (%)",
+          x: 110,
+          y: 250,
+          width: 60,
+          fontSize: 10,
+          isLabel: false,
+          isRotated: true,
+          direction: { x: 0, y: 1 },
+        },
+      ],
+    };
+    // FAILS WITH (16/12/2026): AssertionError: expected '<svg xmlns="http://www.w3.org/2000/sv…' to contain
+    // 'transform="rotate(-90 10 150)"'
+    // Failure value: the title drawn level, across the plot.
+    expect(figureSvg(turned)).toContain('transform="rotate(-90 10 150)"');
+  });
+});

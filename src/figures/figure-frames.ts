@@ -8,6 +8,7 @@
  * in it (`holdsChartInk`): a framed table with shaded cells holds none (05a p1). Pure: marks in, boxes out.
  */
 import { computeMaximum, computeMinimum } from "../util";
+import { barFactsOf, barFamilyOf } from "./families";
 
 /** A painted mark as the frames read it (structurally a `./vector-figures.ts#FigureMark`, declared here so the two files
  *  import nothing from each other). */
@@ -167,8 +168,25 @@ const isTableInk = (fill: Box, grids: readonly CellGrid[], texts: readonly TextC
   (Math.min(fill.xMax - fill.xMin, fill.yMax - fill.yMin) <= RULE_THICKNESS_PT ||
     texts.some((text) => text.x >= fill.xMin && text.x <= fill.xMax && text.y >= fill.yMin && text.y <= fill.yMax));
 
-/** Does the box hold a chart's ink: an oblique stroke (a line chart), or a filled shape taller than a cell of text of
- *  this size (a bar)? Gridlines and shaded cells alone make a table, not a chart. `grids`: the page's detected tables. */
+/** The verdict of the families of bars on each fill, per set of text centres: `chartInkOver` asks about the same fills
+ *  for every box and text size of a page. */
+const barVerdicts = new WeakMap<readonly TextCentre[], WeakMap<FrameMark, boolean>>();
+/** Is this mark a fill a family of bars holds (`./families/bars-on-an-axis.ts`), against the page's text centres? */
+export function isBars(mark: FrameMark, texts: readonly TextCentre[]): boolean {
+  if (mark.kind !== "fill") return false;
+  const known = barVerdicts.get(texts) ?? new WeakMap<FrameMark, boolean>();
+  barVerdicts.set(texts, known);
+  let verdict = known.get(mark);
+  if (verdict === undefined) {
+    verdict = barFamilyOf(barFactsOf(mark, texts)) !== undefined;
+    known.set(mark, verdict);
+  }
+  return verdict;
+}
+
+/** Does the box hold a chart's ink: an oblique stroke (a line chart), a filled shape taller than a cell of text of
+ *  this size (a bar), or a fill a family of bars holds (`./families/bars-on-an-axis.ts`, 16/12/2026: bars laid down, as
+ *  low as cells)? Gridlines and shaded cells alone make a table, not a chart. `grids`: the page's detected tables. */
 export function holdsChartInk(
   box: Box,
   marks: readonly FrameMark[],
@@ -184,13 +202,12 @@ export function holdsChartInk(
         Math.abs(mark.line.y2 - mark.line.y1) > OBLIQUE_PT &&
         inside(mark, box)
       );
-    return (
-      mark.kind === "fill" &&
-      subpathBoxes(mark).some(
-        (fill) =>
-          fill.yMax - fill.yMin > CELL_HEIGHT_EM * textSize && inside(fill, box) && !isTableInk(fill, grids, texts),
-      )
+    if (mark.kind !== "fill") return false;
+    const isTall = subpathBoxes(mark).some(
+      (fill) =>
+        fill.yMax - fill.yMin > CELL_HEIGHT_EM * textSize && inside(fill, box) && !isTableInk(fill, grids, texts),
     );
+    return isTall || (inside(mark, box) && isBars(mark, texts));
   });
 }
 

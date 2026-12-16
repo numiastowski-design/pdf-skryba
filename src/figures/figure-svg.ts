@@ -16,7 +16,10 @@
  * Written limits: a stroke whose colour was not read (a space we do not convert) is drawn mid grey; the dashes, caps
  * and joins of a stroke are not read (every stroke is drawn solid, round-capped); the font is a
  * generic sans serif (widths held, shapes not); a clip is not applied inside the figure (a picture is drawn whole); a
- * picture whose pixels were not read is left out. Pure.
+ * picture whose pixels were not read is left out; a WHITE fill is no mark (`extractor/pdf-visible-marks.ts`), so what it
+ * covers shows: 18-vie-privee p7's « LPRP » chart is drawn on yellow, the highlight Word paints under it before the chart's
+ * white area (16/12/2026); a run turned in a chart's frame is drawn turned about its origin, its `textLength` its length
+ * along its direction (16/12/2026). Pure.
  */
 import type { Box, FigureMark, FigureRun, VectorFigure } from "./vector-figures";
 
@@ -144,7 +147,14 @@ function textElement(run: FigureRun, box: Box, fills: readonly FigureMark[]): st
   const bold = run.isBold === true ? ' font-weight="bold"' : "";
   const isColoured = run.color !== undefined && isHexColour(run.color) && isColourShown(run, run.color, fills);
   const fill = isColoured ? ` fill="${run.color}"` : "";
-  return `<text x="${number(run.x - box.xMin)}" y="${number(box.yMax - run.y)}" font-size="${number(run.fontSize)}" textLength="${number(run.width)}" lengthAdjust="spacingAndGlyphs"${bold}${fill}>${text}</text>`;
+  const [x, y] = [number(run.x - box.xMin), number(box.yMax - run.y)];
+  // A turned run turns about its origin; the picture's y axis points down, so its angle changes sign.
+  const direction = run.isRotated ? run.direction : undefined;
+  const turn =
+    direction === undefined
+      ? ""
+      : ` transform="rotate(${number((-Math.atan2(direction.y, direction.x) * 180) / Math.PI)} ${x} ${y})"`;
+  return `<text x="${x}" y="${y}" font-size="${number(run.fontSize)}" textLength="${number(run.width)}" lengthAdjust="spacingAndGlyphs"${turn}${bold}${fill}>${text}</text>`;
 }
 
 /** A picture's pixels as a `data:` URL (a PNG), asked of the page by resource name; `undefined` when not read. */

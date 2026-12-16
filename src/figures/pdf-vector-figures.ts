@@ -39,6 +39,13 @@ export interface PageVectorFigure {
 /** A run's origin, the key a copy of it shares. */
 const originKey = (run: { x: number; y: number }): string => `${run.x.toFixed(2)}|${run.y.toFixed(2)}`;
 
+/** A run's writing direction on the page: its text matrix's first row, made a unit vector; `undefined` when it has no
+ *  length. */
+function directionOf(matrix: { a: number; b: number }): { x: number; y: number } | undefined {
+  const length = Math.hypot(matrix.a, matrix.b);
+  return length > 0 ? { x: matrix.a / length, y: matrix.b / length } : undefined;
+}
+
 /** The figures of one page; none when the page has no visible marks kept. `imageHref`: the pixels of the page's
  *  pictures a figure draws again (`./figure-svg.ts`). `tables`: the tables the page's detector
  *  built, their outer boxes for the label rule and their lines for the shaded cells (`figures/figure-frames.ts`). */
@@ -61,6 +68,7 @@ export function pageVectorFigures(
     isLabel: labels.has(run),
     prose: prose.get(run),
     isRotated: run.isRotated,
+    direction: run.isRotated ? directionOf(run.matrix) : undefined,
     isBold: run.weight === "bold",
     color: run.color,
     paintedAt: run.paintedAt,

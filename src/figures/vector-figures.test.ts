@@ -436,3 +436,75 @@ describe("findVectorFigures: a figure's labels never grow through prose (19-pmog
     expect(figures[0]!.runs.map((r) => r.text)).not.toContain("matière de conformité au SCT.");
   });
 });
+
+describe("findVectorFigures: a chart's own closed frame bounds its labels (16/12/2026)", () => {
+  const frame = [rule(70, 160, 530, 160), rule(530, 160, 530, 390), rule(70, 390, 530, 390), rule(70, 160, 70, 390)];
+  /** Seven bars laid down in ONE fill, all from one axis (18-vie-privee p7, the « LPRP » chart). */
+  const bars = (): FigureMark => {
+    const lengths = [166, 110, 332, 332, 166, 221, 332];
+    const shapes = lengths.map((length, at) => {
+      const y = 198 + 19.4 * at;
+      return [
+        { x: 126 + length, y },
+        { x: 126, y },
+        { x: 126, y: y + 6.9 },
+        { x: 126 + length, y: y + 6.9 },
+      ];
+    });
+    return { kind: "fill", xMin: 126, xMax: 458, yMin: 198, yMax: 323, color: "#4f81bd", shapes };
+  };
+  const gridlines = [181, 236, 292, 347, 402, 458, 513].map((x) => rule(x, 192, x, 347));
+
+  it("🔴 a framed bar chart laid down, the sentence right above its frame: the chart is drawn, the sentence stays", () => {
+    const years = ["2014/2015", "2015/2016", "2016/2017", "2017/2018", "2018/2019", "2019/2020", "2020/2021"];
+    const runs = [
+      run("Le Commissariat a reçu six demandes présentées en vertu de la Loi", 72, 400, {
+        isLabel: false,
+        prose: "long",
+      }),
+      run("LPRP", 285, 365),
+      run("0", 125, 178),
+      run("7", 511, 178),
+      // In the « table » our detector reads in the gridlines: not labels.
+      ...years.map((year, at) => run(year, 77, 198 + 19.4 * at, { isLabel: false })),
+    ];
+    const figures = findVectorFigures(runs, [bars(), ...gridlines, ...frame], PAGE);
+    // FAILS WITH (16/12/2026): AssertionError: expected [] to have a length of 1 but got +0 (the ink's labels grew into
+    // the sentence above the frame; then the years, no labels, refused it: bars 6.9 pt high read as cells).
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.runs.map((r) => r.text)).toEqual(expect.arrayContaining(["LPRP", "2014/2015", "2020/2021"]));
+    expect(figures[0]!.runs.map((r) => r.text)).not.toContain(runs[0]!.text);
+  });
+
+  it("🔴 a framed line chart: a crowded axis read as one long stretch and an axis title turned upright belong to it", () => {
+    const lines = [rule(140, 300, 200, 320), rule(200, 320, 260, 310), rule(260, 310, 320, 340)];
+    const runs = [
+      run("Trends in accuracy", 150, 375),
+      run("60%", 110, 300),
+      run("100%", 105, 350),
+      // Fourteen words on one line, the labels 0.3 em apart: prose by the stretch rule.
+      run("Oct 14-", 140, 280, { isLabel: false, prose: "long" }),
+      run("Oct 21-", 180, 280, { isLabel: false, prose: "long" }),
+      run("Results (%)", 90, 290, { isLabel: false, isRotated: true, direction: { x: 0, y: 1 } }),
+      run("Week", 300, 250),
+    ];
+    const own = [rule(80, 240, 360, 240), rule(360, 240, 360, 390), rule(80, 390, 360, 390), rule(80, 240, 80, 390)];
+    const figures = findVectorFigures(runs, [...lines, rule(140, 300, 330, 300), ...own], PAGE);
+    // FAILS WITH (16/12/2026): AssertionError: expected [] to have a length of 1 but got +0
+    expect(figures).toHaveLength(1);
+    expect(figures[0]!.runs.map((r) => r.text)).toEqual(expect.arrayContaining(["Oct 14-", "Results (%)"]));
+  });
+
+  it("🔴 a framed shaded table, rows of one fill sharing their left side but all as long, stays a table", () => {
+    const shapes = [0, 1, 2].map((at) => [
+      { x: 80, y: 200 + 30 * at },
+      { x: 500, y: 200 + 30 * at },
+      { x: 500, y: 214 + 30 * at },
+      { x: 80, y: 214 + 30 * at },
+    ]);
+    const rows: FigureMark = { kind: "fill", xMin: 80, xMax: 500, yMin: 200, yMax: 274, color: "#dde4ee", shapes };
+    const texts = [run("Indicateurs", 80, 395), run("Indicateur", 85, 204, { isLabel: false }), run("7 120", 300, 234)];
+    // Failure value: one figure, the table drawn into a picture.
+    expect(findVectorFigures(texts, [rows, ...frame], PAGE)).toEqual([]);
+  });
+});
