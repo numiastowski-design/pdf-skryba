@@ -5,7 +5,7 @@
  *  before it. Two readings must agree, the left edge and the section number's depth; otherwise the run stays flat.
  *  Decides: which run of contents entries steps by depth, and the blocks it becomes.
  *  NOT here: what a contents line is (`./pdf-line-breaks.ts#endsWithPageLeader`), its leader dots (`./pdf-leader-dots.ts`).
- *  Its specimens: `./contents-depth-specimens.ts`. Called by: `./pdf-paragraphs.ts#paragraphsFromLines`. */
+ *  Its specimens: `./contents-depth-specimens.test.support.ts`. Called by: `./pdf-paragraphs.ts#paragraphsFromLines`. */
 import type { IRBlock } from "doc-ir";
 
 import type { ListCandidate } from "../lists";

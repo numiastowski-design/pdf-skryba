@@ -34,8 +34,10 @@ describe("changesSize — a line opening with a long blank, no lowercase letter 
 
 describe("nestContentsByDepth — an entry opening with a long dotted number, no blank after", () => {
   it("reads its section number in linear time", () => {
-    const hostile = `${"1.".repeat(50_000)}x ........ 3`;
-    const entries = [72, 84, 96].map((left) => ({ left, text: hostile }));
+    // Dotted digits, then one long run of digits: either shape would make a looser number pattern backtrack.
+    const entries = [`${"1.".repeat(50_000)}x ........ 3`, `${"1".repeat(50_000)}x ........ 3`, "1 x ........ 3"].map(
+      (text, at) => ({ left: 72 + 12 * at, text }),
+    );
     const start = performance.now();
     const out = nestContentsByDepth(
       entries.map(({ text }) => ({ kind: "paragraph", inlines: [{ text }] })),

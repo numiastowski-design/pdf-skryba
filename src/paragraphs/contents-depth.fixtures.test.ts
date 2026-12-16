@@ -1,5 +1,6 @@
-/** Every specimen of the family « contents by depth » (`./contents-depth.ts`, specimens in `./contents-depth-specimens.ts`), replayed on its real page: each entry the
- *  specimen selects sits at the depth the owner gave it. Reads PDFs with our reader. */
+/** Every specimen of the family « contents by depth » (`./contents-depth.ts`; specimens in
+ *  `./contents-depth-specimens.test.support.ts`), replayed on its real page: each entry the specimen selects sits at the
+ *  depth the owner gave it. Reads PDFs with our reader. */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "../extractor/pdf";
-import { CONTENTS_BY_DEPTH_SPECIMENS } from "./contents-depth-specimens";
+import { CONTENTS_BY_DEPTH_SPECIMENS } from "./contents-depth-specimens.test.support";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../fixtures");
 
