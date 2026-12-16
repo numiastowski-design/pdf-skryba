@@ -27,6 +27,14 @@
  *
  * The one wrong join left: a page of search results where a snippet is joined to the next result's title, which is
  * in lower case and read right after it. Nothing separates the two without reading the meaning.
+ * WRITTEN LIMIT (16/12/2026): a RUNNING HEADER is joined to a page that opens mid-sentence. 16-assistant-virtuel p13:
+ * « … (DÉCEMBRE 2024) Non classifié 13 » then « constituent néanmoins … »: the header ends on its page number, no
+ * sentence end; Word paints the header first, so its last words and the body's first are read in a row; « 13 » and
+ * « constituent » are both 11 pt. The reader knows the header is furniture (`extractor/pdf-document-scale.ts`) and keeps
+ * it its own paragraph, but this rule sees only the published text and the word links: nothing in them names furniture.
+ * To lift it, the furniture must travel with the published page (a fact of the unit, from the caller). Tried in thought
+ * and set aside: « all six edge words at one size » (the header's « Non classifié » is 10 pt) would hold this page by an
+ * accident of its fonts, and no measure of the joins it would cost was made.
  * Two consecutive headings are not joined: measured, the rule would join a report title with « Executive Summary ».
  *
  * The page text is the client's: it stays in memory only, like the verdict it reads.

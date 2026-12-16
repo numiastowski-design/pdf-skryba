@@ -172,7 +172,10 @@ const inducedMarkerOf = (text: string, induced: readonly string[]): Marker | und
  *  read after the marker and on the second line (`findItemTextLeft`). */
 const candidateOf = (blockLines: readonly Line[], bodyIndent: number, induced: readonly string[]): ListCandidate => {
   const first = blockLines[0];
-  if (first === undefined) return { isIndented: false, marker: undefined };
+  // A running header or footer is never an item: at the page's margin, it reads « indented » against a page that is
+  // mostly a list (16-assistant-virtuel p10), and its block closes the run (16/12/2026).
+  if (first === undefined || blockLines.every((line) => line.isFurniture === true))
+    return { isIndented: false, marker: undefined };
   const marker = readMarker(first.text) ?? inducedMarkerOf(first.text, induced);
   const afterMarker =
     marker !== undefined &&

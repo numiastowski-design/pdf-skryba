@@ -12,11 +12,11 @@ import { detectColumnGutter, documentColumnCuts, type ColumnEvidence } from "../
 import { decideDocumentHeadings, pageBodySizesOf, type HeadingLevel } from "../headings";
 import type { GridBand } from "../layout";
 import { detectPageFurniture, detectRepeatedHeadBlocks } from "../furniture";
-import { groupItemsIntoLines } from "../lines";
+import { groupItemsIntoLines, separatorBefore } from "../lines";
 import { computeMinimum } from "../util";
 import { bodyTextAreaOf } from "../paragraphs";
 import { documentWordsOf } from "../tables";
-import { toFragment } from "../model";
+import { toFragment, type PositionedItem } from "../model";
 import type { PdfTextRun } from "./pdf-source";
 
 export type { ColumnEvidence, GridBand };
@@ -79,7 +79,9 @@ export const decideDocumentScale = (
       y: line[0]!.y,
       x: computeMinimum(line, (run) => run.x),
       size: line[0]!.fontSize,
-      text: line.map((run) => run.text).join(""),
+      // The line's text as the page publishes it, its word gaps read as spaces: glued, « soins 1 / 17 » read « soins1 /17 »
+      // and its page counter was no counter (23-inca, 16/12/2026).
+      text: line.map((run, index) => separatorBefore(line, index) + run.text).join(""),
     })),
   );
 
@@ -93,6 +95,13 @@ export const decideDocumentScale = (
     (pageIndex, lineIndex) =>
       furnitureByPage[pageIndex]?.[lineIndex] === true || repeatedByPage[pageIndex]?.[lineIndex] === true,
   );
+
+  // THE ONE PLACE A RUN LEARNS IT IS FURNITURE, for every stage that lays the page out after this: the paragraphs keep
+  // a running header or footer as its own paragraph, out of any list (16/12/2026).
+  for (const run of furniture) {
+    const marked: PositionedItem = run;
+    marked.isFurniture = true;
+  }
 
   const { headingLevelOf, isBodySize } = decideDocumentHeadings(items, linesByPage, bandsByPage, {
     furniture,

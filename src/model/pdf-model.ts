@@ -34,6 +34,9 @@ export type PositionedItem = {
   /** Written in a turned direction (`pdf-source.ts#PdfTextRun.isRotated`): a line of its own in the page flow, never part
    *  of a horizontal line (`pdf-lines.ts#groupItemsIntoLines`). Absent on an item that says nothing: horizontal. */
   isRotated?: boolean;
+  /** A running header or footer of the document (`extractor/pdf-document-scale.ts`), set on the runs once the whole
+   *  document is read. Absent everywhere else. */
+  isFurniture?: true;
 };
 
 /** One placement lost on a page: the PDF object the picture is (or its resource name, when our reader gave no object)
@@ -102,6 +105,9 @@ export interface Line {
   startFontSize?: number;
   /** One of the line's items is written in a turned direction (`PositionedItem.isRotated`). Absent: horizontal. */
   isRotated?: true;
+  /** Every item of the line is a running header or footer (`PositionedItem.isFurniture`): a block of such lines is never
+   *  an item of a list (`paragraphs/pdf-paragraphs.ts#candidateOf`). Absent everywhere else. */
+  isFurniture?: true;
 }
 
 /** A piece of a line. One that carries a bitmap `marker` is never merged with its neighbours. */
