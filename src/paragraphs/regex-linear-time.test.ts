@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Line } from "../model";
+import { nestContentsByDepth } from "./contents-depth";
 import { changesSize } from "./pdf-line-breaks";
 
 const LIMIT_MS = 2_000;
@@ -27,6 +28,20 @@ describe("changesSize — a line opening with a long blank, no lowercase letter 
     const start = performance.now();
     const isCut = changesSize(line("label", 12, 14), line(`${" ".repeat(120_000)}A`, 14, 14));
     expect(isCut).toBe(true);
+    expect(performance.now() - start).toBeLessThan(LIMIT_MS);
+  });
+});
+
+describe("nestContentsByDepth — an entry opening with a long dotted number, no blank after", () => {
+  it("reads its section number in linear time", () => {
+    const hostile = `${"1.".repeat(50_000)}x ........ 3`;
+    const entries = [72, 84, 96].map((left) => ({ left, text: hostile }));
+    const start = performance.now();
+    const out = nestContentsByDepth(
+      entries.map(({ text }) => ({ kind: "paragraph", inlines: [{ text }] })),
+      entries.map(({ left }) => ({ isIndented: false, marker: undefined, left })),
+    );
+    expect(out.blocks).toHaveLength(3);
     expect(performance.now() - start).toBeLessThan(LIMIT_MS);
   });
 });

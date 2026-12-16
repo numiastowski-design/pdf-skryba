@@ -1,4 +1,4 @@
-/** Every specimen of the family « contents by depth » (`./contents-depth.ts`), replayed on its real page: each entry the
+/** Every specimen of the family « contents by depth » (`./contents-depth.ts`, specimens in `./contents-depth-specimens.ts`), replayed on its real page: each entry the
  *  specimen selects sits at the depth the owner gave it. Reads PDFs with our reader. */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
 import { extractPdf } from "../extractor/pdf";
-import { CONTENTS_BY_DEPTH_SPECIMENS } from "./contents-depth";
+import { CONTENTS_BY_DEPTH_SPECIMENS } from "./contents-depth-specimens";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../fixtures");
 
@@ -28,7 +28,16 @@ const extracted = (file: string): Promise<Extraction> => {
 const depthsOf = (blocks: readonly IRBlock[], depth = 0): { text: string; depth: number }[] =>
   blocks.flatMap((block) => {
     if (block.kind === "paragraph")
-      return [{ text: block.inlines.map((inline) => inline.text).join("").replace(/\s+/gu, " ").trim(), depth }];
+      return [
+        {
+          text: block.inlines
+            .map((inline) => inline.text)
+            .join("")
+            .replace(/\s+/gu, " ")
+            .trim(),
+          depth,
+        },
+      ];
     if (block.kind === "list") return block.items.flatMap((item) => depthsOf(item, depth + 1));
     return [];
   });

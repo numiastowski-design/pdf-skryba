@@ -80,6 +80,41 @@ describe("nestContentsByDepth: a table of contents steps right by level (owner, 
     ]);
   });
 
+  it("🔴 after a deep orphan, a shallower entry climbs back to its own level", () => {
+    // FAILS WITH (16/12/2026, review): « 2 4.3.3 B » nested under the orphan 4.3.2.1, deeper than its elder.
+    expect(
+      nest([
+        entry(`4.3.2.1 A${dots}1`, 108),
+        entry(`4.3.3 B${dots}2`, 96),
+        entry(`4.4 C${dots}3`, 84),
+        entry(`Section 5: D${dots}4`, 72),
+      ]),
+    ).toEqual([`1 4.3.2.1 A${dots}1`, `1 4.3.3 B${dots}2`, `1 4.4 C${dots}3`, `0 Section 5: D${dots}4`]);
+    // FAILS WITH (16/12/2026, review): « 2 3.1.6 C », nested under 3.1.5.1.
+    expect(
+      nest([
+        entry(`3.1.5 A${dots}1`, 96),
+        entry(`3.1.5.1 B${dots}2`, 108),
+        entry(`3.1.6 C${dots}3`, 96),
+        entry(`3.2 D${dots}4`, 84),
+        entry(`Section 4: E${dots}5`, 72),
+      ]),
+    ).toEqual([
+      `1 3.1.5 A${dots}1`,
+      `2 3.1.5.1 B${dots}2`,
+      `1 3.1.6 C${dots}3`,
+      `1 3.2 D${dots}4`,
+      `0 Section 4: E${dots}5`,
+    ]);
+  });
+
+  it("🔴 an edge takes the level of the group it was gathered in", () => {
+    // FAILS WITH (16/12/2026, review): 73.9 gathered with 72 but read level 1 with 75.2, the run abstained.
+    expect(
+      nest([entry(`Section 1: A${dots}1`, 72), entry(`Section 2: B${dots}2`, 73.9), entry(`2.1 C${dots}3`, 75.2)]),
+    ).toEqual([`0 Section 1: A${dots}1`, `0 Section 2: B${dots}2`, `1 2.1 C${dots}3`]);
+  });
+
   it("🔴 a numbered entry so long that two leader dots are left stays in the run", () => {
     // FAILS WITH (16/12/2026, 01-use_of_force p5, « 7.2 Appendix B … .. 81 »): the run cut, 7.3 and 7.4 left flat.
     expect(
@@ -111,7 +146,9 @@ describe("nestContentsByDepth: a table of contents steps right by level (owner, 
       entry(`4.1 Report Type${dots}43`, 84),
       entry(`4.3.1 Length of Service${dots}46`, 84),
     ];
-    expect(nest(flat)).toEqual(flat.map(({ block }) => `0 ${(block as { inlines: { text: string }[] }).inlines[0]!.text}`));
+    expect(nest(flat)).toEqual(
+      flat.map(({ block }) => `0 ${(block as { inlines: { text: string }[] }).inlines[0]!.text}`),
+    );
   });
 
   it("abstains when an unnumbered entry stands deeper than the shallowest edge", () => {
