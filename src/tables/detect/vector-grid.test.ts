@@ -943,9 +943,9 @@ describe("buildGridsFromVectorLines: nested header borders (doc 18 p16)", () => 
   });
 
   // The second table of the page: outer borders 365.7..454.4 win, its two column separators run only under the two
-  // title rows, 365.7..413.7 (54 % of the height, under the 60 % admission): they are columns all the same.
-  // WRITTEN LIMIT (see step 3 of `buildOneRegion`): expected to fail until a discriminant separates them from gauge marks.
-  it.fails("separators that share the bottom rule and hold rows are columns of the winning borders", () => {
+  // title rows, 365.7..413.7 (54 % of the height, under the 60 % admission): they are columns all the same, but the vote
+  // alone leaves them out; the text admits them (`../refine/partial-separators.ts`).
+  it("separators that share the bottom rule and hold rows are left to the text", () => {
     const second = [
       v(36.3, 365.7, 454.4),
       v(971.8, 365.7, 454.4),
@@ -954,7 +954,7 @@ describe("buildGridsFromVectorLines: nested header borders (doc 18 p16)", () => 
       ...[454.4, 434.0, 413.7, 385.6, 365.7].map((y) => h(y, 36.3, 971.8)),
     ];
     const [grid] = buildGridsFromVectorLines(second);
-    expect(grid?.colBoundaries).toEqual([36.3, 348.0, 660.0, 971.8]);
+    expect(grid?.colBoundaries).toEqual([36.3, 971.8]);
     expect(grid?.rowBoundaries).toEqual([454.4, 434.0, 413.7, 385.6, 365.7]);
   });
 
@@ -967,6 +967,51 @@ describe("buildGridsFromVectorLines: nested header borders (doc 18 p16)", () => 
     ];
     const [grid] = buildGridsFromVectorLines(table);
     expect(grid?.colBoundaries).toEqual([56.8, 164.4, 422.4, 538.5]);
+  });
+
+  // 18 p13, table 2.4: a title row, five group columns, ten sub-columns. The sub-columns win (5 rules, 173.3..221.3); the
+  // group borders (4 rules, to 249.4) stand inside them, not around; the outer borders (2 rules, to 269.7) do. The shaded
+  // cells' sides win the plain vote; the rules' table, grown, contains them.
+  it("🔴 outer borders around the winners grow the extent past a nested group that is not around (18 p13)", () => {
+    // FAILS WITH (16/12/2026): expected [ 249.6, 221.6 ] to deeply equal [ 269.7, 249.6, 221.6, 193.4, 173.1 ]
+    const table = [
+      v(36.3, 173.3, 269.7),
+      v(971.8, 173.3, 269.7),
+      ...[223.3, 410.4, 597.6, 784.7].map((x) => v(x, 173.3, 249.4)),
+      ...[129.9, 317.0, 504.1, 691.2, 878.3].map((x) => v(x, 173.3, 221.3)),
+      // The shaded title and group cells: their short sides, 13.8 pt fills, outvote every group of rules.
+      ...[39.7, 968.4].map((x) => ({ ...v(x, 221.8, 269.7), thickness: 13.8 })),
+      ...[219.9, 226.8, 407.0, 414.0, 594.1, 601.2, 781.3, 788.3].map((x) => ({
+        ...v(x, 221.8, 249.4),
+        thickness: 13.8,
+      })),
+      ...[269.7, 249.6, 221.6, 193.4, 173.1].map((y) => h(y, 36.5, 971.6)),
+    ];
+    const [grid] = buildGridsFromVectorLines(table);
+    expect(grid?.rowBoundaries).toEqual([269.7, 249.6, 221.6, 193.4, 173.1]);
+    expect(grid?.colBoundaries).toEqual([36.3, 129.9, 223.3, 317.0, 410.4, 504.1, 597.6, 691.2, 784.7, 878.3, 971.8]);
+  });
+
+  // 18 p14, table 3.1: the left border runs on into a narrower banner above (575.5), the right one stops at the table's
+  // title (560.8), the label column's border at 540.3: three rules, no two agreeing. The extent grows to the lower of the
+  // two outer borders; the banner row above stays out.
+  it("🔴 outer borders of different heights grow the extent to the lower one (18 p14)", () => {
+    // FAILS WITH (16/12/2026): expected [ 520.3, 492.1, 471.8, 451.4, …(6) ] to deeply equal [ 561.2, 540.6, 520.3, 492.1, …(8) ]
+    const table = [
+      v(36.3, 329.6, 575.5),
+      v(302.8, 329.6, 540.3),
+      ...[386.2, 469.8, 553.6, 637.3, 720.9, 804.6, 888.2].map((x) => v(x, 329.6, 520.1)),
+      v(971.9, 329.6, 560.8),
+      v(755.8, 561.7, 575.5),
+      h(575.7, 36.5, 755.6),
+      h(520.3, 303.0, 971.6),
+      ...[561.2, 540.6, 492.1, 471.8, 451.4, 431.1, 410.7, 390.3, 370.0, 349.6, 329.3].map((y) => h(y, 36.5, 971.6)),
+    ];
+    const [grid] = buildGridsFromVectorLines(table);
+    expect(grid?.rowBoundaries).toEqual([
+      561.2, 540.6, 520.3, 492.1, 471.8, 451.4, 431.1, 410.7, 390.3, 370.0, 349.6, 329.3,
+    ]);
+    expect(grid?.colBoundaries).toEqual([36.3, 302.8, 386.2, 469.8, 553.6, 637.3, 720.9, 804.6, 888.2, 971.9]);
   });
 
   it("a page frame that shares no end with the table does not stretch it", () => {

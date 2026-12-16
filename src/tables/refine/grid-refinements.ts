@@ -14,6 +14,7 @@ import { withHeaderRowAbove, withRowBelow } from "./header-above-grid";
 import type { PaintedBox } from "../detect/hidden-repaints";
 import { foldGridRowEdges, foldGridShadingEdges } from "./shading-edges";
 import { mergeDoubledBoundaries } from "./straddled-boundaries";
+import { withPartialSeparators } from "./partial-separators";
 import { SAME_LINE_PT } from "../rules";
 
 /** Two column boundaries of a vector grid at most this far apart (pt, inclusive), with no fragment centre between them,
@@ -38,7 +39,8 @@ export function fragmentsInRowExtent(grid: TableGrid, fragments: readonly Fragme
 }
 
 /** The vector grids with the doubled edge of each thick rail merged into ONE column boundary
- *  (`straddled-boundaries.ts`), then Word's shading edges folded onto their rule, rows and columns (`shading-edges.ts`),
+ *  (`straddled-boundaries.ts`), after the separators that run under part of a grid are added (`partial-separators.ts`),
+ *  then Word's shading edges folded onto their rule, rows and columns (`shading-edges.ts`),
  *  and a header row set above the first rule added (`header-above-grid.ts`). The guard reads what the geometry reads: rotated runs stay out of
  *  `fragmentsByLine` (their boxes are false), and only the fragments inside a grid's row extent can veto a merge — prose
  *  elsewhere on the page says nothing about the grid's rails (same scoping as `gridHoldsItsContent`). Centres are built
@@ -50,7 +52,11 @@ function withMergedDoubledRails(
 ): TableGrid[] {
   const flatFragments = fragmentsByLine.flat();
   return grids.map((built) => {
-    const grid = withHeaderRowAbove(foldGridRowEdges(built, lines, flatFragments), flatFragments, grids);
+    const grid = withHeaderRowAbove(
+      foldGridRowEdges(withPartialSeparators(built, lines, flatFragments), lines, flatFragments),
+      flatFragments,
+      grids,
+    );
     const columns = grid.colBoundaries;
     // Short-circuit: no pair of consecutive boundaries within `MAX_NARROW_COLUMN_LOOK_PT` means nothing to merge and no
     // centres to build. The bound is that of the LOOK, not of the merge: a CROSSED pair collapses beyond

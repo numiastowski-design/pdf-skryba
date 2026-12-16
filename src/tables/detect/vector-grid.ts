@@ -38,7 +38,7 @@ const SEPARATOR_SNAP_TOLERANCE = SAME_POSITION_PT;
  *  TWO USES: a local separator must be thinner (step 5), and a lying fill's short side does not vote (step 2). For the
  *  second, measured on 38 French and English PDFs: the short sides of lying rectangles are ≤ 1.68 pt (319 underlines)
  *  or ≥ 3 pt (107 fills). STARTING VALUE TO CALIBRATE, for both uses. */
-const MAX_SEPARATOR_THICKNESS = 2;
+export const MAX_SEPARATOR_THICKNESS = 2;
 
 /** The share of the interval [bMin, bMax] that [aMin, aMax] covers. */
 const measureOverlapFraction = (aMin: number, aMax: number, bMin: number, bMax: number): number => {
@@ -262,7 +262,7 @@ function buildOneRegion(
   // 3. **A one-cell table with no mark at all** (a title above a 4-column grid, the topmost mark of the page being the
   //    grid). Nothing to read; the heading is published.
   const voters = mergedVerticals.filter((vertical) => !isLyingFillEnd(vertical));
-  const vote = growToNestedBorders(voteOfRulesOverInnerFills(voters), voters, mergedHorizontals);
+  const vote = growToNestedBorders(voteOfRulesOverInnerFills(voters, mergedHorizontals), voters, mergedHorizontals);
   if (vote === undefined) return undefined;
   const rowExtent = vote.extent;
   const consumed = new Set(vote.members);
@@ -277,7 +277,8 @@ function buildOneRegion(
   // under part of the table only (the second table of 18 p16: two separators under its two title rows, 54 % of its
   // height). In agreeing pairs holding two rows, it found that table and three others, but it also admitted two gauge
   // marks of a report card (an empty column in two rows); alone, three marks crossed by header text (47 p17, table lost).
-  // WRITTEN LIMIT: such a table is published as paragraphs (`vector-grid.test.ts`, expected failure).
+  // The geometry cannot tell them apart; the text can: such separators are added once the grid is built, where a word
+  // stands on each side of them in every row they run (`../refine/partial-separators.ts`, 16/12/2026).
   const isRuleVote = vote.members.every(isRule);
   const gridVerticals = mergedVerticals.filter(
     (vertical) =>
@@ -506,19 +507,35 @@ const spansExtent = (line: MergedLine, extent: MergedLine): boolean =>
  * column the backgrounds touch, so their short sides chain (`mergeCollinear`) into verticals hundreds of points long,
  * thicker than a rule and no longer lying fill ends. On doc 10-pco p11, ten such chains (10.9 pt thick) agreed on
  * 99.0..457.7 and outvoted the nine real borders (0.2 and 1 pt) on 91.9..534.1: the grid lost its header, first and
- * last rows. When the plain vote is won by fills ONLY and the largest group of rules has an extent CONTAINING theirs, the
- * rules win: the fills are backgrounds inside the table they draw. Containment, not a count: the two ends of one
- * underline (two thin agreeing lines) cannot contain a fill-only table, which keeps its vote. A page with no rule votes
- * as before, so the fill-only boxes of step 2's limit 2 keep their grid. No new threshold.
+ * last rows. When the plain vote is won by fills ONLY and a group of rules, grown to its nested borders
+ * (`growToNestedBorders`), has an extent CONTAINING theirs and stands around them, the rules win: the fills are
+ * backgrounds inside the table they draw. The groups are tried largest first: the largest group of the page may be
+ * another table (18 p13: a header's shaded cells win the plain vote; the table above, 7 rules, is the largest group; the
+ * header's own sub-columns, 5 rules, grow to the outer borders around the shaded cells). Containment, not a count: the
+ * two ends of one underline (two thin agreeing lines) cannot contain a fill-only table, which keeps its vote. A page
+ * with no rule votes as before, so the fill-only boxes of step 2's limit 2 keep their grid. No new threshold.
  */
 function voteOfRulesOverInnerFills(
   voters: readonly MergedLine[],
+  horizontals: readonly MergedLine[],
 ): { extent: MergedLine; members: MergedLine[] } | undefined {
   const vote = findLargestAgreeingExtent(voters);
   if (vote === undefined || vote.members.some(isRule)) return vote;
-  const ruleVote = findLargestAgreeingExtent(voters.filter(isRule));
-  if (ruleVote === undefined || ruleVote.members.length < MIN_BOUNDARIES) return vote;
-  return spansExtent(ruleVote.extent, vote.extent) ? ruleVote : vote;
+  const fillsLeft = computeMinimum(vote.members, (member) => member.at);
+  const fillsRight = computeMaximum(vote.members, (member) => member.at);
+  // Each round removes the group it tried: the rounds are fewer than the rules.
+  let rules = voters.filter(isRule);
+  for (;;) {
+    const group = findLargestAgreeingExtent(rules);
+    if (group === undefined || group.members.length < MIN_BOUNDARIES) return vote;
+    const grown = growToNestedBorders(group, voters, horizontals)!;
+    const isAround =
+      computeMinimum(grown.members, (member) => member.at) <= fillsLeft + CLUSTER_TOLERANCE &&
+      computeMaximum(grown.members, (member) => member.at) >= fillsRight - CLUSTER_TOLERANCE;
+    if (isAround && spansExtent(grown.extent, vote.extent)) return grown;
+    const tried = new Set(group.members);
+    rules = rules.filter((rule) => !tried.has(rule));
+  }
 }
 
 /**
@@ -578,19 +595,56 @@ function growToNestedBorders(
         line.high >= extent.high - CLUSTER_TOLERANCE &&
         line.high - line.low > extent.high - extent.low + CLUSTER_TOLERANCE,
     );
-    const group = findLargestAgreeingExtent(enclosing);
-    if (group === undefined || group.members.length < MIN_BOUNDARIES) return grown;
     // Enclosing in x as well: a member left of every current one and a member right of every current one. Bars of a
     // chart share the axis and the tall contain the short in y, but stand beside them (06 p89, p90, p100, p101).
     const left = computeMinimum(members, (member) => member.at);
     const right = computeMaximum(members, (member) => member.at);
-    const isAround =
-      group.members.some((member) => member.at < left - CLUSTER_TOLERANCE) &&
-      group.members.some((member) => member.at > right + CLUSTER_TOLERANCE);
-    if (!isAround) return grown;
-    for (const member of group.members) taken.add(member);
-    grown = { extent: group.extent, members: [...members, ...group.members] };
+    const group = findLargestAgreeingExtent(enclosing);
+    const isAround = (lines: readonly MergedLine[]): boolean =>
+      lines.some((line) => line.at < left - CLUSTER_TOLERANCE) &&
+      lines.some((line) => line.at > right + CLUSTER_TOLERANCE);
+    const next =
+      group !== undefined && group.members.length >= MIN_BOUNDARIES && isAround(group.members)
+        ? group
+        : outerBorders(enclosing, extent, left, right);
+    if (next === undefined) return grown;
+    for (const member of next.members) taken.add(member);
+    grown = { extent: next.extent, members: [...members, ...next.members] };
   }
+}
+
+/**
+ * THE OUTER BORDERS, when no agreeing group stands around the winners: the outermost rule left of them and the outermost
+ * right of them, both sharing the SAME end of the extent. Their other ends need not agree: the extent grows to the
+ * shorter. Two Word layouts need it (18, 16/12/2026): a group of header borders standing INSIDE the sub-columns (p13:
+ * the title row and the group row came out as a table of their own, the title as a paragraph), and a left border running
+ * on into a narrower banner above while the right one stops at the table's title (p14: three rules, no two agreeing,
+ * the title and the two header rows came out as bold paragraphs). The shorter end keeps the narrower banner out. A page
+ * frame shares no end; chart bars stand beside the winners, not around; axis ticks hold no row (`holdsARow`). No new
+ * threshold.
+ */
+function outerBorders(
+  enclosing: readonly MergedLine[],
+  extent: MergedLine,
+  left: number,
+  right: number,
+): { extent: MergedLine; members: MergedLine[] } | undefined {
+  const sharesLow = (line: MergedLine): boolean => Math.abs(line.low - extent.low) <= CLUSTER_TOLERANCE;
+  const sharesHigh = (line: MergedLine): boolean => Math.abs(line.high - extent.high) <= CLUSTER_TOLERANCE;
+  for (const shares of [sharesLow, sharesHigh]) {
+    const sharing = enclosing.filter(shares);
+    const outerLeft = sharing.filter((line) => line.at < left - CLUSTER_TOLERANCE);
+    const outerRight = sharing.filter((line) => line.at > right + CLUSTER_TOLERANCE);
+    if (outerLeft.length === 0 || outerRight.length === 0) continue;
+    const pair = [
+      outerLeft.reduce((a, b) => (b.at < a.at ? b : a)),
+      outerRight.reduce((a, b) => (b.at > a.at ? b : a)),
+    ];
+    const low = computeMaximum(pair, (line) => line.low);
+    const high = computeMinimum(pair, (line) => line.high);
+    return { extent: { ...pair[0]!, low, high }, members: pair };
+  }
+  return undefined;
 }
 
 /**

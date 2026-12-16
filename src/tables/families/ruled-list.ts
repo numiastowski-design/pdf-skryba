@@ -77,7 +77,11 @@ export const RULED_LIST: CaseFamily = {
       why: "the owner: « why not keep a table if they made a table? »",
     },
     {
-      // Its p19 stays flat, another defect: the number column there is missed.
+      // Written limit (16/12/2026): its p19 (questions 85-102) stays flat, the one-column rule's: its facts are 18 rows,
+      // 4 read as closed boxes, 3 lines in row 89. Its p16 (23-44) is read in TWO columns where Word paints a white
+      // background per cell (rows 23-30, 39-44: the number apart) and one where it paints none (31-38: number and
+      // question in one cell); the white fills' edges are counted as lines (`../detect/page-walk.ts`, decided 05/12).
+      // No line is drawn between the number and the question on any of these pages.
       file: "docx-heading-reel/16-2024-12-rapport-sur-la-methodologie-et-les-conclusions-etude-de-lexact-Word.pdf",
       page: 20,
       firstColumn: [

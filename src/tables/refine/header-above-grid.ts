@@ -10,6 +10,8 @@
  * The lines are taken upward from the top boundary while they keep the first condition and stay within one line height
  * of each other; the block must start within the first row's height of the boundary. Anything else abstains: the
  * header stays a paragraph before the table, all words kept.
+ * Written limit (16/12/2026): a header that names one column only reads as a short caption (« Table 1 ») and stays out:
+ * 16 p8, « Total » over the label column of « Tableau 5 », and p12; it is published as a bold paragraph above the table.
  *
  * Not here: the merges of the new row (`tables/detect/merged-cells.ts` reads it as unpainted when the table's outer borders are drawn
  * elsewhere), nor the grid itself (`tables/detect/vector-grid.ts`). Pure: a grid and fragments in, a grid out.

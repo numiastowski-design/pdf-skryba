@@ -149,7 +149,12 @@ function coverEvents(lines: readonly Line[]): [x: number, delta: number][] {
 }
 
 /** The column separators (rule 1): one walk over the starts and stops, a separator in the middle of each stretch that
- *  at most `allowed` lines cover. */
+ *  at most `allowed` lines cover.
+ *  Written limit (16/12/2026): a white narrower than `MIN_WIDTH_EM` is no separator, so a notes column set close to its
+ *  figures merges into them: 17-fr p10, « État des engagements de financement », the note « 7 » and « Note(s) » end at
+ *  341.4 pt, the total « 21 714 $ » starts at 344.6 pt, 3.2 pt of white at 10 pt (« Note(s) 2024 », « 7 18 500 » in one
+ *  cell; every word kept). Its English twin (05 p10) has 5.7 pt and keeps its column. One page is no population to
+ *  move the value. */
 function separatorsOf(lines: readonly Line[], emPt: number): number[] {
   const allowed = lines.length >= MIN_CROSSED_LINES ? Math.max(1, Math.floor(CROSSING_SHARE * lines.length)) : 0;
   const events = coverEvents(lines);

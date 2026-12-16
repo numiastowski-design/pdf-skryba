@@ -99,10 +99,12 @@ describe("borderless grid families: each specimen's page publishes no table, and
 });
 
 describe("ruled list: the one-column grids it leaves flat", () => {
-  // Chart gridlines, ruled but no row closed (06 p38); framed text sections of many lines per row (48-Programme p5).
+  // Chart gridlines, ruled but no row closed (06 p38); a framed text section of many lines per row (10-lpc p32). Until
+  // 16/12/2026 the framed section was 48-Programme p5: its « Savoirs | Savoir-faire » rows are two columns since
+  // (`../refine/partial-separators.ts`), so the page has no one-column grid left.
   const flatPages = [
     { file: "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf", page: 38 },
-    { file: "pdf/48-Programme-Terminale-Spe-Word2010.pdf", page: 5 },
+    { file: "docx-reel/10-lpc-invitation-to-tender-Word.pdf", page: 32 },
   ];
   for (const { file, page } of flatPages)
     it(`${file} page ${page} publishes no table`, async () => {
