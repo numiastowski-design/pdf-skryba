@@ -7,11 +7,12 @@
  *  their paragraphs). So the refusal « curve » stays, and a family opens it, one group of touching fills at a time.
  *  The families of chart ink (`INK_FAMILIES`) are read the other way: they CONFIRM a group as a chart's ink that the
  *  general count (two solids or two oblique strokes) misses (`inkFamilyOf`, 06 p63's single line, 14/12/2026).
- *  Decides: which family, if any, holds one group's facts (`curveFamilyOf`, `inkFamilyOf`), and which holds a row of
- *  pictograms with big numbers beside them (`keyFigureFamilyOf`, 16/12/2026; its facts `./key-figure-facts.ts`).
+ *  Decides: which family, if any, holds one group's facts (`curveFamilyOf`, `inkFamilyOf`), which holds a row of
+ *  pictograms with big numbers beside them (`keyFigureFamilyOf`, 16/12/2026; its facts `./key-figure-facts.ts`), and which
+ *  holds one fill as a chart's bars (`barFamilyOf`, 16/12/2026; its facts `./bar-facts.ts`).
  *  NOT here: the facts (`./curve-facts.ts`, `./rectangle-facts.ts`, `./ink-facts.ts`), the general refusal
  *  (`../vector-figures.ts#refusal`, which calls this).
- *  Called by: `../vector-figures.ts`, `../shape-figures.ts`, `../key-figure-blocks.ts`.
+ *  Called by: `../vector-figures.ts`, `../shape-figures.ts`, `../key-figure-blocks.ts`, `../figure-frames.ts`.
  *
  *  Facts measured on 14/12/2026 (149 PDFs; every value is a starting value to calibrate):
  *  | fact                          | markers (06 p38, p63: 30 discs) | pies (06 p78, p82, p87, p134: 6) | the others                   |
@@ -25,6 +26,8 @@
  *  Rounded rectangles (`./rectangle-facts.ts`): dgf p2, 33 bars in groups of 2 and 31, widths and feet 0.00 pt apart,
  *  no word inside; 19-pmogo p9 and p10, 11 boxes in groups of 2 and 3, each holding words. Pies, markers, bullets and
  *  the watermark's letters hold no rounded rectangle. */
+import type { BarFacts } from "./bar-facts";
+import { BARS_ON_AN_AXIS } from "./bars-on-an-axis";
 import type { CurveFacts } from "./curve-facts";
 import type { InkFacts } from "./ink-facts";
 import type { KeyFigureFacts } from "./key-figure-facts";
@@ -37,6 +40,7 @@ import { POINT_MARKERS } from "./point-markers";
 import { ROUNDED_BARS } from "./rounded-bars";
 import { ROUNDED_BOXES } from "./rounded-boxes";
 
+export { barFactsOf, type BarFacts } from "./bar-facts";
 export { curveFactsOf, type CurvedFill, type CurveFacts, type Segment } from "./curve-facts";
 export { inkFactsOf, scalesOf, type InkFacts, type InkMark, type Scales } from "./ink-facts";
 export {
@@ -93,12 +97,21 @@ export interface KeyFigureFamily {
   readonly specimens: readonly CurveFamilySpecimen[];
 }
 
+/** A family of BARS: one fill whose pieces are a chart's bars, which the height rule of a bar misses
+ *  (`../figure-frames.ts#holdsChartInk`, 16/12/2026; its facts `./bar-facts.ts`). */
+export interface BarFamily {
+  readonly name: string;
+  readonly applies: (facts: BarFacts) => boolean;
+  readonly specimens: readonly CurveFamilySpecimen[];
+}
+
 /** The first family that applies holds the group: rounded boxes before rounded bars, since a row of boxes holding words
  *  lines up as bars do, and only the boxes read piece by piece (review of 14/12/2026). */
 export const CURVE_FAMILIES: readonly CurveFamily[] = [POINT_MARKERS, PIE_CHART, ROUNDED_BOXES, ROUNDED_BARS];
 export const INK_FAMILIES: readonly InkFamily[] = [LINE_ON_SCALE];
 export const PICTURE_FAMILIES: readonly PictureFamily[] = [PAINTED_SHAPES];
 export const KEY_FIGURE_FAMILIES: readonly KeyFigureFamily[] = [KEY_FIGURES];
+export const BAR_FAMILIES: readonly BarFamily[] = [BARS_ON_AN_AXIS];
 
 /** The family that holds a group's facts; `undefined` when none does, and the figure is refused as today. */
 export const curveFamilyOf = (facts: CurveFacts): CurveFamily | undefined =>
@@ -115,3 +128,7 @@ export const pictureFamilyOf = (facts: PictureFacts): PictureFamily | undefined 
 /** The family of key figures that holds a row's facts; `undefined` when none does. */
 export const keyFigureFamilyOf = (facts: KeyFigureFacts): KeyFigureFamily | undefined =>
   KEY_FIGURE_FAMILIES.find((family) => family.applies(facts));
+
+/** The family of bars that holds one fill's facts; `undefined` when none does. */
+export const barFamilyOf = (facts: BarFacts): BarFamily | undefined =>
+  BAR_FAMILIES.find((family) => family.applies(facts));

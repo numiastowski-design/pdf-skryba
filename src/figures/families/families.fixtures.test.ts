@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
 import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
-import { CURVE_FAMILIES, INK_FAMILIES, KEY_FIGURE_FAMILIES, PICTURE_FAMILIES } from "./index";
+import { BAR_FAMILIES, CURVE_FAMILIES, INK_FAMILIES, KEY_FIGURE_FAMILIES, PICTURE_FAMILIES } from "./index";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -43,7 +43,13 @@ const blocksOf = (blocks: readonly IRBlock[]): { texts: string[]; alts: string[]
 const SSHRC = "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf";
 
 describe("families of figures: each specimen is still drawn", () => {
-  for (const family of [...CURVE_FAMILIES, ...INK_FAMILIES, ...PICTURE_FAMILIES, ...KEY_FIGURE_FAMILIES])
+  for (const family of [
+    ...CURVE_FAMILIES,
+    ...INK_FAMILIES,
+    ...PICTURE_FAMILIES,
+    ...KEY_FIGURE_FAMILIES,
+    ...BAR_FAMILIES,
+  ])
     for (const specimen of family.specimens)
       it(`${family.name}: ${specimen.file} page ${String(specimen.page)} draws its figure`, async () => {
         const { texts, alts } = blocksOf((await extracted(specimen.file)).pages[specimen.page - 1] ?? []);

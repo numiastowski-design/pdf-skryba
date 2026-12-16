@@ -45,7 +45,7 @@ import {
   type Scales,
   type Segment,
 } from "./families";
-import { chartInkOver, closedFrames, type CellGrid } from "./figure-frames";
+import { chartInkOver, closedFrames, isBars, type CellGrid } from "./figure-frames";
 import { area, centreIn, groupsOf, near, overlap, runBox, runCentre, union, type Box } from "./figure-geometry";
 
 /** A text run as the figures read it. */
@@ -57,6 +57,9 @@ export interface FigureRun {
   fontSize: number;
   isLabel: boolean;
   isRotated: boolean;
+  /** A turned run's writing direction on the page, a unit vector (its text matrix's first row): drawn so in the figure's
+   *  picture (`./figure-svg.ts`). Absent, level. */
+  direction?: { x: number; y: number } | undefined;
   isBold?: boolean;
   /** The colour its letters are filled with (`extractor/pdf-source.ts#PdfTextRun.color`); absent, black. */
   color?: string | undefined;
@@ -252,14 +255,62 @@ function familyInk(
   };
 }
 
-/** The second reading: the boxes of the ink groups (with their labels) among `marks`. */
-function inkFigures(marks: readonly FigureMark[], runs: readonly FigureRun[], placed: PlacedRuns): Box[] {
+/** The closed frame that holds an ink group whole and is its own (at most `FRAME_MAX_RATIO` times its area), holding a
+ *  chart's ink (`hasChartInk`, at the size of its smallest text): the chart's area, which Word draws around its title,
+ *  plot and legend. `undefined` when none does. */
+function ownFrame(
+  ink: Box,
+  frames: readonly Box[],
+  runs: readonly FigureRun[],
+  hasChartInk: (box: Box, textSize: number) => boolean,
+): { frame: Box; inside: FigureRun[] } | undefined {
+  for (const frame of frames) {
+    const holds =
+      frame.xMin - TOUCH_PT <= ink.xMin &&
+      frame.xMax + TOUCH_PT >= ink.xMax &&
+      frame.yMin - TOUCH_PT <= ink.yMin &&
+      frame.yMax + TOUCH_PT >= ink.yMax;
+    if (!holds || area(frame) > FRAME_MAX_RATIO * Math.max(area(ink), 1)) continue;
+    const inside = runs.filter((run) => centreIn(runBox(run), frame));
+    const size = Math.min(...inside.map((run) => run.fontSize));
+    if (inside.length > 0 && hasChartInk(frame, size)) return { frame, inside };
+  }
+  return undefined;
+}
+
+/** The second reading: the boxes of the ink groups (with their labels) among `marks`. An ink group inside its own closed
+ *  frame (`ownFrame`) takes the frame's texts as its labels, and no text beyond it (16/12/2026: 18-vie-privee p7's
+ *  labels grew into the sentence above the frame; 16-exactitude p6's category axis, its labels 0.3 em apart, reads as one
+ *  stretch of fourteen words). The frame still refuses it when it holds a paragraph: `FRAME_LONG_LINES` lines of prose. */
+function inkFigures(
+  marks: readonly FigureMark[],
+  runs: readonly FigureRun[],
+  placed: PlacedRuns,
+  framing: {
+    frames: readonly Box[];
+    hasChartInk: (box: Box, textSize: number) => boolean;
+    centres: readonly { x: number; y: number }[];
+  },
+): Box[] {
   const boxes: Box[] = [];
   const isFamilyInk = familyInk(marks, runs);
   for (const group of groupsOf(marks, (mark) => mark, TOUCH_PT)) {
     const solids = group.filter(isSolid).length;
     const obliques = group.filter(isOblique).length;
-    if (solids < MIN_SOLID && obliques < MIN_OBLIQUE && !isFamilyInk(group)) continue;
+    // A series of bars painted in one fill is one mark: a family of bars holds it (16/12/2026, 18-vie-privee p7).
+    const isInk =
+      solids >= MIN_SOLID ||
+      obliques >= MIN_OBLIQUE ||
+      group.some((mark) => isBars(mark, framing.centres)) ||
+      isFamilyInk(group);
+    if (!isInk) continue;
+    const framed = ownFrame(union(group), framing.frames, runs, framing.hasChartInk);
+    if (framed !== undefined) {
+      const long = framed.inside.filter((run) => run.prose === "long");
+      if (new Set(long.map((run) => Math.round(run.y))).size < FRAME_LONG_LINES)
+        boxes.push(union([framed.frame, ...group]));
+      continue;
+    }
     const grown = labelsOf(runs, placed, union(group));
     if (grown !== undefined && !grown.labels.some((run) => wordCount(run) >= PROSE_WORDS || run.prose === "long"))
       boxes.push(grown.box);
@@ -282,7 +333,8 @@ function refusal(
     // whose gridlines our detector read: 06 p88, p38). A frame without a chart's ink is a table's (05a p1).
     const isChartText = frames.some((frame) => centreIn(runBox(run), frame) && hasChartInk(frame, run.fontSize));
     if (!run.isLabel && !isChartText) return "content";
-    if (run.isRotated) return "rotated";
+    // A turned run is drawn turned only inside a chart's frame (an axis title, 16-exactitude p6, 16/12/2026).
+    if (run.isRotated && (!isChartText || run.direction === undefined)) return "rotated";
   }
   for (const mark of marks) {
     if (overlap(mark, box) === 0) continue;
@@ -352,6 +404,8 @@ export function findVectorFigures<R extends FigureRun>(
     const long = inside.filter((run) => run.prose === "long");
     return linesOf(inside) >= FRAME_PARAGRAPH_LINES || linesOf(long) >= FRAME_LONG_LINES;
   };
+  const centres = inked.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize }));
+  const hasChartInk = chartInkOver(marks, grids, centres);
   let pairs = 0;
   for (const group of groupsOf(declared, runBox, ART_GAP_PT)) {
     const text = union(group.map(runBox));
@@ -362,7 +416,9 @@ export function findVectorFigures<R extends FigureRun>(
     if (region.length > MAX_REGION_MARKS) continue;
     pairs += region.length * region.length;
     if (pairs > MAX_PAGE_PAIRS) return [];
-    const confirmed = inkFigures(region, inked, placed).filter((box) => overlap(box, candidate) > 0);
+    const confirmed = inkFigures(region, inked, placed, { frames, hasChartInk, centres }).filter(
+      (box) => overlap(box, candidate) > 0,
+    );
     const covered = confirmed.reduce((sum, box) => sum + overlap(box, candidate), 0);
     if (covered < CONCORD_SHARE * area(candidate)) continue;
     // A CLOSED FRAME the ink touches bounds the figure (`./figure-frames.ts`): the labels chained beyond it stay text.
@@ -381,8 +437,6 @@ export function findVectorFigures<R extends FigureRun>(
     box: union(entries.map((entry) => entry.box)),
     frames: entries.flatMap((entry) => entry.frames),
   }));
-  const centres = inked.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize }));
-  const hasChartInk = chartInkOver(marks, grids, centres);
   const figures: VectorFigure<R>[] = [];
   for (const entry of merged) {
     if (refusal(entry, inked, marks, pageBox, hasChartInk) !== undefined) continue;

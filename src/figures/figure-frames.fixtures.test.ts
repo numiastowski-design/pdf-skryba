@@ -51,3 +51,50 @@ describe("06-sshrcs p63, « Application and Award Number Trends »: its frame ke
     expect(outside).toEqual([]);
   });
 });
+
+describe("16-exactitude p6, « Tendances en matière d’exactitude… »: a line chart inside its own frame (16/12/2026)", async () => {
+  const { pages } = await extractPdf(
+    fixture("docx-heading-reel/16-2024-12-rapport-sur-la-methodologie-et-les-conclusions-etude-de-lexact-Word.pdf"),
+    "fr",
+    { firstPages: 6 },
+  );
+  const page = pages[5]!;
+  const alts = page.flatMap((block) =>
+    block.kind === "image" && block.ref.mimeType === "image/svg+xml" ? [block.alt ?? ""] : [],
+  );
+  const texts = page.flatMap((block) =>
+    block.kind === "paragraph" || block.kind === "heading" ? [block.inlines.map((inline) => inline.text).join("")] : [],
+  );
+
+  it("is one picture holding its crowded axis and its upright axis title; the caption stays text", () => {
+    // Its category axis, labels 0.3 em apart, read as one stretch of fourteen words (prose), and its axis title is
+    // turned. FAILS WITH (16/12/2026): AssertionError: expected [] to have a length of 1 but got +0 (the title a heading,
+    // « 100% » … « % Exactitude % Uniformité » loose paragraphs).
+    expect(alts).toHaveLength(1);
+    expect(alts[0]).toContain("Nov 25-");
+    expect(alts[0]).toContain("Résultats des tests (%)");
+    expect(texts).not.toContain("100%");
+    expect(texts.some((text) => text.startsWith("Figure 1 :"))).toBe(true);
+  });
+});
+
+describe("18-vie-privee p7, « LPRP »: the chart's white area covers the highlight painted under it (16/12/2026)", async () => {
+  const { pages, images } = await extractPdf(
+    fixture("docx-heading-reel/18-rapport-annuel-vie-privee-2021-2022-Word.pdf"),
+    "fr",
+    { firstPages: 7 },
+  );
+  const figure = pages[6]!.find((block) => block.kind === "image" && block.ref.mimeType === "image/svg+xml");
+  const sha = figure?.kind === "image" ? figure.ref.sha256 : undefined;
+  const bytes = [...(images?.values() ?? [])].find((image) => image.sha256 === sha)?.bytes;
+  const svg = bytes === undefined ? "" : Buffer.from(bytes).toString("utf8");
+
+  it("draws the white fill after the yellow one, as the page paints them", () => {
+    // Word paints a yellow rectangle (70.82 to 526.89 x 168.26 to 384.31), then the chart's white area over it (70.85 to
+    // 526.1 x 168.37 to 384.37): only a 0.8 pt yellow edge shows. A white fill was no mark, so the picture was yellow.
+    // FAILS WITH (16/12/2026): AssertionError: expected -1 to be greater than 0
+    const yellow = svg.indexOf('fill="#ffff00"');
+    expect(yellow).toBeGreaterThan(0);
+    expect(svg.indexOf('fill="#ffffff"', yellow)).toBeGreaterThan(0);
+  });
+});

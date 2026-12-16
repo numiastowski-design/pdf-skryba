@@ -35,21 +35,26 @@ async function publishedSizes(specimen: CoverFamilySpecimen): Promise<{ width: n
   });
 }
 
+/** The cover among a page's pictures: the largest. Its logos are published beside it since 16/12/2026 (a picture of a
+ *  marker's height that no word follows is a block, `../pdf-page-images.ts`: NSERC p1's logo, 16-exactitude p1's two). */
+const coverOf = (sizes: readonly { width: number; height: number }[]): { width: number; height: number } | undefined =>
+  [...sizes].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+
 describe("cover families: each specimen's picture is cut, each near miss's is left whole", () => {
   for (const family of COVER_FAMILIES) {
     for (const specimen of family.specimens) {
       it(`${family.name}: ${specimen.file} page ${specimen.page} is published ${specimen.width} x ${specimen.height}`, async () => {
         // FAILS WITH (16/12/2026, both NSERC p1): AssertionError: expected 1184 to be less than or equal to 4 — the
         // cover published whole, 2412 px tall, its plain top band under the title.
-        const sizes = await publishedSizes(specimen);
-        expect(sizes.map((size) => size.width)).toEqual([specimen.width]);
+        const cover = coverOf(await publishedSizes(specimen));
+        expect(cover?.width).toBe(specimen.width);
         // Within 4 px: the band ends on a whole row of the picture.
-        expect(Math.abs(sizes[0]!.height - specimen.height)).toBeLessThanOrEqual(4);
+        expect(Math.abs((cover?.height ?? 0) - specimen.height)).toBeLessThanOrEqual(4);
       });
     }
     for (const nearMiss of family.nearMisses) {
       it(`${family.name}: ${nearMiss.file} page ${nearMiss.page} keeps ${nearMiss.width} x ${nearMiss.height}`, async () => {
-        expect(await publishedSizes(nearMiss)).toEqual([{ width: nearMiss.width, height: nearMiss.height }]);
+        expect(coverOf(await publishedSizes(nearMiss))).toEqual({ width: nearMiss.width, height: nearMiss.height });
       });
     }
   }

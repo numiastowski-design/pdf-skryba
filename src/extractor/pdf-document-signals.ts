@@ -54,7 +54,9 @@ export const readSignals = async (
   source.pages.forEach((page, pageIndex) => {
     const marks = signals.visibleByPage.get(pageIndex) ?? [];
     const tables = tableBoxesOf(gridByPage.get(pageIndex));
-    const figures = pageVectorFigures(page.runs, marks, page, tables, figurePictures(page, encodeBudget));
+    const figures = pageVectorFigures(page.runs, marks, page, tables, figurePictures(page, encodeBudget), {
+      whiteFills: signals.whiteFillsByPage.get(pageIndex) ?? [],
+    });
     if (figures.length > 0) figuresByPage.set(pageIndex, figures);
     const bullets = drawnBulletCandidates(signals.visibleByPage.get(pageIndex) ?? []);
     if (bullets.length > 0) bulletsByPage.set(pageIndex, bullets);
@@ -65,6 +67,7 @@ export const readSignals = async (
   });
   // The marks have served: dropped now, not kept for the whole extraction (the bullet candidates alone stay).
   signals.visibleByPage.clear();
+  signals.whiteFillsByPage.clear();
   return {
     signals,
     gridByPage,

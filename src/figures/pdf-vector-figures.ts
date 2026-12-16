@@ -15,7 +15,7 @@ import { figureLabels, proseRuns } from "./figure-labels";
 import { figureSvg, figureWords, type ImageHref } from "./figure-svg";
 import type { TableGrid } from "../layout";
 import type { CellGrid } from "./figure-frames";
-import { findVectorFigures, type Box } from "./vector-figures";
+import { findVectorFigures, type Box, type FigureMark, type VectorFigure } from "./vector-figures";
 import { findShapeFigures } from "./shape-figures";
 import { findKeyFigureBlocks } from "./key-figure-blocks";
 import { overlap } from "./figure-geometry";
@@ -39,6 +39,13 @@ export interface PageVectorFigure {
 /** A run's origin, the key a copy of it shares. */
 const originKey = (run: { x: number; y: number }): string => `${run.x.toFixed(2)}|${run.y.toFixed(2)}`;
 
+/** A run's writing direction on the page: its text matrix's first row, made a unit vector; `undefined` when it has no
+ *  length. */
+function directionOf(matrix: { a: number; b: number }): { x: number; y: number } | undefined {
+  const length = Math.hypot(matrix.a, matrix.b);
+  return length > 0 ? { x: matrix.a / length, y: matrix.b / length } : undefined;
+}
+
 /** The figures of one page; none when the page has no visible marks kept. `imageHref`: the pixels of the page's
  *  pictures a figure draws again (`./figure-svg.ts`). `tables`: the tables the page's detector
  *  built, their outer boxes for the label rule and their lines for the shaded cells (`figures/figure-frames.ts`). */
@@ -48,6 +55,7 @@ export function pageVectorFigures(
   page: { width: number; height: number },
   tables: readonly (Box & CellGrid)[] = [],
   imageHref?: ImageHref,
+  { whiteFills = [] }: { whiteFills?: readonly VisibleMark[] } = {},
 ): PageVectorFigure[] {
   if (marks.length === 0) return [];
   const labels = figureLabels(runs, marks, tables, page, tables);
@@ -61,6 +69,7 @@ export function pageVectorFigures(
     isLabel: labels.has(run),
     prose: prose.get(run),
     isRotated: run.isRotated,
+    direction: run.isRotated ? directionOf(run.matrix) : undefined,
     isBold: run.weight === "bold",
     color: run.color,
     paintedAt: run.paintedAt,
@@ -76,7 +85,7 @@ export function pageVectorFigures(
   );
   return [...byLabels, ...byShapes, ...byKeyFigures].map((figure) => ({
     box: figure.box,
-    svg: figureSvg(figure, imageHref),
+    svg: figureSvg({ ...figure, marks: [...figure.marks, ...coveringWhites(figure, whiteFills)] }, imageHref),
     words: figureWords(figure),
     drawnOrigins: new Set(figure.runs.filter((run) => run.text.trim() !== "").map(originKey)),
     drawnBlanks: new Set(figure.runs.filter((run) => run.text.trim() === "").map(originKey)),
@@ -86,6 +95,21 @@ export function pageVectorFigures(
       ),
     ),
   }));
+}
+
+/** The opaque white fills a figure's picture draws (16/12/2026): those inside its box painted after one of its marks they
+ *  overlap, which they hide (18-vie-privee p7: the chart's white area over a yellow highlight). A white fill under
+ *  everything hides nothing and is not drawn: the picture's ground is already white. A white fill is no mark the
+ *  figure is found by (`extractor/pdf-visible-marks.ts#whiteFillMark`). */
+function coveringWhites(figure: VectorFigure, whites: readonly VisibleMark[]): FigureMark[] {
+  const { box } = figure;
+  return whites.filter((white) => {
+    const [x, y] = [(white.xMin + white.xMax) / 2, (white.yMin + white.yMax) / 2];
+    if (x < box.xMin || x > box.xMax || y < box.yMin || y > box.yMax) return false;
+    return figure.marks.some(
+      (mark) => (mark.paintedAt ?? Infinity) < (white.paintedAt ?? -Infinity) && overlap(mark, white) > 0,
+    );
+  });
 }
 
 /** Is this run drawn by one of the figures, so out of the page's text? */

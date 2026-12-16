@@ -44,3 +44,26 @@ describe("the same pixels painted twice on the same box from two objects (`06-ss
     );
   });
 });
+
+describe("a wide picture of a marker's height, alone on its line, is published (16/12/2026)", () => {
+  it("14-policing p68: Figure 8's form strip stands between its paragraph and its caption", async () => {
+    // Image396, 375 x 17 pt, the body 12 pt: a marker by its height, no word after it on its line, so placed nowhere.
+    // FAILS WITH (16/12/2026): AssertionError: expected +0 to be 1
+    const { pages } = await extractPdf(
+      fixture("docx-heading-reel/14-policing_ara_technical_report_2026_fr-Word.pdf"),
+      "fr",
+      { firstPages: 68 },
+    );
+    const page = pages[67]!;
+    const at = page.findIndex((block) => block.kind === "image");
+    expect(page.filter((block) => block.kind === "image").length).toBe(1);
+    const next = page[at + 1];
+    expect(next?.kind === "paragraph" ? next.inlines.map((inline) => inline.text).join("") : "").toMatch(/^Figure 8/u);
+  });
+
+  it("02-jvmalin p1: the cover's logo under a title of 30 pt", async () => {
+    // Image9, 56 x 58 pt, under the twice-30-pt marker height. FAILS WITH (16/12/2026): AssertionError: expected +0 to be 1
+    const { pages } = await extractPdf(fixture("docx-reel/02-jvmalin-guide-api-Word.pdf"), "fr", { firstPages: 1 });
+    expect(pages[0]!.filter((block) => block.kind === "image").length).toBe(1);
+  });
+});

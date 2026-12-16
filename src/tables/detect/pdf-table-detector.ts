@@ -114,6 +114,9 @@ export interface PdfPageSignals {
    *  (`columns/pdf-page-columns.ts`). Filled only when asked (`keepMarks`): production keeps nothing it does not read.
    *  Absent for a page without any. */
   visibleByPage: Map<number, VisibleMark[]>;
+  /** The opaque white fills of each page whose marks are kept (`walkPage(...).whiteFills`): the figures' pictures draw
+   *  them over what they hide (`figures/pdf-vector-figures.ts`). Absent for a page without any. */
+  whiteFillsByPage: Map<number, VisibleMark[]>;
   /** The pages whose marks passed `MAX_VISIBLE_MARKS`: they have no column. */
   visibleOverflowPages: Set<number>;
 }
@@ -229,6 +232,7 @@ export async function detectPdfPageSignals(
   const boldByPage = new Map<number, Set<string>>();
   const boxesByPage = new Map<number, CellRect[]>();
   const visibleByPage = new Map<number, VisibleMark[]>();
+  const whiteFillsByPage = new Map<number, VisibleMark[]>();
   const visibleOverflowPages = new Set<number>();
   const markBudget = createDocumentMarkBudget();
 
@@ -279,12 +283,16 @@ export async function detectPdfPageSignals(
       imageBoxes,
       scan,
       visible,
+      whiteFills,
       visibleOverflow,
     } = walkPage(rules, page.operators, page.width, page.height, page.isLayerVisible, { collectVisible: keepMarks });
     // A document-wide cap on the marks kept: past it, the next pages have no column (memory stays bounded however
     // many vector pages a document holds).
     if (!keepsPageMarks(markBudget, visible)) visibleOverflowPages.add(pageIndex);
-    else if (visible !== undefined && visible.length > 0) visibleByPage.set(pageIndex, visible);
+    else if (visible !== undefined && visible.length > 0) {
+      visibleByPage.set(pageIndex, visible);
+      if (whiteFills !== undefined && whiteFills.length > 0) whiteFillsByPage.set(pageIndex, whiteFills);
+    }
     if (visibleOverflow) visibleOverflowPages.add(pageIndex);
 
     // IMAGES THE SIZE OF A CHARACTER: badges on a legend line, right before their labels. They are neither paths nor
@@ -403,6 +411,7 @@ export async function detectPdfPageSignals(
     droppedImagesByPage: images.droppedImagesByPage,
     boxesByPage,
     visibleByPage,
+    whiteFillsByPage,
     visibleOverflowPages,
   };
 }
