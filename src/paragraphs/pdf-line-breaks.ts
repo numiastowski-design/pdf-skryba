@@ -90,6 +90,10 @@ export const isDeliberateBreak = (line: Line, next: Line, marginRight: number): 
  * words; a line that stops before half its width is a deliberate break (an address, 47-GrandSoissons p23: « CS 10029 »
  * then « 51722 REIMS CEDEX », fill 0.45). Starting value to calibrate; measured 16/12/2026: the joined continuations of
  * the specimens fill 0.79 (06-sshrcs p8) to 0.95 (14-policing-fr p39), the address 0.45.
+ * Written limits (16/12/2026): a line ending on a semicolon ends its sentence for `endsSentence`, so 14-policing-fr p90
+ * « (6,1 pour cent; » | « 54 incidents) » stays cut; a group of words the conventions do not mark (« Compte du Canada »,
+ * 17-canada-account-fr p11 and p17) cannot be read; « ce qui » | « suit : » (11-pmogo p27) stays cut, the colon being
+ * no group (`./no-break-group.ts`).
  */
 const GROUP_LINE_FILL = 0.5;
 const nextUnitWidth = (line: Line, next: Line, marginRight: number): number =>
