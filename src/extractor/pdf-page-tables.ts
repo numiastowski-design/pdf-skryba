@@ -19,7 +19,7 @@ import { asidePictureReader, paragraphsFromSegment } from "../paragraphs";
 import { interleaveRegions } from "../images";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "./pdf-source";
-import { claimingRegions, renderTableRegion, type PageTableGrid } from "../tables";
+import { claimingRegions, renderTableRegion, type CellMarkers, type PageTableGrid } from "../tables";
 
 /** The top/bottom of the rendered regions that hold a table block (a region published flat carries no band). */
 const tableBandsOf = (
@@ -69,6 +69,8 @@ export function renderPageTables(
   isDocumentWord?: (token: string) => boolean,
   /** The right edge of the document's body text area, for the prose around the tables (`paragraphs/body-text-area.ts`). */
   bodyTextRight?: number,
+  /** The page's character-sized pictures, for the cells (`tables/render/cell-markers.ts`). */
+  cellMarkers?: CellMarkers,
 ): IRBlock[] | undefined {
   // AN IMAGE WHOSE CENTRE IS INSIDE A GRID'S BOX, ON BOTH AXES, goes into that grid's cell if the grid renders. An image
   // beside a table — in its height, not its width — stays in the page flow: a small grid would otherwise swallow the
@@ -108,6 +110,7 @@ export function renderPageTables(
         { removal: recordRemoval, flattened: recordFlattened },
         isDocumentWord,
         region.ruling,
+        cellMarkers,
       ),
       index: regionIndex,
     }))

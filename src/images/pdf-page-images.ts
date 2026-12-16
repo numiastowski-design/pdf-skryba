@@ -65,6 +65,8 @@ export interface InlineImage {
   yMin: number;
   yMax: number;
   png: Uint8Array;
+  /** Its order among the page's pictures, from 0: what names it when it is lost (`LostPlace.id`). */
+  order: number;
 }
 
 /** A large image of the page: its footprint and the number of its PDF object. */
@@ -138,12 +140,21 @@ function blockImageOf(box: PlacedImage, ref: string): BlockImage {
 /** The SAME image object painted again on the SAME box: one picture shows, one is published (`06-sshrcs` p34, Word paints
  *  its survey icon twice, 14/12/2026). Same resource name, and every edge within `REPAINT_TOLERANCE` points. */
 const REPAINT_TOLERANCE = 0.01;
-const isRepaint = (earlier: PlacedImage, box: PlacedImage): boolean =>
-  earlier.name === box.name &&
+/** A picture's footprint on the page. */
+type Footprint = Pick<InlineImage, "xMin" | "xMax" | "yMin" | "yMax">;
+const isSameBox = (earlier: Footprint, box: Footprint): boolean =>
   Math.abs(earlier.xMin - box.xMin) <= REPAINT_TOLERANCE &&
   Math.abs(earlier.xMax - box.xMax) <= REPAINT_TOLERANCE &&
   Math.abs(earlier.yMin - box.yMin) <= REPAINT_TOLERANCE &&
   Math.abs(earlier.yMax - box.yMax) <= REPAINT_TOLERANCE;
+const isRepaint = (earlier: PlacedImage, box: PlacedImage): boolean =>
+  earlier.name === box.name && isSameBox(earlier, box);
+
+/** The SAME PIXELS from two objects on the same box: one marker shows (`06-sshrcs` p59, Word paints its money bag from two
+ *  objects, 16/12/2026). Without this, a table cell would count the copy it cannot place as a lost picture
+ *  (`tables/render/cell-markers.ts`). Compared once the boxes coincide, on the encoded bytes. */
+const isMarkerRepaint = (earlier: InlineImage, box: Footprint, png: Uint8Array): boolean =>
+  isSameBox(earlier, box) && earlier.png.length === png.length && earlier.png.every((byte, at) => byte === png[at]);
 
 /** The page's pictures, sorted by their drawn height: a marker in a line up to `maxInlineHeight` points (the images'
  *  `INLINE_IMAGE_MAX_HEIGHT_RATIO` times the body size, encoded here; 0: none), a block above it (read later by its PDF object, `pdf-embedded-images`; one with no object is counted as dropped, by cause). */
@@ -167,8 +178,8 @@ function classifyImages(
     }
     const png = encodeImageObject(page, box, images.encodeBudget);
     if (png === "over-budget") recordDroppedImage(images, pageIndex, page, box, order, "too-large");
-    else if (png !== undefined)
-      inlineImages.push({ xMin: box.xMin, xMax: box.xMax, yMin: box.yMin, yMax: box.yMax, png });
+    else if (png !== undefined && !inlineImages.some((earlier) => isMarkerRepaint(earlier, box, png)))
+      inlineImages.push({ xMin: box.xMin, xMax: box.xMax, yMin: box.yMin, yMax: box.yMax, png, order });
   }
   if (inlineImages.length > 0) images.inlineImagesByPage.set(pageIndex, inlineImages);
   if (blockImages.length > 0) images.blockImagesByPage.set(pageIndex, blockImages);

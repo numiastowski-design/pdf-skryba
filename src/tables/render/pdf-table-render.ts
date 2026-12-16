@@ -5,8 +5,9 @@
  *  turns cell line joining off. Also cuts a cell's text into links and raised calls (`cellInlines`) and records the
  *  paintings a collapsed table removes (`recordCollapsedPaintings`, for the conservation check).
  *  NOT here: how a grid is found (`../detect/`, `../detect/pdf-table-detector.ts`), where a cell's paragraphs
- *  begin and end (`./pdf-cell-paragraphs.ts`), the prose around the table (`extractor/pdf-page-tables.ts`), nor a
- *  table continued on the next page (tables are not joined across pages).
+ *  begin and end (`./pdf-cell-paragraphs.ts`), a cell's small pictures (`./cell-markers.ts`), a one-row comb
+ *  (`./pdf-table-comb.ts`), the prose around the table (`extractor/pdf-page-tables.ts`), nor a table continued on the
+ *  next page (tables are not joined across pages).
  *  Called by: the page tables (`extractor/pdf-page-tables.ts`), through `../index.ts`. */
 
 import type { Inline, IRBlock } from "doc-ir";
@@ -24,6 +25,8 @@ import { cellTextBlocks } from "./pdf-cell-lists";
 import { joinCellLines } from "./pdf-cell-paragraphs";
 import { fillBetween } from "../../links";
 import { familyDecision, gridFactsOf, type RowRuling } from "../families";
+import { columnWidthsOf, combTable, combText } from "./pdf-table-comb";
+import { type CellMarkers, hasCellMarkers, placeCellMarkers } from "./cell-markers";
 
 const SPACE = /\s/u;
 
@@ -313,120 +316,6 @@ function recordCollapsedPaintings(
   }
 }
 
-/**
- * A TIGHT COMB IS JOINED INTO WORDS, AND A ONE-ROW STRIP OF SINGLE CHARACTERS IS NEVER WITHHELD. Form cover sheets draw
- * one letter per box. Read cell by cell that is a row of one-letter cells no search finds, and past a caller's column cap
- * the table would be withheld whole. The row is published as ONE cell:
- *  - TIGHT COMB, whatever its column count: letters JOINED into words. The boxes are as narrow as the letters (box width
- *    over the glyph height from 1, lower bound, to `COMB_MAX_BOX_EM`), of near-equal width (`COMB_MAX_WIDTH_SPREAD`,
- *    widest over narrowest), at least `COMB_BOX_THRESHOLD` boxes filled, not all digits, no right-to-left character. An
- *    EMPTY box between two letters is a space (several, leading or trailing ones count for one, trimmed); adjacent boxes
- *    are one word — a page that draws no space after a full stop gets none.
- *  - ANY OTHER strip with more than `COMB_MIN_COLUMNS` filled boxes: characters SPACE-SEPARATED, nothing glued, nothing
- *    lost. Any other strip at or under that count stays an ordinary table (a calendar « 1 2 3 4 5 6 7 », a Y/N row or
- *    « A B C D E F » headers in wide boxes are cells).
- * Abstentions (the table stays cells): more than one row, a merged cell, an image, a link or a repainted glyph (those
- * live in cells), a box holding more than one grapheme (NFC, zero-width characters removed, `Intl.Segmenter`).
- * ⚠️ WRITTEN BIAS, ACCEPTED: a tight one-row strip of DISTINCT single letters (a weekday legend « S M T W T F S » in
- * narrow boxes) is joined into one token. Single letters carry no search value; the joined form fields do. Pinned by a
- * test. ⚠️ WRITTEN LIMITS: a right-to-left strip is never joined, and is space-separated in column (visual) order, not
- * reading order; a leading label box (« No. ») is read as one more letter of the first word.
- * Starting values to calibrate, from one population.
- */
-const COMB_BOX_THRESHOLD = 6;
-const COMB_MAX_WIDTH_SPREAD = 1.25;
-const COMB_MAX_BOX_EM = 2.5;
-
-const ZERO_WIDTH = /[\u200B-\u200F\u2060\uFEFF]/gu;
-const RIGHT_TO_LEFT = /[\u0590-\u08FF\u202A-\u202E\u2066-\u2069\uFB1D-\uFDFF\uFE70-\uFEFE]/u;
-const DIGITS = /^\p{Nd}$/u;
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** The box's one character; undefined when the box is empty; null when it holds more than one grapheme. */
-const boxCharacter = (fragments: readonly GlyphFragment[]): string | undefined | null => {
-  const text = fragments
-    .map((glyph) => glyph.text)
-    .join("")
-    .normalize("NFC")
-    .replace(ZERO_WIDTH, "")
-    .replace(/\s+/gu, "");
-  if (text.length === 0) return undefined;
-  const parts = [...graphemes.segment(text)];
-  return parts.length === 1 ? text : null;
-};
-
-/** The filled boxes of a one-row strip and the median glyph height. */
-interface Strip {
-  filled: { col: number; char: string }[];
-  height: number;
-}
-
-/** The filled boxes of the row and the median glyph height; undefined when a box holds a link, a repainted glyph or
- *  more than one grapheme. */
-function readStrip(cells: readonly (readonly GlyphFragment[])[]): Strip | undefined {
-  const filled: Strip["filled"] = [];
-  const heights: number[] = [];
-  for (const [col, fragments] of cells.entries()) {
-    if (fragments.some((glyph) => glyph.href !== undefined || glyph.paintCount > 1)) return undefined;
-    const char = boxCharacter(fragments);
-    if (char === null) return undefined;
-    if (char === undefined) continue;
-    filled.push({ col, char });
-    heights.push(...fragments.filter((glyph) => glyph.text.trim().length > 0).map((glyph) => glyph.height));
-  }
-  return { filled, height: [...heights].sort((a, b) => a - b)[heights.length >> 1] ?? 0 };
-}
-
-/** Whether the strip is a TIGHT comb — see the comment above for each condition. */
-function isTightComb({ filled, height }: Strip, widths: readonly number[]): boolean {
-  if (height <= 0 || filled.length < COMB_BOX_THRESHOLD) return false;
-  const { low, high } = widths.reduce(
-    (extent, width) => ({ low: Math.min(extent.low, width), high: Math.max(extent.high, width) }),
-    { low: Infinity, high: 0 },
-  );
-  const median = [...widths].sort((a, b) => a - b)[widths.length >> 1]!;
-  return (
-    low > 0 &&
-    high <= low * COMB_MAX_WIDTH_SPREAD &&
-    median >= height &&
-    median <= height * COMB_MAX_BOX_EM &&
-    !filled.every(({ char }) => DIGITS.test(char)) &&
-    !filled.some(({ char }) => RIGHT_TO_LEFT.test(char))
-  );
-}
-
-/** A strip of more filled boxes than this is a COMB — a word written one letter per cell — and its row is published as
- *  one cell of space-separated characters rather than as a table. A GEOMETRY threshold, not a cap: nothing is withheld by
- *  it, so it is not a `ReaderLimits` field and no caller moves it; moving a caller's column cap does not change what a
- *  comb is. */
-const COMB_MIN_COLUMNS = 21;
-
-/** The width of each grid column: the gaps between its column boundaries. */
-const columnWidthsOf = (grid: TableGrid): number[] =>
-  grid.colBoundaries.slice(1).map((boundary, index) => boundary - grid.colBoundaries[index]!);
-
-/** The text of a one-row strip published as one cell (see `COMB_BOX_THRESHOLD`), or `undefined` when the row stays a
- *  table. */
-function combText(
-  cells: readonly (readonly GlyphFragment[])[],
-  grid: TableGrid,
-  merge: MergeMap | undefined,
-  hasImages: boolean,
-): string | undefined {
-  if (hasImages || grid.rowBoundaries.length !== 2) return undefined;
-  if (merge?.cells.some((cell) => cell.colspan > 1 || cell.rowspan > 1)) return undefined;
-  const strip = readStrip(cells);
-  if (strip === undefined) return undefined;
-  const { filled } = strip;
-  const widths = columnWidthsOf(grid);
-  if (isTightComb(strip, widths))
-    return filled.reduce(
-      (text, { col, char }, index) => text + (index > 0 && col - filled[index - 1]!.col > 1 ? " " : "") + char,
-      "",
-    );
-  return filled.length > COMB_MIN_COLUMNS ? filled.map(({ char }) => char).join(" ") : undefined;
-}
-
 /** Renders the table `grid` describes, from this page's own glyphs. The prose above and below the grid is the caller's.
  *  Returns the blocks the region publishes: ONE table block, or — a region of one content column — its cells' blocks,
  *  flat, in row order (`flatOneColumnRegion`).
@@ -451,6 +340,9 @@ export function renderTableRegion(
   /** How the page rules the grid's rows (`../detect/row-ruling.ts`), for the case families; absent for a grid read
    *  without rules. */
   ruling?: RowRuling,
+  /** The page's character-sized pictures (`./cell-markers.ts`): one before a cell's first word opens its paragraph, any
+   *  other in a cell is counted as lost. Absent, a cell is its glyphs alone. */
+  markers?: CellMarkers,
 ): IRBlock[] | undefined {
   const top = grid.rowBoundaries[0]!;
   const bottom = grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
@@ -499,7 +391,7 @@ export function renderTableRegion(
 
   // Placed before `recordCollapsedPaintings`: a comb abstains on a repainted glyph, so it has no collapsed painting to
   // record.
-  const comb = combText(cells[0] ?? [], grid, merge, images.length > 0);
+  const comb = combText(cells[0] ?? [], grid, merge, images.length > 0 || hasCellMarkers(markers, grid));
   if (comb !== undefined) return [combTable(comb, grid)];
 
   // THE DOCUMENT'S PROPORTIONS, PASSED ON AS THEY ARE: the gaps between the grid's column boundaries. Without them the
@@ -542,9 +434,11 @@ export function renderTableRegion(
       const lines = JOIN_CELL_LINES && contentColumnCount === 1 ? joinCellLines(recomposed, span.right) : recomposed;
       recordCollapsedPaintings(cellFragments, span, bodyTextSize, report.removal ?? (() => {}));
       // Its paragraphs, and its bulleted lists when it holds readable ones (`./pdf-cell-lists.ts`).
-      const { blocks, boxes } = cellTextBlocks(lines, ({ text, fragments, raised }) =>
+      const { blocks: textBlocks, boxes } = cellTextBlocks(lines, ({ text, fragments, raised }) =>
         cellInlines(text, fragments, hrefOf, raised),
       );
+      const firstInk = recomposed[0]?.fragments?.find((glyph) => glyph.text.trim().length > 0);
+      const blocks = placeCellMarkers(textBlocks, firstInk, grid, cell, markers);
       // Written limit: a cell carries no bold. A `CellLine` carries no emphasis, and a cell paragraph is one plain
       // inline; the text itself is kept.
       //
@@ -592,16 +486,6 @@ function paintingsAgreeWithMerges(cells: readonly (readonly GlyphFragment[][])[]
     if (painted.length > 0 && painted.some((glyph) => glyph.paintCount !== cell.colspan)) return false;
   }
   return true;
-}
-
-/** The comb's one-cell table, as wide as the grid. */
-function combTable(comb: string, grid: TableGrid): TableBlock {
-  const width = grid.colBoundaries[grid.colBoundaries.length - 1]! - grid.colBoundaries[0]!;
-  return {
-    kind: "table",
-    columnWidths: [width],
-    rows: [{ cells: [{ blocks: [{ kind: "paragraph", inlines: [{ text: comb }] }] }] }],
-  };
 }
 
 /** The glyphs a link is tied to (`links/pdf-links.ts#buildPageLinkTie`), by identity: the cell's lines keep the same objects. */
