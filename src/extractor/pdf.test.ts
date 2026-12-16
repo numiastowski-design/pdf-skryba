@@ -138,7 +138,9 @@ describe("extractPdf — table rendering (first regime, synthetic fixtures)", ()
 
     const table = blocks[1] as Extract<IRBlock, { kind: "table" }>;
     expect(table.rows).toHaveLength(2);
-    expect(table.rows[0]?.cells[0]?.header).toBe(true); // first row = header, the sane default
+    // Its first row is no header: one font, no fill, nothing on the page marks it (`tables/render/header-row-decision.ts`,
+    // 16/12/2026; until then every first row was a header).
+    expect(table.rows[0]?.cells[0]?.header).toBeUndefined();
     const cellText = (r: number, c: number) => {
       const b = table.rows[r]?.cells[c]?.blocks[0];
       return b?.kind === "paragraph" ? b.inlines[0]?.text : undefined;

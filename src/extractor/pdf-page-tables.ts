@@ -111,6 +111,7 @@ export function renderPageTables(
         isDocumentWord,
         region.ruling,
         cellMarkers,
+        region.header,
       ),
       index: regionIndex,
     }))
