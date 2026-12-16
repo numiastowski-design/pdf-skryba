@@ -543,7 +543,7 @@ const stripMarker = <T extends Extract<IRBlock, { inlines: Inline[] }>>(block: T
 /** What a page flow reads a segment of lines with. */
 export interface SegmentReading {
   isBold: (item: PositionedItem) => boolean;
-  wordWidthAt: (y: number, left?: number) => number;
+  wordWidthAt: (y: number, left?: number, unit?: "group") => number;
   markerBefore: ((item: PositionedItem) => ImageRef | undefined) | undefined;
   headingLevelOf: ((size: number) => HeadingLevel | undefined) | undefined;
   /** Smaller than the page's body (`headings/page-scale.ts#scaleOfPage`): « Small text ». Absent, no paragraph is small. */

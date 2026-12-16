@@ -309,12 +309,26 @@ const leadingSeparator = (hasMarker: boolean, sup: boolean, continuesLink: boole
   return separator;
 };
 
+/** `firstWordWidth` of a line and its `firstGroupWidth` (`model/pdf-model.ts#Line`), the group set only when it is
+ *  wider than the word. */
+const firstWordOf = (
+  widthAt: (y: number, left?: number, unit?: "group") => number,
+  y: number,
+  left: number,
+): { firstWordWidth: number; firstGroupWidth?: number } => {
+  const firstWordWidth = widthAt(y, left);
+  if (firstWordWidth <= 0) return { firstWordWidth };
+  const group = widthAt(y, left, "group");
+  // A second word adds at least its space: a group within a point of the word is the word, kerning aside.
+  return group > firstWordWidth + 1 ? { firstWordWidth, firstGroupWidth: group } : { firstWordWidth };
+};
+
 /** The lines of grouped items, with their runs and measures. `isBold` is INJECTED rather than read here: emphasis comes
  *  from the font or from a stroked glyph, both read elsewhere. Without a predicate, everything is light. */
 export const linesFromGroups = (
   groups: readonly PositionedItem[][],
   isBold: (item: PositionedItem) => boolean = () => false,
-  firstWordWidthAt: (y: number, left?: number) => number = () => 0,
+  firstWordWidthAt: (y: number, left?: number, unit?: "group") => number = () => 0,
   /** The bitmap marker placed just before this item (a legend badge). Injected like `isBold`: the geometry of
    *  the pictures comes from a second reading of the document, which this module need not know. */
   markerBefore: (item: PositionedItem) => ImageRef | undefined = () => undefined,
@@ -384,7 +398,8 @@ export const linesFromGroups = (
         left: computeMinimum(measured, (item) => item.x),
         right: computeMaximum(measured, (item) => item.x + item.width),
         // The first word of THIS line: measured from its own left edge, never from the leftmost column at that height.
-        firstWordWidth: firstWordWidthAt(
+        ...firstWordOf(
+          firstWordWidthAt,
           all[0]!.y,
           computeMinimum(measured, (item) => item.x),
         ),
@@ -464,5 +479,5 @@ const dominantSize = <T extends { text: string; fontSize: number }>(items: reado
 export const linesFromItems = (
   pageItems: readonly PositionedItem[],
   isBold?: (item: PositionedItem) => boolean,
-  firstWordWidthAt?: (y: number, left?: number) => number,
+  firstWordWidthAt?: (y: number, left?: number, unit?: "group") => number,
 ): Line[] => linesFromGroups(groupItemsIntoLines(pageItems), isBold, firstWordWidthAt);
