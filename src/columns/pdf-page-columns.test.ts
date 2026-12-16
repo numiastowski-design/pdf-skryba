@@ -65,6 +65,19 @@ describe("a tab drawn as one wide space run (`05-canada` p10, 16/12/2026)", () =
     expect(pageColumnsOf(page, 0, signals).columns.map((column) => Math.round(column.x))).toEqual([230]);
   });
 
+  it("a tab on a line alone between two corridors still blocks: a running footer « title ⇥ 14 » (`17-fr` p10)", () => {
+    const footer = [
+      run("Canada Account Annual Report 2023-2024", 50, 40, 170),
+      run(" ", 220, 40, 290),
+      run("14", 510, 40, 10),
+    ];
+    const page = pageOf([...statement((labelEnd) => 300 - labelEnd), ...footer]);
+    const lines = pageColumnsOf(page, 0, signals).columns;
+    // FAILS WITH (16/12/2026): [[260, 38]] — the statement's line ran on through the footer's tab, and the footer
+    // became a row of the statement's zone.
+    expect(lines.map((line) => [Math.round(line.x), Math.round(line.bottom)])).toEqual([[230, 566]]);
+  });
+
   it("a space run 1.5 em wide still blocks: a justified line's word space reaches it (`47` p4, 1.51 em)", () => {
     const page = pageOf(statement(() => 1.5 * SIZE));
     // Failure value, a threshold under 1.51 em: one line in the 13.5 pt white of every line.

@@ -45,13 +45,14 @@ function textBoxes(page: PdfSourcePage): ColumnText[] {
  *  sorted by baseline then x. Two columns' lines sit a hair apart (`sd-2479793` p2: 351.71 and 351.70; `47` p3: 628.1
  *  and 628.0999999999999), so the walk took a right column's last run for the left column's first one's neighbour and
  *  built a joint across every gutter (207.2 to 660 pt): the page was read in rows across its columns.
- *  A single space run `TAB_SPACE_EM` wide or more does not block either (16/12/2026): Word draws a TAB as one space run
- *  out to the tab stop, and a financial statement's tabs (`05-canada` p10: 22 runs, 2.5 to 33.6 em) blocked every
- *  white between its labels and its figures: no column, no table. */
-function writtenSpaces(page: PdfSourcePage): ColumnBox[] {
-  return page.runs
-    .filter((run) => !run.isRotated && run.text === " " && !(run.width >= TAB_SPACE_EM * run.fontSize))
-    .map(boxOf);
+ *  A single space run `TAB_SPACE_EM` wide or more is a TAB (16/12/2026), handed apart: it blocks only on a line alone
+ *  between two corridors (`./page-columns.ts`, rule 3). Word draws a tab as one space run out to the tab stop, and a
+ *  financial statement's tabs (`05-canada` p10: 22 runs, 2.5 to 33.6 em) blocked every white between its labels and
+ *  its figures: no column, no table. */
+function writtenSpaces(page: PdfSourcePage): { spaces: ColumnBox[]; tabs: ColumnBox[] } {
+  const runs = page.runs.filter((run) => !run.isRotated && run.text === " ");
+  const isTab = (run: PdfSourcePage["runs"][number]): boolean => run.width >= TAB_SPACE_EM * run.fontSize;
+  return { spaces: runs.filter((run) => !isTab(run)).map(boxOf), tabs: runs.filter(isTab).map(boxOf) };
 }
 
 /** Starting value to calibrate: a single space run this many em wide is a tab, not a space between words. Measured on
@@ -147,7 +148,7 @@ export function pageColumnsOf(
     texts,
     marks: withoutRules ? marks.filter((mark) => !isRule(mark)) : marks,
     tables,
-    spaces: writtenSpaces(page),
+    ...writtenSpaces(page),
   });
   // The case families, over the general search (`./families/index.ts`): a framed box beside the text is its own column.
   return { ...found, columns: withFamilyColumns(found.columns, tables, texts, box) };
