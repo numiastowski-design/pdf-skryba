@@ -35,3 +35,32 @@ describe("cutsLeaveGrid", () => {
     expect(cutsLeaveGrid([166.3], withMargin)).toBe(true);
   });
 });
+
+describe("cutsLeaveGrid: a cut that only signature blocks draw (10-pcoopen p4, 16/12/2026)", () => {
+  const at = (x: number, x1: number, text: string, y: number): PositionedItem => ({
+    text,
+    x,
+    y,
+    width: x1 - x,
+    fontSize: 10,
+  });
+  const block = [
+    at(78, 155.6, "2. Approvals", 707.6),
+    at(78, 150.4, "Original signed by", 665.5),
+    at(78, 331.7, "_".repeat(51), 641.1),
+    at(366.1, 490.4, "_".repeat(25), 641.1),
+    at(78, 158.2, "Jennaeya McTavish", 628.9),
+    at(402.1, 421.7, "Date", 628.9),
+    at(78, 152.1, "Executive Director", 616.7),
+  ];
+
+  it("leaves the page to the grid when every row on both sides of the cut is in a block a table family reads", () => {
+    // FAILS WITH (16/12/2026): AssertionError: expected false to be true — a cut at 0.71 of the text kept the page
+    // from the grid.
+    expect(cutsLeaveGrid([293.6], block)).toBe(true);
+  });
+
+  it("keeps the page from the grid when a row on both sides of the cut stands outside any block", () => {
+    expect(cutsLeaveGrid([293.6], [...block, at(78, 200, "Left", 500), at(366, 450, "Right", 500)])).toBe(false);
+  });
+});

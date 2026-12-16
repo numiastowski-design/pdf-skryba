@@ -9,10 +9,11 @@
 import { SIGNATURE_BLOCK } from "./signature-block";
 import { TERM_TAB_DEFINITION } from "./term-tab-definition";
 
-/** What a family measures on one row: its pieces left to right (their x extents), its baseline, its font size, and the
- *  estimated width of its first word. */
+/** What a family measures on one row: its pieces left to right (their x extents, and how many underscores a piece
+ *  written in underscores alone holds, 0 for any other), its baseline, its font size, and the estimated width of its
+ *  first word. */
 export interface GridRowFacts {
-  readonly pieces: readonly { readonly left: number; readonly right: number }[];
+  readonly pieces: readonly { readonly left: number; readonly right: number; readonly underscores: number }[];
   readonly y: number;
   readonly size: number;
   readonly firstWordWidth: number;
@@ -69,6 +70,8 @@ export interface GridTableBlock {
   readonly rowStarts: readonly number[];
   /** The left edges of the columns after the first, ascending. */
   readonly columnStarts: readonly number[];
+  /** The rows inside the block that are drawing, not text (a signature line typed in underscores): not published. */
+  readonly ruleRows: readonly number[];
 }
 
 /** A page where a table family was seen: the tables it must publish, as rows of cells of paragraph texts. */
