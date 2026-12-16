@@ -357,10 +357,30 @@ describe("paragraphsFromLines: what the list decision is told about each block",
       at(580, 100, "Indented body"),
     ]);
     expect(candidates()).toEqual([
-      { isIndented: false, marker: undefined, left: 72, geometry: { firstLeft: 72, firstY: 700, lastY: 700 } },
-      { isIndented: false, marker: undefined, left: 72, geometry: { firstLeft: 72, firstY: 660, lastY: 660 } },
-      { isIndented: false, marker: undefined, left: 72, geometry: { firstLeft: 72, firstY: 620, lastY: 620 } },
-      { isIndented: true, marker: undefined, left: 100, geometry: { firstLeft: 100, firstY: 580, lastY: 580 } },
+      {
+        isIndented: false,
+        marker: undefined,
+        left: 72,
+        geometry: { firstLeft: 72, lefts: [72], firstY: 700, lastY: 700 },
+      },
+      {
+        isIndented: false,
+        marker: undefined,
+        left: 72,
+        geometry: { firstLeft: 72, lefts: [72], firstY: 660, lastY: 660 },
+      },
+      {
+        isIndented: false,
+        marker: undefined,
+        left: 72,
+        geometry: { firstLeft: 72, lefts: [72], firstY: 620, lastY: 620 },
+      },
+      {
+        isIndented: true,
+        marker: undefined,
+        left: 100,
+        geometry: { firstLeft: 100, lefts: [100], firstY: 580, lastY: 580 },
+      },
     ]);
   });
 
@@ -374,7 +394,7 @@ describe("paragraphsFromLines: what the list decision is told about each block",
         isIndented: false,
         marker: undefined,
         left: 72,
-        geometry: { firstLeft: 80, firstY: 700, lastY: 688, pitch: 12 },
+        geometry: { firstLeft: 80, lefts: [80, 72], firstY: 700, lastY: 688, pitch: 12 },
       },
     ]);
   });

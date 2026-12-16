@@ -142,6 +142,7 @@
     "function findListRuns",
     "function induceMarkers",
     "function isSimpleRunMarker",
+    "function opensOnTabbedBullet",
     "function quantiseIndent",
     "function readBlockLayout",
     "function readLeadingMarkerToken",

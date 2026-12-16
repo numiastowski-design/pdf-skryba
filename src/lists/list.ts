@@ -1,6 +1,6 @@
 /** The lists a PDF never declares, found in the markers and the hanging indent of its lines.
  *  Not here: how a list becomes document blocks, nor paragraph grouping, both in `paragraphs/pdf-paragraphs.ts`. */
-import { computeMaximum } from "../util";
+import type { BlockGeometry, BulletLead } from "./bullet-runs";
 import { SAME_LINE_PT } from "./rules";
 
 /**
@@ -11,12 +11,13 @@ import { SAME_LINE_PT } from "./rules";
  * A marker alone is not enough: a dash opening a sentence, a reference number or a date carry one. The indent alone
  * is not enough either: it finds far too many runs.
  * Chosen bias: the rule under-detects. A missed list loses no text; an invented list lies about the structure.
- * Not kept: the nesting level, drawn from successive quantised indents.
+ * Not kept here: the nesting level, drawn from successive quantised indents (the simple bulleted run nests by its
+ * markers' x since 16/12/2026, `./bullet-runs.ts`).
  *
  * BULLETS: A LIST ONLY IN THE SIMPLE CASE. A bullet is what this reader reads worst (a symbol-font letter, a dash glued
  * to its word, a vector disc, a wrapped line taken for an item), and the list is what lets the marker be REMOVED, so a
  * misread marker would make a false list. `findListRuns` therefore publishes no run of bullets or dashes: such a run stays
- * paragraphs, the marker kept in the text (nothing removed, nothing lost). Only `findBulletRuns` publishes a bulleted list,
+ * paragraphs, the marker kept in the text (nothing removed, nothing lost). Only `./bullet-runs.ts#findBulletRuns` publishes a bulleted list,
  * under its own conditions. Measured on 51 French and English PDFs: 84 lists, 318 items, 0 invented list.
  */
 
@@ -29,9 +30,10 @@ import { SAME_LINE_PT } from "./rules";
  * translates the Symbol and Wingdings fonts before (`extractor/pdf-symbol-verdict.ts`, 12/12/2026).
  */
 /** The bullet characters the list reader knows, once. « → » since 10/12/2026: Word's arrow bullet, glossary 04 p28
- *  (an opening of the simple run too since 15/12/2026, `BULLET_LEAD_CHARS`).
- *  « ◼ » since 12/12/2026: Word's square bullet painted in Wingdings, now read as what it draws (47-GrandSoissons p4). */
-const BULLET_CHARS = "•▪◦‣·●⁃→◼";
+ *  (an opening of the simple run too since 15/12/2026, `./bullet-runs.ts#BULLET_LEAD_CHARS`).
+ *  « ◼ » since 12/12/2026: Word's square bullet painted in Wingdings, now read as what it draws (47-GrandSoissons p4).
+ *  « ➢ » since 16/12/2026: Word's arrow-head bullet (11-pmogo-cra p19-p30). */
+const BULLET_CHARS = "•▪◦‣·●⁃→◼➢";
 /** A line opening on a bullet. Its behaviour, with the four other marker patterns below, is frozen as a matrix in
  *  `./list.markers.test.ts`: one line per example, one column per rule, so a drift shows as a cell. */
 export const BULLET = new RegExp(`^\\s*[${BULLET_CHARS}]\\s*`, "u");
@@ -191,7 +193,7 @@ export function findListRuns(candidates: readonly ListCandidate[]): ListRun[] {
     const marked = runCandidates.filter((candidate) => candidate.marker !== undefined);
     const countOfKind = (kind: MarkerKind): number =>
       marked.filter((candidate) => candidate.marker?.kind === kind).length;
-    // A run of bullets or dashes is no list here (see the header; the simple bulleted case goes through `findBulletRuns`).
+    // A run of bullets or dashes is no list here (see the header; the simple bulleted case goes through `./bullet-runs.ts`).
     // The majority decides, as for `ordered`, and a tie falls on the side of ABSTENTION.
     const isBulleted = countOfKind("bullet") * 2 >= marked.length;
     if (runCandidates.length >= MIN_ITEMS && marked.length * 2 >= runCandidates.length && !isBulleted) {
@@ -211,216 +213,6 @@ export function findListRuns(candidates: readonly ListCandidate[]): ListRun[] {
   closeRun(candidates.length - 1);
   return runs;
 }
-
-/**
- * THE SIMPLE BULLETED RUN. A run of consecutive paragraph blocks is a bulleted list when ALL of these hold:
- *   - at least `MIN_ITEMS` items, each opening on a real bullet character
- *     (• ▪ ◦ ‣ ● ◼ →) that is a run of its own: not a dash, not a symbol-font letter
- *     (« x »), not glued to its text (`readBlockLayout`);
- *   - OR, every item of the run, on a lone number « 1. » / « 1) » that is a run of its own (`ORDERED_LEAD`), the
- *     numbers following exactly (first, first+1…): an ORDERED simple run, which the ordered path publishes with the
- *     document's own numbers (`collectOrderedPieces`). Born 15/12/2026 on 01-use-of-force p40: « 1. » and « 2. » at
- *     the body's left edge, their text one tab further, the second item wrapped under its text. Not indented, so
- *     `findListRuns` never saw them. A run mixing bullets and numbers is none;
- *   - the markers are at one x, the item texts at one x right of the marker, and
- *     every wrapped line of an item is at the item-text x, never back at the
- *     marker x (each within `BULLET_RUN_MAX_DRIFT_PT`);
- *   - GUARD 1: no item carries a second bullet character (bullets laid out in two
- *     columns: « ▪ Safe Operations ▪ Delivery of high-quality… »);
- *   - indentation is NOT required.
- * Anything else stays paragraphs, marker kept in the text.
- *
- * GUARD 2, THE TAIL: an unmarked block at exactly the item-text x directly under the last item, no further below than
- * the list's own line spacing, is that item's continuation (a last item cut in two blocks) and is returned as `tail`.
- * The list's line spacing is the largest line pitch inside its own wrapped items; with none to measure it from, the
- * whole list is REJECTED (bias: abstain). Beyond that spacing the block is a paragraph of its own and the list stays.
- *
- * BULLET_RUN_MAX_DRIFT_PT = 1 pt, starting value to calibrate (the coordinate noise of `SAME_LINE_PT`). Measured over
- * 51 French and English PDFs: 84 runs (318 items) kept, every marker, text and wrapped line within 1 pt; the 14 runs
- * rejected fail on wrapped lines that are not at the text x (12), on item texts at 86.2 against 89.5 pt (1) and on a
- * bullet glued to its text (1); two of them also hold a bullet line inside an item.
- */
-const BULLET_RUN_MAX_DRIFT_PT = SAME_LINE_PT;
-/** How much farther than the list's own line pitch a tail may start, in points: the same noise. Starting value to calibrate. */
-const BULLET_TAIL_MAX_GAP_SLACK_PT = 1;
-
-/** « → » since 15/12/2026 (04-nserc p15: seven arrow items published as paragraphs opening on « → »). */
-const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●", "◼", "→"]);
-const ANY_BULLET_LEAD = /[•▪◦‣●◼→]/u;
-/** A lone number with its separator, as a run of its own: the marker of an ordered simple run. */
-const ORDERED_LEAD = /^(\d{1,2})[.)]$/u;
-
-/** A text that is one simple-run marker and nothing else: a bullet of `BULLET_LEAD_CHARS` or a lone number. */
-export const isSimpleRunMarker = (text: string): boolean => BULLET_LEAD_CHARS.has(text) || ORDERED_LEAD.test(text);
-
-/** The pieces of a line `readBlockLayout` needs: its text, left edge, baseline (decreasing down the page) and its first two items. */
-export interface BlockLine {
-  text: string;
-  left: number;
-  y: number;
-  lead?: { text: string; nextLeft: number };
-}
-
-export interface BlockGeometry {
-  firstLeft: number;
-  /** Baseline of the first line, and of the last. */
-  firstY: number;
-  lastY: number;
-  /** The largest distance between two consecutive lines of the block; absent for a one-line block. */
-  pitch?: number;
-}
-
-export interface BulletLead {
-  markerLeft: number;
-  textLeft: number;
-  /** The left edge of every line after the first. */
-  continuationLefts: number[];
-  /** Another bullet character after the first one, anywhere in the block. */
-  hasSecondBullet: boolean;
-  /** The number of a lone-number marker (`ORDERED_LEAD`); absent on a bullet. */
-  value?: number;
-}
-
-/** What the simple-bullet rule reads of a block's lines: where the block sits, and its bullet if it opens on a real one of
- *  its own. A CONTENTS ENTRY (a line `isContentsLine`: it ends in leader dots and a page number, as the paragraph reader
- *  reads it) opens no run: « 1. Purpose … 6 » is an entry of a table of contents, not an item (15/12/2026, 08-tbs p2,
- *  11-pmogo p2, 18-rapport p2, 55-PA p2: their numbered contents came out as ordered lists). */
-export function readBlockLayout(
-  lines: readonly BlockLine[],
-  isContentsLine: (text: string) => boolean = () => false,
-): { geometry?: BlockGeometry; bullet?: BulletLead } {
-  const firstLine = lines[0];
-  if (firstLine === undefined) return {};
-  const lastLine = lines[lines.length - 1]!;
-  const pitches = lines.slice(1).map((line, index) => lines[index]!.y - line.y);
-  const geometry: BlockGeometry = {
-    firstLeft: firstLine.left,
-    firstY: firstLine.y,
-    lastY: lastLine.y,
-    ...(pitches.length > 0 ? { pitch: computeMaximum(pitches, (pitch) => pitch) } : {}),
-  };
-  const leadText = firstLine.lead?.text.trim();
-  const number = leadText === undefined ? null : ORDERED_LEAD.exec(leadText);
-  if (
-    lines.some((line) => isContentsLine(line.text)) ||
-    firstLine.lead === undefined ||
-    leadText === undefined ||
-    (!BULLET_LEAD_CHARS.has(leadText) && number === null) ||
-    !firstLine.text.trimStart().startsWith(leadText)
-  )
-    return { geometry };
-  const textAfterLead = lines
-    .map((line) => line.text)
-    .join(" ")
-    .trimStart()
-    .slice(leadText.length);
-  return {
-    geometry,
-    bullet: {
-      markerLeft: firstLine.left,
-      textLeft: firstLine.lead.nextLeft,
-      continuationLefts: lines.slice(1).map((line) => line.left),
-      hasSecondBullet: ANY_BULLET_LEAD.test(textAfterLead),
-      ...(number === null ? {} : { value: Number(number[1]) }),
-    },
-  };
-}
-
-export interface BulletRun {
-  /** First and last item, inclusive. */
-  start: number;
-  end: number;
-  /** The index of the unmarked block that goes on with the last item, when there is one. */
-  tail?: number;
-  /** Every item opens on a lone number, and the numbers follow. */
-  isOrdered: boolean;
-}
-
-const isNear = (a: number, b: number): boolean => Math.abs(a - b) <= BULLET_RUN_MAX_DRIFT_PT;
-
-/** The simple bulleted runs among consecutive blocks: see the rule above. */
-export function findBulletRuns(candidates: readonly ListCandidate[]): BulletRun[] {
-  const runs: BulletRun[] = [];
-  let index = 0;
-  while (index < candidates.length) {
-    if (candidates[index]!.bullet === undefined) {
-      index++;
-      continue;
-    }
-    // A run holds one kind of marker: a lone number next to bullets is the end of one run and the start of another.
-    const isNumbered = candidates[index]!.bullet!.value !== undefined;
-    let end = index;
-    while (
-      candidates[end + 1]?.bullet !== undefined &&
-      (candidates[end + 1]!.bullet!.value !== undefined) === isNumbered
-    )
-      end++;
-    const run = checkBulletRun(candidates, index, end);
-    if (run !== undefined) runs.push(run);
-    index = end + 1;
-  }
-  return runs;
-}
-
-/** The largest value of a list, or `undefined` for an empty one. */
-const largestOf = (values: readonly number[]): number | undefined =>
-  values.length > 0 ? computeMaximum(values, (value) => value) : undefined;
-
-/** Are the items' markers at one x, their texts at one x right of the marker, every wrapped line at the text's x, and
- *  no second bullet inside an item? */
-const isSimpleBulletRun = (items: readonly BulletLead[], markerLeft: number, textLeft: number): boolean =>
-  textLeft - markerLeft > BULLET_RUN_MAX_DRIFT_PT &&
-  isOneKindOfMarker(items) &&
-  items.every(
-    (item) =>
-      isNear(item.markerLeft, markerLeft) &&
-      isNear(item.textLeft, textLeft) &&
-      !item.hasSecondBullet &&
-      item.continuationLefts.every((left) => isNear(left, textLeft)),
-  );
-
-/** All bullets, or all numbers following exactly from the first. */
-const isOneKindOfMarker = (items: readonly BulletLead[]): boolean => {
-  const first = items[0]?.value;
-  return first === undefined
-    ? items.every((item) => item.value === undefined)
-    : items.every((item, index) => item.value === first + index);
-};
-
-/** The bulleted run from `start` to `end` with its tail, or `undefined` when the run is not simple. */
-const checkBulletRun = (candidates: readonly ListCandidate[], start: number, end: number): BulletRun | undefined => {
-  if (end - start + 1 < MIN_ITEMS) return undefined;
-  const items = candidates.slice(start, end + 1).map((candidate) => candidate.bullet!);
-  const { markerLeft, textLeft } = items[0]!;
-  if (!isSimpleBulletRun(items, markerLeft, textLeft)) return undefined;
-  const isOrdered = items[0]!.value !== undefined;
-
-  const nextCandidate = candidates[end + 1];
-  if (
-    nextCandidate?.geometry === undefined ||
-    nextCandidate.marker !== undefined ||
-    nextCandidate.bullet !== undefined ||
-    !isNear(nextCandidate.geometry.firstLeft, textLeft)
-  )
-    return { start, end, isOrdered };
-  const pitches = candidates.slice(start, end + 1).flatMap((candidate) => candidate.geometry?.pitch ?? []);
-  // ITEMS WITHOUT A WRAPPED LINE STILL HAVE A LINE SPACING: the pitch between two consecutive one-line items
-  // (five one-line questions followed by a block at the text's x must stay a list).
-  const itemPitches = candidates.slice(start, end).flatMap((candidate, index) => {
-    const below = candidates[start + index + 1]!.geometry;
-    const itemGeometry = candidate.geometry;
-    return itemGeometry === undefined || below === undefined
-      ? []
-      : [itemGeometry.lastY - below.firstY].filter((distance) => distance > 0);
-  });
-  const spacing = largestOf(pitches) ?? largestOf(itemPitches);
-  if (spacing === undefined) return undefined;
-  const gap = candidates[end]!.geometry!.lastY - nextCandidate.geometry.firstY;
-  // The tail lies BELOW the last item: a block read after a jump up the page (another column) is never one.
-  return gap > 0 && gap <= spacing + BULLET_TAIL_MAX_GAP_SLACK_PT
-    ? { start, end, tail: end + 1, isOrdered }
-    : { start, end, isOrdered };
-};
 
 /**
  * HOW FAR A BLOCK MAY SIT FROM AN ITEM'S TEXT AND STILL BE ALIGNED ON IT. Starting value to calibrate: 1 pt, the

@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { findBulletRuns, readBlockLayout, type BlockLine } from "./bullet-runs";
 import {
-  readBlockLayout,
-  findBulletRuns,
   findItemTextLeft,
   findListRuns,
   readMarker,
   collectOrderedPieces,
   quantiseIndent,
-  type BlockLine,
   type ListCandidate,
 } from "./list";
 
@@ -199,24 +197,25 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
   // One bullet block: bullet run at `marker`, text at `text`, optional wrapped lines at `wrap`; y goes down the page.
   const bullet = (
     y: number,
-    opts: { marker?: number; text?: number; wrap?: number[]; char?: string; line?: string } = {},
+    opts: { marker?: number; text?: number; wrap?: number[]; char?: string; line?: string; fontSize?: number } = {},
   ): ListCandidate => {
-    const { marker = 72, text = 90, wrap = [], char = "•", line = "item words" } = opts;
+    const { marker = 72, text = 90, wrap = [], char = "•", line = "item words", fontSize } = opts;
+    const size = fontSize === undefined ? {} : { fontSize };
     const lines: BlockLine[] = [
-      { text: `${char} ${line}`, left: marker, y, lead: { text: char, nextLeft: text } },
-      ...wrap.map((left, k) => ({ text: "wrapped words", left, y: y - 12 * (k + 1) })),
+      { text: `${char} ${line}`, left: marker, y, lead: { text: char, nextLeft: text }, ...size },
+      ...wrap.map((left, k) => ({ text: "wrapped words", left, y: y - 12 * (k + 1), ...size })),
     ];
     return { isIndented: false, marker: readMarker(lines[0]!.text), ...readBlockLayout(lines) };
   };
-  const plain = (y: number, left: number): ListCandidate => ({
+  const plain = (y: number, left: number, text = "more words"): ListCandidate => ({
     isIndented: false,
     marker: undefined,
-    ...readBlockLayout([{ text: "more words", left, y }]),
+    ...readBlockLayout([{ text, left, y }]),
   });
 
   it("two bullets, own run, one marker x and one text x: a list; indentation is not asked", () => {
     expect(findBulletRuns([plain(700, 72), bullet(600), bullet(580), plain(500, 72)])).toEqual([
-      { start: 1, end: 2, isOrdered: false },
+      { start: 1, end: 2, items: [[1], [2]], isOrdered: false },
     ]);
   });
 
@@ -226,7 +225,7 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
 
   it("wrapped lines at the item-text x keep it a list", () => {
     expect(findBulletRuns([bullet(600, { wrap: [90, 90.5] }), bullet(560)])).toEqual([
-      { start: 0, end: 1, isOrdered: false },
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
     ]);
   });
 
@@ -240,9 +239,9 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
     expect(findBulletRuns([bullet(600), bullet(580, { text: 95 })])).toEqual([]);
   });
 
-  it("a dash run, a mixed bullet/dash run and a symbol-font letter are not lists", () => {
+  it("a dash run with no tab read, a mixed bullet/dash run and a symbol-font letter are not lists", () => {
     expect(findBulletRuns([bullet(600, { char: "-" }), bullet(580, { char: "-" })])).toEqual([]);
-    expect(findBulletRuns([bullet(600), bullet(580, { char: "–" })])).toEqual([]);
+    expect(findBulletRuns([bullet(600, { fontSize: 10 }), bullet(580, { char: "–", fontSize: 10 })])).toEqual([]);
     expect(findBulletRuns([bullet(600, { char: "x" }), bullet(580, { char: "x" })])).toEqual([]);
   });
 
@@ -257,13 +256,13 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
   it("an unmarked block at the item-text x right under the last item is its tail (spacing measured from the wrapped lines)", () => {
     // Last item: first line y 560, wrapped line y 548 (pitch 12); the tail starts at 536 (gap 12).
     expect(findBulletRuns([bullet(600, { wrap: [90] }), bullet(560, { wrap: [90] }), plain(536, 90)])).toEqual([
-      { start: 0, end: 1, tail: 2, isOrdered: false },
+      { start: 0, end: 2, items: [[0], [1, 2]], isOrdered: false },
     ]);
   });
 
   it("a block at the item-text x after a larger gap is a paragraph of its own: the list stays, the block stays out", () => {
     expect(findBulletRuns([bullet(600, { wrap: [90] }), bullet(560, { wrap: [90] }), plain(500, 90)])).toEqual([
-      { start: 0, end: 1, isOrdered: false },
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
     ]);
   });
 
@@ -271,30 +270,30 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
     // Until 05/11 the whole list was rejected when no item wrapped (fixture 29: five one-line questions, then a block
     // at the item-text x). The inter-item pitch (20 pt here) is the list's own spacing; 12 pt under the last item is a tail.
     expect(findBulletRuns([bullet(600), bullet(580), plain(568, 90)])).toEqual([
-      { start: 0, end: 1, tail: 2, isOrdered: false },
+      { start: 0, end: 2, items: [[0], [1, 2]], isOrdered: false },
     ]);
     // Far beyond that spacing, the block is a paragraph of its own and the list stays.
     expect(findBulletRuns([bullet(600), bullet(580), plain(540, 90)])).toEqual([
-      { start: 0, end: 1, isOrdered: false },
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
     ]);
   });
 
   // Review of 14/10/2026: a block read after a jump UP the page (another column) gave a negative gap, under the limit.
   it("a block at the item-text x but ABOVE the last item (another column) is no tail", () => {
     expect(findBulletRuns([bullet(600, { wrap: [90] }), bullet(560, { wrap: [90] }), plain(700, 90)])).toEqual([
-      { start: 0, end: 1, isOrdered: false },
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
     ]);
   });
 
   it("a block elsewhere than the item-text x is no tail and no obstacle", () => {
     expect(findBulletRuns([bullet(600), bullet(580), plain(568, 72)])).toEqual([
-      { start: 0, end: 1, isOrdered: false },
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
     ]);
   });
 
   it("Word's arrow bullet « → » opens a simple run like « • » (04-nserc p15, 15/12/2026)", () => {
     expect(findBulletRuns([bullet(600, { char: "→", wrap: [90] }), bullet(560, { char: "→" })])).toEqual([
-      { start: 0, end: 1, isOrdered: false },
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
     ]);
   });
 
@@ -305,7 +304,7 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
         bullet(600, { char: "1.", text: 108 }),
         bullet(580, { char: "2.", text: 108, wrap: [108, 108] }),
       ]),
-    ).toEqual([{ start: 0, end: 1, isOrdered: true }]);
+    ).toEqual([{ start: 0, end: 1, items: [[0], [1]], isOrdered: true }]);
   });
 
   it("a contents entry (leader dots and a page number) opens no simple run: 08-tbs p2, 11-pmogo p2, 55-PA p2", () => {
@@ -322,7 +321,7 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
 
   it("a lone number right before a bullet run ends where the bullets start: the bullets stay a list (08-tbs p3)", () => {
     expect(findBulletRuns([bullet(620, { char: "1." }), bullet(600), bullet(580)])).toEqual([
-      { start: 1, end: 2, isOrdered: false },
+      { start: 1, end: 2, items: [[1], [2]], isOrdered: false },
     ]);
   });
 
@@ -332,7 +331,125 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
     expect(findBulletRuns([bullet(600, { char: "1. Foo" }), bullet(580, { char: "2. Bar" })])).toEqual([]);
   });
 
-  it("a single bullet is not a list", () => {
+  it("a single bullet set close to its text is not a list", () => {
+    // Marker 72, text 80: 8 pt, under the 10 pt font size.
+    expect(findBulletRuns([plain(700, 72), bullet(600, { text: 80, fontSize: 10 }), plain(580, 72)])).toEqual([]);
+    // Font size unknown: no tab can be read.
     expect(findBulletRuns([plain(700, 72), bullet(600), plain(580, 72)])).toEqual([]);
+  });
+
+  // FAILS WITH (16/12/2026): expected [] to deeply equal [ { start: 1, end: 1, …(2) } ]
+  it("a single bullet set a TAB from its text is an item: a list cut by the page (14-policing fr p54, p70, p71)", () => {
+    expect(findBulletRuns([plain(700, 72), bullet(600, { fontSize: 10 }), plain(580, 72)])).toEqual([
+      { start: 1, end: 1, items: [[1]], isOrdered: false },
+    ]);
+    // A lone NUMBER stays a paragraph: an ordered list counts, and one number counts nothing.
+    expect(findBulletRuns([plain(700, 72), bullet(600, { char: "1.", fontSize: 10 }), plain(580, 72)])).toEqual([]);
+    // A lone DASH too: a scan's noise (« - ROBERT », Dominion-Saw-Works p5) as often as an item.
+    // FAILS WITH (16/12/2026): expected [ { start: 1, end: 1, …(2) } ] to deeply equal []
+    expect(findBulletRuns([plain(700, 72), bullet(600, { char: "-", fontSize: 10 }), plain(580, 72)])).toEqual([]);
+  });
+
+  // FAILS WITH (16/12/2026): expected [] to deeply equal [ { start: +0, end: 4, …(2) } ]
+  it("an item's wrapped lines cut off as blocks of their own stay in the item, and the run goes on (19-pmogo p8, 14-policing fr p61)", () => {
+    // First item: two lines (pitch 12), then two one-line blocks at the item's text x, 12 pt under each other.
+    expect(
+      findBulletRuns([
+        bullet(600, { wrap: [90] }),
+        plain(576, 90),
+        plain(564, 90),
+        bullet(540, { wrap: [90] }),
+        plain(516, 90),
+      ]),
+    ).toEqual([
+      {
+        start: 0,
+        end: 4,
+        items: [
+          [0, 1, 2],
+          [3, 4],
+        ],
+        isOrdered: false,
+      },
+    ]);
+  });
+
+  it("a block at the item's text x farther than the list's spacing ends the run there", () => {
+    expect(findBulletRuns([bullet(600, { wrap: [90] }), plain(540, 90), bullet(520, { wrap: [90] })])).toEqual([]);
+  });
+
+  // FAILS WITH (16/12/2026): expected [] to deeply equal [ { start: +0, end: 1, …(2) } ]
+  it("Word's « ➢ » bullet opens a simple run (11-pmogo-cra p19-p30)", () => {
+    expect(findBulletRuns([bullet(600, { char: "➢" }), bullet(580, { char: "➢" })])).toEqual([
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
+    ]);
+  });
+
+  // FAILS WITH (16/12/2026): o: expected [] to deeply equal [ { start: +0, end: 1, …(2) } ]
+  it("« o » and the dashes are bullets only when set a tab from their text (19-pmogo p8, 25-13-nsi p1)", () => {
+    for (const char of ["o", "−", "–", "-"])
+      expect(findBulletRuns([bullet(600, { char, fontSize: 10 }), bullet(580, { char, fontSize: 10 })]), char).toEqual([
+        { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
+      ]);
+    // 8 pt from their text at 10 pt: a word, not a bullet.
+    expect(
+      findBulletRuns([
+        bullet(600, { char: "o", text: 80, fontSize: 10 }),
+        bullet(580, { char: "o", text: 80, fontSize: 10 }),
+      ]),
+    ).toEqual([]);
+  });
+
+  // FAILS WITH (16/12/2026): expected [] to deeply equal [ { start: +0, end: 3, …(3) } ]
+  it("a bullet set at or past its item's text nests under it; back at the first x, the outer list goes on (14-policing fr p84)", () => {
+    expect(
+      findBulletRuns([
+        bullet(600, { fontSize: 10 }),
+        bullet(580, { char: "o", marker: 90, text: 108, fontSize: 10 }),
+        bullet(560, { char: "o", marker: 90, text: 108, fontSize: 10 }),
+        bullet(540, { fontSize: 10 }),
+      ]),
+    ).toEqual([{ start: 0, end: 3, items: [[0], [1], [2], [3]], depths: [0, 1, 1, 0], isOrdered: false }]);
+  });
+
+  // FAILS WITH (16/12/2026): expected [] to deeply equal [ { start: +0, end: 1, …(2) }, …(1) ] (the run abstained on
+  // the four items once « o » was read).
+  it("a bullet LEFT of the run's first one starts another run: an outer list resuming under the sub-items a page opens on (01-use-of-force p62)", () => {
+    const sub = (y: number) => bullet(y, { char: "o", marker: 108, text: 144, fontSize: 12 });
+    expect(
+      findBulletRuns([
+        sub(680),
+        sub(650),
+        bullet(610, { marker: 72, text: 108, fontSize: 12 }),
+        bullet(530, { marker: 72, text: 108, fontSize: 12 }),
+      ]),
+    ).toEqual([
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
+      { start: 2, end: 3, items: [[2], [3]], isOrdered: false },
+    ]);
+  });
+
+  // FAILS WITH (16/12/2026): expected [] to deeply equal [ { start: +0, end: 2, …(2) } ]
+  it("an item whose first word starts right of the others' but whose wrapped line is at their text x is one of them (14-policing fr p74)", () => {
+    expect(
+      findBulletRuns([
+        bullet(600, { wrap: [90] }),
+        bullet(570, { text: 93.4, wrap: [90] }),
+        bullet(540, { wrap: [90] }),
+      ]),
+    ).toEqual([{ start: 0, end: 2, items: [[0], [1], [2]], isOrdered: false }]);
+    // With no wrapped line to read, the 3.4 pt stand: no list.
+    expect(findBulletRuns([bullet(600), bullet(580, { text: 93.4 }), bullet(560)])).toEqual([]);
+  });
+
+  it("two glyphs at one level are not one list", () => {
+    expect(findBulletRuns([bullet(600), bullet(580, { char: "▪" })])).toEqual([]);
+  });
+
+  // FAILS WITH (16/12/2026): expected [] to deeply equal [ { start: +0, end: 1, …(2) } ]
+  it("a second bullet of ANOTHER glyph inside an item is text, not a second column (23-inca p5: « … primitive • Sans précision »)", () => {
+    expect(
+      findBulletRuns([bullet(600, { char: "▪" }), bullet(580, { char: "▪", line: "manquant • Sans précision" })]),
+    ).toEqual([{ start: 0, end: 1, items: [[0], [1]], isOrdered: false }]);
   });
 });
