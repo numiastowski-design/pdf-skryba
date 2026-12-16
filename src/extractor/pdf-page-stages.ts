@@ -52,7 +52,7 @@ import type { PdfTextRun } from "./pdf-source";
  *  column cut of one page. Built on first use — see `PageContext.layout`. */
 export interface PageLayout extends PageMarkers {
   /** Exact width of the first word at an ordinate — abstains with 0. */
-  wordWidthAt: (y: number, left?: number) => number;
+  wordWidthAt: (y: number, left?: number, unit?: "group") => number;
   /** The width of the container two lines share, for the centred-pair rule
    *  (`paragraphs/pdf-line-breaks.ts#createCentredContainerReader`). */
   centredContainer: (line: Line, next: Line, segment: readonly Line[]) => number | undefined;

@@ -68,6 +68,10 @@ export interface Line {
   /** Exact width of the line's first word, the sum of its glyph advances. 0 when glyphs are not available: that
    *  value makes a rule abstain, never decide. */
   firstWordWidth: number;
+  /** Exact width of the line's first NO-BREAK GROUP (`paragraphs/no-break-group.ts`: « 45 services », « « impliqué » »),
+   *  set only when it is wider than the first word. What `paragraphs/pdf-line-breaks.ts#isDeliberateBreak` asks when a
+   *  sentence goes on onto this line. */
+  firstGroupWidth?: number;
   /**
    * ESTIMATED width of this line's first word, from the text run that
    * starts the line: `run.width × wordChars / runChars`. Absent when the line

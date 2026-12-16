@@ -6,6 +6,7 @@
 import type { GlyphFragment } from "../extractor/glyph-positions";
 import { endsSentence } from "../sentences";
 import { measureFirstWordWidth } from "../layout";
+import { measureFirstGroupWidth } from "./no-break-group";
 import { itemsBetween } from "../util";
 import { readMarker } from "../lists";
 import type { Line } from "../model";
@@ -29,8 +30,8 @@ export const createFirstWordWidthReader = (glyphs: readonly GlyphFragment[]) => 
   const yOf = (entry: { glyph: GlyphFragment }): number => entry.glyph.y;
   /** `left`: the line's own left edge. On a page of several columns, the glyphs at an ordinate belong to every column
    *  that has a line there; without it the word measured would be the LEFTMOST column's, and the spare room judged on
-   *  the wrong word. */
-  return (y: number, left?: number): number => {
+   *  the wrong word. `unit` "group": the line's first no-break group (`./no-break-group.ts`), not its first word. */
+  return (y: number, left?: number, unit?: "group"): number => {
     const sameLine = itemsBetween(byY, y - SAME_LINE_PT - 1, y + SAME_LINE_PT + 1, yOf)
       .filter(
         ({ glyph }) => Math.abs(glyph.y - y) <= SAME_LINE_PT && (left === undefined || glyph.x >= left - SAME_LINE_PT),
@@ -38,7 +39,8 @@ export const createFirstWordWidthReader = (glyphs: readonly GlyphFragment[]) => 
       .sort((a, b) => a.glyph.x - b.glyph.x || a.order - b.order)
       .map(({ glyph }) => glyph);
     // A glyph flagged `isSpace` (code 32) can carry a non-blank text; it still ends the word.
-    return measureFirstWordWidth(sameLine.map((glyph) => (glyph.isSpace ? { text: " ", width: glyph.width } : glyph)));
+    const read = sameLine.map((glyph) => (glyph.isSpace ? { ...glyph, text: " " } : glyph));
+    return unit === "group" ? measureFirstGroupWidth(read) : measureFirstWordWidth(read);
   };
 };
 
@@ -69,11 +71,39 @@ export const createFirstWordWidthReader = (glyphs: readonly GlyphFragment[]) => 
  */
 const DELIBERATE_BREAK_SPARE_EM = 0.45;
 
-/** Whether the break after `line` is deliberate: the first word of `next` would have fitted, with spare room, before
- *  `marginRight`. */
+/** Whether the break after `line` is deliberate: the first word of `next` — its first no-break group when the sentence
+ *  goes on (`nextUnitWidth`) — would have fitted, with spare room, before `marginRight`. */
 export const isDeliberateBreak = (line: Line, next: Line, marginRight: number): boolean =>
   next.firstWordWidth > 0 &&
-  marginRight - line.right - next.firstWordWidth >= DELIBERATE_BREAK_SPARE_EM * line.fontSize;
+  marginRight - line.right - nextUnitWidth(line, next, marginRight) >= DELIBERATE_BREAK_SPARE_EM * line.fontSize;
+
+/**
+ * THE UNIT A LINE END CANNOT SPLIT (16/12/2026): a word processor keeps « 45 services », « 6 décembre », « « impliqué » »
+ * together with a no-break space its PDF draws as an ordinary one (`./no-break-group.ts`). Asked of « 45 » alone,
+ * « would it have fitted? » said yes and cut 35 sentences of the review of 15 documents (14-policing-fr p35 « reçus des » |
+ * « 45 services », 11-pmogo p7 « plus de » | « 40 000 employés », 16-exact p4 « au » | « 6 décembre 2024 »).
+ * Two readings must agree before the group is asked: the TEXT goes on (no sentence end above, no list marker below) and the
+ * GEOMETRY does (the line starts at the left of the line above, or further left: a first-line indent; and the line above
+ * FILLS at least `GROUP_LINE_FILL` of its width up to the margin). A paragraph that opens on a number after a sentence
+ * end, and a numbered item, keep the first word's question.
+ * The fill: a line wraps short only when the unit after it is as wide as the room left, and a no-break group is a few
+ * words; a line that stops before half its width is a deliberate break (an address, 47-GrandSoissons p23: « CS 10029 »
+ * then « 51722 REIMS CEDEX », fill 0.45). Starting value to calibrate; measured 16/12/2026: the joined continuations of
+ * the specimens fill 0.79 (06-sshrcs p8) to 0.95 (14-policing-fr p39), the address 0.45.
+ * Written limits (16/12/2026): a line ending on a semicolon ends its sentence for `endsSentence`, so 14-policing-fr p90
+ * « (6,1 pour cent; » | « 54 incidents) » stays cut; a group of words the conventions do not mark (« Compte du Canada »,
+ * 17-canada-account-fr p11 and p17) cannot be read; « ce qui » | « suit : » (11-pmogo p27) stays cut, the colon being
+ * no group (`./no-break-group.ts`).
+ */
+const GROUP_LINE_FILL = 0.5;
+const nextUnitWidth = (line: Line, next: Line, marginRight: number): number =>
+  next.firstGroupWidth !== undefined &&
+  !endsSentence(line.text) &&
+  readMarker(next.text) === undefined &&
+  next.left <= line.left + SAME_LINE_PT &&
+  line.right - line.left >= GROUP_LINE_FILL * (marginRight - line.left)
+    ? next.firstGroupWidth
+    : next.firstWordWidth;
 
 /**
  * A GAP FAR WIDER THAN THE TEXT'S OWN LINE PITCH ends a paragraph: wider than `PITCH_BREAK_RATIO` times the segment's

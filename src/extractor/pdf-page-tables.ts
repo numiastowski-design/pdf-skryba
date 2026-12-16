@@ -39,7 +39,7 @@ export function renderPageTables(
   regions: NonNullable<PageTableGrid["regions"]>,
   glyphs: readonly GlyphFragment[],
   isBold: (item: PositionedItem) => boolean,
-  wordWidthAt: (y: number, left?: number) => number,
+  wordWidthAt: (y: number, left?: number, unit?: "group") => number,
   cut?: { cut: number; above: number },
   /** The bitmap marker placed before an item — see `linesFromGroups`. A page with a grid carries prose too, and that is
    *  where a legend lives. */
