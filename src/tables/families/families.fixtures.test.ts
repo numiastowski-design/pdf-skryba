@@ -61,9 +61,22 @@ describe("case families: each specimen still publishes what its family decides",
           found,
           `tables of the page, first columns: ${JSON.stringify(firstColumns.map(({ column }) => column))}`,
         ).toBeDefined();
-        expect(found!.table.rows.map((row) => row.cells.length)).toStrictEqual(
-          specimen.firstColumn.map(() => specimen.columns),
-        );
+        // The grid's width in every row: a merged row (a banner across the form) counts the columns it spans.
+        // FAILS WITH (16/12/2026, 06-homes p5): expected [ 2 ] to strictly equal [ 4 ] — « Organisation Name |
+        // Organisation Code », its two blanks dropped: the family did not apply.
+        expect(
+          found!.table.rows.map((row) => row.cells.reduce((width, cell) => width + (cell.colspan ?? 1), 0)),
+        ).toStrictEqual(specimen.firstColumn.map(() => specimen.columns));
+        // A row holding a blank to fill is no header: the first label of a form is not a column title.
+        // FAILS WITH (16/12/2026, 06-homes p6 and p5): expected [ +0 ] to strictly equal [] — the first row was a header;
+        // p8: expected [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, …(2) ] to strictly equal [] — every row was.
+        expect(
+          found!.table.rows.flatMap((row, index) =>
+            row.cells.some((cell) => cell.blocks.length === 0) && row.cells.some((cell) => cell.header === true)
+              ? [index]
+              : [],
+          ),
+        ).toStrictEqual([]);
         // FAILS WITH (13/12/2026): undefined — the blank answer column was dropped by the app's renderer (doc-ir
         // `withoutEmptyTableParts`) until the family marked its table.
         expect(found!.table.keepsBlankColumns).toBe(true);

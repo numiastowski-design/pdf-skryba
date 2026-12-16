@@ -24,7 +24,7 @@ import { gatherRotatedWords } from "./pdf-rotated-words";
 import { cellTextBlocks } from "./pdf-cell-lists";
 import { joinCellLines } from "./pdf-cell-paragraphs";
 import { fillBetween } from "../../links";
-import { familyDecision, gridFactsOf, type RowRuling } from "../families";
+import { familyDecision, fieldColumnsOf, formHeaderRows, gridFactsOf, type RowRuling } from "../families";
 import { columnWidthsOf, combTable, combText } from "./pdf-table-comb";
 import { type CellMarkers, hasCellMarkers, placeCellMarkers } from "./cell-markers";
 
@@ -461,11 +461,18 @@ export function renderTableRegion(
     }),
   );
 
-  // A CASE FAMILY DECIDES FIRST (`../families/index.ts`): a form keeps its blank column, the field, to the page.
-  const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling));
+  // A CASE FAMILY DECIDES FIRST (`../families/index.ts`): a form keeps its blank columns, the fields, to the page, and
+  // only its leading rows with no blank to fill are its header.
+  const builtCells = built.map((row) => row.map(({ cell, blocks }) => ({ ...cell, filled: blocks.length > 0 })));
+  const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling, builtCells));
   if (family === undefined && contentColumnCount === 1 && images.length === 0) return flatReported(built, report);
-  const keep = family === "table" ? new Set(columnWidths.keys()) : contentColumns;
-  const { rows, columnWidths: kept } = dropEmptyColumns(built, columnWidths, keep);
+  const fieldColumns = fieldColumnsOf(columnWidths, contentColumns, builtCells);
+  const keep = family === "table" ? new Set([...contentColumns, ...fieldColumns]) : contentColumns;
+  const headerRowsOfForm = family === "table" ? formHeaderRows(fieldColumns, builtCells) : built.length;
+  const headed = built.map((row, index) =>
+    index < headerRowsOfForm ? row : row.map((entry) => ({ ...entry, header: false })),
+  );
+  const { rows, columnWidths: kept } = dropEmptyColumns(headed, columnWidths, keep);
   const widths = kept === undefined ? {} : { columnWidths: kept };
   const blanks = family === "table" ? { keepsBlankColumns: true as const } : {};
   // A ONE-cell row that merely continues a URL goes back into the cell above (`pdf-row-url-join.ts`).
