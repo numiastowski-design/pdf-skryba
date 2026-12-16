@@ -48,9 +48,31 @@ export function pictogramNoteFactsOf(
   };
 }
 
+/** Two pictures this close on every edge, of one image, are one picture painted twice (06-sshrcs p55: 0.5 pt apart).
+ *  Starting value to calibrate. */
+const REPAINT_PT = 1;
+
+/** The image a picture shows, by its bytes' hash; `undefined` when it shows none or several. */
+const shaOf = (picture: ImageAnchor): string | undefined => {
+  const images = picture.blocks.filter((block) => block.kind === "image");
+  return images.length === 1 && images[0]!.kind === "image" ? images[0]!.ref.sha256 : undefined;
+};
+
+/** The same image painted again at the same place. */
+const isRepaint = (first: ImageAnchor, second: ImageAnchor): boolean =>
+  shaOf(first) !== undefined &&
+  shaOf(first) === shaOf(second) &&
+  [
+    [first.top, second.top],
+    [first.bottom, second.bottom],
+    [first.xMin, second.xMin],
+    [first.xMax, second.xMax],
+  ].every(([one, other]) => one !== undefined && other !== undefined && Math.abs(one - other) <= REPAINT_PT);
+
 /** The row as columns in page order when it is two bands, one a single picture alone in its cell (`picturesOf`, the
- *  cell holding nothing but images), the other a note the family holds; any other row: `undefined`. A row of a zone of
- *  rows (`rows/pdf-row-zones.ts`) belongs to its grid: never columns on its own. */
+ *  cell holding nothing but images; a repaint of it counts as it and is published once), the other a note the family
+ *  holds; any other row: `undefined`. A row of a zone of rows (`rows/pdf-row-zones.ts`) belongs to its grid: never
+ *  columns on its own. */
 export function pictogramNoteColumns(
   bands: readonly PdfTextRun[][][],
   cells: readonly (readonly IRBlock[])[],
@@ -60,11 +82,13 @@ export function pictogramNoteColumns(
   if (bands.length !== 2 || cells.length !== 2 || rowPlaceOf(zones, bands) !== undefined) return undefined;
   const pictured = bands.map(picturesOf);
   const at = pictured.findIndex((pictures) => pictures !== undefined);
-  const pictures = pictured[at];
-  if (pictures?.length !== 1 || pictured[1 - at] !== undefined) return undefined;
+  const [picture, ...repaints] = pictured[at] ?? [];
+  if (picture === undefined || pictured[1 - at] !== undefined) return undefined;
+  if (!repaints.every((repaint) => isRepaint(picture, repaint))) return undefined;
   const pictureCell = cells[at]!;
   if (pictureCell.length === 0 || pictureCell.some((block) => block.kind !== "image")) return undefined;
-  const facts = pictogramNoteFactsOf(pictures[0]!, bands[1 - at]!);
+  const facts = pictogramNoteFactsOf(picture, bands[1 - at]!);
   if (facts === undefined || !PICTOGRAM_NOTE.applies(facts)) return undefined;
-  return { kind: "columns", cells: cells.map((blocks) => [...blocks]) };
+  const once = repaints.length === 0 ? pictureCell : pictureCell.slice(0, 1);
+  return { kind: "columns", cells: cells.map((blocks, index) => (index === at ? [...once] : [...blocks])) };
 }

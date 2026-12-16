@@ -46,6 +46,13 @@ describe("pictogram note: each specimen publishes the pictogram and its note as 
       expect(blockTexts(cells[1]!)).toEqual([specimen.note]);
       for (const table of page.filter((block) => block.kind === "table"))
         expect(blockTexts([table])).not.toContain(specimen.note);
+      if (specimen.headingAfter === undefined) return;
+      // FAILS WITH (16/12/2026, p42, at the first assertion): AssertionError: page blocks: ["paragraph","image","table",
+      // "paragraph",…]: expected [] to have a length of 1 but got +0 — « New in 2023-24 » read as the pictogram's
+      // caption, in its cell, so the picture was not alone and the row stayed a table.
+      const next = page[page.indexOf(columns[0]!) + 1];
+      expect(next?.kind).toBe("heading");
+      expect(blockTexts([next!])).toEqual([specimen.headingAfter]);
     });
   }
 });

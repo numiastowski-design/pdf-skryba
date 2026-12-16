@@ -58,12 +58,27 @@ describe("pictogramNoteColumns", () => {
     expect(pictogramNoteColumns([note, pictureBand], flipped, pictures)).toEqual({ kind: "columns", cells: flipped });
   });
 
+  it("counts a picture painted twice at one place as one, published once (06-sshrcs p55: 0.5 pt apart)", () => {
+    // FAILS WITH (16/12/2026): AssertionError: expected undefined to deeply equal { kind: 'columns', … } — two
+    // pictures in the cell, abstained.
+    const repaint = { ...pictogram, top: 288.5, bottom: 239.5 };
+    const twice = (band: PdfTextRun[][]) => (band === pictureBand ? [pictogram, repaint] : undefined);
+    expect(pictogramNoteColumns([pictureBand, note], [[image, image], cells[1]!], twice)).toEqual({
+      kind: "columns",
+      cells,
+    });
+    const other: IRBlock = { kind: "image", ref: { sha256: "b", mimeType: "image/png", widthPt: 49 } };
+    const elsewhere = { ...pictogram, xMin: 90, xMax: 139, blocks: [other] };
+    const two = (band: PdfTextRun[][]) => (band === pictureBand ? [pictogram, elsewhere] : undefined);
+    expect(pictogramNoteColumns([pictureBand, note], [[image, other], cells[1]!], two)).toBeUndefined();
+  });
+
   it("leaves any other row alone: three bands, no picture cell, two pictures, a caption with the picture, a long note", () => {
     expect(pictogramNoteColumns([pictureBand, note, note], [...cells, cells[1]!], pictures)).toBeUndefined();
     expect(pictogramNoteColumns([note, note], cells, pictures)).toBeUndefined();
     expect(
       pictogramNoteColumns([pictureBand, note], cells, (band) =>
-        band === pictureBand ? [pictogram, pictogram] : undefined,
+        band === pictureBand ? [pictogram, { ...pictogram, xMin: 200, xMax: 249 }] : undefined,
       ),
     ).toBeUndefined();
     expect(

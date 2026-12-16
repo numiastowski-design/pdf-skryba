@@ -9,9 +9,10 @@
  *  Measured on 16/12/2026 over the 193 fixture PDFs, every row of two bands where one band is a picture alone (no
  *  « picture | text » row of `../pdf-aside-figures.ts` was met):
  *   - pictogram notes, 06-sshrcs (5 rows, p23, p42, p46, p49, p55, « See the Joint Initiatives section… »): picture
- *     48.95 x 49.55 pt, 2 lines, overshoot at most 1.11 pt. Only p23 has its picture alone in its cell: on the four others
- *     the heading under the row (« New in 2023-24 ») is read as the picture's caption and shares its cell, and p55 paints
- *     its pictogram twice; abstained, they stay tables.
+ *     48.95 x 49.55 pt, 2 lines, overshoot at most 1.11 pt. On the four others than p23 the heading under the row
+ *     (« New in 2023-24 ») was read as the picture's caption until a caption family said no
+ *     (`./heading-apart-under-image.ts`, 16/12/2026); p55 paints its pictogram twice at one place, one picture
+ *     (`../pdf-pictogram-note.ts#isRepaint`).
  *   - survey callouts, 06-sshrcs (8 rows, p24 and alike): picture 48-67 pt wide, ratio 1.23, 4 to 6 lines in two
  *     paragraphs, overshoot 7.5 to 34 pt. Another kind (a statistics callout), left as a table. Also one row of two
  *     pictures beside six lines (p129, « Application rates by language… »).
@@ -43,6 +44,8 @@ export interface PictogramNoteSpecimen {
   readonly page: number;
   /** The note's text, whole. */
   readonly note: string;
+  /** The heading right after the row, when the page has one: it must stay a heading there, out of the picture's cell. */
+  readonly headingAfter?: string;
   readonly date: string;
   readonly why: string;
 }
@@ -84,6 +87,38 @@ export const PICTOGRAM_NOTE = {
       note: "See the Joint Initiatives section for additional postdoctoral awards and supplements granted through partnered initiatives.",
       date: "2026-12-16",
       why: "the owner: a bordered one-row table around a simple note; two columns, picture then note",
+    },
+    {
+      file: "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf",
+      page: 42,
+      note: "See the Joint Initiatives section for IDGs awarded under the Belmont Forum and Department of National Defence Research Initiative.",
+      headingAfter: "New in 2023-24",
+      date: "2026-12-16",
+      why: "same pictogram and note as p23; its heading was read as the picture's caption until 16/12/2026",
+    },
+    {
+      file: "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf",
+      page: 46,
+      note: "See the Joint Initiatives section for Partnership Grants awarded under the Canada Foundation for Innovation (CFI) John R. Evans Leaders Fund.",
+      headingAfter: "New in 2023-24",
+      date: "2026-12-16",
+      why: "same pictogram and note as p23; its heading was read as the picture's caption until 16/12/2026",
+    },
+    {
+      file: "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf",
+      page: 49,
+      note: "See the Joint Initiatives section for Partnership Development Grants awarded under the Belmont Forum and Mitacs Accelerate.",
+      headingAfter: "New in 2023-24",
+      date: "2026-12-16",
+      why: "same pictogram and note as p23; its heading was read as the picture's caption until 16/12/2026",
+    },
+    {
+      file: "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf",
+      page: 55,
+      note: "See the Joint Initiatives section for Connections Grants awarded under the Initiative for Digital Citizen Research.",
+      headingAfter: "New in 2023-24",
+      date: "2026-12-16",
+      why: "same as p42, and the pictogram painted twice at one place: one picture",
     },
   ] satisfies readonly PictogramNoteSpecimen[],
 } as const;
