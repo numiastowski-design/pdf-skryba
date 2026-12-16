@@ -1100,15 +1100,18 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   },
   {
     file: "extractor/pdf-visible-marks.ts",
-    reason: "caps against hostile input: points per fill, per page, marks per page, mark weight per document",
+    reason:
+      "caps against hostile input: points per fill, per page, marks per page, mark weight per document, white fills per page kept for the figures",
     items: [
       "MAX_SHAPE_POINTS",
       "MAX_PAGE_SHAPE_POINTS",
       "MAX_VISIBLE_MARKS",
+      "MAX_WHITE_FILLS",
       "MAX_DOCUMENT_VISIBLE_WEIGHT",
       "400",
       "40000",
       "20000",
+      "2000",
       "10",
     ],
   },
