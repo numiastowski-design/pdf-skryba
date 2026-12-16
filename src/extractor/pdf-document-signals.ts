@@ -1,5 +1,5 @@
 /** The document's second reading (`../tables#readPageSignals`), indexed by page, and what is drawn from its visible marks
- *  before they are dropped: the vector figures, the painted bullets, the trim box.
+ *  before they are dropped: the vector figures, the painted bullets, the trim box, the thin horizontal rules.
  *  Decides: nothing. Called by: `./pdf.ts`. */
 import type { PdfTableDetection } from "../layout";
 import type { ExtractionCost } from "./extraction-cost";
@@ -13,6 +13,7 @@ import { figurePictures } from "./pdf-figure-pictures";
 import type { DeclaredZone } from "../model";
 import { drawnBulletCandidates } from "../lists";
 import { documentZones } from "../rows";
+import { gridRulesOf, type GridRule } from "../grid-page";
 import { pageVectorFigures, tableBoxesOf, type PageVectorFigure } from "../figures";
 
 /** What the second reading of the document signals (grids, cuts, bold, boxes...), indexed by page. */
@@ -30,6 +31,9 @@ export interface DocumentSignals {
   readonly trimByPage: Map<number, MarkBox>;
   /** The vector figures of each page (`pdf-vector-figures.ts`), drawn from the marks before they are dropped. */
   readonly figuresByPage: Map<number, PageVectorFigure[]>;
+  /** The thin horizontal rules of each page (`grid-page/pdf-grid-rules.ts`), kept when the other marks are dropped: a
+   *  signature block's lines (`grid-page/families/signature-block.ts`). */
+  readonly rulesByPage: Map<number, GridRule[]>;
 }
 
 /** The document's second reading, indexed by page. */
@@ -46,6 +50,7 @@ export const readSignals = async (
   const bulletsByPage = new Map<number, VisibleMark[]>();
   const trimByPage = new Map<number, MarkBox>();
   const figuresByPage = new Map<number, PageVectorFigure[]>();
+  const rulesByPage = new Map<number, GridRule[]>();
   source.pages.forEach((page, pageIndex) => {
     const marks = signals.visibleByPage.get(pageIndex) ?? [];
     const tables = tableBoxesOf(gridByPage.get(pageIndex));
@@ -55,8 +60,20 @@ export const readSignals = async (
     if (bullets.length > 0) bulletsByPage.set(pageIndex, bullets);
     const trim = findTrimBox(signals.visibleByPage.get(pageIndex) ?? [], { ...page, bottom: page.bottom ?? 0 });
     if (trim !== undefined) trimByPage.set(pageIndex, trim);
+    const rules = gridRulesOf(marks);
+    if (rules.length > 0) rulesByPage.set(pageIndex, rules);
   });
   // The marks have served: dropped now, not kept for the whole extraction (the bullet candidates alone stay).
   signals.visibleByPage.clear();
-  return { signals, gridByPage, cutByPage, tableDetections, zonesByPage, bulletsByPage, trimByPage, figuresByPage };
+  return {
+    signals,
+    gridByPage,
+    cutByPage,
+    tableDetections,
+    zonesByPage,
+    bulletsByPage,
+    trimByPage,
+    figuresByPage,
+    rulesByPage,
+  };
 };

@@ -13,7 +13,11 @@ const item = (x: number, x1: number, text: string, y = 0, fontSize = 9): Positio
   fontSize,
 });
 const textsOf = (sections: ReturnType<typeof gridSections>): string[][][] =>
-  sections.map((section) => section.map((cell) => cell.map((line) => line.map((piece) => piece.text).join(""))));
+  sections.map((section) =>
+    (Array.isArray(section) ? section : section.table.flat()).map((cell) =>
+      cell.map((line) => line.map((piece) => piece.text).join("")),
+    ),
+  );
 
 describe("gridSections", () => {
   it("keeps a line whose words are less than an empty square apart whole", () => {

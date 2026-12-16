@@ -251,6 +251,7 @@ const pageLayoutReader = (
       drawnBulletBefore: drawnBulletReader(detected.bulletsByPage.get(pageIndex) ?? []),
       planner,
       frames: boxes,
+      rules: detected.rulesByPage.get(pageIndex) ?? [],
       isDocumentWord: scale.isDocumentWord,
     };
     return laid;
@@ -518,8 +519,7 @@ export const extractPdf = async (
   const glyphsOfPage = createGlyphReader(source);
   const glyphsByPage = readItems.map((_, pageIndex) => glyphsOfPage(pageIndex));
   const enriched = enrichRuns(source, readItems, glyphsByPage);
-  const { originalOf } = enriched;
-  const sourceRun: DocumentRead["sourceRun"] = (run) => originalOf.get(run) ?? run;
+  const sourceRun: DocumentRead["sourceRun"] = (run) => enriched.originalOf.get(run) ?? run;
   // One encoding budget for the document: the pictures its figures draw and the pictures it publishes.
   const encodeBudget = createEncodeBudget();
   const detected = await readSignals(source, cost, encodeBudget);

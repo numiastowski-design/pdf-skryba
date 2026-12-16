@@ -7,6 +7,7 @@
 
 import { computeMaximum, computeMinimum } from "../util";
 import type { IRBlock } from "doc-ir";
+import type { GridRule } from "./families";
 import { gridReading } from "./pdf-grid-rows";
 import { groupItemsIntoLines } from "../lines";
 import type { PositionedItem } from "../model";
@@ -39,7 +40,8 @@ export function cutsLeaveGrid(cuts: readonly number[], items: readonly Positione
 
 /**
  * The blocks of a page read on its grid, or `undefined` when no line of it holds two pieces an empty square apart: the
- * page then has nothing side by side for the grid to say.
+ * page then has nothing side by side for the grid to say. `rules`, the page's thin horizontal rules
+ * (`./pdf-grid-rules.ts`), are what the table families read (a signature block's lines): rows one reads are one table.
  *
  * Every section and every cell is read against the right edge of the PAGE's text (`containerRight`): a section of three
  * lines measured on its own would take its widest line for a full one and join it to the next (« • Animation … (Miro,
@@ -48,6 +50,7 @@ export function cutsLeaveGrid(cuts: readonly number[], items: readonly Positione
 export function gridPageBlocks<T extends PositionedItem>(
   items: readonly T[],
   toBlocks: (segment: T[][], containerRight: number) => IRBlock[],
+  rules: readonly GridRule[] = [],
 ): IRBlock[] | undefined {
   const lines = groupItemsIntoLines(items).map((line) => [...line].sort((a, b) => a.x - b.x));
   // Whether the page goes to the grid is the general rule's call, families aside: a page whose only side-by-side rows a
@@ -55,11 +58,18 @@ export function gridPageBlocks<T extends PositionedItem>(
   // paragraphs; let go, the next stage read them as a table of three columns.
   // Read once (`gridReading`): the decision is the rows' own, the sections are the families'.
   const { right } = textEdges(items);
-  const { sections, hasSideBySideRow } = gridReading(lines, { textRight: right });
+  const { sections, hasSideBySideRow } = gridReading(lines, { textRight: right, rules });
   if (!hasSideBySideRow) return undefined;
-  return sections.flatMap((section): IRBlock[] =>
-    section.length === 1
+  return sections.flatMap((section): IRBlock[] => {
+    if (!Array.isArray(section))
+      return [
+        {
+          kind: "table",
+          rows: section.table.map((row) => ({ cells: row.map((cell) => ({ blocks: toBlocks(cell, right) })) })),
+        },
+      ];
+    return section.length === 1
       ? toBlocks(section[0]!, right)
-      : [{ kind: "columns", cells: section.map((cell) => toBlocks(cell, right)) }],
-  );
+      : [{ kind: "columns", cells: section.map((cell) => toBlocks(cell, right)) }];
+  });
 }

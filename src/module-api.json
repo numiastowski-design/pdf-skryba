@@ -44,7 +44,7 @@
     "type PageLine",
     "type TableBand"
   ],
-  "grid-page": ["function cutsLeaveGrid", "function gridPageBlocks"],
+  "grid-page": ["function cutsLeaveGrid", "function gridPageBlocks", "function gridRulesOf", "type GridRule"],
   "headings": [
     "function decideDocumentHeadings",
     "function formsHeadingBlock",
