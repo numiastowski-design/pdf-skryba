@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
 import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
-import { CURVE_FAMILIES, INK_FAMILIES, PICTURE_FAMILIES } from "./index";
+import { CURVE_FAMILIES, INK_FAMILIES, KEY_FIGURE_FAMILIES, PICTURE_FAMILIES } from "./index";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -43,7 +43,7 @@ const blocksOf = (blocks: readonly IRBlock[]): { texts: string[]; alts: string[]
 const SSHRC = "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf";
 
 describe("families of figures: each specimen is still drawn", () => {
-  for (const family of [...CURVE_FAMILIES, ...INK_FAMILIES, ...PICTURE_FAMILIES])
+  for (const family of [...CURVE_FAMILIES, ...INK_FAMILIES, ...PICTURE_FAMILIES, ...KEY_FIGURE_FAMILIES])
     for (const specimen of family.specimens)
       it(`${family.name}: ${specimen.file} page ${String(specimen.page)} draws its figure`, async () => {
         const { texts, alts } = blocksOf((await extracted(specimen.file)).pages[specimen.page - 1] ?? []);
@@ -164,5 +164,45 @@ describe("painted shapes: drawn once, in their paint (15/12/2026)", () => {
     const { texts } = blocksOf((await extracted(LIBYA)).pages[3] ?? []);
     // Failure value: the caption among the figure's words, gone from the text.
     expect(texts).toContain("Figure 2: Organization Culture");
+  });
+});
+
+describe("key figures: the block of pictograms and big numbers is one picture (16/12/2026)", () => {
+  const summary = (blocks: readonly IRBlock[]): string[] =>
+    blocks.map((block) =>
+      block.kind === "image"
+        ? `image ${block.ref.mimeType} ${flat(block.alt ?? "")}`
+        : `${block.kind} ${"inlines" in block ? flat(block.inlines.map((inline) => inline.text).join("")) : ""}`,
+    );
+
+  it("06 p10: one picture between the heading and « Committee member surveys: », the paragraph intact", async () => {
+    const blocks = summary((await extracted(SSHRC)).pages[9] ?? []);
+    // FAILS WITH (16/12/2026, before the family): « AssertionError: expected 'paragraph 352 completed committee' to be
+    // 'image image/svg+xml 352 completed com…' »: the two pictograms alone as PNGs, then « member surveys 8 observer
+    // reports (from nine », « observers) », « 14 competitions surveyed », « 39.5% response rate » as loose paragraphs.
+    // With the family but the blank runs left in the page: « expected 'paragraph Committee Member Surveys an…' », the
+    // heading cut in two by the empty paragraphs the spaces became.
+    expect(blocks[0]).toBe("paragraph Committee Member Surveys and Observer Reports: Overview and Key Findings");
+    expect(blocks[1]).toBe(
+      "image image/svg+xml 352 completed committee member surveys 14 competitions surveyed 39.5% response rate " +
+        "8 observer reports (from nine observers)",
+    );
+    expect(blocks[2]).toMatch(
+      /^paragraph Committee member surveys: To support continuous improvement, .* \(n = 352; 890 invited, 39\.5% response rate\)\.$/u,
+    );
+    // Failure values: the pictograms published a second time beside the picture, the scrambled lines kept as text.
+    expect(blocks.filter((block) => block.startsWith("image "))).toHaveLength(1);
+    expect(blocks).not.toContain("paragraph observers)");
+  });
+
+  it("06 p10: the picture draws the two pictograms with their own pixels, and the block's words", async () => {
+    const svgs = ((await extracted(SSHRC)).images ?? [])
+      .filter((image) => image.mimeType === "image/svg+xml")
+      .map((image) => new TextDecoder().decode(image.bytes))
+      .filter((svg) => svg.includes(">observers)<"));
+    expect(svgs).toHaveLength(1);
+    // Failure values: no picture (before the family), or the icons left out (their pixels not read).
+    expect(svgs[0]!.match(/<image /gu)).toHaveLength(2);
+    expect(svgs[0]!.match(/<text /gu)).toHaveLength(10);
   });
 });

@@ -7,10 +7,11 @@
  *  their paragraphs). So the refusal « curve » stays, and a family opens it, one group of touching fills at a time.
  *  The families of chart ink (`INK_FAMILIES`) are read the other way: they CONFIRM a group as a chart's ink that the
  *  general count (two solids or two oblique strokes) misses (`inkFamilyOf`, 06 p63's single line, 14/12/2026).
- *  Decides: which family, if any, holds one group's facts (`curveFamilyOf`, `inkFamilyOf`).
+ *  Decides: which family, if any, holds one group's facts (`curveFamilyOf`, `inkFamilyOf`), and which holds a row of
+ *  pictograms with big numbers beside them (`keyFigureFamilyOf`, 16/12/2026; its facts `./key-figure-facts.ts`).
  *  NOT here: the facts (`./curve-facts.ts`, `./rectangle-facts.ts`, `./ink-facts.ts`), the general refusal
  *  (`../vector-figures.ts#refusal`, which calls this).
- *  Called by: `../vector-figures.ts`.
+ *  Called by: `../vector-figures.ts`, `../shape-figures.ts`, `../key-figure-blocks.ts`.
  *
  *  Facts measured on 14/12/2026 (149 PDFs; every value is a starting value to calibrate):
  *  | fact                          | markers (06 p38, p63: 30 discs) | pies (06 p78, p82, p87, p134: 6) | the others                   |
@@ -26,6 +27,8 @@
  *  the watermark's letters hold no rounded rectangle. */
 import type { CurveFacts } from "./curve-facts";
 import type { InkFacts } from "./ink-facts";
+import type { KeyFigureFacts } from "./key-figure-facts";
+import { KEY_FIGURES } from "./key-figures";
 import { LINE_ON_SCALE } from "./line-on-scale";
 import { PAINTED_SHAPES } from "./painted-shapes";
 import type { PictureFacts } from "./picture-facts";
@@ -36,6 +39,13 @@ import { ROUNDED_BOXES } from "./rounded-boxes";
 
 export { curveFactsOf, type CurvedFill, type CurveFacts, type Segment } from "./curve-facts";
 export { inkFactsOf, scalesOf, type InkFacts, type InkMark, type Scales } from "./ink-facts";
+export {
+  isPictogram,
+  keyFigureRowsOf,
+  type KeyFigureFacts,
+  type KeyFigureRow,
+  type KeyFigureRun,
+} from "./key-figure-facts";
 export { pictureFactsOf, type PictureFacts, type PictureMark } from "./picture-facts";
 
 /** A page where the family was seen: the figure must still be drawn, its words in its picture and out of the text. */
@@ -75,11 +85,20 @@ export interface PictureFamily {
   readonly specimens: readonly CurveFamilySpecimen[];
 }
 
+/** A family of KEY FIGURES: a row of pictograms with big numbers beside them, drawn as one picture
+ *  (`../key-figure-blocks.ts`). */
+export interface KeyFigureFamily {
+  readonly name: string;
+  readonly applies: (facts: KeyFigureFacts) => boolean;
+  readonly specimens: readonly CurveFamilySpecimen[];
+}
+
 /** The first family that applies holds the group: rounded boxes before rounded bars, since a row of boxes holding words
  *  lines up as bars do, and only the boxes read piece by piece (review of 14/12/2026). */
 export const CURVE_FAMILIES: readonly CurveFamily[] = [POINT_MARKERS, PIE_CHART, ROUNDED_BOXES, ROUNDED_BARS];
 export const INK_FAMILIES: readonly InkFamily[] = [LINE_ON_SCALE];
 export const PICTURE_FAMILIES: readonly PictureFamily[] = [PAINTED_SHAPES];
+export const KEY_FIGURE_FAMILIES: readonly KeyFigureFamily[] = [KEY_FIGURES];
 
 /** The family that holds a group's facts; `undefined` when none does, and the figure is refused as today. */
 export const curveFamilyOf = (facts: CurveFacts): CurveFamily | undefined =>
@@ -92,3 +111,7 @@ export const inkFamilyOf = (facts: InkFacts): InkFamily | undefined =>
 /** The family of painted shapes that holds a group's facts; `undefined` when none does. */
 export const pictureFamilyOf = (facts: PictureFacts): PictureFamily | undefined =>
   PICTURE_FAMILIES.find((family) => family.applies(facts));
+
+/** The family of key figures that holds a row's facts; `undefined` when none does. */
+export const keyFigureFamilyOf = (facts: KeyFigureFacts): KeyFigureFamily | undefined =>
+  KEY_FIGURE_FAMILIES.find((family) => family.applies(facts));
