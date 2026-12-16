@@ -40,6 +40,8 @@ describe("families of a line break: each specimen's paragraphs are the owner's",
         // FAILS WITH (15/12/2026, before the families): 06-sshrcs p8, « English: speak 99%, … aural 98% French: speak
         // 68.5%, … » and « 21.5% Assistant Professor 10.3% Other » one paragraph each; 01-use-of-force p43, « Figure 1:
         // Report » and « Type Question » two paragraphs; 07-gba-plus p7, « Portal (canada.ca) » a paragraph of its own.
+        // FAILS WITH (16/12/2026, 12-orn p102): ^Parent Table: ORN_ROAD_CLASS$ in ["…","Parent Table: ORN_ROAD_CLASS
+        // Primary Key(s): EVENT_ID",…]: expected [] to have a length of 1 but got +0.
         for (const pattern of specimen.blocks)
           expect(
             texts.filter((text) => pattern.test(text)),
