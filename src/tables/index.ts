@@ -20,5 +20,6 @@ export type { PageSignalRules, ProseColumnReading } from "./detect/page-signal-r
 export { documentWordsOf } from "./render/document-words";
 export { claimingRegions } from "./render/image-claims";
 export { renderTableRegion } from "./render/pdf-table-render";
+export type { CellMarkers, MarkerBox } from "./render/cell-markers";
 export { coordinateTable, isWordSpaceCut, type CoordinateTable } from "./coordinates/coordinate-table";
 export { foldLayeredHeaders } from "./ir/table-leading-bands";

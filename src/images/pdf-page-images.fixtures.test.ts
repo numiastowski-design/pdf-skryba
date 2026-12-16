@@ -25,3 +25,22 @@ describe("a picture painted twice on the same box (`06-sshrcs` p34, the survey i
     expect(page.filter((block) => block.kind === "image").length).toBe(1);
   });
 });
+
+describe("the same pixels painted twice on the same box from two objects (`06-sshrcs` p59, the money bag, 16/12/2026)", () => {
+  it("is one picture: placed once in its cell, never counted as lost", async () => {
+    // Word paints the money bag from objects 361 and 289, same 67×67 pixels, on the same box (x 65 to 86.9, y 672.91 to
+    // 694.81). One bag shows. Failure value: the second copy, which no cell can place, counted as a lost picture.
+    const result = await extractPdf(
+      fixture("docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf"),
+      "en",
+      { firstPages: 59 },
+    );
+    // FAILS WITH (16/12/2026): AssertionError: expected [ { id: '#3', why: 'absent' } ] to deeply equal []
+    expect(result.imageLossByPage.get(58)?.places ?? []).toEqual([]);
+    const table = result.pages[58]!.find((block) => block.kind === "table");
+    const first = table?.kind === "table" ? table.rows[0]!.cells[0]!.blocks[0] : undefined;
+    expect(first?.kind === "paragraph" ? first.inlines.filter((inline) => inline.image !== undefined).length : 0).toBe(
+      1,
+    );
+  });
+});

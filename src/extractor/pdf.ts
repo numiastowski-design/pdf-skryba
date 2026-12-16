@@ -68,7 +68,7 @@ export { interleaveImages, interleaveRegions, placeImages } from "../images";
 import type { BandLayout, FramedBlocks } from "../page-plan";
 export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 
-import { imageLossOf, type ImageLoss } from "./pdf-image-loss";
+import { imageLossOf, withCellLosses, type ImageLoss } from "./pdf-image-loss";
 import { pdfImageUnreadNotices, pdfPartUnreadNotices, pdfTextUnreadNotices } from "./pdf-notices";
 import { withoutFigureRuns } from "../figures";
 import { readSignals, type DocumentSignals } from "./pdf-document-signals";
@@ -217,7 +217,7 @@ const pageLayoutReader = (
       encodeBudget: images.encodeBudget,
       vectorFigures: detected.figuresByPage.get(pageIndex),
     });
-    lostImageCounts.set(pageIndex, lost);
+    lostImageCounts.set(pageIndex, withCellLosses(lost, markers.lostInCells));
     // The page columns decide (04/12/2026): their zones when they found some; else only a painted cut bound above a
     // table (`boundedCutAboveGrids`, kept until its witness is seen), never the old statistical gutter.
     const zones = detected.zonesByPage.get(pageIndex);

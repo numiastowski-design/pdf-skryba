@@ -220,6 +220,7 @@ const tablePage: PageStage = {
       },
       laid.isDocumentWord,
       laid.bodyTextArea?.right,
+      laid.cellMarkers,
     );
     if (!rendered) return undefined;
     laid.placeDocumentImages(rendered);

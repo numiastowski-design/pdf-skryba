@@ -5,6 +5,20 @@ import type { PdfPageSignals } from "../tables";
 
 export type ImageLoss = { slow: number; unreadable: number; places: readonly LostPlace[] };
 
+/** The placements lost on a page, with the character-sized pictures a table cell could not place
+ *  (`tables/render/cell-markers.ts`), counted as unreadable: no reader published them. Read when asked, as `lost` is. */
+export const withCellLosses =
+  (lost: () => ImageLoss, lostInCells: () => readonly LostPlace[]): (() => ImageLoss) =>
+  () => {
+    const placements = lost();
+    const cells = lostInCells();
+    return {
+      ...placements,
+      unreadable: placements.unreadable + cells.length,
+      places: [...placements.places, ...cells],
+    };
+  };
+
 /** Per page, the images lost by either path (dropped by the detector, or unreadable once placed). */
 export const imageLossOf = (
   signals: PdfPageSignals,
