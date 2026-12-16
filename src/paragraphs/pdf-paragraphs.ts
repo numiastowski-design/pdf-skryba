@@ -40,6 +40,7 @@ import type { Line, PositionedItem, TextRun } from "../model";
 import { asideLimitsOf } from "./pdf-aside-limits";
 import { breaksOnGeometry, type SegmentContext } from "./geometric-break";
 import { alignmentReader, type BlockAlignment, type HorizontalSpan } from "./alignment";
+import { nestContentsByDepth } from "./contents-depth";
 import {
   changesSize,
   endsWithPageLeader,
@@ -382,7 +383,8 @@ export const paragraphsFromLines = (
     previous = line;
   }
   flushParagraph(pending, lines, measures, policy, blocks, candidates, induced);
-  return groupLists(blocks, candidates);
+  const stepped = nestContentsByDepth(blocks, candidates);
+  return groupLists(stepped.blocks, stepped.candidates);
 };
 
 /**
