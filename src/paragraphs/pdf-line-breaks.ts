@@ -181,6 +181,12 @@ export const isCentredPair = (line: Pick<Line, "left" | "right">, next: Pick<Lin
  * ⚠️ WHEN THE REAL CONTAINER IS NOT DETECTED, the fallback is wider, the ratio grows, and the pair SPLITS. The value
  * columns (`valueColumnStarts`) join some of those wraps; table cells whose padding counts as room still split. No word
  * estimate or no container: split.
+ *
+ * WRITTEN LIMIT (16/12/2026): a FULL line followed by a short centred one is a centred pair too, and the room the full
+ * line leaves is nothing, so the pair joins: a page number under a paragraph that runs on to the next page is glued to
+ * it (18, first 15 pages, p7: « … en vertu de la Loi sur 6 »). It showed once that page's document read its body text
+ * area right (70.8..546.2 pt); before, a header line of a landscape table left out of its grid stretched the area to
+ * 691 pt and the pair split by accident. Nothing measured yet tells this pair from a centred title wrapped on a full line.
  */
 const CENTRED_WRAP_RATIO = 2;
 

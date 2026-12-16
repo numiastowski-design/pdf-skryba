@@ -1,0 +1,147 @@
+/**
+ * A COLUMN SEPARATOR THAT RUNS UNDER PART OF THE TABLE ONLY. A Word table whose first rows are titles across its width
+ * (18, a statistical report: « 3.5 Complexité », « 3.5.1 Pages pertinentes… ») paints its column separators only under
+ * them, in the rows that have columns. Under the vote's admission share (`MIN_COVERAGE` of the extent,
+ * `../detect/vector-grid.ts`, step 3) they were no boundary: the table had one column and was published as paragraphs, its
+ * numbers run together (« 832 404 5 »), or a sub-column's value glued to its label (2.1, 12.1). Geometry alone could not
+ * tell them from the gauge marks of a report card, an empty column in two rows (tried and set aside, step 3): the text
+ * can. A painted rule becomes a column boundary when two readings agree:
+ *
+ * - THE INK: a rule (`MAX_SEPARATOR_THICKNESS`), inside the grid's columns, whose two ends each fall on a row boundary
+ *   (`SAME_POSITION_PT`);
+ * - THE TEXT: in every row it runs, a word on each side of it, between it and the neighbouring column boundaries, and no
+ *   word across it.
+ *
+ * The rows it does not run get a merged cell across it: the merges read the missing stroke (`../detect/merged-cells.ts`).
+ * Anything else abstains, the grid unchanged. No new threshold.
+ *
+ * Not here: the vote and its admission (`../detect/vector-grid.ts`), the merges. Pure: a grid, lines and fragments in, a
+ * grid out. Called by: `./grid-refinements.ts`.
+ */
+import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
+import { MAX_SEPARATOR_THICKNESS, mergeCollinear, type MergedLine } from "../detect/vector-grid";
+import { SAME_LINE_PT, SAME_POSITION_PT } from "../rules";
+
+const isNear = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_PT;
+
+/** The index of the row boundary within `SAME_POSITION_PT` of `y`, or -1. */
+const boundaryAt = (rowBoundaries: readonly number[], y: number): number =>
+  rowBoundaries.findIndex((boundary) => isNear(boundary, y));
+
+/** Does the rule at `x` hold a word on each side, in each row from `topRow` to `bottomRow` (boundary indices, top down),
+ *  and none across it? */
+function textAgrees(
+  x: number,
+  topRow: number,
+  bottomRow: number,
+  grid: TableGrid,
+  fragments: readonly Fragment[],
+): boolean {
+  const { rowBoundaries, colBoundaries } = grid;
+  const leftEdge = colBoundaries.filter((boundary) => boundary < x).at(-1)!;
+  const rightEdge = colBoundaries.find((boundary) => boundary > x)!;
+  for (let row = topRow; row < bottomRow; row++) {
+    const above = rowBoundaries[row]!;
+    const below = rowBoundaries[row + 1]!;
+    const inRow = fragments.filter((fragment) => {
+      const centre = fragment.y + fragment.height / 2;
+      return fragment.text.trim().length > 0 && centre < above && centre > below;
+    });
+    const isAcross = inRow.some(
+      (fragment) => fragment.x + SAME_LINE_PT < x && fragment.x + fragment.width - SAME_LINE_PT > x,
+    );
+    const hasLeft = inRow.some(
+      (fragment) => fragment.x >= leftEdge - SAME_LINE_PT && fragment.x + fragment.width <= x + SAME_LINE_PT,
+    );
+    const hasRight = inRow.some(
+      (fragment) => fragment.x >= x - SAME_LINE_PT && fragment.x + fragment.width <= rightEdge + SAME_LINE_PT,
+    );
+    if (isAcross || !hasLeft || !hasRight) return false;
+  }
+  return true;
+}
+
+/** The grid with the column separators that run under part of it only, when ink and text agree; else unchanged. */
+export function withPartialSeparators(
+  grid: TableGrid,
+  lines: readonly ClassifiedLine[],
+  fragments: readonly Fragment[],
+): TableGrid {
+  const { rowBoundaries, colBoundaries } = grid;
+  const left = colBoundaries[0]!;
+  const right = colBoundaries[colBoundaries.length - 1]!;
+  const top = rowBoundaries[0]!;
+  const bottom = rowBoundaries[rowBoundaries.length - 1]!;
+  // Merged as the vote merges them, over every thin line of the page: a border painted in pieces joins across a gap
+  // another border crosses (`mergeCollinear`).
+  const thin = lines.filter((line) => (line.thickness ?? 0) <= MAX_SEPARATOR_THICKNESS);
+  const verticals = mergeCollinear(
+    thin.flatMap((line) =>
+      line.orientation === "vertical"
+        ? [{ at: line.x, low: line.yMin, high: line.yMax, thickness: line.thickness ?? 0 }]
+        : [],
+    ),
+    true,
+  );
+  const horizontals = mergeCollinear(
+    thin.flatMap((line) =>
+      line.orientation === "horizontal"
+        ? [{ at: line.y, low: line.xMin, high: line.xMax, thickness: line.thickness ?? 0 }]
+        : [],
+    ),
+  );
+  // The rule at each end crosses the whole grid: the separator divides rows of THIS grid, not of a table nested in it
+  // (a form's frame around a bordered checklist, sample_2653 p1: its rules stop 8 pt inside the frame).
+  const crossesGrid = (y: number): boolean =>
+    horizontals.some(
+      (horizontal) =>
+        isNear(horizontal.at, y) &&
+        horizontal.low <= left + SAME_POSITION_PT &&
+        horizontal.high >= right - SAME_POSITION_PT,
+    );
+  const added = verticals
+    .filter((rule) => rule.at > left + SAME_POSITION_PT && rule.at < right - SAME_POSITION_PT)
+    .filter((rule) => rule.high > bottom && rule.low < top)
+    .filter((rule) => !colBoundaries.some((boundary) => isNear(boundary, rule.at)))
+    .filter((rule) => {
+      const topRow = boundaryAt(rowBoundaries, rule.high);
+      const bottomRow = boundaryAt(rowBoundaries, rule.low);
+      return (
+        topRow >= 0 &&
+        bottomRow > topRow &&
+        crossesGrid(rule.high) &&
+        crossesGrid(rule.low) &&
+        textAgrees(rule.at, topRow, bottomRow, grid, fragments)
+      );
+    })
+    .map((rule) => rule.at);
+  if (added.length === 0) return grid;
+  const columns = [...colBoundaries, ...added].sort((a, b) => a - b);
+  return { rowBoundaries: withLocalRows(rowBoundaries, columns, added, horizontals), colBoundaries: columns };
+}
+
+/** The row boundaries with the rules that run between a new separator and another column boundary only: the rows of
+ *  the side a separator opens (10-lpc p31: four contact fields ruled one under the other, left of the address). The
+ *  merges read the missing stroke on the other side (`../detect/merged-cells.ts`). The same two guards as the vote's
+ *  local boundaries (`../detect/vector-grid.ts`, step 5): a rule, both ends on column boundaries. */
+function withLocalRows(
+  rowBoundaries: readonly number[],
+  columns: readonly number[],
+  added: readonly number[],
+  horizontals: readonly MergedLine[],
+): number[] {
+  const top = rowBoundaries[0]!;
+  const bottom = rowBoundaries[rowBoundaries.length - 1]!;
+  const onColumn = (x: number, among: readonly number[]): boolean => among.some((column) => isNear(column, x));
+  const local = horizontals
+    .filter((horizontal) => horizontal.at < top - SAME_POSITION_PT && horizontal.at > bottom + SAME_POSITION_PT)
+    .filter((horizontal) => !rowBoundaries.some((boundary) => isNear(boundary, horizontal.at)))
+    .filter(
+      (horizontal) =>
+        onColumn(horizontal.low, columns) &&
+        onColumn(horizontal.high, columns) &&
+        (onColumn(horizontal.low, added) || onColumn(horizontal.high, added)),
+    )
+    .map((horizontal) => horizontal.at);
+  return [...rowBoundaries, ...local].sort((a, b) => b - a);
+}
