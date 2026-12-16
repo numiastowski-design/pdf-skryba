@@ -43,6 +43,35 @@ describe("pageColumnsOf on L'Alouette's three columns (`sd-2479793` p2, 14.1 pt 
   });
 });
 
+describe("a tab drawn as one wide space run (`05-canada` p10, 16/12/2026)", () => {
+  /** A financial statement: a label, then ONE space run out to the figures (Word's tab), then a figure; twelve lines. */
+  const statement = (tab: (labelEnd: number) => number) =>
+    Array.from({ length: 12 }, (_, index) => index).flatMap((index) => {
+      const y = 700 - index * 12;
+      const labelEnd = 50 + 60 + (index % 3) * 25;
+      const figures = labelEnd + tab(labelEnd);
+      return [
+        run("Loans receivable", 50, y, labelEnd - 50),
+        run(" ", labelEnd, y, tab(labelEnd)),
+        run("8,508", figures, y, 30),
+      ];
+    });
+  const pageOf = (runs: PdfSourcePage["runs"]) =>
+    ({ width: 612, height: 792, bottom: 0, runs }) as unknown as PdfSourcePage;
+
+  it("a space run several em wide does not block the column it stands in", () => {
+    const page = pageOf(statement((labelEnd) => 300 - labelEnd));
+    // FAILS WITH (16/12/2026): [] — every tab blocked the white between the labels and the figures.
+    expect(pageColumnsOf(page, 0, signals).columns.map((column) => Math.round(column.x))).toEqual([230]);
+  });
+
+  it("a space run 1.5 em wide still blocks: a justified line's word space reaches it (`47` p4, 1.51 em)", () => {
+    const page = pageOf(statement(() => 1.5 * SIZE));
+    // Failure value, a threshold under 1.51 em: one line in the 13.5 pt white of every line.
+    expect(pageColumnsOf(page, 0, signals).columns).toEqual([]);
+  });
+});
+
 describe("pageColumnsOf without the thin rules (an article document, 08/12/2026)", () => {
   // A running title over two rules, then two columns: the Federal Register's page (`sd-4133285` p3), where the rules
   // cut the 15.5 pt white under the title into 7.9, 4 and 3.6 pt; here a 13 pt white into 4.5, 3 and 3.5 pt.

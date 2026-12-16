@@ -44,15 +44,25 @@ function textBoxes(page: PdfSourcePage): ColumnText[] {
  *  Tried then dropped (4.3.0 to 4.6.0): joints between the neighbouring runs of one line, found by a walk over the runs
  *  sorted by baseline then x. Two columns' lines sit a hair apart (`sd-2479793` p2: 351.71 and 351.70; `47` p3: 628.1
  *  and 628.0999999999999), so the walk took a right column's last run for the left column's first one's neighbour and
- *  built a joint across every gutter (207.2 to 660 pt): the page was read in rows across its columns. */
+ *  built a joint across every gutter (207.2 to 660 pt): the page was read in rows across its columns.
+ *  A single space run `TAB_SPACE_EM` wide or more does not block either (16/12/2026): Word draws a TAB as one space run
+ *  out to the tab stop, and a financial statement's tabs (`05-canada` p10: 22 runs, 2.5 to 33.6 em) blocked every
+ *  white between its labels and its figures: no column, no table. */
 function writtenSpaces(page: PdfSourcePage): ColumnBox[] {
-  return page.runs.filter((run) => !run.isRotated && run.text === " ").map(boxOf);
+  return page.runs
+    .filter((run) => !run.isRotated && run.text === " " && !(run.width >= TAB_SPACE_EM * run.fontSize))
+    .map(boxOf);
 }
 
-/** The table regions the detector found on a page, as boxes, exactly as given: a grid's boundaries are already in
- *  default user space (y upwards), the space of the text runs and of the marks. Tried then dropped: reading the row
- *  boundaries from the page's top, which put each region at the mirrored height, over another table or over prose
- *  (`pdf-page-columns.fixtures.test.ts`). */
+/** Starting value to calibrate: a single space run this many em wide is a tab, not a space between words. Measured on
+ *  the 29 910 single space runs of the 193 fixture PDFs (16/12/2026): justified word spaces up to 1.51 em (`47` p4, a
+ *  PDFium line whose every space is 1.51 em), the tabs from 0.94 em (`17-fr` p10, « 31 mars ⇥ 31 mars »); between
+ *  1.51 and 1.67 em, none. The bias, chosen: the tabs under it (list markers at 0.97 to 1.54 em, that header) keep
+ *  blocking, as before, rather than a justified line letting a column through.
+ *  Tried then dropped: 0.9 em, the coordinate tables' `WORD_SPACE_EM` (`tables/coordinates/coordinate-table.ts`): 66
+ *  justified word spaces of `47` stand between 0.91 and 1.51 em. */
+const TAB_SPACE_EM = 1.6;
+
 /** A table region's bounds, as the columns read them. */
 interface GridBounds {
   colBoundaries: readonly number[];
@@ -68,6 +78,10 @@ export interface ColumnPageSignals {
   visibleOverflowPages: ReadonlySet<number>;
 }
 
+/** The table regions the detector found on a page, as boxes, exactly as given: a grid's boundaries are already in
+ *  default user space (y upwards), the space of the text runs and of the marks. Tried then dropped: reading the row
+ *  boundaries from the page's top, which put each region at the mirrored height, over another table or over prose
+ *  (`pdf-page-columns.fixtures.test.ts`). */
 export function tableBoxes(signals: ColumnPageSignals, pageIndex: number): ColumnBox[] {
   return signals.grids
     .filter((grid) => grid.pageIndex === pageIndex)
