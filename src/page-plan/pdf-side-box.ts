@@ -8,7 +8,7 @@
  *  content in the publisher's editor, still editable.
  *  Decides: which band of a row is the framed box, and the block the row becomes. NOT here: the family and its line
  *  (`columns/families/`), the zone's mark (`columns/pdf-zone-tree.ts`), the band's zone (`images/pdf-zone-images.ts`).
- *  Called by: `./pdf-image-anchors.ts#renderRow`. */
+ *  Called by: `./pdf-image-anchors.ts#readColumnsWithImages`. */
 import type { IRBlock } from "doc-ir";
 
 /** The zone cell of a band, as `images/pdf-zone-images.ts#cellOfLines` gives it: the fields read here. */
