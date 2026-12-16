@@ -68,14 +68,17 @@ import {
   GRAPHICS_STATE_MAX_DEPTH,
   GraphicsStateStack,
   HiddenLayerStack,
+  readDecodedMatrix,
   readFormBBox,
   readFormMatrix,
+  readNumberAt,
   type PdfOperator,
   type PdfPathOperand,
 } from "./pdf-ops";
 import { formWindow, isOutsideWindow, type PageBox } from "./pdf-form-window";
 import { narrowClip, readAlpha } from "./pdf-visible-marks";
 import { dropDoubleDraws } from "./glyph-double-draw";
+import { dropDoubledWords } from "./glyph-doubled-words";
 import { collapseOverpaint } from "./glyph-overpaint";
 import { composeAccents } from "./glyph-accents";
 import { createShelterList, isOnBarePage, rememberPainting, type ShelterList } from "./glyph-shelters";
@@ -213,6 +216,10 @@ export type FontTopOf = (fontName: string) => number | undefined;
 /** The symbol table of the font under this name (`symbolFontText`, `wingdingsFontText` of `doc-ir`), or none. Called
  *  once per font name per walk. */
 export type SymbolFontOf = (fontName: string) => SymbolTable | undefined;
+
+/** Whether the picture a `paintImageXObject` paints (its operands, the name and the resources it runs in) is opaque
+ *  through and through: read by the covers (`./glyph-covers.ts`), answered by `./pdf-image-opacity.ts`. */
+export type ImageOpacityOf = (operands: unknown) => boolean;
 
 interface GlyphLike {
   unicode?: string;
@@ -358,32 +365,6 @@ const STROKED_TEXT_MODES = new Set([2, 6]);
  *  colours, paths and images, which do not concern us. */
 const looksLikeTextOperator = (op: string): boolean => /text|font|leading|charspac|wordspac|hscale/i.test(op);
 
-/** `transform` and `setTextMatrix` ALREADY arrive as a `Matrix2D` (`pdf-ops-ours.ts`, `pdf-ops.ts#decodeOperators`). This
- *  module only knows ordinary matrices; if it receives anything else, it throws rather than build on an invented
- *  geometry. */
-const readMatrixOperand = (args: unknown, op: string): Matrix2D => {
-  const m = args as Partial<Matrix2D> | undefined;
-  if (
-    m === undefined ||
-    typeof m.a !== "number" ||
-    typeof m.b !== "number" ||
-    typeof m.c !== "number" ||
-    typeof m.d !== "number" ||
-    typeof m.e !== "number" ||
-    typeof m.f !== "number"
-  ) {
-    // An INTERNAL contract broken, never the file's fault: `UNKNOWN`, which a page's reason reads as `unexpected`.
-    throw new ReaderError("UNKNOWN", `${op}: expected a decoded matrix (see pdf-ops.decodeOps), got something else`);
-  }
-  return { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f };
-};
-
-/** The operand at `index` when it is a number, else 0. */
-const readNumberOperand = (args: unknown, index: number): number => {
-  const operand: unknown = Array.isArray(args) ? args[index] : undefined;
-  return typeof operand === "number" ? operand : 0;
-};
-
 /**
  * The operator stream of ONE page → one fragment per glyph, in page space.
  *
@@ -413,7 +394,7 @@ export function filterGlyphs(all: GlyphFragment[], hide?: HidePolicy): GlyphFrag
     if (glyph.isFontUnread === true || isFilteredOut(hiddenReason, readable, hide)) continue;
     kept.push(glyph);
   }
-  return composeAccents(dropDoubleDraws(collapseOverpaint(kept)));
+  return composeAccents(dropDoubledWords(dropDoubleDraws(collapseOverpaint(kept))));
 }
 
 /** Would a glyph of a font we could not read have been PUBLISHED, its font readable? The one filter of the published
@@ -469,6 +450,7 @@ interface GlyphWalk {
   /** `symbolFontOf` answers, by font name. */
   readonly symbolFonts: Map<string, SymbolTable | undefined>;
   readonly fontTopOf: FontTopOf | undefined;
+  readonly isImageOpaque: ImageOpacityOf | undefined;
   /** `fontTopOf` answers, by font name. */
   readonly fontTops: Map<string, number | undefined>;
   /** Mode 7: a clip text is visible only through what is painted through it. Three values say it: the
@@ -516,7 +498,7 @@ function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk):
       return true;
     case "transform": {
       const state = stack.current;
-      state.ctm = composeMatrix(readMatrixOperand(args, "transform"), state.ctm);
+      state.ctm = composeMatrix(readDecodedMatrix(args, "transform"), state.ctm);
       return true;
     }
     case "setGState":
@@ -524,7 +506,7 @@ function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk):
       stack.current.hasGraphicsStateDictionary = true;
       return true;
     case "setTextRenderingMode":
-      stack.current.textRenderMode = typeof args === "number" ? args : readNumberOperand(args, 0);
+      stack.current.textRenderMode = typeof args === "number" ? args : readNumberAt(args, 0);
       return true;
     default:
       return false;
@@ -534,7 +516,8 @@ function applyGraphicsStateOperator(op: string, args: unknown, walk: GlyphWalk):
 /** A painting operator: its box joins what shelters white text (`./glyph-shelters.ts#rememberPainting`), and a paint
  *  counts for the mode 7 glyphs. Returns false for any other operator. */
 function applyShelterOperator(op: string, args: unknown, walk: GlyphWalk): boolean {
-  const context = { glyphsBefore: walk.glyphs.length, isLayerHidden: walk.layers.isHidden };
+  const isOpaquePicture = op === "paintImageXObject" && walk.isImageOpaque?.(args) === true;
+  const context = { glyphsBefore: walk.glyphs.length, isLayerHidden: walk.layers.isHidden, isOpaquePicture };
   rememberCover(walk.covers, op, args, walk.stack.current, context);
   const painted = rememberPainting(walk.shelters, op, args, walk.stack.current);
   if (painted === undefined) return false;
@@ -645,16 +628,16 @@ function applyTextPositioningOperator(op: string, args: unknown, walk: GlyphWalk
       walk.lineMatrix = IDENTITY_MATRIX;
       return true;
     case "setTextMatrix":
-      walk.textMatrix = readMatrixOperand(args, "setTextMatrix");
+      walk.textMatrix = readDecodedMatrix(args, "setTextMatrix");
       walk.lineMatrix = walk.textMatrix;
       return true;
     case "moveText":
-      moveLine(walk, readNumberOperand(args, 0), readNumberOperand(args, 1));
+      moveLine(walk, readNumberAt(args, 0), readNumberAt(args, 1));
       return true;
     case "setLeadingMoveText":
       // `TD tx ty` ≡ `−ty TL` then `tx ty Td` (§9.4.2).
-      walk.stack.current.leading = -readNumberOperand(args, 1);
-      moveLine(walk, readNumberOperand(args, 0), readNumberOperand(args, 1));
+      walk.stack.current.leading = -readNumberAt(args, 1);
+      moveLine(walk, readNumberAt(args, 0), readNumberAt(args, 1));
       return true;
     case "nextLine":
       // `T*` ≡ `Td 0 −TL`, to the letter (§9.4.2).
@@ -670,23 +653,23 @@ function applyTextStateOperator(op: string, args: unknown, state: TextState): bo
   switch (op) {
     case "setLeading":
       // `TL` alone moves nothing: it feeds `T*`. Following it is what makes `T*` exact instead of guessed.
-      state.leading = readNumberOperand(args, 0);
+      state.leading = readNumberAt(args, 0);
       return true;
     case "setFont":
-      state.fontSize = Math.abs(readNumberOperand(args, 1));
+      state.fontSize = Math.abs(readNumberAt(args, 1));
       state.fontName = Array.isArray(args) && typeof args[0] === "string" ? args[0] : "";
       return true;
     case "setTextRise":
-      state.rise = readNumberOperand(args, 0);
+      state.rise = readNumberAt(args, 0);
       return true;
     case "setCharSpacing":
-      state.characterSpacing = readNumberOperand(args, 0);
+      state.characterSpacing = readNumberAt(args, 0);
       return true;
     case "setWordSpacing":
-      state.wordSpacing = readNumberOperand(args, 0);
+      state.wordSpacing = readNumberAt(args, 0);
       return true;
     case "setHScale":
-      state.horizontalScaling = readNumberOperand(args, 0) / 100;
+      state.horizontalScaling = readNumberAt(args, 0) / 100;
       return true;
     default:
       return false;
@@ -889,8 +872,9 @@ export function readGlyphs(
   fontScaleOf?: FontScaleOf,
   symbolFontOf?: SymbolFontOf,
   fontTopOf?: FontTopOf,
+  isImageOpaque?: ImageOpacityOf,
 ): GlyphFragment[] {
-  const walk = createGlyphWalk(fontScaleOf, symbolFontOf, fontTopOf);
+  const walk = { ...createGlyphWalk(fontScaleOf, symbolFontOf, fontTopOf), isImageOpaque };
   for (let i = 0; i < ops.length; i++) {
     const { operator, operands } = ops[i]!;
     if (operator === "showText" || operator === "showSpacedText") {
@@ -908,7 +892,11 @@ export function readGlyphs(
 }
 
 /** The walk at the start of a page: the initial graphics state (§8.4.1, black fill §8.6.8), no text object open. */
-function createGlyphWalk(fontScaleOf?: FontScaleOf, symbolFontOf?: SymbolFontOf, fontTopOf?: FontTopOf): GlyphWalk {
+function createGlyphWalk(
+  fontScaleOf?: FontScaleOf,
+  symbolFontOf?: SymbolFontOf,
+  fontTopOf?: FontTopOf,
+): Omit<GlyphWalk, "isImageOpaque"> {
   return {
     layers: new HiddenLayerStack(),
     stack: new GraphicsStateStack<TextState>({

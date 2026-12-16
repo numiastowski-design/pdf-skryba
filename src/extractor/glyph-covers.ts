@@ -14,7 +14,12 @@
  *    only inside the letters' outlines (ISO 32000-1 §9.3.6, Table 106), so it covers nothing, least of all that text;
  *  - a clip in force that is exactly its box: a clipping path other than one axis-aligned rectangle (a circle, a turned
  *    form) is kept as its bounding box (`narrowClip`), which would hide a glyph its true shape lets through;
- *  - never an image: an OCR layer lies under its scan, and an image may carry a mask;
+ *  - an IMAGE covers only when `ImageOpacityOf` calls it opaque (`./pdf-image-opacity.ts`: no `/SMask`, `/Mask`,
+ *    `/SMaskInData`, stencil or layer), painted through an unturned matrix in its unit square (§8.9.4), and only on a page
+ *    that keeps some ink glyph shown once every cover is applied: an OCR layer lies under its scan, nothing painted after
+ *    it, and stays published (16/12/2026, 11-pmogo p1: a Word header « xxxx » painted, then the cover's full-page JPEG
+ *    over it, then the cover's titles over the JPEG). Accepted limit, as for the mode 3 text (`./pdf-hidden-text.ts`): a
+ *    scan whose OCR layer lies under it, and that also carries visible text painted after it, loses its OCR layer;
  *  - the glyph's WHOLE box inside the rectangle, cut to the clip in force, its box reaching `DESCENT_EM` below the
  *    baseline and `ASCENT_EM` above it.
  *  Written limit: a fill of more than 50 curves keeps no outline (`pdf-paths-ours.ts`, `MAX_SHAPE_POINTS`) and its
@@ -36,10 +41,12 @@ export const DESCENT_EM = 0.3;
 /** How far above its baseline a glyph's box reaches: an accented capital stands about 0.95 em high. Same calibration. */
 export const ASCENT_EM = 1.2;
 
-/** One cover: its box on the page, and how many glyphs the page had painted when it was filled. */
+/** One cover: its box on the page, how many glyphs the page had painted when it was filled, and whether it is a picture
+ *  (whose glyphs an OCR page keeps, `coveredGlyphs`). */
 interface Cover {
   readonly box: PageBox;
   readonly glyphsBefore: number;
+  readonly isPicture?: boolean;
 }
 
 export interface CoverList {
@@ -64,6 +71,13 @@ export interface CoverState {
 }
 
 const FILL_PAINTS = new Set(["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
+/** The unit square an image is drawn in (§8.9.4). */
+const UNIT_SQUARE = [
+  { x: 0, y: 0 },
+  { x: 1, y: 0 },
+  { x: 1, y: 1 },
+  { x: 0, y: 1 },
+];
 
 interface PathLike {
   paint?: string;
@@ -89,23 +103,33 @@ function rectangleCorners(path: PathLike): { x: number; y: number }[] | undefine
   return xs.size === 2 && ys.size === 2 && keys.size === 4 ? corners : undefined;
 }
 
-/** A path painting (`constructPath`) that fills a solid opaque rectangle joins the page's covers, with the count of the
- *  glyphs painted before it. Anything else is ignored. */
+/** The corners of what `op` paints that may cover, in its own space: a solid filled rectangle, or an opaque picture's
+ *  unit square; `undefined` for anything else. */
+function coverCorners(op: string, args: unknown, fillColour: string | undefined, isOpaquePicture: boolean) {
+  if (op === "paintImageXObject") return isOpaquePicture ? UNIT_SQUARE : undefined;
+  if (op !== "constructPath" || fillColour === undefined) return undefined;
+  const path = args as PathLike | null;
+  if (path === null || typeof path !== "object" || path.paint === undefined || !FILL_PAINTS.has(path.paint)) return;
+  return rectangleCorners(path);
+}
+
+/** A path painting (`constructPath`) that fills a solid opaque rectangle, or an opaque picture, joins the page's covers,
+ *  with the count of the glyphs painted before it. Anything else is ignored. */
 export function rememberCover(
   list: CoverList,
   op: string,
   args: unknown,
   state: CoverState,
-  context: { glyphsBefore: number; isLayerHidden: boolean },
+  context: { glyphsBefore: number; isLayerHidden: boolean; isOpaquePicture?: boolean },
 ): void {
-  if (op !== "constructPath" || list.isFull || context.isLayerHidden || context.glyphsBefore === 0) return;
-  const { ctm, fillColour, fillAlpha, window } = state;
-  if (state.hasGraphicsStateDictionary || state.hasTextClip || !state.isClipRectangular) return;
-  if (fillColour === undefined || fillAlpha !== 1) return;
-  const path = args as PathLike | null;
-  if (path === null || typeof path !== "object" || path.paint === undefined || !FILL_PAINTS.has(path.paint)) return;
+  if (list.isFull || context.isLayerHidden || context.glyphsBefore === 0) return;
+  const { ctm, fillAlpha, window } = state;
+  if (state.hasGraphicsStateDictionary || state.hasTextClip || !state.isClipRectangular || fillAlpha !== 1) return;
   // A turned or sheared rectangle is no box on the page.
-  const corners = isUnturned(ctm) ? rectangleCorners(path) : undefined;
+  const isPicture = op === "paintImageXObject";
+  const corners = isUnturned(ctm)
+    ? coverCorners(op, args, state.fillColour, context.isOpaquePicture === true)
+    : undefined;
   if (corners === undefined) return;
   if (list.covers.length >= MAX_COVER_RECTANGLES_PER_PAGE) {
     list.isFull = true;
@@ -121,7 +145,8 @@ export function rememberCover(
     },
     window,
   );
-  if (box !== undefined) list.covers.push({ box, glyphsBefore: context.glyphsBefore });
+  if (box !== undefined)
+    list.covers.push({ box, glyphsBefore: context.glyphsBefore, ...(isPicture ? { isPicture } : {}) });
 }
 
 /** Is a clipping path (`W`/`W*`) exactly its box on the page: one rectangle through an unturned matrix? */
@@ -135,6 +160,8 @@ export interface CoverableGlyph {
   readonly width: number;
   readonly matrix: Matrix2D;
   readonly hiddenReason?: string | undefined;
+  /** Its text: a blank shows nothing, and counts for nothing when an OCR page is told (`coveredGlyphs`). */
+  readonly text?: string;
 }
 
 /** The box of a glyph from its origin, its advance and its rendering matrix: `DESCENT_EM` below the baseline to
@@ -164,13 +191,19 @@ const isInside = (inner: PageBox, outer: PageBox): boolean =>
 export function coveredGlyphs(glyphs: readonly CoverableGlyph[], list: CoverList): Set<number> {
   const covered = new Set<number>();
   if (list.isFull || list.covers.length === 0) return covered;
+  // The rectangles first: a glyph a rectangle covers is never one an OCR page gives back (`byPicture`).
+  const byPicture = new Set<number>();
+  const pictures = list.covers.filter((cover) => cover.isPicture === true);
+  const ordered =
+    pictures.length === 0 ? list.covers : [...list.covers.filter((cover) => !cover.isPicture), ...pictures];
   const coverable = glyphs.filter((glyph) => glyph.hiddenReason === undefined).length;
   let tests = 0;
   const reaches = new Map<number, PageBox>();
-  for (const cover of list.covers) {
+  for (const cover of ordered) {
     for (let index = 0; index < cover.glyphsBefore; index += 1) {
       tests += 1;
-      if (tests > MAX_COVER_TESTS_PER_PAGE || covered.size === coverable) return covered;
+      if (tests > MAX_COVER_TESTS_PER_PAGE || covered.size === coverable)
+        return withoutOcrLayer(glyphs, covered, byPicture);
       const glyph = glyphs[index];
       if (glyph === undefined || glyph.hiddenReason !== undefined || covered.has(index)) continue;
       let reach = reaches.get(index);
@@ -178,8 +211,24 @@ export function coveredGlyphs(glyphs: readonly CoverableGlyph[], list: CoverList
         reach = glyphReach(glyph);
         reaches.set(index, reach);
       }
-      if (isInside(reach, cover.box)) covered.add(index);
+      if (!isInside(reach, cover.box)) continue;
+      covered.add(index);
+      if (cover.isPicture === true) byPicture.add(index);
     }
   }
+  return withoutOcrLayer(glyphs, covered, byPicture);
+}
+
+/** The covered glyphs, less those only a PICTURE covers when no ink glyph of the page stays shown: an OCR layer under its
+ *  scan (see the header). `covered` is changed in place. */
+function withoutOcrLayer(
+  glyphs: readonly CoverableGlyph[],
+  covered: Set<number>,
+  byPicture: ReadonlySet<number>,
+): Set<number> {
+  if (byPicture.size === 0) return covered;
+  const isInkShown = (glyph: CoverableGlyph, index: number): boolean =>
+    glyph.hiddenReason === undefined && !covered.has(index) && (glyph.text ?? "x").trim() !== "";
+  if (!glyphs.some(isInkShown)) for (const index of byPicture) covered.delete(index);
   return covered;
 }

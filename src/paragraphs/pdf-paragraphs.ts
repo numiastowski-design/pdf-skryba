@@ -21,7 +21,7 @@ import { formsHeadingBlock, type HeadingLevel } from "../headings";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../util";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
-import { isCutAcrossLines, markCutWord } from "../cut-words";
+import { isAddressCutAcrossLines, isCutAcrossLines, markCutWord } from "../cut-words";
 import { findMode } from "../util";
 import { induceMarkers, opensOnTabbedBullet, readLeadingMarkerToken } from "../lists";
 import {
@@ -385,7 +385,10 @@ export const paragraphsFromLines = (
     } else {
       pending.count += 1;
       if (junction === "lineBreak") appendLineBreak(pending.runs);
-      appendRuns(pending.runs, line.runs, junction === "space");
+      // An address the layout broke takes no junction space (`cut-words/cut-address.ts`).
+      const isAddressCut =
+        junction === "space" && previous !== undefined && isAddressCutAcrossLines(previous, line, measures.marginRight);
+      appendRuns(pending.runs, line.runs, junction === "space" && !isAddressCut);
     }
     previous = line;
   }

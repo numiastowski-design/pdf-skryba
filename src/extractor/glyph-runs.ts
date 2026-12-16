@@ -17,7 +17,7 @@
  *    (`GlyphFragment.section`).
  *  - Inside a run, ONE space is written for one or several blank glyphs, or for a gap past the caller's word gap.
  *  - A glyph outside the page's view box (the crop box within the media box, ISO 32000-1 §14.11.2) makes no run: a word
- *    that crosses the edge keeps its visible letters. The glyphs themselves are not cut.
+ *    that crosses the edge keeps its letters whose middle is inside. The glyphs themselves are not cut.
  *  - A LETTER run neither starts nor ends with a blank (its origin is the first letter, its width ends with the last):
  *    inside it a blank is spacing between two letters. Without this a block ends with a space, and a space and a gap
  *    make two.
@@ -261,10 +261,15 @@ function joinBlankSpans(a: BlankSpan | undefined, b: BlankSpan | undefined): Bla
   return { first: a.first, last: b.last };
 }
 
-/** Does the glyph lie outside the page's view box (its end before the left edge, or its origin past another edge)? */
-const isOutsideView = (glyph: GlyphFragment, view: GlyphRunOptions["view"]): boolean =>
-  view !== undefined &&
-  (glyph.x + glyph.width < view[0] || glyph.x > view[2] || glyph.y < view[1] || glyph.y > view[3]);
+/** Does the glyph lie outside the page's view box: its MIDDLE before the left edge or past the right one, its origin
+ *  past the bottom or top edge? Until 16/12/2026 its origin decided across too (pdf.js's filter), and a « T » set from
+ *  0.24 pt before the right edge, 7.9 pt wide, was published where a viewer shows a sliver (06-homes p1, « The Housing
+ *  and Regeneration Agency T »): a glyph mostly cut off is no letter a reader sees. */
+const isOutsideView = (glyph: GlyphFragment, view: GlyphRunOptions["view"]): boolean => {
+  if (view === undefined) return false;
+  const middle = glyph.x + glyph.width / 2;
+  return middle < view[0] || middle > view[2] || glyph.y < view[1] || glyph.y > view[3];
+};
 
 /** The glyphs in paint order → text runs. `glyphs` must be what a viewer shows (hidden ones already left out) and
  *  already merged for overpaint (`buildGlyphFragments`): an header painted four times is one run. */

@@ -1,5 +1,6 @@
 /** "Nothing invisible": nothing a PDF viewer does not show is published, nor expected by the text control.
- *  Decides: whether the mode 3 glyphs of a page are dropped (`shouldDropModeHidden`), and how many glyphs of a page are
+ *  Decides: which pages get the hidden-text walk (`scanHiddenCandidates`), whether the mode 3 glyphs of a page are
+ *  dropped (`shouldDropModeHidden`), and how many glyphs of a page are
  *  read before the rest is cut (`MAX_FILTERED_GLYPHS`, applied by `pdf-glyph-source.ts#appendStringGlyphs`). The operators themselves are read by
  *  `glyph-positions.ts#readGlyphs`. NOT here: the crop box (text outside it is cut where the page reads glyphs: a
  *  straddling word keeps its visible letters only), and the per-glyph verdict (`glyph-positions.ts#isGlyphDropped`).
@@ -12,11 +13,14 @@
  *  published (accepted limit: a scan that also carries a small visible stamp loses its OCR layer).
  *  Text painted UNDER a solid opaque rectangle filled later is not published since 15/12/2026 (03-toolkit p1 « Letter to
  *  Deputy Ministers » under the cover's navy background: `glyph-covers.ts`, which says what opacity it reads and when it
- *  abstains). Accepted limit: text under a later PICTURE is published (some OCR layers lie under their scan), and so is
- *  text under any other shape or under a graphics state dictionary. Text cut by its box's clip is not published since
+ *  abstains). Text under a later opaque PICTURE is not published since 16/12/2026 (11-pmogo p1 « xxxx » under the
+ *  cover's JPEG), unless the page would then show no text at all: an OCR layer lies under its scan (`glyph-covers.ts`).
+ *  Accepted limit: text under any other shape or under a graphics state dictionary is published. Text cut by its box's clip is not published since
  *  15/12/2026 (05-libya p3 « Theory »: `glyph-positions.ts#inkMatrix`). */
 
-import type { GlyphFragment } from "./glyph-positions";
+import { setsWhiteFill } from "./glyph-colours";
+import { INVISIBLE_TEXT_MODES, type GlyphFragment } from "./glyph-positions";
+import type { PdfOperator } from "./pdf-ops";
 
 /** The most glyphs of a page that are read: past it, the page keeps the text of its first `MAX_FILTERED_GLYPHS` glyphs in
  *  paint order, the rest is never decoded (`pdf-glyph-source.ts#appendStringGlyphs`, which closes the page's operators
@@ -43,3 +47,37 @@ export const shouldDropModeHidden = (glyphs: readonly GlyphFragment[]): boolean 
     (glyph) =>
       glyph.hiddenReason === undefined && glyph.isUnpainted === undefined && !glyph.isSpace && glyph.text.trim() !== "",
   );
+
+/** Scans the operators for what makes a page a hidden-text candidate: an invisible text mode (`candidate`), a WHITE fill
+ *  colour (text drawn in the page's colour, `glyph-positions.ts` « paint »), a PICTURE painted after some text (it may
+ *  cover it, `glyph-covers.ts`; 11-pmogo p1, 16/12/2026), and an optional-content section named by `/OC` (`namesLayer`,
+ *  which implies `candidate`). Moved from `pdf-source.ts` on 16/12/2026. */
+export function scanHiddenCandidates(ops: readonly PdfOperator[]): { candidate: boolean; namesLayer: boolean } {
+  let candidate = false;
+  let namesLayer = false;
+  let hasText = false;
+  for (const op of ops) {
+    if (setsInvisibleTextMode(op) || setsWhiteFill(op) || (hasText && op.operator === "paintImageXObject"))
+      candidate = true;
+    hasText ||= op.operator === "showText" || op.operator === "showSpacedText";
+    if (namesOptionalContent(op)) {
+      namesLayer = true;
+      candidate = true;
+    }
+  }
+  return { candidate, namesLayer };
+}
+
+/** `Tr` with an invisible text rendering mode (`INVISIBLE_TEXT_MODES`). */
+function setsInvisibleTextMode(op: PdfOperator): boolean {
+  if (op.operator !== "setTextRenderingMode") return false;
+  const mode = Array.isArray(op.operands) ? ((op.operands[0] as number | undefined) ?? 0) : 0;
+  return INVISIBLE_TEXT_MODES.has(mode);
+}
+
+/** A `BDC /OC` that names an optional-content group (§8.11.3.2). */
+const namesOptionalContent = (op: PdfOperator): boolean =>
+  op.operator === "beginMarkedContentProps" &&
+  Array.isArray(op.operands) &&
+  op.operands[0] === "OC" &&
+  op.operands[1] != null;

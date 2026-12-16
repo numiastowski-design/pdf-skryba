@@ -240,6 +240,17 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["ALONG_EM", "ACROSS_EM", "0.1", "0.6"],
   },
   {
+    file: "extractor/glyph-doubled-words.ts",
+    reason:
+      "glyph identity, not layout: one word painted twice over itself, at two sizes, is one word (the 0.6 em across of the glyph rule, half the narrower word along)",
+    items: ["ACROSS_EM", "OVERLAP_SHARE", "0.6", "0.5", "COMPARED_TEXT", "a regular expression"],
+  },
+  {
+    file: "extractor/glyph-doubled-words.ts",
+    reason: "float noise of composed matrices; a cap against hostile input, words of one text kept for comparison",
+    items: ["SAME_BASELINE", "0.001", "MAX_WORDS_PER_TEXT", "32"],
+  },
+  {
     file: "extractor/glyph-double-draw.ts",
     reason: "float noise of composed matrices",
     items: ["AXIS_ALIGNED_EPSILON", "SAME_SIZE", "0.000001", "0.001"],
@@ -305,8 +316,9 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   },
   {
     file: "extractor/glyph-covers.ts",
-    reason: "geometry: a rectangle has four corners, two distinct x and two distinct y",
-    items: ["4", "2"],
+    reason:
+      "geometry: a rectangle has four corners, two distinct x and two distinct y; ISO 32000-1 §8.9.4, an image is painted in the unit square",
+    items: ["4", "2", "UNIT_SQUARE"],
   },
   {
     file: "extractor/glyph-overpaint.ts",
@@ -328,6 +340,11 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     file: "extractor/glyph-positions.ts",
     reason: "Unicode facts: the ligature presentation forms U+FB00-FB06 and the control characters",
     items: ["LIGATURE_PRESENTATION_FORMS", "CONTROL_CHARACTERS", "a regular expression"],
+  },
+  {
+    file: "extractor/glyph-runs.ts",
+    reason: "geometry: the middle of a glyph's advance, the point the page's view box must hold",
+    items: ["2"],
   },
   {
     file: "extractor/glyph-runs.ts",

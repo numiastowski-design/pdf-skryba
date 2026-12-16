@@ -25,19 +25,19 @@ import { GLYPHS_CUT_OPERATOR, readPageOperators, UNREADABLE_XOBJECT_OPERATOR } f
 import {
   filterGlyphs,
   GlyphBuilderAbstention,
-  INVISIBLE_TEXT_MODES,
   readGlyphs,
   isUnreadFontKept,
   type GlyphFragment,
   type HidePolicy,
 } from "./glyph-positions";
 import { groupGlyphsIntoRuns, type RunCutRules } from "./glyph-runs";
-import { shouldDropModeHidden } from "./pdf-hidden-text";
+import { scanHiddenCandidates, shouldDropModeHidden } from "./pdf-hidden-text";
 import { hasReadableRuns } from "./readable-text";
 import { openGlyphSource, type GlyphMemo } from "./pdf-glyph-source";
 import { readPageFontFacts } from "./pdf-symbol-page";
 import type { FontFacts } from "./pdf-symbol-verdict";
 import { pageFontReaders, type PageFontReaders } from "./pdf-page-font-readers";
+import { imageOpacityOf } from "./pdf-image-opacity";
 import { readOutline, type PdfOutlineEntry } from "./pdf-outline";
 import { readDocumentInfo } from "./pdf-document-info";
 import { readPageLinkAnnotations } from "./pdf-links-ours";
@@ -47,7 +47,6 @@ import { buildReferenceTextRuns } from "./pdf-reference-ours";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { GraphicsStateStack, type PdfOperator } from "./pdf-ops";
 import type { Matrix2D } from "doc-ir/internal";
-import { setsWhiteFill } from "./glyph-colours";
 
 export { OUTLINE_READ_MAX_ENTRIES, OUTLINE_TITLE_MAX_CHARACTERS, type PdfOutlineEntry } from "./pdf-outline";
 
@@ -562,36 +561,6 @@ function decodeCachedPicture(
   );
 }
 
-/** Scans the operators for what makes a page a hidden-text candidate: an invisible text mode (`candidate`), a WHITE fill
- *  colour (text drawn in the page's colour, `glyph-positions.ts` « paint »), and an optional-content section
- *  named by `/OC` (`namesLayer`, which implies `candidate`). */
-function scanHiddenCandidates(ops: readonly PdfOperator[]): { candidate: boolean; namesLayer: boolean } {
-  let candidate = false;
-  let namesLayer = false;
-  for (const op of ops) {
-    if (setsInvisibleTextMode(op) || setsWhiteFill(op)) candidate = true;
-    if (namesOptionalContent(op)) {
-      namesLayer = true;
-      candidate = true;
-    }
-  }
-  return { candidate, namesLayer };
-}
-
-/** `Tr` with an invisible text rendering mode (`INVISIBLE_TEXT_MODES`). */
-function setsInvisibleTextMode(op: PdfOperator): boolean {
-  if (op.operator !== "setTextRenderingMode") return false;
-  const mode = Array.isArray(op.operands) ? ((op.operands[0] as number | undefined) ?? 0) : 0;
-  return INVISIBLE_TEXT_MODES.has(mode);
-}
-
-/** A `BDC /OC` that names an optional-content group (§8.11.3.2). */
-const namesOptionalContent = (op: PdfOperator): boolean =>
-  op.operator === "beginMarkedContentProps" &&
-  Array.isArray(op.operands) &&
-  op.operands[0] === "OC" &&
-  op.operands[1] != null;
-
 /** The document's optional-content configuration, read the first time a page asks for it, then kept. */
 function createLayerConfigReader(document: PdfObjectsDocument): () => LayerConfig | undefined {
   let layerConfig: LayerConfig | undefined;
@@ -743,7 +712,8 @@ function buildPageGlyphs(
 ): { glyphs: GlyphFragment[]; hide: HidePolicy | undefined; fontUnread: boolean } {
   const { candidate, namesLayer } = scanHiddenCandidates(ops);
   const isLayerVisible = candidate ? createLayerVisibility(ctx, namesLayer) : undefined;
-  const all = readGlyphs(ops, isLayerVisible, readers.fontScaleOf, readers.symbolFontOf, readers.fontTopOf);
+  const { fontScaleOf, symbolFontOf, fontTopOf } = readers;
+  const all = readGlyphs(ops, isLayerVisible, fontScaleOf, symbolFontOf, fontTopOf, imageOpacityOf(ctx.ourDoc));
   const hide: HidePolicy | undefined =
     isLayerVisible === undefined ? undefined : { isLayerVisible, shouldDropModeHidden: shouldDropModeHidden(all) };
   return { glyphs: filterGlyphs(all, hide), hide, fontUnread: isUnreadFontKept(all, hide) };

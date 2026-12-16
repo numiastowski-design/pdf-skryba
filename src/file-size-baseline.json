@@ -1,11 +1,11 @@
 {
-  "extractor/glyph-positions.ts": 562,
+  "extractor/glyph-positions.ts": 554,
   "page-plan/pdf-image-anchors.ts": 511,
   "extractor/pdf-objects/document.ts": 518,
   "extractor/pdf-objects/parse.ts": 487,
   "extractor/pdf-objects/streams.ts": 412,
   "extractor/pdf-ops-ours.ts": 467,
-  "extractor/pdf-source.ts": 575,
+  "extractor/pdf-source.ts": 553,
   "extractor/pdf.ts": 419,
   "furniture/page-furniture.ts": 460
 }

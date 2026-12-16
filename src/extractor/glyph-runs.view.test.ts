@@ -32,9 +32,30 @@ describe("glyphRuns — the view box", () => {
     expect(readRunsFromOperators(page(400, 600, "outside"), { view }).map((r) => r.text)).toEqual([]);
   });
 
-  it("a word that crosses the edge keeps its glyphs inside (each 5 pt wide, edge at 300)", () => {
-    // « straddle » starts at 280: glyphs at 280, 285, ..., 300 are in (a glyph at x = 300 is in: x > 300 is out).
-    expect(readRunsFromOperators(page(280, 600, "straddle"), { view }).map((r) => r.text)).toEqual(["strad"]);
+  it("a word that crosses the edge keeps its glyphs whose middle is inside (each 5 pt wide, edge at 300)", () => {
+    // « straddle » starts at 280: the middles of the glyphs at 280, 285, 290, 295 (282.5 … 297.5) are in; the « d » at
+    // 300 has its middle at 302.5, out. Until 16/12/2026 the ORIGIN decided (pdf.js's filter), and « strad » came out.
+    expect(readRunsFromOperators(page(280, 600, "straddle"), { view }).map((r) => r.text)).toEqual(["stra"]);
+  });
+
+  it("a glyph whose ink lies mostly past the right edge makes no run (06-homes p1, a « T » 0.24 of 7.9 pt in)", () => {
+    // « T » at 298, 5 pt wide: 2 pt in, 3 pt out; a viewer shows a sliver, never a letter.
+    // FAILS WITH (16/12/2026): expected 'abT' to be 'ab' (the origin 298 is inside)
+    const ops = [...page(280, 600, "ab"), ...page(298, 600, "T")];
+    expect(
+      readRunsFromOperators(ops, { view })
+        .map((r) => r.text)
+        .join("")
+        .trim(),
+    ).toBe("ab");
+  });
+
+  it("a glyph whose ink lies mostly before the left edge makes no run; one mostly inside stays", () => {
+    const left = [0, 0, 300, 792] as const;
+    // « x » from -3 to 2 (middle -0.5, out), « y » from -2 to 3 (middle 0.5, in).
+    // FAILS WITH (16/12/2026): expected [ 'x' ] to deeply equal [] (its end 2 is past the edge)
+    expect(readRunsFromOperators(page(-3, 600, "x"), { view: left }).map((r) => r.text)).toEqual([]);
+    expect(readRunsFromOperators(page(-2, 600, "y"), { view: left }).map((r) => r.text)).toEqual(["y"]);
   });
 
   it("without a view nothing is cut", () => {
