@@ -6,6 +6,10 @@
  *  come from the caller and are used as given), what a column becomes on the published page (the rendering, a later lot).
  *  Accepted limit (14/12/2026): a headline that spans some columns but not all, with no corridor of its own, is cut by
  *  the column line under it (L'Alouette p1, « La langue | française en fête »): no word lost, order kept.
+ *  Accepted limit (16/12/2026): a note set right under a table, its white no taller than the page's own line whites, is
+ *  in the table's slice, and its full lines cross every gutter: no column there, the table read as lines (`05-canada`
+ *  p11: a 3.9 pt white, the page's median line white 3.9 pt; p16). No discriminant, the white is the lines' own: we
+ *  abstain.
  *
  *  The rules (set on drawings of twelve real pages, 04/12/2026):
  *  1. Everything VISIBLE counts: text, the visible part of images, stroke sides, fills. A drawn element loses 2 pt on each
@@ -17,7 +21,9 @@
  *     FULL-WIDTH whites (the first drawings), which a photo beside a column leaves with two or three values.
  *     The page's top and bottom are corridors.
  *  3. A column line runs from a corridor to a corridor, possibly across several, where the texts on either side stand at
- *     least half an em apart; nothing visible crosses it, nor a written space (given by the caller; 07/12/2026).
+ *     least half an em apart; nothing visible crosses it, nor a written space (given by the caller; 07/12/2026), nor a
+ *     TAB (a wide space run, `./pdf-page-columns.ts`) on a line alone between two corridors (16/12/2026): a running
+ *     footer « title ⇥ 10 » is one line, not a row of the statement above it (`17-fr` p10).
  *  4. Cut by something between two corridors, it is no column there; a line of text may stop it instead, at a white
  *     thinner than a corridor (`./column-text-stop.ts`).
  *  5. Each slice between two corridors it crosses has content on both sides (any visible element: a rule or a table
@@ -42,6 +48,7 @@ import { OutOfWork, spend, type Budget } from "./column-work";
 import { endAtHorizontals } from "./column-ends";
 import { boundedWhiteColumns, MIN_WIDTH_EM, withWhites } from "./column-whites";
 import { searchedWithStops, type SeeStretch } from "./column-text-stop";
+import { SAME_ROW_PT } from "./rules";
 
 export interface ColumnBox {
   xMin: number;
@@ -68,6 +75,8 @@ export interface ColumnsInput {
   tables: readonly ColumnBox[];
   /** The written spaces, which no column crosses; neither text nor drawn, they only block (rule 3). Absent: none. */
   spaces?: readonly ColumnBox[];
+  /** The tabs, which block only on a line alone between two corridors (rule 3). Absent: none. */
+  tabs?: readonly ColumnBox[];
 }
 
 export interface Corridor {
@@ -186,7 +195,12 @@ const median = (values: readonly number[]): number | undefined => {
 };
 
 /** The median white between a text line and the next line below it that overlaps it horizontally; 0 below
- *  `MIN_WHITES` such whites. */
+ *  `MIN_WHITES` such whites.
+ *  Tried and dropped (16/12/2026): leaving out the text of the page's vector figures (computed before the zones). On
+ *  `05-canada` p6 a chart's labels lift the median to 13.13 pt, so the 14.3 pt white above the statement is no corridor
+ *  and the statement is read as prose; without them it became an 11x3 table. But the same change, over every fixture
+ *  page, folded a list and its heading into a 1x2 table (`06-sshrcs` p26), set a picture or a running footer in a 1x2
+ *  table (p38, p82) and added blank paragraphs (`19-pmogo` p10): four losses for one gain. */
 function medianLineWhite(texts: readonly Obstacle[]): number {
   const sorted = [...texts].sort((a, b) => b.yMax - a.yMax);
   const whites: number[] = [];
@@ -228,6 +242,29 @@ function findCorridors(
     whites,
     corridors: [{ bottom: sorted[0]!.yMax, top: page.yMax }, ...inner, { bottom: page.yMin, top: lowest }],
   };
+}
+
+/** The tabs on a line alone between two corridors (rule 3): one baseline of text, give or take `SAME_ROW_PT`, in their
+ *  slice. A tab beside other lines is a gutter's white (a statement's « label ⇥ figure », `05-canada` p10). */
+function loneLineTabs(
+  tabs: readonly Obstacle[],
+  corridors: readonly Corridor[],
+  texts: readonly Obstacle[],
+  budget: Budget,
+): Obstacle[] {
+  spend(budget, tabs.length * (corridors.length + texts.length));
+  return tabs.filter((tab) => {
+    const middle = (tab.yMin + tab.yMax) / 2;
+    const index = corridors.findIndex(
+      (above, at) => middle <= above.bottom && middle >= (corridors[at + 1]?.top ?? middle),
+    );
+    const top = corridors[index]?.bottom ?? Infinity;
+    const bottom = corridors[index + 1]?.top ?? -Infinity;
+    const lines = texts.flatMap((text) =>
+      text.baseline !== undefined && text.baseline < top && text.baseline > bottom ? [text.baseline] : [],
+    );
+    return lines.every((baseline) => Math.abs(baseline - lines[0]!) <= SAME_ROW_PT);
+  });
 }
 
 function sliceTable(corridors: readonly Corridor[], obstacles: readonly Obstacle[], budget: Budget): Slice[] {
@@ -366,7 +403,8 @@ function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
     return cut !== undefined && (cut.xMax - cut.xMin) * (cut.yMax - cut.yMin) <= PAGE_WIDE_SHARE * pageArea;
   });
   // Charged before any box is read: every box is tested against every table.
-  spend(budget, tables.length * (input.texts.length + input.marks.length + (input.spaces?.length ?? 0)));
+  const spaceCount = (input.spaces?.length ?? 0) + (input.tabs?.length ?? 0);
+  spend(budget, tables.length * (input.texts.length + input.marks.length + spaceCount));
   const free = (box: ColumnBox): boolean => !tables.some((table) => inside(box, table));
   const texts: Obstacle[] = input.texts
     .filter((text) => hasFiniteEdges(text) && Number.isFinite(text.baseline) && free(text))
@@ -389,19 +427,22 @@ function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
     const cut = cutTo(table, page);
     return cut === undefined ? [] : [{ ...cut, kind: "other" as const }];
   });
-  const spaces: Obstacle[] = (input.spaces ?? []).flatMap((space) => {
+  const blocking = (space: ColumnBox): Obstacle[] => {
     const cut = hasFiniteEdges(space) && free(space) ? cutTo(space, page) : undefined;
     return cut === undefined ? [] : [{ ...cut, kind: "other" as const }];
-  });
+  };
+  const written = (input.spaces ?? []).flatMap(blocking);
+  const tabs = (input.tabs ?? []).flatMap(blocking);
   // The corridors and slices come from what is visible: a lone space must not cut a corridor. The spaces only block.
   const visible = [...texts, ...drawn, ...blocks];
-  const obstacles = [...visible, ...spaces];
-  if (texts.length === 0 || obstacles.length > MAX_COLUMN_OBSTACLES) return NONE;
+  if (texts.length === 0 || visible.length + written.length + tabs.length > MAX_COLUMN_OBSTACLES) return NONE;
 
   const emPt = median(texts.map((text) => text.fontSize ?? 0)) ?? 0;
   const medianWhite = medianLineWhite(texts);
   const { corridors, whites } = findCorridors(visible, page, emPt, medianWhite);
   if (corridors.length > MAX_CORRIDORS) return NONE;
+  const spaces = [...written, ...loneLineTabs(tabs, corridors, texts, budget)];
+  const obstacles = [...visible, ...spaces];
   // Candidate x run over the text AND the images: a column of pictures left of all the text is a column (rule 6).
   let xFrom = Infinity;
   let xTo = -Infinity;

@@ -44,15 +44,26 @@ function textBoxes(page: PdfSourcePage): ColumnText[] {
  *  Tried then dropped (4.3.0 to 4.6.0): joints between the neighbouring runs of one line, found by a walk over the runs
  *  sorted by baseline then x. Two columns' lines sit a hair apart (`sd-2479793` p2: 351.71 and 351.70; `47` p3: 628.1
  *  and 628.0999999999999), so the walk took a right column's last run for the left column's first one's neighbour and
- *  built a joint across every gutter (207.2 to 660 pt): the page was read in rows across its columns. */
-function writtenSpaces(page: PdfSourcePage): ColumnBox[] {
-  return page.runs.filter((run) => !run.isRotated && run.text === " ").map(boxOf);
+ *  built a joint across every gutter (207.2 to 660 pt): the page was read in rows across its columns.
+ *  A single space run `TAB_SPACE_EM` wide or more is a TAB (16/12/2026), handed apart: it blocks only on a line alone
+ *  between two corridors (`./page-columns.ts`, rule 3). Word draws a tab as one space run out to the tab stop, and a
+ *  financial statement's tabs (`05-canada` p10: 22 runs, 2.5 to 33.6 em) blocked every white between its labels and
+ *  its figures: no column, no table. */
+function writtenSpaces(page: PdfSourcePage): { spaces: ColumnBox[]; tabs: ColumnBox[] } {
+  const runs = page.runs.filter((run) => !run.isRotated && run.text === " ");
+  const isTab = (run: PdfSourcePage["runs"][number]): boolean => run.width >= TAB_SPACE_EM * run.fontSize;
+  return { spaces: runs.filter((run) => !isTab(run)).map(boxOf), tabs: runs.filter(isTab).map(boxOf) };
 }
 
-/** The table regions the detector found on a page, as boxes, exactly as given: a grid's boundaries are already in
- *  default user space (y upwards), the space of the text runs and of the marks. Tried then dropped: reading the row
- *  boundaries from the page's top, which put each region at the mirrored height, over another table or over prose
- *  (`pdf-page-columns.fixtures.test.ts`). */
+/** Starting value to calibrate: a single space run this many em wide is a tab, not a space between words. Measured on
+ *  the 29 910 single space runs of the 193 fixture PDFs (16/12/2026): justified word spaces up to 1.51 em (`47` p4, a
+ *  PDFium line whose every space is 1.51 em), the tabs from 0.94 em (`17-fr` p10, « 31 mars ⇥ 31 mars »); between
+ *  1.51 and 1.67 em, none. The bias, chosen: the tabs under it (list markers at 0.97 to 1.54 em, that header) keep
+ *  blocking, as before, rather than a justified line letting a column through.
+ *  Tried then dropped: 0.9 em, the coordinate tables' `WORD_SPACE_EM` (`tables/coordinates/coordinate-table.ts`): 66
+ *  justified word spaces of `47` stand between 0.91 and 1.51 em. */
+const TAB_SPACE_EM = 1.6;
+
 /** A table region's bounds, as the columns read them. */
 interface GridBounds {
   colBoundaries: readonly number[];
@@ -68,6 +79,10 @@ export interface ColumnPageSignals {
   visibleOverflowPages: ReadonlySet<number>;
 }
 
+/** The table regions the detector found on a page, as boxes, exactly as given: a grid's boundaries are already in
+ *  default user space (y upwards), the space of the text runs and of the marks. Tried then dropped: reading the row
+ *  boundaries from the page's top, which put each region at the mirrored height, over another table or over prose
+ *  (`pdf-page-columns.fixtures.test.ts`). */
 export function tableBoxes(signals: ColumnPageSignals, pageIndex: number): ColumnBox[] {
   return signals.grids
     .filter((grid) => grid.pageIndex === pageIndex)
@@ -105,8 +120,13 @@ function isRule(mark: ColumnMark): boolean {
   return thick <= RULE_MAX_PT || (thick <= BAR_MAX_PT && long >= BAR_MIN_RATIO * thick);
 }
 
-/** The columns of one page of an already-read document. `withoutRules`: the thin rules are left out, for a document
- *  that is an article (`./pdf-article-verdict.ts`): there a rule separates, under a running title or over the
+/** The columns of one page of an already-read document. A table region as thin as a rule (`isRule`) is a rule, not a
+ *  wall (16/12/2026): left out of the regions, the marks it holds count on their own, as the rules they are.
+ *  `05-canada` p10: the detector's « vector-borders » regions stand 2.4 pt high, one around a rule of each statement,
+ *  and each one cut every gutter of its statement: no column, no table. Measured on the 835 regions of the fixture
+ *  PDFs (16/12/2026): rules by that test, 0 pt (`49` p21), 2.2 by 52 pt (`04` p7), 2.4 by 370 to 424 pt (`05` and
+ *  `17` p10, p11), 4.2 by 373 pt (`06` p89); the thinnest region kept, 2.2 by 39 pt (`04` p8), then 3.4 by 14 pt.
+ *  `withoutRules`: the thin rules are left out, for a document that is an article (`./pdf-article-verdict.ts`): there a rule separates, under a running title or over the
  *  footnotes of a column, and says nothing of the columns. A journal's page (`sd-4133285` p3): two rules under the
  *  running title cut a 15.5 pt white into 7.9, 4 and 3.6 pt, none a corridor, and each gutter came out in pieces.
  *  Tried then dropped (08/12/2026), on every document: no rule at all (15 documents of 117 change, the figures of
@@ -122,13 +142,13 @@ export function pageColumnsOf(
   const marks = signals.visibleByPage.get(pageIndex) ?? [];
   const box = { xMin: 0, xMax: page.width, yMin: bottom, yMax: bottom + page.height };
   const texts = textBoxes(page);
-  const tables = tableBoxes(signals, pageIndex);
+  const tables = tableBoxes(signals, pageIndex).filter((region) => !isRule({ ...region, kind: "fill" }));
   const found = findPageColumns({
     page: box,
     texts,
     marks: withoutRules ? marks.filter((mark) => !isRule(mark)) : marks,
     tables,
-    spaces: writtenSpaces(page),
+    ...writtenSpaces(page),
   });
   // The case families, over the general search (`./families/index.ts`): a framed box beside the text is its own column.
   return { ...found, columns: withFamilyColumns(found.columns, tables, texts, box) };

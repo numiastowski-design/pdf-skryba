@@ -231,12 +231,18 @@ function sidesShareLines(lines: readonly Line[], separators: readonly number[]):
   });
 }
 
-/** The lines between two whites that cross the whole text, top first: lines whose heights overlap are one band. */
+/** The lines between two whites that cross the whole text, top first: lines whose heights overlap are one band. Boxes
+ *  that only TOUCH do not overlap (16/12/2026): a leading equal to the font size sets a line's top exactly on the
+ *  floor of the line above (`05-canada` p10: « Revenue » and the line under it, both at 313.9388 in 9.96 pt type), and
+ *  the band of two lines in one column refused the statement (rules 4 and 7).
+ *  Tried then dropped the same day: reading rule 7 again line by line when the bands refuse a ruled table. It also
+ *  read a chart (`06-sshrcs` p79: labels overlapping by 0.89 to 13.5 pt, gridlines as rules, percentages as figures)
+ *  as three tables of axis labels, and split its heading. */
 function bandsOf(lines: readonly Line[]): Line[][] {
   const bands: Line[][] = [];
   let floor = Number.POSITIVE_INFINITY;
   for (const line of [...lines].sort((a, b) => b.top - a.top)) {
-    if (bands.length === 0 || line.top < floor) {
+    if (bands.length === 0 || line.top <= floor) {
       bands.push([line]);
       floor = line.bottom;
     } else {
