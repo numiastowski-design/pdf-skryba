@@ -11,6 +11,30 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.22.0] - 2026-12-17
+
+### Changed
+
+- A table's first row is published as a header only when the page marks it: a fill no body row has, every word bold
+  (by the font or by stroked glyphs) while the body is not, a text colour the body lacks, or an empty top-left corner
+  over labelled rows and columns. A continued table, a key-value table or a form no longer opens on a header row; a
+  table bold throughout keeps its header (the readings abstain). A one-row table has no header.
+- A sentence is no longer cut before a number, a date or a quoted word that a no-break space keeps with the word
+  after it (the PDF draws that space as an ordinary one).
+- Literal bullets become list items: « ➢ » is read, « o » and the dashes count when the text starts a tab after them,
+  an item cut across several blocks stays one item, a lone item at the top or foot of a page is a list, a deeper
+  marker opens a nested level.
+- Ruled tables: outer borders of different heights still bound the table, rules win over cell fills group by group,
+  and a partial vertical rule becomes a column boundary when every row it spans has a word on each side.
+- A form keeps its blank fields as columns, banners aside; only its leading rows with no blank are header rows.
+- Lines « Label: value » set at one left edge, regular label and bold value, each open their own paragraph.
+- A running header or footer is never a list item.
+- A small picture at marker height with no word after it is a block; a chart's frame bounds its labels; bars on an
+  axis are drawn as a chart; an opaque white fill painted over a mark inside a figure is drawn.
+- Text hidden under an opaque picture is not published; a glyph whose middle is off the page is dropped; a word
+  painted twice at the same place (a shadow copy) is published once; a web or e-mail address cut at a line end is
+  joined; a punctuation run between two runs of the same link takes the link.
+
 ## [4.21.0] - 2026-12-16
 
 ### Changed
