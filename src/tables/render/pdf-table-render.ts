@@ -17,7 +17,8 @@ import { assignFragmentsToCells } from "../detect/fragment-cells";
 import { findDominantTextSize } from "../../layout";
 import { SIZE_STEP_PT } from "../rules";
 import { computeImageFrontier as sharedImageFrontier } from "../../images";
-import { countHeaderRows } from "../detect/merged-cells";
+import { headerRowsOf } from "./header-row-decision";
+import type { HeaderFacts } from "../detect/header-row";
 import { joinCutUrlRows } from "./pdf-row-url-join";
 import type { GlyphFragment } from "../../extractor/glyph-positions";
 import { gatherRotatedWords } from "./pdf-rotated-words";
@@ -343,6 +344,8 @@ export function renderTableRegion(
   /** The page's character-sized pictures (`./cell-markers.ts`): one before a cell's first word opens its paragraph, any
    *  other in a cell is counted as lost. Absent, a cell is its glyphs alone. */
   markers?: CellMarkers,
+  /** How the page marks the grid's first row (`../detect/header-row.ts`); absent, the first row is the header. */
+  header?: HeaderFacts,
 ): IRBlock[] | undefined {
   const top = grid.rowBoundaries[0]!;
   const bottom = grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
@@ -399,10 +402,8 @@ export function renderTableRegion(
   // guessed: it is a copied measurement.
   const columnWidths = columnWidthsOf(grid);
 
-  // THE HEADER HEIGHT IS READ FROM THE MERGE, it is not guessed. A first-row cell that SPANS the next row describes a
-  // two-level header; the header block has the height of the largest of these merges. Without a vertical merge the value
-  // is 1: the first row is the header, a sound default rather than a guess dressed up as a decision.
-  const headerRows = countHeaderRows(merge);
+  // A HEADER ONLY WHERE THE PAGE MARKS ONE (`./header-row-decision.ts`), as tall as its merges read.
+  const headerRows = headerRowsOf(merge, header, cells);
 
   const imagesByCell = imagesPerCell(images, grid, merge);
   const hrefOf = linkTargetsOf(inRange);

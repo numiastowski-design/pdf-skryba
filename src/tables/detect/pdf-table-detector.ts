@@ -59,6 +59,7 @@ import type { PageSignalRules } from "./page-signal-rules";
 import { walkPage } from "./page-walk";
 import { refusingAlignedFamily } from "../families";
 import { rowRulingOf, type RowRuling } from "./row-ruling";
+import { headerFactsOf, type HeaderFacts } from "./header-row";
 
 /** The table candidate of one page. */
 export interface PageTableGrid {
@@ -70,7 +71,7 @@ export interface PageTableGrid {
   grid?: TableGrid;
   /** ALL the tabular regions of the page, in the order the vote finds them. Absent for alignment grids, which only
    *  produce one. */
-  regions?: readonly { grid: TableGrid; merge?: MergeMap; ruling?: RowRuling }[];
+  regions?: readonly { grid: TableGrid; merge?: MergeMap; ruling?: RowRuling; header?: HeaderFacts }[];
   /** The merge map, when a vector grid was read — a merged cell leaves a HOLE in the separators, and this is the only
    *  place where that hole is still visible (`layout/merged-cells`). Absent for alignment grids: with no border, there is
    *  no separator whose absence would mean anything. */
@@ -334,6 +335,7 @@ export async function detectPdfPageSignals(
         grid,
         merge: detectMergedCells(gridLines, grid),
         ruling: rowRulingOf(grid, gridLines, boxes),
+        header: headerFactsOf(grid, filled, page.runs),
       }));
       grids.push({ pageIndex, origin: "vector-borders", grid: regions[0]!.grid, merge: regions[0]!.merge, regions });
       const bounded = boundedCutAboveGrids(rules.cutAlongInkedEdges, gridLines, fragmentsByLine, vectorGrids);
@@ -380,7 +382,9 @@ export async function detectPdfPageSignals(
       grids.push({
         pageIndex,
         origin: "alignment-no-borders",
-        ...(grid && lineRange ? { grid, lineRange, regions: [{ grid }] } : {}),
+        ...(grid && lineRange
+          ? { grid, lineRange, regions: [{ grid, header: headerFactsOf(grid, filled, page.runs) }] }
+          : {}),
       });
     } else if (hasWeakTabularitySignal(fragmentsByLine)) {
       // No clean grid or alignment, but real reason to suspect a table is here anyway: this case is never silently
