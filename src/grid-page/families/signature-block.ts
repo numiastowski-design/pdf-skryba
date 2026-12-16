@@ -8,69 +8,108 @@
  *  1. THE DRAWING: exactly two thin rules at one height (`SAME_HEIGHT_PT`), each at least `MIN_RULE_SQUARES` long, an
  *     empty square or more between them (`../pdf-grid-rules.ts` joins the pieces of one rule first, so the cell borders
  *     of a table, which touch, are one rule and no pair).
- *  2. THE TEXT: the row right above the rules stands `ABOVE_EM` over them and the row right under them `BELOW_EM` under
- *     them; each has exactly two pieces, the first starting on the left rule's left edge, the second on the right
- *     rule's (`EDGE_PT`).
+ *     Or TYPED (16/12/2026, 10-pcoopen p4): a row of two runs of underscores, each alone on its part of the line, read
+ *     as the same two lines (`MIN_UNDERSCORES`); that row is drawing, not text: it is not published.
+ *  2. THE TEXT: the row right above the lines stands `ABOVE_EM` over them and the row right under them `BELOW_EM` under
+ *     them; the row above has one or two pieces, the row under two; in each the first piece starts on the left line's
+ *     left edge, the second within the right line's reach (`EDGE_PT`).
  *  The block runs on, row by row, while a row of one or two pieces starts on a rule's left edge at most `PITCH_EM` under
  *  the row above it, with no rule between them: the title lines. It ends at the white before the next block.
  *  Table: row 1 the row above the rules, row 2 the rest; a piece starting on the right rule's edge or right of it is in
  *  the second column.
- *  Written limit (16/12/2026): a page with a picture, a frame or a column cut never reaches the grid
- *  (`extractor/pdf-page-stages.ts#gridPage`), so its signature blocks are read as before.
+ *  Written limit (16/12/2026): a page with a picture, a frame, or a column cut other than the blocks' own
+ *  (`../pdf-grid-page.ts#cutsLeaveGrid`) never reaches the grid (`extractor/pdf-page-stages.ts#gridPage`), so its
+ *  signature blocks are read as before.
  *  Decides: the condition of this family. Called by: `./index.ts`. */
 import type { GridFacts, GridRowFacts, GridRule, GridTableBlock, GridTableFamily } from "./index";
 
 /** Starting values to calibrate. THE TWO POPULATIONS (16/12/2026, the pairs of rules of the 194 fixture PDFs, two at one
- *  height an empty square apart, 127 pairs): the signature lines of 08-tbs p5 against every other pair.
+ *  height an empty square apart, 127 pairs; the runs of underscores of the same PDFs, 30 runs): the signature lines of
+ *  08-tbs p5 (drawn) and 10-pcoopen p4 (typed) against every other pair.
  *  Two pieces of one rule, or two rules, this close in height are at one height: Word draws its borders at one y. */
 const SAME_HEIGHT_PT = 1;
-/** A signature line is 13.5 squares long (191 pt); tick marks, check boxes and crop marks pair up at 0.4 to 1.3
- *  squares (6 to 18 pt, 49-GrandSoissons p4, 06-sshrcs p38, a crop-marked page). */
+/** A signature line is 13.5 squares long drawn (191 pt), 8.8 and 17.9 typed (124 and 254 pt); tick marks, check boxes
+ *  and crop marks pair up at 0.4 to 1.3 squares (6 to 18 pt, 49-GrandSoissons p4, 06-sshrcs p38, a crop-marked page). */
 const MIN_RULE_SQUARES = 3;
-/** The row above stands 1.56 to 1.57 font sizes over the rules (three blocks); an underlined line, its underline
- *  0.13 to 0.16 font sizes under its baseline (the links of 08-tbs p7, 04-nserc p25, 18-rapport p6). */
-const ABOVE_EM = { min: 1, max: 2 };
-/** The row under stands 2.64 to 2.66 font sizes under the rules (three blocks). */
+/** A typed signature line holds 25 and 51 underscores (10-pcoopen p4, 19-pmogo p5); the empty cells of a table are
+ *  4 underscores each (49-GrandSoissons p16, p27). */
+const MIN_UNDERSCORES = 10;
+/** The row above stands 1.56 to 1.57 font sizes over drawn lines (three blocks), 2.44 over typed ones (three blocks,
+ *  baseline to baseline); an underlined line, its underline 0.13 to 0.16 font sizes under its baseline (the links of
+ *  08-tbs p7, 04-nserc p25, 18-rapport p6). */
+const ABOVE_EM = { min: 1, max: 2.5 };
+/** The row under stands 2.64 to 2.66 font sizes under drawn lines, 1.22 to 1.23 under typed ones (three blocks each). */
 const BELOW_EM = { min: 1, max: 3 };
-/** The pieces of the two rows start 0 to 0.2 pt off their rule's left edge (three blocks, both columns). */
+/** The first piece of the rows starts 0 to 0.2 pt off the left line's left edge (six blocks). The second piece starts
+ *  on the right line's edge under drawn lines (0.2 pt), 31.8 to 36 pt into it under typed ones (« Date » under 124 pt of
+ *  underscores): it must start within the right line's reach. */
 const EDGE_PT = 2;
-/** The title lines step 16.8 to 16.9 pt at 12 pt (1.4 font sizes); the next block stands 84 pt (7 font sizes) under. */
+/** The title lines step 16.8 to 16.9 pt at 12 pt (1.4 font sizes), 12.1 to 12.2 pt at 10 pt (1.22); the next block
+ *  stands 84 pt (7 font sizes) and 24.5 pt (2.45) under. */
 const PITCH_EM = 1.5;
 
-/** The pairs of rules at one height, left rule first, that pass the drawing's reading (condition 1). */
-function rulePairs(rules: readonly GridRule[], square: number): [GridRule, GridRule][] {
+/** Two signature lines at one height, left first, and the row that writes them when they are typed. */
+interface LinePair {
+  readonly left: GridRule;
+  readonly right: GridRule;
+  readonly row?: number;
+}
+
+/** Whether two lines at one height are a pair: each long enough, an empty square or more between them. */
+const isPair = (left: GridRule, right: GridRule, square: number): boolean => {
+  const isLong = (rule: GridRule): boolean => rule.right - rule.left >= MIN_RULE_SQUARES * square;
+  return isLong(left) && isLong(right) && right.left - left.right >= square;
+};
+
+/** The pairs of drawn rules at one height that pass the drawing's reading (condition 1). */
+function drawnPairs(rules: readonly GridRule[], square: number): LinePair[] {
   const heights: GridRule[][] = [];
   for (const rule of [...rules].sort((a, b) => b.y - a.y || a.left - b.left)) {
     const last = heights.at(-1);
     if (last !== undefined && Math.abs(last[0]!.y - rule.y) <= SAME_HEIGHT_PT) last.push(rule);
     else heights.push([rule]);
   }
-  return heights.flatMap((height): [GridRule, GridRule][] => {
+  return heights.flatMap((height): LinePair[] => {
     if (height.length !== 2) return [];
     const [left, right] = height as [GridRule, GridRule];
-    const isLong = (rule: GridRule): boolean => rule.right - rule.left >= MIN_RULE_SQUARES * square;
-    return isLong(left) && isLong(right) && right.left - left.right >= square ? [[left, right]] : [];
+    return isPair(left, right, square) ? [{ left, right }] : [];
   });
 }
 
-/** Whether a row has two pieces, each starting on its rule's left edge (condition 2). */
-const standsOn = (row: GridRowFacts | undefined, pair: readonly GridRule[]): boolean =>
-  row?.pieces.length === 2 && row.pieces.every((piece, index) => Math.abs(piece.left - pair[index]!.left) <= EDGE_PT);
+/** The rows that type a pair of lines: two pieces, each a run of `MIN_UNDERSCORES` underscores or more, alone on its
+ *  part of the line (the second reading of condition 1). */
+function typedPairs(rows: readonly GridRowFacts[], square: number): LinePair[] {
+  return rows.flatMap((row, index): LinePair[] => {
+    if (row.pieces.length !== 2 || row.pieces.some((piece) => piece.underscores < MIN_UNDERSCORES)) return [];
+    const [left, right] = row.pieces.map((piece) => ({ y: row.y, left: piece.left, right: piece.right })) as [
+      GridRule,
+      GridRule,
+    ];
+    return isPair(left, right, square) ? [{ left, right, row: index }] : [];
+  });
+}
+
+/** Whether a row stands on a pair (condition 2): as many pieces as asked, the first on the left line's left edge, a
+ *  second within the right line's reach. */
+const standsOn = (row: GridRowFacts | undefined, { left, right }: LinePair, counts: readonly number[]): boolean =>
+  row !== undefined &&
+  counts.includes(row.pieces.length) &&
+  Math.abs(row.pieces[0]!.left - left.left) <= EDGE_PT &&
+  row.pieces.slice(1).every((piece) => piece.left >= right.left - EDGE_PT && piece.left <= right.right);
 
 const isWithin = (value: number, range: { min: number; max: number }): boolean =>
   value >= range.min && value <= range.max;
 
-/** The last row of a block opened at `named`: the rows under it of one or two pieces that each start on a rule's left
- *  edge, stepping at most `PITCH_EM`, with no rule between two of them. */
-function lastRowOf(facts: GridFacts, named: number, pair: readonly GridRule[]): number {
-  const { rows, rules } = facts;
+/** The last row of a block opened at `named`: the rows under it of one or two pieces that each start on a line's left
+ *  edge, stepping at most `PITCH_EM`, with no line between two of them. */
+function lastRowOf(rows: readonly GridRowFacts[], named: number, pair: LinePair, lines: readonly GridRule[]): number {
   let last = named;
   for (let index = named + 1; index < rows.length; index += 1) {
     const [above, row] = [rows[last]!, rows[index]!];
     const isOnEdges =
       row.pieces.length <= 2 &&
-      row.pieces.every((piece) => pair.some((rule) => Math.abs(piece.left - rule.left) <= EDGE_PT));
-    const isRuledApart = rules.some((rule) => rule.y < above.y && rule.y > row.y);
+      row.pieces.every((piece) => [pair.left, pair.right].some((rule) => Math.abs(piece.left - rule.left) <= EDGE_PT));
+    const isRuledApart = lines.some((rule) => rule.y < above.y && rule.y > row.y);
     if (!isOnEdges || isRuledApart || above.y - row.y > PITCH_EM * above.size) break;
     last = index;
   }
@@ -80,19 +119,26 @@ function lastRowOf(facts: GridFacts, named: number, pair: readonly GridRule[]): 
 /** The signature blocks of a page, top first. */
 function signatureBlocks(facts: GridFacts): GridTableBlock[] {
   const { rows, square } = facts;
-  return rulePairs(facts.rules, square).flatMap(([left, right]): GridTableBlock[] => {
-    const named = rows.findIndex((row) => row.y < left.y);
-    const [signed, under] = [rows[named - 1], rows[named]];
-    if (named < 1 || signed === undefined || under === undefined) return [];
-    const isPlaced =
-      isWithin((signed.y - left.y) / signed.size, ABOVE_EM) && isWithin((left.y - under.y) / under.size, BELOW_EM);
-    if (!isPlaced || !standsOn(signed, [left, right]) || !standsOn(under, [left, right])) return [];
+  const pairs = [...drawnPairs(facts.rules, square), ...typedPairs(rows, square)];
+  const lines = pairs.flatMap((pair) => [pair.left, pair.right]);
+  return pairs.flatMap((pair): GridTableBlock[] => {
+    const { y } = pair.left;
+    // The rows are top first: those over the lines come first.
+    const above = rows.filter((row) => row.y > y + SAME_HEIGHT_PT).length - 1;
+    const named = rows.findIndex((row) => row.y < y - SAME_HEIGHT_PT);
+    const [signed, under] = [rows[above], rows[named]];
+    // Between the two rows, nothing but the row that types the lines, if they are typed.
+    const isNext = named - above === (pair.row === undefined ? 1 : 2);
+    if (above < 0 || signed === undefined || under === undefined || !isNext) return [];
+    const isPlaced = isWithin((signed.y - y) / signed.size, ABOVE_EM) && isWithin((y - under.y) / under.size, BELOW_EM);
+    if (!isPlaced || !standsOn(signed, pair, [1, 2]) || !standsOn(under, pair, [2])) return [];
     return [
       {
-        first: named - 1,
-        last: lastRowOf(facts, named, [left, right]),
-        rowStarts: [named],
-        columnStarts: [right.left],
+        first: above,
+        last: lastRowOf(rows, named, pair, lines),
+        rowStarts: [above + 1],
+        columnStarts: [pair.right.left],
+        ruleRows: pair.row === undefined ? [] : [pair.row],
       },
     ];
   });
@@ -137,6 +183,45 @@ export const SIGNATURE_BLOCK: GridTableFamily = {
       ],
       date: "2026-12-16",
       why: "three signature blocks of an approvals page read as six layouts and loose paragraphs, no separation; the owner chose one two-column table per block after a trial on a real page",
+    },
+    {
+      file: "docx-heading-reel/10-pcoopengovernmentimplementationplan2015-19-Word.pdf",
+      page: 4,
+      tables: [
+        [
+          [["Original signed by"], []],
+          [
+            [
+              "Jennaeya McTavish",
+              "Executive Director",
+              "Information Management, Services and Technology Directorate",
+              "Corporate Services Branch",
+              "Privy Council Office",
+            ],
+            ["Date"],
+          ],
+        ],
+        [
+          [["Original signed by"], []],
+          [
+            ["Michelle Doucet", "Assistant Deputy Minister", "Corporate Services Branch", "Privy Council Office"],
+            ["Date"],
+          ],
+        ],
+        [
+          [["Original signed by"], []],
+          [
+            [
+              "Michael Wernick",
+              "Deputy Clerk of the Privy Council and Associate Secretary to the Cabinet",
+              "Privy Council Office",
+            ],
+            ["Date"],
+          ],
+        ],
+      ],
+      date: "2026-12-16",
+      why: "the signature lines are typed underscores, not drawn rules: the blocks read in a mixed order, the last two merged; the owner asked for the same two-column tables",
     },
   ],
 };

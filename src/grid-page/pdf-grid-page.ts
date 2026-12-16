@@ -8,7 +8,7 @@
 import { computeMaximum, computeMinimum } from "../util";
 import type { IRBlock } from "doc-ir";
 import type { GridRule } from "./families";
-import { gridReading } from "./pdf-grid-rows";
+import { cutsReadByTables, gridReading } from "./pdf-grid-rows";
 import { groupItemsIntoLines } from "../lines";
 import type { PositionedItem } from "../model";
 
@@ -30,12 +30,22 @@ function textEdges(items: readonly PositionedItem[]): { left: number; right: num
   };
 }
 
-/** True when the grid may read a page with these column cuts: none, or all of them in the left quarter of the page's
- *  text (`LABEL_COLUMN_SHARE`). */
-export function cutsLeaveGrid(cuts: readonly number[], items: readonly PositionedItem[]): boolean {
+/** The page's lines, each one's items left to right. */
+const sortedLines = <T extends PositionedItem>(items: readonly T[]): T[][] =>
+  groupItemsIntoLines(items).map((line) => [...line].sort((a, b) => a.x - b.x));
+
+/** True when the grid may read a page with these column cuts: none, all of them in the left quarter of the page's
+ *  text (`LABEL_COLUMN_SHARE`), or only cuts the table families' columns draw (`./pdf-grid-rows.ts#cutsReadByTables`,
+ *  read with the page's thin rules). */
+export function cutsLeaveGrid(
+  cuts: readonly number[],
+  items: readonly PositionedItem[],
+  rules: readonly GridRule[] = [],
+): boolean {
   if (cuts.length === 0) return true;
   const { left, right } = textEdges(items);
-  return right > left && cuts.every((cut) => (cut - left) / (right - left) <= LABEL_COLUMN_SHARE);
+  if (right > left && cuts.every((cut) => (cut - left) / (right - left) <= LABEL_COLUMN_SHARE)) return true;
+  return cutsReadByTables(sortedLines(items), cuts, { textRight: right, rules });
 }
 
 /**
@@ -52,7 +62,7 @@ export function gridPageBlocks<T extends PositionedItem>(
   toBlocks: (segment: T[][], containerRight: number) => IRBlock[],
   rules: readonly GridRule[] = [],
 ): IRBlock[] | undefined {
-  const lines = groupItemsIntoLines(items).map((line) => [...line].sort((a, b) => a.x - b.x));
+  const lines = sortedLines(items);
   // Whether the page goes to the grid is the general rule's call, families aside: a page whose only side-by-side rows a
   // family reads whole (06-homes p9, a term and its wrapping definition) stays on the grid, where those rows are
   // paragraphs; let go, the next stage read them as a table of three columns.

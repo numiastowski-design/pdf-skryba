@@ -296,7 +296,11 @@ const gridPage: PageStage = {
   name: "grid-page",
   run: (page) => {
     const laid = page.layout();
-    if (!cutsLeaveGrid(laid.planner.cuts, page.items) || laid.imageCandidates.length > 0 || laid.frames.length > 0)
+    if (
+      !cutsLeaveGrid(laid.planner.cuts, page.items, laid.rules) ||
+      laid.imageCandidates.length > 0 ||
+      laid.frames.length > 0
+    )
       return undefined;
     const blocks = gridPageBlocks(
       page.items,

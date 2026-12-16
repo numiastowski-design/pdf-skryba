@@ -121,14 +121,22 @@ function tableOf<T extends PositionedItem>(
     table: starts.map((start, index) => {
       const cells: T[][][] = [[], ...block.columnStarts.map((): T[][] => [])];
       const end = starts[index + 1] ?? block.last + 1;
-      for (const { pieces } of rows.slice(start, end))
+      for (const [offset, { pieces }] of rows.slice(start, end).entries()) {
+        if (block.ruleRows.includes(start + offset)) continue;
         for (const piece of pieces) {
           const column = block.columnStarts.filter((left) => piece[0]!.x >= left - EDGE_PT).length;
           cells[column]!.push(piece);
         }
+      }
       return cells;
     }),
   };
+}
+
+/** How many underscores a piece written in underscores alone holds; 0 for any other piece. */
+function underscoresOf(piece: readonly PositionedItem[]): number {
+  const text = piece.map((item) => item.text.trim()).join("");
+  return /^_+$/u.test(text) ? text.length : 0;
 }
 
 /** What the grid families measure on a row (`./families/index.ts#GridRowFacts`). The width of the first word is the
@@ -140,7 +148,7 @@ function rowFacts(row: {
   const first = row.line.find((item) => !isBlank(item));
   const word = first?.text.trim().split(/\s/u)[0] ?? "";
   return {
-    pieces: row.pieces.map((piece) => extentOf(piece)),
+    pieces: row.pieces.map((piece) => ({ ...extentOf(piece), underscores: underscoresOf(piece) })),
     y: row.line[0]!.y,
     size: computeMaximum(row.line, (item) => item.fontSize),
     firstWordWidth: first === undefined ? 0 : (first.width * word.length) / Math.max(1, first.text.length),
@@ -164,6 +172,39 @@ export function gridSections<T extends PositionedItem>(
   return gridReading(lines, options).sections;
 }
 
+/** The rows of some lines on the grid: each with its pieces, rows without any passed over. */
+function gridRows<T extends PositionedItem>(
+  lines: readonly (readonly T[])[],
+  square: number,
+): { line: T[]; pieces: T[][] }[] {
+  return rowsOf(lines)
+    .map((line) => ({ line, pieces: withMarkerJoined(piecesOf(line, square)) }))
+    .filter((row) => row.pieces.length > 0);
+}
+
+/** Whether table families read every row of these lines that stands on both sides of a cut (a piece ending left of it,
+ *  another starting right of it): then the cuts are theirs, drawn by their columns (the signature blocks of 10-pcoopen
+ *  p4, 16/12/2026), and leave the page to the grid. False when no family reads a row. */
+export function cutsReadByTables(
+  lines: readonly (readonly PositionedItem[])[],
+  cuts: readonly number[],
+  {
+    square = GRID_SQUARE_PT,
+    textRight,
+    rules = [],
+  }: { square?: number; textRight?: number; rules?: readonly GridRule[] },
+): boolean {
+  const rows = gridRows(lines, square);
+  const blocks = tableBlocksOf({ rows: rows.map(rowFacts), square, textRight, rules });
+  const isRead = (index: number): boolean => blocks.some((block) => index >= block.first && index <= block.last);
+  const isSplit = ({ pieces }: { pieces: PositionedItem[][] }): boolean =>
+    cuts.some(
+      (cut) =>
+        pieces.some((piece) => extentOf(piece).right <= cut) && pieces.some((piece) => extentOf(piece).left >= cut),
+    );
+  return blocks.length > 0 && rows.every((row, index) => isRead(index) || !isSplit(row));
+}
+
 /** The sections of `gridSections`, and whether a row of these lines holds two to five pieces (`MAX_CELLS`) — which is
  *  whether the sections, read without the families, would hold a section of several cells: rule 1 alone opens one. A
  *  caller deciding on that and then publishing the sections reads the lines once. */
@@ -175,9 +216,7 @@ export function gridReading<T extends PositionedItem>(
     rules = [],
   }: { square?: number; textRight?: number; rules?: readonly GridRule[] } = {},
 ): { sections: (GridSection<T> | GridTable<T>)[]; hasSideBySideRow: boolean } {
-  const rows = rowsOf(lines)
-    .map((line) => ({ line, pieces: withMarkerJoined(piecesOf(line, square)) }))
-    .filter((row) => row.pieces.length > 0);
+  const rows = gridRows(lines, square);
   const hasSideBySideRow = rows.some((row) => row.pieces.length >= 2 && row.pieces.length <= MAX_CELLS);
   const facts = { rows: rows.map(rowFacts), square, textRight, rules };
   const wholeRows = wholeRowsOf(facts);
