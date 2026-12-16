@@ -195,7 +195,12 @@ const median = (values: readonly number[]): number | undefined => {
 };
 
 /** The median white between a text line and the next line below it that overlaps it horizontally; 0 below
- *  `MIN_WHITES` such whites. */
+ *  `MIN_WHITES` such whites.
+ *  Tried and dropped (16/12/2026): leaving out the text of the page's vector figures (computed before the zones). On
+ *  `05-canada` p6 a chart's labels lift the median to 13.13 pt, so the 14.3 pt white above the statement is no corridor
+ *  and the statement is read as prose; without them it became an 11x3 table. But the same change, over every fixture
+ *  page, folded a list and its heading into a 1x2 table (`06-sshrcs` p26), set a picture or a running footer in a 1x2
+ *  table (p38, p82) and added blank paragraphs (`19-pmogo` p10): four losses for one gain. */
 function medianLineWhite(texts: readonly Obstacle[]): number {
   const sorted = [...texts].sort((a, b) => b.yMax - a.yMax);
   const whites: number[] = [];
