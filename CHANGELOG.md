@@ -17,6 +17,26 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 - A framed box beside body text (family « framed side box ») comes out as a `columns` block, the box alone in a
   one-cell framed table, the text beside it free, instead of one two-cell table holding both.
+- A cover picture loses the plain band where only the title text is laid over it (family « plain band under the
+  title »); the cut picture is re-encoded as lossless PNG.
+- A row of pictograms beside big numbers and their labels (family « key figures ») comes out as one SVG picture.
+- A small pictogram beside a one- or two-line note (family « pictogram note ») comes out as a `columns` block,
+  picture and note side by side, instead of a one-row table; a heading set apart under a picture is no longer taken
+  for its caption (family « heading apart under image »).
+- A one-column grid whose every row is a closed box (family « ruled list ») stays a table.
+- Signature blocks — two signature lines side by side, drawn or typed as underscores, with the name, titles and
+  « Date » around them (family « signature block ») — come out as one two-column table per block.
+- Financial statements: a single space of 1.6 em or more is read as a tab and no longer blocks a column; a table
+  region as thin as a rule is a rule, not a wall; two lines whose boxes touch are two rows; a flat bar up to 6 pt
+  thick is a rule. Three statements that came out as prose now come out as tables.
+
+- A small pictogram before the first word of a table cell comes out as an inline image at the start of that cell;
+  one that cannot be placed is counted as lost. A small picture painted twice on the same box with the same pixels is
+  one picture.
+
+### Fixed
+
+- A page drawing many thin marks that never join no longer costs time in the square of their number.
 
 ## [4.20.0] - 2026-12-16
 
