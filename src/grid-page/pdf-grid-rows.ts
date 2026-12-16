@@ -8,7 +8,7 @@
 import { computeMaximum, computeMinimum } from "../util";
 import { readMarker } from "../lists";
 import type { PositionedItem } from "../model";
-import { wholeRowsOf, type GridRowFacts } from "./families";
+import { tableBlocksOf, wholeRowsOf, type GridRowFacts, type GridRule, type GridTableBlock } from "./families";
 
 /** A square of a Rhodia pad, 5 mm. Starting value of the trial; the page's left edge is taken at x = 0. */
 export const GRID_SQUARE_PT = (5 * 72) / 25.4;
@@ -17,6 +17,12 @@ const MAX_CELLS = 5;
 
 /** A section: its cells, left to right; per cell, its lines, top first; per line, its items. One cell: one column. */
 export type GridSection<T extends PositionedItem = PositionedItem> = T[][][];
+
+/** Rows a table family reads as one table (`./families/index.ts#tableBlocksOf`): its rows, each one section of as many
+ *  cells as the table has columns, a cell without text empty. */
+export interface GridTable<T extends PositionedItem = PositionedItem> {
+  readonly table: GridSection<T>[];
+}
 
 const isBlank = (item: PositionedItem): boolean => item.text.trim() === "";
 
@@ -67,6 +73,9 @@ function withMarkerJoined<T extends PositionedItem>(pieces: T[][]): T[][] {
     : pieces;
 }
 
+/** A piece starting this little left of a table column's edge is in that column (`tableOf`). */
+const EDGE_PT = 2;
+
 const startSquare = (piece: readonly PositionedItem[], square: number): number => Math.floor(piece[0]!.x / square);
 
 /** Two lines whose baselines are this close, and whose items do not overlap, are one row of the grid. The value of the
@@ -100,6 +109,28 @@ function rowsOf<T extends PositionedItem>(lines: readonly (readonly T[])[]): T[]
   return rows.map((row) => row.items);
 }
 
+/** The table of a table family's rows: a row opens at the block's first row and at each of its row starts; a piece goes
+ *  to the last column whose left edge it starts on or right of (`EDGE_PT` of slack, the family's own tolerance being
+ *  tighter), one line of its cell. */
+function tableOf<T extends PositionedItem>(
+  rows: readonly { pieces: readonly T[][] }[],
+  block: GridTableBlock,
+): GridTable<T> {
+  const starts = [block.first, ...block.rowStarts];
+  return {
+    table: starts.map((start, index) => {
+      const cells: T[][][] = [[], ...block.columnStarts.map((): T[][] => [])];
+      const end = starts[index + 1] ?? block.last + 1;
+      for (const { pieces } of rows.slice(start, end))
+        for (const piece of pieces) {
+          const column = block.columnStarts.filter((left) => piece[0]!.x >= left - EDGE_PT).length;
+          cells[column]!.push(piece);
+        }
+      return cells;
+    }),
+  };
+}
+
 /** What the grid families measure on a row (`./families/index.ts#GridRowFacts`). The width of the first word is the
  *  first written item's width, prorated by characters: an item carries no glyph widths. */
 function rowFacts(row: {
@@ -123,13 +154,13 @@ function rowFacts(row: {
  *    that cell (« Formation Graphisme Web » under « 2001 | Formation développement web »);
  * 3. every other line goes to the section of one column above, or opens one.
  * A row a family reads whole (`./families`, a term and its wrapping definition) is one line opening a section of one
- * column. `textRight`, the right edge of the page's text, is what the families measure a full line against; without it
+ * column; rows a table family reads (`./families`, a signature block) are one table. `textRight`, the right edge of the page's text, is what the families measure a full line against; without it
  * they abstain.
  */
 export function gridSections<T extends PositionedItem>(
   lines: readonly (readonly T[])[],
-  options: { square?: number; textRight?: number } = {},
-): GridSection<T>[] {
+  options: { square?: number; textRight?: number; rules?: readonly GridRule[] } = {},
+): (GridSection<T> | GridTable<T>)[] {
   return gridReading(lines, options).sections;
 }
 
@@ -138,16 +169,30 @@ export function gridSections<T extends PositionedItem>(
  *  caller deciding on that and then publishing the sections reads the lines once. */
 export function gridReading<T extends PositionedItem>(
   lines: readonly (readonly T[])[],
-  { square = GRID_SQUARE_PT, textRight }: { square?: number; textRight?: number } = {},
-): { sections: GridSection<T>[]; hasSideBySideRow: boolean } {
+  {
+    square = GRID_SQUARE_PT,
+    textRight,
+    rules = [],
+  }: { square?: number; textRight?: number; rules?: readonly GridRule[] } = {},
+): { sections: (GridSection<T> | GridTable<T>)[]; hasSideBySideRow: boolean } {
   const rows = rowsOf(lines)
     .map((line) => ({ line, pieces: withMarkerJoined(piecesOf(line, square)) }))
     .filter((row) => row.pieces.length > 0);
   const hasSideBySideRow = rows.some((row) => row.pieces.length >= 2 && row.pieces.length <= MAX_CELLS);
-  const wholeRows = wholeRowsOf({ rows: rows.map(rowFacts), square, textRight });
-  const sections: GridSection<T>[] = [];
+  const facts = { rows: rows.map(rowFacts), square, textRight, rules };
+  const wholeRows = wholeRowsOf(facts);
+  const tables = new Map(tableBlocksOf(facts).map((block) => [block.first, block]));
+  const sections: (GridSection<T> | GridTable<T>)[] = [];
+  /** The last row of the table being read, while its rows are passed over. */
+  let tableEnd = -1;
   for (const [rowIndex, row] of rows.entries()) {
     const { line, pieces } = row;
+    const block = tables.get(rowIndex);
+    if (block !== undefined) {
+      sections.push(tableOf(rows, block));
+      tableEnd = block.last;
+    }
+    if (rowIndex <= tableEnd) continue;
     // A row a family reads whole is one line, its items and the white between them (`./families`). It OPENS a section
     // of one column, as its cells did: the lines above it stay a reading of their own (08-tbs p9, the list above
     // « 6.1 | Roles and Responsibilities … » kept its shape).
@@ -155,7 +200,8 @@ export function gridReading<T extends PositionedItem>(
       sections.push([[[...line]]]);
       continue;
     }
-    const last = sections[sections.length - 1];
+    const open = sections[sections.length - 1];
+    const last = Array.isArray(open) ? open : undefined;
     if (pieces.length >= 2 && pieces.length <= MAX_CELLS) {
       sections.push(pieces.map((piece) => [piece]));
       continue;

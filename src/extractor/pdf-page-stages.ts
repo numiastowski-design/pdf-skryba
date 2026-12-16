@@ -31,7 +31,7 @@ import type { GlyphFragment } from "./glyph-positions";
 import type { ColumnCut } from "../columns";
 import type { GridBand } from "./pdf-document-scale";
 import type { FramedBlocks } from "../page-plan";
-import { cutsLeaveGrid, gridPageBlocks } from "../grid-page";
+import { cutsLeaveGrid, gridPageBlocks, type GridRule } from "../grid-page";
 import { readPageWithImages, type BandLayout } from "../page-plan";
 import { placeImages } from "../images";
 import type { ContainerBox } from "../paragraphs";
@@ -73,6 +73,8 @@ export interface PageLayout extends PageMarkers {
   /** The closed rectangles drawn on the page (`tables/detect/pdf-table-detector.ts#boxesByPage`): the candidate frames of the boxed
    *  blocks of a column (`page-plan/pdf-framed-blocks.ts`). */
   frames: readonly ContainerBox[];
+  /** The thin horizontal rules drawn on the page (`grid-page/pdf-grid-rules.ts`): what the grid's table families read. */
+  rules: readonly GridRule[];
   /** Is this token written whole somewhere in the document (`tables/render/document-words.ts#documentWordsOf`)? For the words a
    *  table cell cut without a hyphen. Absent, no such word is joined. */
   isDocumentWord?: (token: string) => boolean;
@@ -296,20 +298,23 @@ const gridPage: PageStage = {
     const laid = page.layout();
     if (!cutsLeaveGrid(laid.planner.cuts, page.items) || laid.imageCandidates.length > 0 || laid.frames.length > 0)
       return undefined;
-    const blocks = gridPageBlocks(page.items, (segment, containerRight) =>
-      paragraphsFromSegment(segment, {
-        containerRight,
-        isBold: page.isBold,
-        wordWidthAt: laid.wordWidthAt,
-        markerBefore: laid.markerBefore,
-        headingLevelOf: page.headingLevelOf,
-        isSmallSize: page.isSmallSize,
-        centredContainer: laid.centredContainer,
-        alignmentContainer: alignmentContainerOf(laid),
-        bodyTextRight: laid.bodyTextArea?.right,
-        drawnBulletBefore: laid.drawnBulletBefore,
-        movesSideBlocks: false,
-      }),
+    const blocks = gridPageBlocks(
+      page.items,
+      (segment, containerRight) =>
+        paragraphsFromSegment(segment, {
+          containerRight,
+          isBold: page.isBold,
+          wordWidthAt: laid.wordWidthAt,
+          markerBefore: laid.markerBefore,
+          headingLevelOf: page.headingLevelOf,
+          isSmallSize: page.isSmallSize,
+          centredContainer: laid.centredContainer,
+          alignmentContainer: alignmentContainerOf(laid),
+          bodyTextRight: laid.bodyTextArea?.right,
+          drawnBulletBefore: laid.drawnBulletBefore,
+          movesSideBlocks: false,
+        }),
+      laid.rules,
     );
     return blocks === undefined ? undefined : { blocks: withoutAlignmentInTablesAndLists(blocks) };
   },
