@@ -32,6 +32,9 @@
  * of a list cut by the page (14-policing fr p54, p70, p71; 15-trousse p5). A lone number stays a paragraph: an ordered
  * list counts, and one number counts nothing. A lone dash too (`DASHES`).
  *
+ * WRITTEN LIMIT (16/12/2026): a lone item whose next block goes on with it has no spacing to measure the join against,
+ * so it abstains (19-pmogo p10: « o Supervise … (PMOGO) » then « à la CLCC. », the « o » kept in the text).
+ *
  * NESTING (16/12/2026): an item whose marker stands at or past the previous item's TEXT x opens a deeper level (« o »
  * under « • », « ▪ » under « o »: 14-policing fr p84, 19-pmogo p8-p11); an item back at an open level's marker x closes
  * the deeper ones. An item at any other x ends the run. An ordered simple run does not nest.
@@ -88,8 +91,18 @@ export const opensOnTabbedBullet = (line: BlockLine): boolean => {
   );
 };
 
+/**
+ * A TAB AFTER THE MARKER: the marker's left to its text's left, in font sizes. Starting value to calibrate: 1, the measure
+ * `paragraphs/pdf-line-breaks.ts#isSubBulletUnder` already reads a tab with. Measured 16/12/2026 on the review's pages:
+ * items 18.0 pt at 10 to 12 pt (1.5 to 1.8 sizes: 19-pmogo, 14-policing fr, 11-pmogo-cra, 25-13-nsi), « o » items 36.0
+ * pt at 12 pt (3 sizes, 01-use-of-force); against them, a word and its space, under 1 size for a one-letter word.
+ */
+const TAB_MIN_FONT_SIZES = 1;
+
 const isTabbed = (line: BlockLine): boolean =>
-  line.lead !== undefined && line.fontSize !== undefined && line.lead.nextLeft - line.left >= line.fontSize;
+  line.lead !== undefined &&
+  line.fontSize !== undefined &&
+  line.lead.nextLeft - line.left >= TAB_MIN_FONT_SIZES * line.fontSize;
 
 export interface BlockGeometry {
   firstLeft: number;
