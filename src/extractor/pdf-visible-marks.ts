@@ -85,6 +85,8 @@ export interface MarkCollector {
   paperArea: number;
   visible: VisibleMark[] | undefined;
   visibleOverflow: boolean;
+  /** The opaque white fills of the page (`whiteFillMark`), kept beside the marks for the figures' pictures only. */
+  whiteFills?: VisibleMark[];
   shapePoints: number;
   /** The index of the operator being walked: each mark added carries it (`VisibleMark.paintedAt`). */
   paintedAt?: number;
@@ -152,6 +154,40 @@ export function addMarks(collector: MarkCollector, marks: readonly VisibleMark[]
       collector.visible.push(mark);
     }
   }
+}
+
+/** At most this many white fills a page keeps for the figures' pictures; past it, none more (a bound, as
+ *  `MAX_VISIBLE_MARKS`). */
+const MAX_WHITE_FILLS = 2_000;
+
+/** An OPAQUE WHITE FILL, as a mark the figures' pictures draw and nothing else reads (16/12/2026): a white fill is no
+ *  visible mark (`isSeenFill`), yet it hides what it is painted over. 18-vie-privee p7: Word paints a yellow highlight,
+ *  then the chart's white area over it, and the chart's picture came out yellow. Only a fill whose colour we read as
+ *  white, at full opacity, inside the paper area; its shapes as for any fill. `undefined` for anything else, and past
+ *  `MAX_WHITE_FILLS` already `kept`. */
+export function whiteFillMark(
+  path: PdfPathOperand,
+  state: MarkState,
+  paperArea: number,
+  kept: number,
+): VisibleMark | undefined {
+  if (kept >= MAX_WHITE_FILLS) return undefined;
+  const paint = path.paint ?? "";
+  if (!FILLS.test(paint) || state.isFillUnknown || state.fillAlpha < 1) return undefined;
+  if (state.fillColor?.toLowerCase() !== WHITE) return undefined;
+  const box = pathBox(path, state.matrix);
+  const visible = box === undefined ? undefined : cutToClip(box, state.clip);
+  if (visible === undefined) return undefined;
+  if (paperArea > 0 && (visible.xMax - visible.xMin) * (visible.yMax - visible.yMin) > paperArea) return undefined;
+  const drawing = fillDrawing(path, state.matrix, box!, MAX_SHAPE_POINTS);
+  if (drawing.shapes === undefined) return undefined;
+  return {
+    ...visible,
+    kind: "fill",
+    color: WHITE,
+    shapes: drawing.shapes,
+    ...(EVEN_ODD_FILLS.test(paint) ? { isEvenOdd: true as const } : {}),
+  };
 }
 
 export const FILLS = /fill|Fill/u;

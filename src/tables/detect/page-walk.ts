@@ -36,6 +36,7 @@ import {
   narrowClip,
   paintedPathMarks,
   addMarks,
+  whiteFillMark,
   marksLeft,
   shapePointsLeft,
   readAlpha,
@@ -85,6 +86,8 @@ interface PageWalk {
    *  of a switched-off layer. Only when asked (`collectVisible`): undefined otherwise, and undefined past
    *  `MAX_VISIBLE_MARKS` (then `visibleOverflow`), never a truncated list. */
   visible?: VisibleMark[];
+  /** The opaque white fills, with the visible marks only: for the figures' pictures (`whiteFillMark`). */
+  whiteFills?: VisibleMark[];
   visibleOverflow: boolean;
 }
 
@@ -370,11 +373,16 @@ function recordPath(walker: PageWalker, args: unknown): void {
   const { paint, subpaths } = path;
   const state = walker.stack.current;
   // The painting shows under the OLD clip; a `W` before it narrows the clip only after it (§8.5.4).
-  if (walker.visible !== undefined && paint !== undefined && PAINT_OPS.has(paint) && !walker.layers.isHidden)
+  if (walker.visible !== undefined && paint !== undefined && PAINT_OPS.has(paint) && !walker.layers.isHidden) {
     addMarks(
       walker,
       paintedPathMarks(path, state, walker.paperArea, marksLeft(walker.visible), shapePointsLeft(walker)),
     );
+    const whites = walker.whiteFills;
+    const white = whites === undefined ? undefined : whiteFillMark(path, state, walker.paperArea, whites.length);
+    if (white !== undefined)
+      whites?.push(walker.paintedAt === undefined ? white : { ...white, paintedAt: walker.paintedAt });
+  }
   const { clip } = state;
   if (path.clip === true) state.clip = narrowClip(path, state);
   if (paint === undefined || !PAINT_OPS.has(paint)) return;
@@ -479,6 +487,7 @@ export function walkPage(
     fillEdges: [],
     imageBoxes: [],
     visible: options.collectVisible === true ? [] : undefined,
+    whiteFills: [],
     visibleOverflow: false,
     shapePoints: 0,
     visibleTextOps: 0,
@@ -524,7 +533,7 @@ export function walkPage(
     segments: withoutHiddenRepaintHorizontals(walker),
     filled: walker.filled,
     imageBoxes: walker.imageBoxes,
-    ...(walker.visible === undefined ? {} : { visible: walker.visible }),
+    ...(walker.visible === undefined ? {} : { visible: walker.visible, whiteFills: walker.whiteFills ?? [] }),
     visibleOverflow: walker.visibleOverflow,
     scan: {
       visibleTextOps: walker.visibleTextOps,

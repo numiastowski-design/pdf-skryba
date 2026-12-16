@@ -16,9 +16,9 @@
  * Written limits: a stroke whose colour was not read (a space we do not convert) is drawn mid grey; the dashes, caps
  * and joins of a stroke are not read (every stroke is drawn solid, round-capped); the font is a
  * generic sans serif (widths held, shapes not); a clip is not applied inside the figure (a picture is drawn whole); a
- * picture whose pixels were not read is left out; a WHITE fill is no mark (`extractor/pdf-visible-marks.ts`), so what it
- * covers shows: 18-vie-privee p7's « LPRP » chart is drawn on yellow, the highlight Word paints under it before the chart's
- * white area (16/12/2026); a run turned in a chart's frame is drawn turned about its origin, its `textLength` its length
+ * picture whose pixels were not read is left out; a white fill is drawn only when it covers a mark of the figure painted
+ * before it (`./pdf-vector-figures.ts#coveringWhites`, 16/12/2026: 18-vie-privee p7's chart came out on the yellow highlight
+ * its white area covers); a run turned in a chart's frame is drawn turned about its origin, its `textLength` its length
  * along its direction (16/12/2026). Pure.
  */
 import type { Box, FigureMark, FigureRun, VectorFigure } from "./vector-figures";
