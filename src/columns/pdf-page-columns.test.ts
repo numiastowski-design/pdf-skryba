@@ -72,6 +72,39 @@ describe("a tab drawn as one wide space run (`05-canada` p10, 16/12/2026)", () =
   });
 });
 
+describe("a table region as thin as a rule (`05-canada` p10, 16/12/2026)", () => {
+  /** The statement of the block above, its labels tabbed out to its figures. */
+  const statement = Array.from({ length: 12 }, (_, index) => index).flatMap((index) => {
+    const y = 700 - index * 12;
+    const labelEnd = 50 + 60 + (index % 3) * 25;
+    return [run("Loans receivable", 50, y, labelEnd - 50), run("8,508", 300, y, 30)];
+  });
+  const pageOf = () => ({ width: 612, height: 792, bottom: 0, runs: statement }) as unknown as PdfSourcePage;
+
+  /** The statement with a table region around the rule under its first line, `height` pt high (`05-canada` p10: the
+   *  detector's « vector-borders » regions, 2.4 pt, one per drawn rule). */
+  const withRegion = (height: number) =>
+    ({
+      grids: [
+        { pageIndex: 0, grid: { colBoundaries: [50, 340], rowBoundaries: [696.5 - height / 2, 696.5 + height / 2] } },
+      ],
+      visibleByPage: new Map(),
+      visibleOverflowPages: new Set(),
+    }) as unknown as PdfPageSignals;
+
+  it("a table region thinner than a bar is a rule, not a wall across the column", () => {
+    const page = pageOf();
+    // FAILS WITH (16/12/2026): [] — the 2.4 pt region, one opaque block (rule 8), cut the line under the first label.
+    expect(pageColumnsOf(page, 0, withRegion(2.4)).columns.map((column) => Math.round(column.x))).toEqual([230]);
+  });
+
+  it("a table region as high as a line of text is still a wall", () => {
+    const page = pageOf();
+    // Failure value: [230], a region read as a rule whatever its height.
+    expect(pageColumnsOf(page, 0, withRegion(9)).columns.map((column) => Math.round(column.x))).not.toEqual([230]);
+  });
+});
+
 describe("pageColumnsOf without the thin rules (an article document, 08/12/2026)", () => {
   // A running title over two rules, then two columns: the Federal Register's page (`sd-4133285` p3), where the rules
   // cut the 15.5 pt white under the title into 7.9, 4 and 3.6 pt; here a 13 pt white into 4.5, 3 and 3.5 pt.

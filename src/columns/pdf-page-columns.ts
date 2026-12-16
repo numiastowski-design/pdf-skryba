@@ -119,8 +119,13 @@ function isRule(mark: ColumnMark): boolean {
   return thick <= RULE_MAX_PT || (thick <= BAR_MAX_PT && long >= BAR_MIN_RATIO * thick);
 }
 
-/** The columns of one page of an already-read document. `withoutRules`: the thin rules are left out, for a document
- *  that is an article (`./pdf-article-verdict.ts`): there a rule separates, under a running title or over the
+/** The columns of one page of an already-read document. A table region as thin as a rule (`isRule`) is a rule, not a
+ *  wall (16/12/2026): left out of the regions, the marks it holds count on their own, as the rules they are.
+ *  `05-canada` p10: the detector's « vector-borders » regions stand 2.4 pt high, one around a rule of each statement,
+ *  and each one cut every gutter of its statement: no column, no table. Measured on the 835 regions of the fixture
+ *  PDFs (16/12/2026): rules by that test, 0 pt (`49` p21), 2.2 by 52 pt (`04` p7), 2.4 by 370 to 424 pt (`05` and
+ *  `17` p10, p11), 4.2 by 373 pt (`06` p89); the thinnest region kept, 2.2 by 39 pt (`04` p8), then 3.4 by 14 pt.
+ *  `withoutRules`: the thin rules are left out, for a document that is an article (`./pdf-article-verdict.ts`): there a rule separates, under a running title or over the
  *  footnotes of a column, and says nothing of the columns. A journal's page (`sd-4133285` p3): two rules under the
  *  running title cut a 15.5 pt white into 7.9, 4 and 3.6 pt, none a corridor, and each gutter came out in pieces.
  *  Tried then dropped (08/12/2026), on every document: no rule at all (15 documents of 117 change, the figures of
@@ -136,7 +141,7 @@ export function pageColumnsOf(
   const marks = signals.visibleByPage.get(pageIndex) ?? [];
   const box = { xMin: 0, xMax: page.width, yMin: bottom, yMax: bottom + page.height };
   const texts = textBoxes(page);
-  const tables = tableBoxes(signals, pageIndex);
+  const tables = tableBoxes(signals, pageIndex).filter((region) => !isRule({ ...region, kind: "fill" }));
   const found = findPageColumns({
     page: box,
     texts,
