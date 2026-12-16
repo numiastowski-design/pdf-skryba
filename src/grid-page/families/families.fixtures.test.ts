@@ -77,6 +77,9 @@ describe("grid table families: each specimen publishes its tables, nothing of th
         // — 08-tbs p5, six `columns` blocks (one per row of a block) and the title lines paragraphs of the page.
         // FAILS WITH (16/12/2026, before the typed lines): AssertionError: page blocks: ["paragraph", … 21 paragraphs]:
         // expected [] to deeply equal [ [ [ …(2) ], …(1) ], …(2) ] — 10-pcoopen p4, the underscores read as text.
+        // FAILS WITH (16/12/2026, before a block could open at its lines): AssertionError: page blocks: ["paragraph",
+        // "table","paragraph"]: expected [ [ [ [ …(10) ], [ …(3) ] ] ] ] to deeply equal [ [ [ [ …(4) ], [ 'Date' ] ] ],
+        // …(2) ] — 19-pmogo p5, the three blocks one table of the rows module.
         expect(page.filter((block) => block.kind === "table").map(tableTexts), `page blocks: ${shown}`).toEqual(
           specimen.tables,
         );
