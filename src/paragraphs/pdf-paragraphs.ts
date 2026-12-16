@@ -23,7 +23,7 @@ import { computeMaximum, computeMinimum } from "../util";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
 import { isCutAcrossLines, markCutWord } from "../cut-words";
 import { findMode } from "../util";
-import { induceMarkers, readLeadingMarkerToken } from "../lists";
+import { induceMarkers, opensOnTabbedBullet, readLeadingMarkerToken } from "../lists";
 import {
   readBlockLayout,
   findBulletRuns,
@@ -41,6 +41,7 @@ import { asideLimitsOf } from "./pdf-aside-limits";
 import { breaksOnGeometry, type SegmentContext } from "./geometric-break";
 import { alignmentReader, type BlockAlignment, type HorizontalSpan } from "./alignment";
 import { nestContentsByDepth } from "./contents-depth";
+import { simpleBulletList, stripMarker } from "./bullet-run-blocks";
 import {
   changesSize,
   endsWithPageLeader,
@@ -311,6 +312,9 @@ const junctionOf = (
     isWideForItsPitch(previous, line, context.medianGap) ||
     startsNewItem(previous, line) ||
     line.opensWithDrawnBullet === true ||
+    // A bullet of its own set a tab from its text opens an item, wherever it stands (02-jvmalin p15: the first « • »
+    // glued to « … peut impacter : »; 19-pmogo p9, 25-13-nsi p1: two « o » / « − » items glued), 16/12/2026.
+    opensOnTabbedBullet(line) ||
     line.opensWithDropCap === true ||
     opensWithNoteNumber(line)
   )
@@ -401,8 +405,9 @@ export const paragraphsFromLines = (
  *
  * An ORDERED run goes through `collectOrderedPieces`: an unnumbered block is an item's next paragraph or closes the list, and a
  * list whose numbers do not follow exactly is published as paragraphs keeping their written numbers.
- * An ordered simple run (`lists/list.ts#findBulletRuns`, lone numbers with a hanging indent) takes the same path, its tail
- * included: the tail sits at the item's text, so it is that item's next paragraph.
+ * An ordered simple run (`lists/bullet-runs.ts#findBulletRuns`, lone numbers with a hanging indent) takes the same path,
+ * the blocks that go on with an item included: they sit at the item's text, so they are that item's next paragraphs.
+ * A bulleted simple run is built by `./bullet-run-blocks.ts`.
  */
 const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandidate[]): IRBlock[] => {
   const none: ListCandidate = { isIndented: false, marker: undefined };
@@ -413,26 +418,16 @@ const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandida
   const bulletRunList = freeBulletRuns(findBulletRuns(listCandidates), runs);
   if (runs.length === 0 && bulletRunList.length === 0) return [...blocks];
   const sequence = [
-    ...runs.map((run) => ({ ...run, tail: undefined as number | undefined, simpleBullet: false })),
-    ...bulletRunList.map((run) => ({
-      start: run.start,
-      end: run.isOrdered ? (run.tail ?? run.end) : run.end,
-      tail: run.isOrdered ? undefined : run.tail,
-      isOrdered: run.isOrdered,
-      simpleBullet: !run.isOrdered,
-    })),
+    ...runs.map((run) => ({ ...run, simple: undefined })),
+    ...bulletRunList.map((run) => ({ ...run, simple: run.isOrdered ? undefined : run })),
   ].sort((a, b) => a.start - b.start);
 
   const out: IRBlock[] = [];
   let index = 0;
   for (const run of sequence) {
     while (index < run.start) out.push(blocks[index++]!);
-    if (run.simpleBullet) {
-      out.push(simpleBulletList(blocks, candidates, run));
-      index = (run.tail ?? run.end) + 1;
-      continue;
-    }
-    if (run.isOrdered) out.push(...orderedRunBlocks(blocks, candidates, listCandidates, run));
+    if (run.simple !== undefined) out.push(simpleBulletList(blocks, candidates, run.simple));
+    else if (run.isOrdered) out.push(...orderedRunBlocks(blocks, candidates, listCandidates, run));
     else out.push(bulletList(blocks, candidates, run.start, run.end));
     index = run.end + 1;
   }
@@ -455,15 +450,23 @@ const withoutMarkerAt = (
     : stripMarker(block, marker.length);
 };
 
-/** The simple bulleted runs (`lists/list.ts#findBulletRuns`), unless a run above already holds one of their blocks. */
-const freeBulletRuns = <R extends { start: number; end: number; tail?: number | undefined }>(
+/** The simple bulleted runs (`lists/bullet-runs.ts#findBulletRuns`), unless a run above already holds one of their
+ *  blocks. When the run above holds only blocks that go on with the LAST item, the run keeps its items and loses those
+ *  blocks (23-inca p10, 16/12/2026: an indented « NB : » under the last « ▪ » item, read with the « d. » after it as a
+ *  run of letters, threw both « ▪ » items back to paragraphs). */
+const freeBulletRuns = <R extends { start: number; end: number; items: number[][] }>(
   bulletRunList: readonly R[],
   runs: readonly { start: number; end: number }[],
 ): R[] => {
   const isTaken = (index: number): boolean => runs.some((run) => index >= run.start && index <= run.end);
-  return bulletRunList.filter((run) => {
-    for (let index = run.start; index <= (run.tail ?? run.end); index++) if (isTaken(index)) return false;
-    return true;
+  return bulletRunList.flatMap((run) => {
+    let taken: number | undefined;
+    for (let index = run.start; index <= run.end && taken === undefined; index++) if (isTaken(index)) taken = index;
+    if (taken === undefined) return [run];
+    const last = run.items[run.items.length - 1]!;
+    if (taken <= last[0]!) return [];
+    const cut = taken;
+    return [{ ...run, end: cut - 1, items: [...run.items.slice(0, -1), last.filter((index) => index < cut)] }];
   });
 };
 
@@ -477,28 +480,6 @@ const bulletList = (
   const items: IRBlock[][] = [];
   for (let index = start; index <= end; index++) items.push([withoutMarkerAt(blocks, candidates, index, "bullet")]);
   return { kind: "list", ordered: false, items };
-};
-
-/** A simple bulleted run as a list; its tail goes on with the last item's own text, one paragraph (a space between the
- *  two). */
-const simpleBulletList = (
-  blocks: readonly IRBlock[],
-  candidates: readonly ListCandidate[],
-  run: { start: number; end: number; tail: number | undefined },
-): IRBlock => {
-  const list = bulletList(blocks, candidates, run.start, run.end);
-  if (list.kind !== "list") return list;
-  const { items } = list;
-  const tail = run.tail === undefined ? undefined : blocks[run.tail];
-  const last = items[items.length - 1]![0]!;
-  if (tail !== undefined && "inlines" in tail && "inlines" in last) {
-    const joined = last.inlines.map((inline) => ({ ...inline }));
-    const end = joined[joined.length - 1];
-    if (end?.image === undefined && end !== undefined) end.text += " ";
-    else joined.push({ text: " " });
-    items[items.length - 1] = [{ ...last, inlines: [...joined, ...tail.inlines] }];
-  }
-  return list;
 };
 
 /** An ordered run as its pieces: lists, and the paragraphs a broken numbering leaves with their written numbers. */
@@ -521,24 +502,6 @@ const orderedRunBlocks = (
           ...(piece.first !== 1 ? { start: piece.first } : {}),
         },
   );
-
-/** Removes the first `length` characters of a block's text — the marker. A piece that is emptied disappears; the
- *  others, and a badge's image, do not move. */
-const stripMarker = <T extends Extract<IRBlock, { inlines: Inline[] }>>(block: T, length: number): T => {
-  let remaining = length;
-  const inlines: Inline[] = [];
-  for (const inline of block.inlines) {
-    if (remaining <= 0 || inline.image !== undefined) {
-      inlines.push(inline);
-      continue;
-    }
-    const removed = Math.min(remaining, inline.text.length);
-    remaining -= removed;
-    const text = inline.text.slice(removed);
-    if (text.length > 0) inlines.push({ ...inline, text });
-  }
-  return { ...block, inlines };
-};
 
 /** What a page flow reads a segment of lines with. */
 export interface SegmentReading {

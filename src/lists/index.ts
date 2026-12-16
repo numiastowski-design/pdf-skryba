@@ -4,14 +4,12 @@
  *  Held by `../module-boundaries.test.ts`. */
 export { induceMarkers, readLeadingMarkerToken } from "./induced-markers";
 export { findItemMarker } from "./item-marker";
+export { findBulletRuns, isSimpleRunMarker, opensOnTabbedBullet, readBlockLayout } from "./bullet-runs";
 export {
   collectOrderedPieces,
-  findBulletRuns,
   findItemTextLeft,
   findListRuns,
-  isSimpleRunMarker,
   quantiseIndent,
-  readBlockLayout,
   readMarker,
   type ListCandidate,
   type Marker,
