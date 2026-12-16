@@ -19,8 +19,11 @@
  *  Either way the decision abstains, and the reading of old holds: the block is the header.
  *  A table of ONE row has no header: a header heads rows below it. A first-row merge spanning every row (dashed rules
  *  read as holes, 38-SOP p8) ties no block: the block is the first row.
- *  Written limit: a header repeated at the top of each page is read like any first row, by its own marks; the previous
- *  page is not read (tables are not joined across pages).
+ *  Written limits (16/12/2026): a header repeated at the top of each page is read like any first row, by its own marks;
+ *  the previous page is not read (tables are not joined across pages). A header told from its body only by a text
+ *  colour we do not read (black and an unconverted colour space are one, `../../extractor/glyph-colours.ts`) reads
+ *  unmarked: 10-lpc p43 publishes its header as a body row. A header alone at the foot of its page, its body on the next
+ *  (16-2024-12 p7), is a table of one row and has none. No word is lost either way.
  *  No facts (a grid read without the page, in a unit test): the reading of old.
  *  Called by: `./pdf-table-render.ts`. */
 import type { MergeMap } from "doc-ir/internal";
