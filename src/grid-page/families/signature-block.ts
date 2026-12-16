@@ -10,13 +10,14 @@
  *     of a table, which touch, are one rule and no pair).
  *     Or TYPED (16/12/2026, 10-pcoopen p4): a row of two runs of underscores, each alone on its part of the line, read
  *     as the same two lines (`MIN_UNDERSCORES`); that row is drawing, not text: it is not published.
- *  2. THE TEXT: the row right above the lines stands `ABOVE_EM` over them and the row right under them `BELOW_EM` under
- *     them; the row above has one or two pieces, the row under two; in each the first piece starts on the left line's
+ *  2. THE TEXT: the row right under the lines stands `BELOW_EM` under them, with two pieces; the row right above them,
+ *     when one stands within `ABOVE_EM.max` over them, is the block's too, `ABOVE_EM` over them, with one or two pieces
+ *     (none within reach, 19-pmogo p5, 16/12/2026: the block opens at its lines); in each the first piece starts on the left line's
  *     left edge, the second within the right line's reach (`EDGE_PT`).
  *  The block runs on, row by row, while a row of one or two pieces starts on a rule's left edge at most `PITCH_EM` under
  *  the row above it, with no rule between them: the title lines. It ends at the white before the next block.
- *  Table: row 1 the row above the rules, row 2 the rest; a piece starting on the right rule's edge or right of it is in
- *  the second column.
+ *  Table: row 1 the row above the rules, row 2 the rest (one row when nothing stands above); a piece starting on the
+ *  right rule's edge or right of it is in the second column.
  *  Written limit (16/12/2026): a page with a picture, a frame, or a column cut other than the blocks' own
  *  (`../pdf-grid-page.ts#cutsLeaveGrid`) never reaches the grid (`extractor/pdf-page-stages.ts#gridPage`), so its
  *  signature blocks are read as before.
@@ -129,14 +130,19 @@ function signatureBlocks(facts: GridFacts): GridTableBlock[] {
     const [signed, under] = [rows[above], rows[named]];
     // Between the two rows, nothing but the row that types the lines, if they are typed.
     const isNext = named - above === (pair.row === undefined ? 1 : 2);
-    if (above < 0 || signed === undefined || under === undefined || !isNext) return [];
-    const isPlaced = isWithin((signed.y - y) / signed.size, ABOVE_EM) && isWithin((y - under.y) / under.size, BELOW_EM);
-    if (!isPlaced || !standsOn(signed, pair, [1, 2]) || !standsOn(under, pair, [2])) return [];
+    if (named < 0 || under === undefined || !isNext) return [];
+    if (!isWithin((y - under.y) / under.size, BELOW_EM) || !standsOn(under, pair, [2])) return [];
+    // A row within reach above the lines is the block's first, and must stand on them; none in reach (19-pmogo p5,
+    // the row above 7.3 to 8.6 font sizes away): the block opens at its lines, one table row.
+    const height = signed === undefined ? Number.POSITIVE_INFINITY : (signed.y - y) / signed.size;
+    const hasSigned = height <= ABOVE_EM.max;
+    if (hasSigned && (height < ABOVE_EM.min || !standsOn(signed, pair, [1, 2]))) return [];
+    const opening = pair.row ?? named;
     return [
       {
-        first: above,
+        first: hasSigned ? above : opening,
         last: lastRowOf(rows, named, pair, lines),
-        rowStarts: [above + 1],
+        rowStarts: hasSigned ? [above + 1] : [],
         columnStarts: [pair.right.left],
         ruleRows: pair.row === undefined ? [] : [pair.row],
       },
@@ -222,6 +228,32 @@ export const SIGNATURE_BLOCK: GridTableFamily = {
       ],
       date: "2026-12-16",
       why: "the signature lines are typed underscores, not drawn rules: the blocks read in a mixed order, the last two merged; the owner asked for the same two-column tables",
+    },
+    {
+      file: "docx-heading-reel/19-pmogo-commission-des-liberations-conditionnelles-2015-Word.pdf",
+      page: 5,
+      tables: [
+        [
+          [
+            [
+              "Eric Mc Mullen",
+              "Cadre supérieur responsable de la gestion de l’information",
+              "Directeur, Services corporatifs",
+              "Commission des libérations conditionnelles du Canada",
+            ],
+            ["Date"],
+          ],
+        ],
+        [
+          [
+            ["Talal Dakalbab", "Directeur général exécutif", "Commission des libérations conditionnelles du Canada"],
+            ["Date"],
+          ],
+        ],
+        [[["Harvey Cenaiko", "Président", "Commission des libérations conditionnelles du Canada"], ["Date"]]],
+      ],
+      date: "2026-12-16",
+      why: "typed signature lines with nothing written above them: the blocks needed a row above their lines and were read as text",
     },
   ],
 };

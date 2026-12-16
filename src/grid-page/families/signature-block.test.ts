@@ -144,3 +144,25 @@ describe("signature block, typed: a row of two runs of underscores is the same e
     expect(SIGNATURE_BLOCK.tables(typedFacts([originally, underscores, astray]))).toEqual([]);
   });
 });
+
+/** 19-pmogo page 5, its first block, as measured (16/12/2026): typed lines with no row above them in the block. */
+const heading19 = at10(690.5, [72, 165.7]);
+const typed19 = typed(611.7, [72, 325.7, 51], [360.1, 484.4, 25]);
+const signer19 = at10(599.5, [72, 133.9], [360.1, 379.7]);
+const titles19 = [at10(587.4, [72, 310]), at10(575.1, [72, 194.5]), at10(562.9, [72, 293.2])];
+const next19 = typed(489.7, [72, 325.7, 51], [360.1, 484.4, 25]);
+
+describe("signature block, nothing above the lines: the block opens at its lines", () => {
+  it("reads the lines, the signer and « Date », the title lines as a table of one row (the row above is 7.9 em away)", () => {
+    // FAILS WITH (16/12/2026): AssertionError: expected [] to deeply equal [ { first: 1, last: 5, …(3) } ] — a block
+    // needed a row above its lines.
+    expect(SIGNATURE_BLOCK.tables(typedFacts([heading19, typed19, signer19, ...titles19, next19]))).toEqual([
+      { first: 1, last: 5, rowStarts: [], columnStarts: [360.1], ruleRows: [1] },
+    ]);
+  });
+
+  it("still abstains when a row stands in reach above the lines but not on them", () => {
+    const astrayAbove = at10(630, [200, 300]);
+    expect(SIGNATURE_BLOCK.tables(typedFacts([astrayAbove, typed19, signer19]))).toEqual([]);
+  });
+});
