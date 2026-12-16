@@ -17,6 +17,7 @@ import type { TableGrid } from "../layout";
 import type { CellGrid } from "./figure-frames";
 import { findVectorFigures, type Box } from "./vector-figures";
 import { findShapeFigures } from "./shape-figures";
+import { findKeyFigureBlocks } from "./key-figure-blocks";
 import { overlap } from "./figure-geometry";
 import type { PdfTextRun } from "../extractor/pdf-source";
 import type { VisibleMark } from "../extractor/pdf-visible-marks";
@@ -28,6 +29,9 @@ export interface PageVectorFigure {
   svg: string;
   words: string;
   drawnOrigins: ReadonlySet<string>;
+  /** The origins of the blank runs it takes too (a block of key figures, `./key-figure-blocks.ts`): the other readings
+   *  take none. */
+  drawnBlanks: ReadonlySet<string>;
   /** The resource names of the page's pictures its SVG draws with their pixels: the page publishes them no more. */
   drawnPictures: ReadonlySet<string>;
 }
@@ -66,11 +70,16 @@ export function pageVectorFigures(
   const byShapes = findShapeFigures(figureRuns, marks, page).filter(
     (figure) => !byLabels.some((other) => overlap(other.box, figure.box) > 0),
   );
-  return [...byLabels, ...byShapes].map((figure) => ({
+  // The reading by key figures adds the rows of pictograms with big numbers beside them, where neither found one.
+  const byKeyFigures = findKeyFigureBlocks(figureRuns, marks, page).filter(
+    (figure) => ![...byLabels, ...byShapes].some((other) => overlap(other.box, figure.box) > 0),
+  );
+  return [...byLabels, ...byShapes, ...byKeyFigures].map((figure) => ({
     box: figure.box,
     svg: figureSvg(figure, imageHref),
     words: figureWords(figure),
     drawnOrigins: new Set(figure.runs.filter((run) => run.text.trim() !== "").map(originKey)),
+    drawnBlanks: new Set(figure.runs.filter((run) => run.text.trim() === "").map(originKey)),
     drawnPictures: new Set(
       figure.marks.flatMap((mark) =>
         mark.kind === "image" && mark.name !== undefined && imageHref?.(mark.name) !== undefined ? [mark.name] : [],
@@ -81,7 +90,8 @@ export function pageVectorFigures(
 
 /** Is this run drawn by one of the figures, so out of the page's text? */
 export function isDrawnByFigure(figures: readonly PageVectorFigure[], run: PdfTextRun): boolean {
-  return run.text.trim() !== "" && figures.some((figure) => figure.drawnOrigins.has(originKey(run)));
+  const isBlank = run.text.trim() === "";
+  return figures.some((figure) => (isBlank ? figure.drawnBlanks : figure.drawnOrigins).has(originKey(run)));
 }
 
 /** The page's runs less those its figures draw. The same array when no figure takes any. */
