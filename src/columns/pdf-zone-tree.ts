@@ -5,6 +5,8 @@
  *     sidebar beside an article is read whole, then the article; slices across the page cut the sidebar into pieces.
  *  2. A gutter that STEPS is one cut: a line that ends where another starts, a little to its side, just below. Under the
  *     photo the article's gutters move 44 and 41 pt over; read as two lines, the page was cut between them.
+ *  3. A zone that is a column family's framed box and the text beside it, whole, carries the box's side
+ *     (`DeclaredZone.framedBox`, 16/12/2026); a line that steps or a zone cut in slices does not.
  *  Decides: the steps, the holding lines, the zones. NOT here: the lines (`columns/page-columns.ts`), the reading.
  *  PURE: no I/O, no clock, no randomness. */
 
@@ -27,6 +29,8 @@ interface Chain {
   bottom: number;
   /** The x a flat reader uses: that of its tallest piece. */
   x: number;
+  /** The side of a column family's framed box, when the cut is that family's line alone (`ColumnLine.framedBox`). */
+  framedBox?: "left" | "right";
 }
 
 const height = (line: { top: number; bottom: number }): number => line.top - line.bottom;
@@ -59,7 +63,14 @@ function chainsOf(columns: readonly ColumnLine[]): Chain[] {
       steps.push({ x: next.x, top: next.top, bottom: next.bottom });
     }
     const tallest = steps.reduce((best, step) => (height(step) > height(best) ? step : best));
-    chains.push({ steps, top: steps[0]!.top, bottom: steps[steps.length - 1]!.bottom, x: tallest.x });
+    const box = steps.length === 1 ? start.framedBox : undefined;
+    chains.push({
+      steps,
+      top: steps[0]!.top,
+      bottom: steps[steps.length - 1]!.bottom,
+      x: tallest.x,
+      ...(box === undefined ? {} : { framedBox: box }),
+    });
   }
   return chains;
 }
@@ -133,6 +144,21 @@ export function cutAt(steps: readonly CutStep[], y: number): number {
   return steps[steps.length - 1]!.x;
 }
 
+/** The side of a column family's framed box when a zone is that box and the text beside it, whole: its one cut is the
+ *  family's line, over the line's whole height, and nothing nests inside. Any other zone: none. */
+function boxOf(
+  slice: { top: number; bottom: number; chains: readonly Chain[] },
+  inner: readonly (readonly DeclaredZone[] | undefined)[],
+): "left" | "right" | undefined {
+  const only = slice.chains.length === 1 ? slice.chains[0]! : undefined;
+  const isWhole =
+    only !== undefined &&
+    Math.abs(only.top - slice.top) <= EDGE_PT &&
+    Math.abs(only.bottom - slice.bottom) <= EDGE_PT &&
+    inner.every((cell) => cell === undefined);
+  return isWhole ? only.framedBox : undefined;
+}
+
 /** The zones of some cuts: the cuts that hold every other one cut first, the others become the zones of their cells. */
 function zonesOf(chains: readonly Chain[], rowsMeet: ChainRows, depth = 1): DeclaredZone[] {
   const outer = chains.filter((chain) => chains.every((other) => other === chain || !holds(other, chain, rowsMeet)));
@@ -152,10 +178,12 @@ function zonesOf(chains: readonly Chain[], rowsMeet: ChainRows, depth = 1): Decl
       );
       return mine.length === 0 || depth >= MAX_DEPTH ? undefined : zonesOf(mine, rowsMeet, depth + 1);
     });
+    const box = boxOf(slice, inner);
     return {
       ...zone,
       ...(steps.some((step) => step !== undefined) ? { steps } : {}),
       ...(inner.some((cell) => cell !== undefined) ? { inner } : {}),
+      ...(box === undefined ? {} : { framedBox: box }),
     };
   });
 }

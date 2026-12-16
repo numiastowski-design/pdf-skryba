@@ -1,13 +1,16 @@
 /** Which lines of a PDF column stand inside a closed rectangle DRAWN on the page (a boxed masthead, a « Register here »
  *  box), and how the reader publishes them: flat in their cell, nested at their place, or below the column table
- *  (`FramedBlocks`). Decides frame membership and the split of a band into framed groups and the lines between them.
- *  NOT here: the rectangles themselves (`tables/detect/pdf-table-detector.ts`, `boxesByPage`), nor what the groups become
- *  (`./pdf-image-anchors.ts#rowBlocks`).
+ *  (`FramedBlocks`). Decides frame membership, the split of a band into framed groups and the lines between them, and
+ *  the blocks of one cell with its framed groups (`renderFramedCell`, moved here from `./pdf-image-anchors.ts` on
+ *  16/12/2026). NOT here: the rectangles themselves (`tables/detect/pdf-table-detector.ts`, `boxesByPage`), nor the
+ *  table the cells make (`./pdf-image-anchors.ts#renderRow`). Called by: `./pdf-image-anchors.ts`.
  *  In the page plan since 11/12/2026 (moved from `extractor/`): `splitFramed` is read by `./pdf-image-anchors.ts` alone,
  *  so `MAX_FRAME_OVERHANG_PT` is this module's own; the option's type is given out through the entry for the
  *  extraction's options (`extractor/pdf.ts`); its default (`DEFAULT_FRAMED_BLOCKS`) is applied by
  *  `./pdf-image-anchors.ts` and never leaves the module (11/12/2026). */
 
+import type { IRBlock } from "doc-ir";
+import type { IRTable } from "doc-ir/internal";
 import type { ContainerBox } from "../paragraphs";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
@@ -170,4 +173,42 @@ export const splitFramed = (lines: readonly PdfTextRun[][], frames: readonly Con
     else group.lines.push([...line]);
   });
   return { rest, groups };
+};
+
+/**
+ * THE BLOCKS OF ONE CELL, AND THE BOXED BLOCKS THAT LEAVE IT. The lines a drawn frame holds (`splitFramed`) become a
+ * one-cell table marked `framed` (`lib/ir.ts`): at their place in the cell (`nested`), or handed back in `below` for the
+ * caller to publish after the column table. The lines between two frames are read as their own segment: a frame is a
+ * block boundary by nature, so the paragraphs around it never cross it. `flat` reads the band whole, as if no frame
+ * were drawn.
+ */
+export const renderFramedCell = (
+  band: PdfTextRun[][],
+  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
+  { framed, frames }: { readonly framed: FramedBlocks; readonly frames: readonly ContainerBox[] },
+): { blocks: IRBlock[]; below: IRBlock[] } => {
+  if (framed === "flat" || frames.length === 0) return { blocks: toBlocks(band), below: [] };
+  const { rest, groups } = splitFramed(band, frames);
+  if (groups.length === 0) return { blocks: toBlocks(band), below: [] };
+  const groupByStart = new Map(groups.map((group) => [group.at, group]));
+  const restLineAt = new Map(rest.map((entry) => [entry.at, entry.line]));
+  const blocks: IRBlock[] = [];
+  const below: IRBlock[] = [];
+  let run: PdfTextRun[][] = [];
+  const closeRun = (): void => {
+    if (run.length > 0) blocks.push(...toBlocks(run));
+    run = [];
+  };
+  band.forEach((_, at) => {
+    const group = groupByStart.get(at);
+    if (group !== undefined) {
+      closeRun();
+      const table: IRTable = { kind: "table", framed: true, rows: [{ cells: [{ blocks: toBlocks(group.lines) }] }] };
+      (framed === "nested" ? blocks : below).push(table);
+    }
+    const line = restLineAt.get(at);
+    if (line !== undefined) run.push(line);
+  });
+  closeRun();
+  return { blocks, below };
 };

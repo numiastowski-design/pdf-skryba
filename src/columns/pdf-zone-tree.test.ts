@@ -104,3 +104,21 @@ describe("the rows of a line are measured once (review of 06/12/2026: every pair
     expect(calls).toBeLessThanOrEqual(4);
   });
 });
+
+describe("declaredZones: a line a column family drew beside a framed box marks its zone (16/12/2026, 23-inca p3)", () => {
+  it("the family's line gives its zone the box's side; a line of the general search gives none", () => {
+    // FAILS WITH (16/12/2026): AssertionError: expected [ undefined, undefined ] to deeply equal [ 'right', undefined ]
+    // — the zone did not carry the side of the family's box.
+    const family = declaredZones([{ x: 339, top: 474, bottom: 308, framedBox: "right" }]);
+    const general = declaredZones([{ x: 339, top: 474, bottom: 308 }]);
+    expect([family[0]?.framedBox, general[0]?.framedBox]).toEqual(["right", undefined]);
+  });
+
+  it("a family line that steps into another is no box's zone: no side", () => {
+    const zones = declaredZones([
+      { x: 300, top: 500, bottom: 400, framedBox: "left" },
+      { x: 320, top: 410, bottom: 200 },
+    ]);
+    expect(zones.map((zone) => zone.framedBox)).toEqual([undefined]);
+  });
+});

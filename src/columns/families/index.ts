@@ -1,7 +1,8 @@
 /** CASE FAMILIES OF THE COLUMNS: named layouts, each born from a real page, decided AFTER the general column search
  *  (`../page-columns.ts#findPageColumns`) and over it (the trajectory decided on 13/12/2026: every new case becomes a
  *  family; later, their specimens train a small embedded model).
- *  Decides: which family, if any, a framed box's measured facts fall in, and the column line it draws.
+ *  Decides: which family, if any, a framed box's measured facts fall in, and the column line it draws, marked with the
+ *  box's side.
  *  Also gathers those facts from the page's boxes (`frameFactsOf`).
  *  NOT here: the general column rules (`../page-columns.ts`), finding the framed boxes (the table regions the detector
  *  hands in, `../pdf-page-columns.ts#tableBoxes`).
@@ -90,8 +91,9 @@ export function frameFactsOf(box: ColumnBox, texts: readonly ColumnText[], page:
 }
 
 /** The page's column lines with every framed box a family holds drawn as its own column: one line in the white between
- *  the box and the text beside it, from the box's top to its bottom. The general search's lines in that white, over that
- *  height, are replaced: the new line also covers their reach. */
+ *  the box and the text beside it, from the box's top to its bottom, marked with the box's side (`ColumnLine.framedBox`:
+ *  its zone is published as columns, the box alone framed, `page-plan/pdf-side-box.ts`). The general search's lines in
+ *  that white, over that height, are replaced: the new line also covers their reach. */
 export function withFamilyColumns(
   columns: readonly ColumnLine[],
   boxes: readonly ColumnBox[],
@@ -112,6 +114,7 @@ export function withFamilyColumns(
       x: (edge + near) / 2,
       top: Math.max(box.yMax, ...replaced.map((line) => line.top)),
       bottom: box.yMin,
+      framedBox: right ? "right" : "left",
     });
   }
   return out.sort((a, b) => a.x - b.x || b.top - a.top);

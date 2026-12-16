@@ -2,7 +2,9 @@
  *  whose chunks break its declared order, the choice of the WHOLE-PAGE reading (guarded: a page that reads as one segment
  *  keeps its chunked reading).
  *  Decides what the bands of a page BECOME (`rowBlocks`): a band of N >= 2 columns is one table of one row x N
- *  cells, a band of one column stays prose; the boxed blocks of a cell follow the `framed` option (`BandRendering`).
+ *  cells, a band of one column stays prose; the boxed blocks of a cell follow the `framed` option (`BandRendering`,
+ *  `./pdf-framed-blocks.ts#renderFramedCell`); the two bands of a column family's framed side box are columns
+ *  (`./pdf-side-box.ts`, 16/12/2026).
  *  It asks the PAGE PLAN for every reading (`page-plan/pdf-page-plan.ts`) instead of calling the band reader itself: the
  *  plan holds the cuts and records the slices the page is read in.
  *  NOT here: the reading of the bytes themselves
@@ -20,7 +22,8 @@ import { findCaptions, mergeCaption } from "./pdf-captions";
 import { buildContentsRows } from "../rows";
 import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "../images";
 import type { ReadSegment } from "../model";
-import { DEFAULT_FRAMED_BLOCKS, splitFramed, type FramedBlocks } from "./pdf-framed-blocks";
+import { DEFAULT_FRAMED_BLOCKS, renderFramedCell, type FramedBlocks } from "./pdf-framed-blocks";
+import { framedBand, sideBoxColumns } from "./pdf-side-box";
 import type { ContainerBox } from "../paragraphs";
 import { groupItemsIntoLines } from "../lines";
 import type { ImageAnchor, PageRegion } from "../model";
@@ -62,6 +65,8 @@ interface RowExtras {
   readonly zoneOf?: (band: PdfTextRun[][]) => number | undefined;
   /** The group of rows a band's zone belongs to (`pdf-row-zones.ts#splitIntoRows`); undefined outside one. */
   readonly rowsOf?: (bands: PdfTextRun[][][]) => ReturnType<typeof rowPlaceOf>;
+  /** The band that is a column family's framed box (`./pdf-side-box.ts#framedBand`); undefined in any other row. */
+  readonly framedBandOf?: (bands: PdfTextRun[][][]) => number | undefined;
   /** The images that take a cell across some of these bands, `from` to `to` (`images/pdf-zone-images.ts#imageSpan`), highest
    *  first; `figure` gives the image and its caption, and marks it placed. */
   readonly spanned?: (bands: readonly PdfTextRun[][][]) => SpannedFigure[];
@@ -201,44 +206,6 @@ const renderFlatRun = (run: BandRun<PdfTextRun>, toBlocks: (segment: PdfTextRun[
   ...run.bands.flatMap(toBlocks),
   ...(run.right === undefined ? [] : toBlocks(run.right)),
 ];
-
-/**
- * THE BLOCKS OF ONE CELL, AND THE BOXED BLOCKS THAT LEAVE IT. The lines a drawn frame holds (`splitFramed`) become a
- * one-cell table marked `framed` (`lib/ir.ts`): at their place in the cell (`nested`), or handed back in `below` for the
- * caller to publish after the column table. The lines between two frames are read as their own segment: a frame is a
- * block boundary by nature, so the paragraphs around it never cross it. `flat` reads the band whole, as if no frame
- * were drawn.
- */
-const renderFramedCell = (
-  band: PdfTextRun[][],
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
-  { framed, frames }: RowExtras,
-): { blocks: IRBlock[]; below: IRBlock[] } => {
-  if (framed === "flat" || frames.length === 0) return { blocks: toBlocks(band), below: [] };
-  const { rest, groups } = splitFramed(band, frames);
-  if (groups.length === 0) return { blocks: toBlocks(band), below: [] };
-  const groupByStart = new Map(groups.map((group) => [group.at, group]));
-  const restLineAt = new Map(rest.map((entry) => [entry.at, entry.line]));
-  const blocks: IRBlock[] = [];
-  const below: IRBlock[] = [];
-  let run: PdfTextRun[][] = [];
-  const closeRun = (): void => {
-    if (run.length > 0) blocks.push(...toBlocks(run));
-    run = [];
-  };
-  band.forEach((_, at) => {
-    const group = groupByStart.get(at);
-    if (group !== undefined) {
-      closeRun();
-      const table: IRTable = { kind: "table", framed: true, rows: [{ cells: [{ blocks: toBlocks(group.lines) }] }] };
-      (framed === "nested" ? blocks : below).push(table);
-    }
-    const line = restLineAt.get(at);
-    if (line !== undefined) run.push(line);
-  });
-  closeRun();
-  return { blocks, below };
-};
 
 /** The lines of a column cut into items at each marker line. Undefined when the column holds inked text before its first
  *  marker, or fewer than two items: it is not a column of items, and the band keeps the one-row table. */
@@ -393,7 +360,11 @@ const renderRow = (
           { cells: [{ blocks: span.figure(), colspan: span.to - span.from + 1 }] },
           ...(hasUnder ? [{ cells: under.map((lines) => ({ blocks: toBlocks(lines) })) }] : []),
         ];
-  const title = liftZoneTitle(cells);
+  // A framed side box and the text beside it, alone in their row: columns, the box alone framed (`./pdf-side-box.ts`);
+  // no zone title is lifted out of them.
+  const boxed =
+    span === undefined && above.length + left.length + right.length === 0 ? extras.framedBandOf?.(bands) : undefined;
+  const title = boxed === undefined ? liftZoneTitle(cells) : undefined;
   // The figures that overflow a column of this row FOLLOW its table (`figuresUnder`), then the boxed blocks that left
   // their cell (`below`), cell after cell, each in its reading order.
   // The title over the columns: one cell across them, above them; a block beside them: one cell on its side, down both
@@ -406,7 +377,13 @@ const renderRow = (
     above.length === 0
       ? [{ cells: [...leftCell, ...cells, ...rightCell] }, ...spanRows]
       : [{ cells: [...leftCell, { blocks: above, colspan: cells.length }, ...rightCell] }, { cells }, ...spanRows];
-  const table: IRTable = { kind: "table", rows };
+  const table: IRBlock =
+    boxed === undefined
+      ? { kind: "table", rows }
+      : sideBoxColumns(
+          read.map(({ blocks }) => blocks),
+          boxed,
+        );
   return [...(title === undefined ? [] : [title]), table, ...underRow(), ...read.flatMap(({ below }) => below)];
 };
 
@@ -583,7 +560,12 @@ function readColumnsWithImages(
           },
         }
       : {}),
-    ...(zones.length > 0 ? { rowsOf: (bands: PdfTextRun[][][]) => rowPlaceOf(zones, bands) } : {}),
+    ...(zones.length > 0
+      ? {
+          rowsOf: (bands: PdfTextRun[][][]) => rowPlaceOf(zones, bands),
+          framedBandOf: (bands: PdfTextRun[][][]) => framedBand(bands, (band) => cellOfLines(zones, band)),
+        }
+      : {}),
     frames: rendering.frames ?? [],
     spanned: (bands) => {
       const cells = bands.map((band) => cellOfLines(zones, band));

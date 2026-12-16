@@ -19,6 +19,9 @@ export interface ZoneCell {
   width?: number;
   /** The form of the zone's rows (`DeclaredZone.form`); absent: a table. */
   form?: RowForm;
+  /** The side of a column family's framed box, when the zone is that box and the text beside it
+   *  (`DeclaredZone.framedBox`). */
+  framedBox?: "left" | "right";
 }
 
 /** A zone with no zone inside it, and the width it covers (the whole page when it was not inside a band). */
@@ -170,6 +173,7 @@ export function cellOfLines(
     band: bandAt(leaves[zone]!, centreX, first.y),
     ...(rows === undefined ? {} : { rows, width: leaves[zone]!.cuts.length + 1 }),
     ...(leaves[zone]!.form === undefined ? {} : { form: leaves[zone]!.form }),
+    ...(leaves[zone]!.framedBox === undefined ? {} : { framedBox: leaves[zone]!.framedBox }),
   };
 }
 

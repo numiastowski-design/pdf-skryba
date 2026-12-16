@@ -554,3 +554,59 @@ describe("a photo under the columns of a band, in no cell, gets a cell across th
     ]);
   });
 });
+
+describe("readPageWithImages: a zone a column family drew beside a framed box is two columns, the box alone framed (the owner, 16/12/2026)", () => {
+  const page = [
+    ...[0, 1, 2].map((line) => run(`T${String(line)}`, 50, 700 - line * 12, 200)),
+    ...[0, 1].map((line) => run(`B${String(line)}`, 360, 700 - line * 12, 180)),
+  ];
+  const read = (framedBox?: "left" | "right") =>
+    readPageWithImages(
+      page,
+      [],
+      createPagePlanReader({
+        cut: 330,
+        all: [330],
+        zones: [{ top: 712, bottom: 600, cuts: [330], ...(framedBox === undefined ? {} : { framedBox }) }],
+      }),
+      { layout: "rows" },
+      toBlocks,
+    );
+  const shape = (blocks: readonly IRBlock[]): unknown =>
+    blocks.map((block) =>
+      block.kind === "columns"
+        ? { columns: block.cells.map((cell) => shape(cell)) }
+        : block.kind === "table"
+          ? {
+              [block.framed === true ? "framed" : "table"]: block.rows.map((row) =>
+                row.cells.map((c) => labels(c.blocks)),
+              ),
+            }
+          : labels([block])[0],
+    );
+
+  it("the box on the right: columns, the text beside in the first, the box one framed table in the second", () => {
+    // FAILS WITH (16/12/2026): AssertionError: expected [ { table: [ [ …(2) ] ] } ] to deeply equal
+    // [ { columns: [ …(2) ] } ] — one table of one row, box and text beside in one grid.
+    expect(shape(read("right"))).toEqual([{ columns: [["T0", "T1", "T2"], [{ framed: [[["B0", "B1"]]] }]] }]);
+  });
+
+  it("the box on the left: the framed table is the first cell", () => {
+    // FAILS WITH (16/12/2026): AssertionError: expected [ { table: [ [ …(2) ] ] } ] to deeply equal
+    // [ { columns: [ [ { …(1) } ], …(1) ] } ]
+    expect(shape(read("left"))).toEqual([{ columns: [[{ framed: [[["T0", "T1", "T2"]]] }], ["B0", "B1"]] }]);
+  });
+
+  it("a zone of the general search stays one table of one row (rule 1 of `rows/pdf-row-zones.ts`)", () => {
+    expect(shape(read())).toEqual([
+      {
+        table: [
+          [
+            ["T0", "T1", "T2"],
+            ["B0", "B1"],
+          ],
+        ],
+      },
+    ]);
+  });
+});

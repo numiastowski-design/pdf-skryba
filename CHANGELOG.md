@@ -11,6 +11,13 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.21.0] - 2026-12-16
+
+### Changed
+
+- A framed box beside body text (family « framed side box ») comes out as a `columns` block, the box alone in a
+  one-cell framed table, the text beside it free, instead of one two-cell table holding both.
+
 ## [4.20.0] - 2026-12-16
 
 ### Added

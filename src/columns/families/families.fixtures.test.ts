@@ -53,3 +53,52 @@ describe("column families: each specimen still publishes what its family decides
     }
   }
 });
+
+describe("framed side box: published as columns, the box alone framed (the owner, 16/12/2026, after a real page)", () => {
+  it("23-inca page 3: two columns, the text beside on the left, the box one framed table on the right", async () => {
+    const file = "docx-heading-reel/23-inca-methodologie-donnees-cancerologie-10.2025-Word.pdf";
+    const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, file))));
+    const page = pages[2] ?? [];
+    const columns = page.filter((block) => block.kind === "columns");
+    const shown = JSON.stringify(page.map((block) => block.kind));
+    // FAILS WITH (16/12/2026): AssertionError: page blocks: [...,"table","list",...]: expected [] to have a length of 1
+    // but got +0 — the zone came out as one table of two cells, box and text beside in one bordered grid.
+    expect(columns, `page blocks: ${shown}`).toHaveLength(1);
+    const cells = columns[0]!.kind === "columns" ? columns[0]!.cells : [];
+    expect(cells).toHaveLength(2);
+    expect(blockTexts(cells[0]!)).toContain("2. Classes d’âge");
+    const box = cells[1]!;
+    expect(box).toHaveLength(1);
+    const table = box[0]!;
+    expect(table.kind === "table" && table.framed === true && table.rows.length === 1).toBe(true);
+    const inBox = table.kind === "table" ? table.rows[0]!.cells : [];
+    expect(inBox).toHaveLength(1);
+    const boxTexts = blockTexts(inBox[0]!.blocks);
+    expect(boxTexts.some((text) => text.startsWith("Note : En cas de personnes"))).toBe(true);
+    expect(boxTexts.some((text) => text.startsWith("Une personne qui change d’âge"))).toBe(true);
+    // No table holds both the box and the text beside it.
+    const tables = page.filter((block) => block.kind === "table");
+    for (const other of tables) {
+      const texts = blockTexts([other]);
+      expect(texts.includes("2. Classes d’âge") && texts.some((text) => text.startsWith("Note :"))).toBe(false);
+    }
+  });
+
+  it("06-sshrcs page 93 (accepted by the owner, 16/12/2026): the grid framed alone on the left, the quote beside it free", async () => {
+    const file = "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf";
+    const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, file))));
+    const columns = (pages[92] ?? []).filter((block) => block.kind === "columns");
+    // FAILS WITH (16/12/2026, before the change): AssertionError: expected [] to have a length of 2 but got +0 — each grid and its quote were one
+    // table of two cells.
+    expect(columns).toHaveLength(2);
+    for (const block of columns) {
+      const cells = block.kind === "columns" ? block.cells : [];
+      expect(cells).toHaveLength(2);
+      const grid = cells[0]![0];
+      expect(cells[0]).toHaveLength(1);
+      expect(grid?.kind === "table" && grid.framed === true).toBe(true);
+      expect(blockTexts(cells[0]!)[0]).toBe("Response Options Responses");
+      expect(blockTexts(cells[1]!).at(-1)?.endsWith("Observer")).toBe(true);
+    }
+  });
+});

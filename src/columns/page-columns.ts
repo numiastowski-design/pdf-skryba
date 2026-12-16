@@ -79,6 +79,9 @@ export interface ColumnLine {
   x: number;
   top: number;
   bottom: number;
+  /** The side of the line a column family's framed box stands on (`./families/index.ts#withFamilyColumns`); absent: a
+   *  line of the general search. */
+  framedBox?: "left" | "right";
 }
 
 export interface PageColumns {
