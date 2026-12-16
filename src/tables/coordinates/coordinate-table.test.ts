@@ -294,6 +294,54 @@ describe("coordinateTable: in a table with rules, a line of figures opens a row,
     // The group label is still a row of its own.
     expect(table.splits.some((split) => split < 119.3 && split > 107.78)).toBe(true);
   });
+
+  /** `05-canada` p10, « Statement of Revenue and Expenses », in its own 9.96 pt type: « Revenue » at 316.13, the first
+   *  line of its group 9.96 pt under it (`under`), the next lines 12 pt apart. */
+  const revenue = (under: number) => {
+    const at = (x: number, baseline: number, width: number, words: string) => ({
+      xMin: x,
+      xMax: x + width,
+      yMin: baseline - 0.22 * 9.96,
+      yMax: baseline + 0.78 * 9.96,
+      baseline,
+      fontSize: 9.96,
+      text: words,
+    });
+    const line = (baseline: number, label: string, values: [string, string]) => [
+      at(61, baseline, 5 * label.length, label),
+      at(383 - 5 * values[0].length, baseline, 5 * values[0].length, values[0]),
+      at(425 - 5 * values[1].length, baseline, 5 * values[1].length, values[1]),
+    ];
+    return [
+      at(362, 342.17, 18, "Mar"),
+      at(405, 342.17, 18, "Mar"),
+      at(55, 330.17, 130, "(in millions of Canadian dollars)"),
+      at(361, 330.17, 20, "2024"),
+      at(403, 330.17, 20, "2023"),
+      at(55, 316.13, 36, "Revenue"),
+      ...line(316.13 - under, "Loan interest and guarantee fees", ["831", "823"]),
+      ...line(304.17 - under, "CEBA loan interest", ["47", "-"]),
+      ...line(292.17 - under, "Total Revenue", ["3,513", "915"]),
+      at(55, 280.17 - under, 40, "Expenses"),
+      ...line(268.17 - under, "CEBA transfer payment expense", ["-", "441"]),
+    ];
+  };
+  const revenueRules = [327, 297.7, 285.7];
+
+  it("a line whose box only TOUCHES the box of the line under it is a band of its own (`05-canada` p10, 16/12/2026)", () => {
+    // Baselines 9.96 pt apart in 9.96 pt type: « Revenue »'s floor and the next line's top are both 313.9388.
+    const table = coordinateTable(revenue(9.96), revenueRules);
+    // FAILS WITH (16/12/2026): undefined — the two touching lines made one band of two lines in the first column, and
+    // the statement was refused (rules 4 and 7).
+    expect(table?.ruled).toBe(true);
+    // « Revenue » is a row of its own, over the first line of its group.
+    expect(table?.splits.some((split) => split < 316.13 && split > 306.17)).toBe(true);
+  });
+
+  it("two lines whose boxes really overlap are still one band: the statement is refused, as before", () => {
+    // Failure value: a table. A chart's labels overlap by 0.89 to 13.5 pt (`06-sshrcs` p79): one band, no table.
+    expect(coordinateTable(revenue(8.96), revenueRules)).toBeUndefined();
+  });
 });
 
 describe("coordinateTable: bounded against a hostile page (review 10/12/2026)", () => {
