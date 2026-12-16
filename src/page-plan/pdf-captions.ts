@@ -260,12 +260,20 @@ const isUnderAnImage = (line: Line, anchors: readonly ImageAnchor[]): boolean =>
   );
 };
 
-/** The facts a caption family is written in (`./families/index.ts#CaptionFacts`), measured on one caption. */
+/** The page's body size: the size of most characters. */
+const bodySizeOf = (items: readonly PdfTextRun[]): number => {
+  const chars = new Map<number, number>();
+  for (const run of items) chars.set(run.fontSize, (chars.get(run.fontSize) ?? 0) + run.text.trim().length);
+  return [...chars].sort((first, second) => second[1] - first[1])[0]?.[0] ?? 0;
+};
+
+/** The facts a caption family is written in (`./families/index.ts#CaptionFacts`), measured on one caption of `anchor`. */
 export const captionFactsOf = (
   caption: readonly PdfTextRun[][],
   items: readonly PdfTextRun[],
   anchors: readonly ImageAnchor[],
   toBlocks: ToBlocks,
+  anchor: ImageAnchor,
 ): CaptionFacts => {
   const line = lineOf(caption.flat());
   const face = line === undefined ? undefined : faceOf(line, toBlocks);
@@ -277,7 +285,17 @@ export const captionFactsOf = (
       : linesOf(items.filter((run) => !own.has(run) && fonts.has(run.fontId))).filter(
           (other) => !isUnderAnImage(other, anchors) && isSameFace(face, faceOf(other, toBlocks)),
         ).length;
-  return { lines: caption.length, strong: face?.strong ?? false, sameFaceLinesElsewhere };
+  const first = lineOf(caption[0] ?? []);
+  const size = first === undefined ? 0 : computeMaximum(first.runs, (run) => run.fontSize);
+  const blocks = toBlocks(caption.map((runs) => [...runs]));
+  return {
+    lines: caption.length,
+    strong: face?.strong ?? false,
+    sameFaceLinesElsewhere,
+    gapSizes: first === undefined || anchor.bottom === undefined || size === 0 ? 0 : (anchor.bottom - first.top) / size,
+    aboveBody: size - bodySizeOf(items) > SAME_SIZE_PT,
+    readAsHeading: blocks.length > 0 && blocks.every((block) => block.kind === "heading"),
+  };
 };
 
 /** The caption of each image of `captioned`, and the runs no caption claimed (`rest`). `anchors`: every image of the
@@ -298,7 +316,7 @@ export function findCaptions(
       findNextImageTop(anchor, anchors),
       toBlocks,
     );
-    if (own.length === 0 || isNoCaption(captionFactsOf(own, items, anchors, toBlocks))) continue;
+    if (own.length === 0 || isNoCaption(captionFactsOf(own, items, anchors, toBlocks, anchor))) continue;
     for (const run of own.flat()) claimed.add(run);
     captions.set(anchor, own);
   }
