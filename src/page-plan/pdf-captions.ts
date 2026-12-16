@@ -260,11 +260,18 @@ const isUnderAnImage = (line: Line, anchors: readonly ImageAnchor[]): boolean =>
   );
 };
 
+/** The body size of each page's runs, measured once per page, not once per caption (review of 16/12/2026). */
+const bodySizes = new WeakMap<readonly PdfTextRun[], number>();
+
 /** The page's body size: the size of most characters. */
 const bodySizeOf = (items: readonly PdfTextRun[]): number => {
+  const known = bodySizes.get(items);
+  if (known !== undefined) return known;
   const chars = new Map<number, number>();
   for (const run of items) chars.set(run.fontSize, (chars.get(run.fontSize) ?? 0) + run.text.trim().length);
-  return [...chars].sort((first, second) => second[1] - first[1])[0]?.[0] ?? 0;
+  const size = [...chars].sort((first, second) => second[1] - first[1])[0]?.[0] ?? 0;
+  bodySizes.set(items, size);
+  return size;
 };
 
 /** The facts a caption family is written in (`./families/index.ts#CaptionFacts`), measured on one caption of `anchor`. */

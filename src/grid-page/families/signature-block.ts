@@ -103,25 +103,37 @@ const isWithin = (value: number, range: { min: number; max: number }): boolean =
 
 /** The last row of a block opened at `named`: the rows under it of one or two pieces that each start on a line's left
  *  edge, stepping at most `PITCH_EM`, with no line between two of them. */
-function lastRowOf(rows: readonly GridRowFacts[], named: number, pair: LinePair, lines: readonly GridRule[]): number {
+function lastRowOf(rows: readonly GridRowFacts[], named: number, pair: LinePair, heights: readonly number[]): number {
   let last = named;
   for (let index = named + 1; index < rows.length; index += 1) {
     const [above, row] = [rows[last]!, rows[index]!];
     const isOnEdges =
       row.pieces.length <= 2 &&
       row.pieces.every((piece) => [pair.left, pair.right].some((rule) => Math.abs(piece.left - rule.left) <= EDGE_PT));
-    const isRuledApart = lines.some((rule) => rule.y < above.y && rule.y > row.y);
+    const isRuledApart = (heights[firstAbove(heights, row.y)] ?? Infinity) < above.y;
     if (!isOnEdges || isRuledApart || above.y - row.y > PITCH_EM * above.size) break;
     last = index;
   }
   return last;
 }
 
+/** The index of the first of `heights` (low first) above `y`, or `heights.length`. */
+function firstAbove(heights: readonly number[], y: number): number {
+  let [low, high] = [0, heights.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (heights[middle]! > y) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
 /** The signature blocks of a page, top first. */
 function signatureBlocks(facts: GridFacts): GridTableBlock[] {
   const { rows, square } = facts;
   const pairs = [...drawnPairs(facts.rules, square), ...typedPairs(rows, square)];
-  const lines = pairs.flatMap((pair) => [pair.left, pair.right]);
+  // The lines' heights, low first, read by halving (review of 16/12/2026: every row step scanned every line).
+  const heights = pairs.flatMap((pair) => [pair.left.y, pair.right.y]).sort((a, b) => a - b);
   return pairs.flatMap((pair): GridTableBlock[] => {
     const { y } = pair.left;
     // The rows are top first: those over the lines come first.
@@ -141,7 +153,7 @@ function signatureBlocks(facts: GridFacts): GridTableBlock[] {
     return [
       {
         first: hasSigned ? above : opening,
-        last: lastRowOf(rows, named, pair, lines),
+        last: lastRowOf(rows, named, pair, heights),
         rowStarts: hasSigned ? [above + 1] : [],
         columnStarts: [pair.right.left],
         ruleRows: pair.row === undefined ? [] : [pair.row],

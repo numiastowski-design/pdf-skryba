@@ -21,6 +21,7 @@
  *  The other rows of pictograms of the 193 fixtures (16/12/2026): 13 on 06-sshrcs (p8, p24 to p56, p119; 2 or 3 icons
  *  beside headings and prose), none holding a key figure (`withFigures: 0`): the second reading alone sets them apart.
  *  Decides: nothing. Called by: `../key-figure-blocks.ts`. Pure; the caller bounds the pictograms (`MAX_PICTOGRAMS`). */
+import { computeMaximum } from "../../util";
 import { centreIn, groupsOf, runBox, union, type Box } from "../figure-geometry";
 import type { PictureMark } from "./picture-facts";
 
@@ -144,7 +145,7 @@ const lineOf = <R extends KeyFigureRun>(runs: R[]): Line<R> => ({
   runs,
   xMin: runs[0]!.x,
   y: runs[0]!.y,
-  size: Math.max(...runs.map((run) => run.fontSize)),
+  size: computeMaximum(runs, (run) => run.fontSize),
 });
 
 /** The column beside a pictogram: the topmost line starting just right of it at its height, then the lines under it at

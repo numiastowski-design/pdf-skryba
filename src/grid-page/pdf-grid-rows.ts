@@ -184,7 +184,9 @@ function gridRows<T extends PositionedItem>(
 
 /** Whether table families read every row of these lines that stands on both sides of a cut (a piece ending left of it,
  *  another starting right of it): then the cuts are theirs, drawn by their columns (the signature blocks of 10-pcoopen
- *  p4, 16/12/2026), and leave the page to the grid. False when no family reads a row. */
+ *  p4, 16/12/2026), and leave the page to the grid. False when no family reads a row. Its rows are read again by
+ *  `gridReading` when the page goes to the grid: linear, and only on a page with column cuts; sharing them would tie the
+ *  stage's two calls together for that (review of 16/12/2026, weighed and kept). */
 export function cutsReadByTables(
   lines: readonly (readonly PositionedItem[])[],
   cuts: readonly number[],

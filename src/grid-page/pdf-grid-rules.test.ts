@@ -25,4 +25,12 @@ describe("gridRulesOf", () => {
   it("drops pictures, thick fills and vertical strokes", () => {
     expect(gridRulesOf([mark(0, 100, 0, 100, "image"), mark(0, 100, 0, 5, "fill"), mark(50, 50, 0, 100)])).toEqual([]);
   });
+
+  it("reads a page of 100 000 dashes that never join in one pass (review of 16/12/2026: each mark scanned every rule)", () => {
+    // FAILS WITH (16/12/2026): TestTimeoutError: Test timed out in 5000ms.
+    const dashes = Array.from({ length: 100_000 }, (_, index) =>
+      mark(index * 3, index * 3 + 1, 100 + (index % 2) * 0.5),
+    );
+    expect(gridRulesOf(dashes)).toHaveLength(100_000);
+  }, 5000);
 });

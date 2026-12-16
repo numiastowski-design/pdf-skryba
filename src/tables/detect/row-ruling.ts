@@ -24,19 +24,20 @@ export function rowRulingOf(grid: TableGrid, lines: readonly ClassifiedLine[], b
   const { rowBoundaries: rows, colBoundaries: cols } = grid;
   const left = cols[0]!;
   const right = cols[cols.length - 1]!;
+  // The thin horizontal lines, kept once: each row boundary then reads only these (review of 16/12/2026).
+  const thin = lines.filter(
+    (line): line is Extract<ClassifiedLine, { orientation: "horizontal" }> =>
+      line.orientation === "horizontal" && (line.thickness ?? 0) <= MAX_RULE_THICKNESS,
+  );
   const isRuled = (y: number): boolean =>
     mergeIntervals(
-      lines.flatMap((line) =>
-        line.orientation === "horizontal" && (line.thickness ?? 0) <= MAX_RULE_THICKNESS && near(line.y, y)
-          ? [{ low: line.xMin, high: line.xMax }]
-          : [],
-      ),
+      thin.flatMap((line) => (near(line.y, y) ? [{ low: line.xMin, high: line.xMax }] : [])),
       EDGE_TOLERANCE,
     ).some((run) => run.low <= left + EDGE_TOLERANCE && run.high >= right - EDGE_TOLERANCE);
+  // The grid-wide boxes, kept once: the boxes of a grid of V by H lines are up to V×H (review of 16/12/2026).
+  const wide = boxes.filter((box) => near(box.xLeft, left) && near(box.xRight, right));
   const isClosed = (top: number, bottom: number): boolean =>
-    boxes.some(
-      (box) => near(box.xLeft, left) && near(box.xRight, right) && near(box.yTop, top) && near(box.yBottom, bottom),
-    );
+    wide.some((box) => near(box.yTop, top) && near(box.yBottom, bottom));
   return {
     ruledBoundaries: rows.filter(isRuled).length,
     closedRows: rows.slice(1).filter((bottom, row) => isClosed(rows[row]!, bottom)).length,
