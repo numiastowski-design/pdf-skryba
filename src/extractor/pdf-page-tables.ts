@@ -8,7 +8,6 @@
  *  reading in bands, the paragraphs, the images) and holds no threshold of its own. */
 
 import type { ImageRef, IRBlock } from "doc-ir";
-import type { MergeMap, TableGrid } from "../layout";
 import { computeGridBand, type GridBand } from "../layout";
 import type { HeadingLevel } from "../headings";
 import type { GlyphFragment } from "./glyph-positions";
@@ -20,7 +19,7 @@ import { asidePictureReader, paragraphsFromSegment } from "../paragraphs";
 import { interleaveRegions } from "../images";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "./pdf-source";
-import { claimingRegions, renderTableRegion } from "../tables";
+import { claimingRegions, renderTableRegion, type PageTableGrid } from "../tables";
 
 /** The top/bottom of the rendered regions that hold a table block (a region published flat carries no band). */
 const tableBandsOf = (
@@ -37,7 +36,7 @@ const tableBandsOf = (
  */
 export function renderPageTables(
   pageItems: readonly PdfTextRun[],
-  regions: readonly { grid: TableGrid; merge?: MergeMap }[],
+  regions: NonNullable<PageTableGrid["regions"]>,
   glyphs: readonly GlyphFragment[],
   isBold: (item: PositionedItem) => boolean,
   wordWidthAt: (y: number, left?: number) => number,
@@ -108,6 +107,7 @@ export function renderPageTables(
         ),
         { removal: recordRemoval, flattened: recordFlattened },
         isDocumentWord,
+        region.ruling,
       ),
       index: regionIndex,
     }))

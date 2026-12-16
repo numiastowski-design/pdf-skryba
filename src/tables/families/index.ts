@@ -4,12 +4,19 @@
  *   - families of a BORDERLESS grid (the alignment path), which REFUSE the grid before it is built: the page is then
  *     read as prose, as if no grid had been found.
  *  Decides: which family, if any, a grid's measured facts fall in, and what that family publishes.
- *  Also gathers the ruled grid's facts from what the render measured (`gridFactsOf`).
- *  NOT here: the measuring itself (column widths, content columns, the cells' texts), and the rendering
- *  (`../render/pdf-table-render.ts`).
+ *  Also gathers the ruled grid's facts from what the detector (the rules) and the render (the cells) measured
+ *  (`gridFactsOf`), counting the text lines of each row.
+ *  NOT here: the measuring itself (column widths, content columns, the cells' texts, the rules:
+ *  `../detect/row-ruling.ts`), and the rendering (`../render/pdf-table-render.ts`).
  *  Called by: `../render/pdf-table-render.ts#renderTableRegion`, `../detect/pdf-table-detector.ts`. */
 import { FILL_IN_FORM } from "./fill-in-form";
 import { HANGING_INDENT_LIST } from "./hanging-indent-list";
+import { RULED_LIST } from "./ruled-list";
+import type { RowRuling } from "../detect/row-ruling";
+import { groupFragmentsIntoVisualLines } from "../detect/fragment-cells";
+import type { Fragment } from "doc-ir/internal";
+
+export type { RowRuling };
 
 /** What the reader has already measured on a ruled grid, nothing more: a family is written in these facts only. */
 export interface GridFacts {
@@ -21,6 +28,13 @@ export interface GridFacts {
   /** The widest column that carries nothing, as a share of the grid's width; 0 when every column carries something. */
   readonly widestEmptyColumnShare: number;
   readonly images: number;
+  /** Row boundaries a thin rule crosses from side to side (`../detect/row-ruling.ts`); 0 for a grid read without rules. */
+  readonly ruledBoundaries: number;
+  /** Rows drawn as one closed box as wide as the grid; 0 for a grid read without rules. */
+  readonly closedRows: number;
+  readonly rowsWithText: number;
+  /** The most text lines one row holds. */
+  readonly mostLinesInARow: number;
 }
 
 /** What a family publishes: `table` keeps the grid as a table, its empty columns included (they are the blanks to fill). */
@@ -46,7 +60,7 @@ export interface CaseFamily {
   readonly specimens: readonly FamilySpecimen[];
 }
 
-export const CASE_FAMILIES: readonly CaseFamily[] = [FILL_IN_FORM];
+export const CASE_FAMILIES: readonly CaseFamily[] = [FILL_IN_FORM, RULED_LIST];
 
 /** The decision of the first family whose condition holds, or `undefined`: the general rules then decide. */
 export function familyDecision(facts: GridFacts): FamilyDecision | undefined {
@@ -57,17 +71,26 @@ export function familyDecision(facts: GridFacts): FamilyDecision | undefined {
 export function gridFactsOf(
   columnWidths: readonly number[],
   contentColumns: ReadonlySet<number>,
-  rows: number,
+  /** The glyphs of each cell, row by row, top down. */
+  cells: readonly (readonly (readonly Fragment[])[])[],
   images: number,
+  ruling: RowRuling | undefined,
 ): GridFacts {
+  const linesPerRow = cells.map(
+    (row) => groupFragmentsIntoVisualLines(row.flat().filter((glyph) => glyph.text.trim().length > 0)).length,
+  );
   const width = columnWidths.reduce((sum, columnWidth) => sum + columnWidth, 0);
   const emptyWidths = columnWidths.filter((_, col) => !contentColumns.has(col));
   return {
     drawnColumns: columnWidths.length,
-    rows,
+    rows: linesPerRow.length,
     contentColumns: columnWidths.filter((_, col) => contentColumns.has(col)).length,
     widestEmptyColumnShare: width > 0 ? Math.max(0, ...emptyWidths) / width : 0,
     images,
+    ruledBoundaries: ruling?.ruledBoundaries ?? 0,
+    closedRows: ruling?.closedRows ?? 0,
+    rowsWithText: linesPerRow.filter((lines) => lines > 0).length,
+    mostLinesInARow: Math.max(0, ...linesPerRow),
   };
 }
 
