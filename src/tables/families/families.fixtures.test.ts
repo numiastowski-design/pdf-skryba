@@ -40,6 +40,14 @@ describe("case families: each specimen still publishes what its family decides",
     );
   });
 
+  it("🔴 the families hold the ruled list born on 07-gba page 16 (16/12/2026)", () => {
+    // FAILS WITH (16/12/2026): expected [ Array(1) ] to include 'docx-heading-reel/07-gba-plus-analysi…' — the page was
+    // published flat by the one-column rule.
+    expect(CASE_FAMILIES.flatMap((family) => family.specimens.map((specimen) => specimen.file))).toContain(
+      "docx-heading-reel/07-gba-plus-analysis-report-virtual-assistant-Word.pdf",
+    );
+  });
+
   for (const family of CASE_FAMILIES) {
     for (const specimen of family.specimens) {
       it(`${family.name}: ${specimen.file} page ${specimen.page} publishes a ${specimen.firstColumn.length} × ${specimen.columns} table`, async () => {
@@ -75,4 +83,17 @@ describe("borderless grid families: each specimen's page publishes no table, and
         const lists = blocks.filter((block) => block.kind === "list");
         expect(lists.map((list) => list.items.length)).toContain(specimen.items);
       }, 120_000);
+});
+
+describe("ruled list: the one-column grids it leaves flat", () => {
+  // Chart gridlines, ruled but no row closed (06 p38); framed text sections of many lines per row (48-Programme p5).
+  const flatPages = [
+    { file: "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf", page: 38 },
+    { file: "pdf/48-Programme-Terminale-Spe-Word2010.pdf", page: 5 },
+  ];
+  for (const { file, page } of flatPages)
+    it(`${file} page ${page} publishes no table`, async () => {
+      const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, file))));
+      expect(tablesOf(pages[page - 1] ?? []).length).toBe(0);
+    }, 120_000);
 });

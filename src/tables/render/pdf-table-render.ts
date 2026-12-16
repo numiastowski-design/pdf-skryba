@@ -23,7 +23,7 @@ import { gatherRotatedWords } from "./pdf-rotated-words";
 import { cellTextBlocks } from "./pdf-cell-lists";
 import { joinCellLines } from "./pdf-cell-paragraphs";
 import { fillBetween } from "../../links";
-import { familyDecision, gridFactsOf } from "../families";
+import { familyDecision, gridFactsOf, type RowRuling } from "../families";
 
 const SPACE = /\s/u;
 
@@ -448,6 +448,9 @@ export function renderTableRegion(
   /** Is this token written whole in the document? With the table's padding, joins a word a cell cut without a hyphen
    *  (`./cell-text.ts#isCutWord`). Absent, no such word is joined. */
   isDocumentWord?: (token: string) => boolean,
+  /** How the page rules the grid's rows (`../detect/row-ruling.ts`), for the case families; absent for a grid read
+   *  without rules. */
+  ruling?: RowRuling,
 ): IRBlock[] | undefined {
   const top = grid.rowBoundaries[0]!;
   const bottom = grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
@@ -565,7 +568,7 @@ export function renderTableRegion(
   );
 
   // A CASE FAMILY DECIDES FIRST (`../families/index.ts`): a form keeps its blank column, the field, to the page.
-  const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells.length, images.length));
+  const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling));
   if (family === undefined && contentColumnCount === 1 && images.length === 0) return flatReported(built, report);
   const keep = family === "table" ? new Set(columnWidths.keys()) : contentColumns;
   const { rows, columnWidths: kept } = dropEmptyColumns(built, columnWidths, keep);

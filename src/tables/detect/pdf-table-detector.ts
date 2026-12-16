@@ -58,6 +58,7 @@ import { createDocumentMarkBudget, keepsPageMarks, type VisibleMark } from "../.
 import type { PageSignalRules } from "./page-signal-rules";
 import { walkPage } from "./page-walk";
 import { refusingAlignedFamily } from "../families";
+import { rowRulingOf, type RowRuling } from "./row-ruling";
 
 /** The table candidate of one page. */
 export interface PageTableGrid {
@@ -69,7 +70,7 @@ export interface PageTableGrid {
   grid?: TableGrid;
   /** ALL the tabular regions of the page, in the order the vote finds them. Absent for alignment grids, which only
    *  produce one. */
-  regions?: readonly { grid: TableGrid; merge?: MergeMap }[];
+  regions?: readonly { grid: TableGrid; merge?: MergeMap; ruling?: RowRuling }[];
   /** The merge map, when a vector grid was read — a merged cell leaves a HOLE in the separators, and this is the only
    *  place where that hole is still visible (`layout/merged-cells`). Absent for alignment grids: with no border, there is
    *  no separator whose absence would mean anything. */
@@ -329,7 +330,11 @@ export async function detectPdfPageSignals(
       continue;
     }
     if (vectorGrids.length > 0) {
-      const regions = vectorGrids.map((grid) => ({ grid, merge: detectMergedCells(gridLines, grid) }));
+      const regions = vectorGrids.map((grid) => ({
+        grid,
+        merge: detectMergedCells(gridLines, grid),
+        ruling: rowRulingOf(grid, gridLines, boxes),
+      }));
       grids.push({ pageIndex, origin: "vector-borders", grid: regions[0]!.grid, merge: regions[0]!.merge, regions });
       const bounded = boundedCutAboveGrids(rules.cutAlongInkedEdges, gridLines, fragmentsByLine, vectorGrids);
       if (bounded !== undefined) columnCuts.push({ pageIndex, ...bounded });
