@@ -87,6 +87,22 @@ describe("05 p8: a title between two stacked tables is no row of them (15/12/202
   }, 120_000);
 });
 
+describe("05 p10: the financial statements are tables (16/12/2026)", () => {
+  it("« Statement of Receivables » and « Statement of Revenue and Expenses » come out as tables, row by row", async () => {
+    const blocks = await pageOf("05-canada-account-annual-report-march-31-2024-final_en", 10);
+    const rows = tablesOf(blocks).flatMap((table) => table.rows.map((row) => row.cells.map(cellText)));
+    // FAILS WITH (16/12/2026): no table on the page — every line a paragraph, « CEBA loans receivable 3 8,508 40,153 »
+    // (tabs and 2.4 pt table regions walled the gutters; the header bar was no rule; « Revenue » touched the line under).
+    expect(rows).toContainEqual(["CEBA loans receivable", "3", "8,508", "40,153"]);
+    expect(rows).toContainEqual(["Loan interest and guarantee fees", "", "831", "823"]);
+    expect(rows).toContainEqual(["Recovery of amounts previously expensed", "3", "2,574", "-"]);
+    // Witness: the headers stay above their figures, out of the first row.
+    expect(rows.some((row) => row[0]!.includes("CEBA loans receivable") && row[0] !== "CEBA loans receivable")).toBe(
+      false,
+    );
+  }, 120_000);
+});
+
 describe("05 p7: a title over a ruled table is no row of it (15/12/2026)", () => {
   it("« Exposure by Currency » is published above its table, whose rows keep their nine columns", async () => {
     const blocks = await pageOf("05-canada-account-annual-report-march-31-2024-final_en", 7);

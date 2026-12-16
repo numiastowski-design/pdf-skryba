@@ -178,24 +178,42 @@ function isBulletColumn(cuts: readonly number[], index: number, within: readonly
 
 /** A rule is at most this thick (rule 3 bis): Word draws a table border 0.5 pt thick. */
 const MAX_RULE_PT = 1.5;
+/** Or a flat filled bar, its pieces joined: at most `BAR_MAX_PT` thick and `BAR_MIN_RATIO` times longer than thick.
+ *  Copied, values unchanged, from the columns' `columns/pdf-page-columns.ts#isRule` on 16/12/2026 (an annual report
+ *  draws the rules of its figures as bars 3 to 4 pt thick, 08/12/2026); now the row zones' own. `05-canada` p10: the
+ *  bar under each statement's header, 2.4 pt by 371 pt in eleven pieces (some 2.4 pt long), was no rule, and rule 7
+ *  of the coordinate table set the header in the statement's first row. */
+const BAR_MAX_PT = 6;
+const BAR_MIN_RATIO = 20;
 /** Pieces of one rule, at most this far apart along it and across it: Word cuts a border at each cell edge. */
 const RULE_JOINT_PT = 1;
 
 /** The x a page's rules cover at one height, one entry per rule, pieces joined (rule 3 bis), inside a zone. */
 function rulesWithin(marks: readonly VisibleMark[], zone: DeclaredZone): { y: number; from: number; to: number }[] {
   const flats = marks
-    .filter((mark) => mark.kind !== "image" && mark.yMax - mark.yMin <= MAX_RULE_PT)
-    .map((mark) => ({ y: (mark.yMin + mark.yMax) / 2, from: mark.xMin, to: mark.xMax }))
+    .filter((mark) => mark.kind !== "image" && mark.yMax - mark.yMin <= BAR_MAX_PT)
+    .map((mark) => ({
+      y: (mark.yMin + mark.yMax) / 2,
+      from: mark.xMin,
+      to: mark.xMax,
+      low: mark.yMin,
+      high: mark.yMax,
+    }))
     .filter((rule) => rule.y < zone.top && rule.y > zone.bottom)
     .sort((a, b) => a.y - b.y || a.from - b.from);
-  const rules: { y: number; from: number; to: number }[] = [];
+  const joined: (typeof flats)[number][] = [];
   for (const flat of flats) {
-    const last = rules.at(-1);
-    if (last !== undefined && Math.abs(flat.y - last.y) <= RULE_JOINT_PT && flat.from <= last.to + RULE_JOINT_PT)
+    const last = joined.at(-1);
+    if (last !== undefined && Math.abs(flat.y - last.y) <= RULE_JOINT_PT && flat.from <= last.to + RULE_JOINT_PT) {
       last.to = Math.max(last.to, flat.to);
-    else rules.push({ ...flat });
+      last.low = Math.min(last.low, flat.low);
+      last.high = Math.max(last.high, flat.high);
+    } else joined.push({ ...flat });
   }
-  return rules;
+  const isRule = (bar: (typeof flats)[number]): boolean =>
+    bar.high - bar.low <= MAX_RULE_PT ||
+    (bar.high - bar.low <= BAR_MAX_PT && bar.to - bar.from >= BAR_MIN_RATIO * (bar.high - bar.low));
+  return joined.filter(isRule).map(({ y, from, to }) => ({ y, from, to }));
 }
 
 /** A rule across the text may stop this short of it (rule 3 ter): report 55 p26's borders start 0.3 pt right of its

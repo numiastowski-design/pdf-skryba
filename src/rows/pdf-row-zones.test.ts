@@ -197,6 +197,57 @@ describe("tableZones: a zone that is a table becomes one zone per row", () => {
     expect(zones.at(-1)!.bottom).toBe(330);
   });
 
+  it("a header bar 2.4 pt thick, drawn in pieces, is a rule: the header is no part of the first row (16/12/2026)", () => {
+    // `05-canada` p10, « Statement of Receivables »: the bar under the header, 2.4 pt high, in pieces cut at the cell
+    // edges, some 2.4 pt long; a 0.48 pt rule over the total.
+    const said = (x: number, y: number, width: number, text: string) => ({
+      text,
+      x,
+      y,
+      width,
+      fontSize: 10,
+      isRotated: false,
+    });
+    const runs = [
+      said(55, 661.6, 20, "as at"),
+      said(362, 661.6, 18, "Mar"),
+      said(405, 661.6, 18, "Mar"),
+      said(55, 649.6, 130, "(in millions of Canadian dollars)"),
+      said(320, 649.6, 24, "Notes"),
+      said(360, 649.6, 20, "2024"),
+      said(402, 649.6, 20, "2023"),
+      ...(
+        [
+          [635.74, "CEBA loans receivable", "3", "8,508", "40,153"],
+          [625.66, "CEBA allowance for transfer payments", "3", "-", "(12,870)"],
+          [613.66, "CEBA accrued interest", "", "47", "-"],
+          [601.66, "Net CEBA receivable", "", "8,555", "27,283"],
+        ] as const
+      ).flatMap(([y, label, note, mar24, mar23]) => [
+        said(55, y, 5 * label.length, label),
+        ...(note === "" ? [] : [said(336, y, 5, note)]),
+        said(383 - 5 * mar24.length, y, 5 * mar24.length, mar24),
+        said(425 - 5 * mar23.length, y, 5 * mar23.length, mar23),
+      ]),
+    ];
+    const piece = (xMin: number, xMax: number, yMin: number, yMax: number) => ({
+      kind: "fill" as const,
+      xMin,
+      xMax,
+      yMin,
+      yMax,
+    });
+    const bar = [54, 308.3, 310.7, 342.1, 344.5, 381.1, 383.5, 425.3].flatMap((x, index, edges) =>
+      index + 1 < edges.length ? [piece(x, edges[index + 1]!, 645.1, 647.5)] : [],
+    );
+    const zones = tableZones([{ top: 677, bottom: 595, cuts: [281] }], pageOf(runs), [
+      ...bar,
+      piece(54, 425.4, 611.02, 611.5),
+    ]);
+    // FAILS WITH (16/12/2026): no zone opens under the bar — the header was one row with « CEBA loans receivable ».
+    expect(zones.some((zone) => zone.top < 647.4 && zone.top > 643.5)).toBe(true);
+  });
+
   it("a bullet list (a bullet alone 1.2 em left of each item) is no table: the bullets are no column", () => {
     // Report 23 p3's geometry: 11 pt items at x 148.8, their bullets at 130.8, a heading over them.
     const said = (text: string, x: number, y: number, width: number) => ({ ...run(x, y, width), text, fontSize: 11 });
