@@ -300,6 +300,20 @@ describe("walkPage: the images", () => {
     ]);
   });
 
+  it("a picture whose pixels' axes are not the page's, row 0 at the top, is marked turned (16/12/2026)", () => {
+    // The plain bands of a cover (`images/cover-crop.ts`) are read in the pixels' rows and columns: they map to the
+    // page's edges only for an upright picture. Failure value: no mark, so a flipped picture's band would be cut on the
+    // wrong side.
+    // FAILS WITH (16/12/2026): expected [ undefined, undefined, undefined ] to deeply equal [ undefined, true, true ]
+    const turnedOf = (a: number, b: number, c: number, d: number): boolean | undefined =>
+      walk([matrix(a, b, c, d, 20, 30), { operator: "paintImageXObject", operands: ["a"] }]).imageBoxes[0]!.turned;
+    expect([turnedOf(100, 0, 0, 40), turnedOf(0, 40, -100, 0), turnedOf(100, 0, 0, -40)]).toEqual([
+      undefined,
+      true,
+      true,
+    ]);
+  });
+
   it("an image whose first operand is not a name has no box (inline images are counted for the scan verdict only)", () => {
     expect(
       walk([

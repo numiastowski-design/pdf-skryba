@@ -46,8 +46,9 @@ export interface EncodeBudget {
 }
 export const createEncodeBudget = (): EncodeBudget => ({ left: MAX_DOCUMENT_BYTES });
 
-/** The encodings of each pixel object, by encoder and window. Weak: they go with the document's cache entry, which hands
- *  back the SAME pixel object for every placement of a picture. */
+/** The encodings of each picture's pixel data, by encoder and window. Keyed on the DATA: the reader hands a new wrapper
+ *  on every read, around the store's one array (counter-review of 16/12/2026). Weak: they go with the document's cache
+ *  entry. */
 const encodedByPixels = new WeakMap<object, Map<string, Uint8Array | undefined>>();
 
 /** `whole`'s window (`crop`, or the whole picture) encoded by `encode`, ONCE per picture, encoder (`kind`) and window;
@@ -65,10 +66,10 @@ export function encodeWindow(
       ? "whole"
       : `${String(crop.left)}|${String(crop.right)}|${String(crop.top)}|${String(crop.bottom)}`;
   const key = `${kind}|${window}`;
-  let encodings = encodedByPixels.get(whole);
+  let encodings = encodedByPixels.get(whole.data);
   if (encodings === undefined) {
     encodings = new Map();
-    encodedByPixels.set(whole, encodings);
+    encodedByPixels.set(whole.data, encodings);
   }
   if (encodings.has(key)) return encodings.get(key);
   if (whole.data.length > budget.left) return "over-budget";

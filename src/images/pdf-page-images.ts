@@ -30,6 +30,9 @@ export interface PlacedImage {
   isArtifact: boolean;
   /** The window its clip cuts in it, when it cuts one (`tables/detect/picture-crop.ts`): the box above is already that window. */
   crop?: PictureCrop;
+  /** Its pixels' axes are not the page's, row 0 at the top (a turned or flipped matrix): its rows and columns do not map
+   *  to the page's edges (`./cover-crop.ts`). */
+  turned?: true;
 }
 
 /**
@@ -80,6 +83,8 @@ export interface BlockImage {
   isArtifact: boolean;
   /** See `PlacedImage.crop`. */
   crop?: PictureCrop;
+  /** See `PlacedImage.turned`. */
+  turned?: true;
 }
 
 /** The image signals of the document, filled page by page. */
@@ -126,6 +131,7 @@ function blockImageOf(box: PlacedImage, ref: string): BlockImage {
     drawnWidth: box.drawnWidth,
     isArtifact: box.isArtifact,
     ...(box.crop === undefined ? {} : { crop: box.crop }),
+    ...(box.turned === true ? { turned: true } : {}),
   };
 }
 

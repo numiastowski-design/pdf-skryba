@@ -11,7 +11,7 @@ import type { IRBlock } from "doc-ir";
 import { count, type ExtractionCost } from "./extraction-cost";
 import { imagePixelWidth } from "doc-ir/internal";
 import type { EmbeddedImageReader } from "./pdf-embedded-images";
-import { encodeWindow, type EncodeBudget, type PictureCrop } from "../images";
+import { coverCrop, coverTextsOf, encodeWindow, type EncodeBudget, type PictureCrop } from "../images";
 import type { PdfImageData } from "./pdf-images";
 import type { RawImage } from "doc-ir/internal";
 import type { ImageStore } from "./pdf-image-store";
@@ -143,13 +143,21 @@ export const findPageFigures = (
     unreadable: 0,
     places: [],
   };
+  // The page's text runs as the cover families read them, once per page (`images/cover-crop.ts`).
+  let pageTexts: ReturnType<typeof coverTextsOf> | undefined;
+  const coverTexts = (): ReturnType<typeof coverTextsOf> =>
+    (pageTexts ??= sourcePage === undefined ? [] : coverTextsOf(sourcePage));
   /** Called only for a placed image. */
   const readBlockImage = (blockImage: BlockImage, order: number): IRBlock[] | undefined => {
-    // A picture its clip cuts is re-encoded from its pixels, its own bytes holding what the page hides (07/12/2026).
+    // A picture its clip cuts is re-encoded from its pixels, its own bytes holding what the page hides (07/12/2026); so
+    // is a cover whose plain band under the title a family cuts away (16/12/2026, `images/cover-crop.ts`).
+    const coverWindow =
+      sourcePage === undefined ? undefined : coverCrop(blockImage, sourcePage, coverTexts(), encodeBudget);
+    const crop = blockImage.crop ?? coverWindow;
     const image =
-      blockImage.crop === undefined
+      crop === undefined
         ? (readEmbedded?.(blockImage.ref) ?? encodeOurPixels(blockImage.name))
-        : encodeOurPixels(blockImage.name, blockImage.crop);
+        : encodeOurPixels(blockImage.name, crop);
     if (image === undefined || image === "over-budget") {
       lostPlacements[sourcePage?.findImageFailure(blockImage.name) ?? "unreadable"] += 1;
       // The PDF object names the picture best: unique in the file, and what a probe takes. The fallback, for a picture
@@ -163,7 +171,9 @@ export const findPageFigures = (
       return undefined;
     }
     count(cost, "imagesRead");
-    return [collectDocumentImage(image.bytes, image.mimeType, blockImage.drawnWidth)];
+    // The drawn width of the window a cover keeps (a clip's window is already in `drawnWidth`).
+    const drawnWidth = blockImage.drawnWidth * (coverWindow === undefined ? 1 : coverWindow.right - coverWindow.left);
+    return [collectDocumentImage(image.bytes, image.mimeType, drawnWidth)];
   };
   // A picture a vector figure draws with its pixels is published inside that figure, not beside it.
   const isDrawnByFigure = (blockImage: BlockImage): boolean =>

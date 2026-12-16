@@ -63,6 +63,8 @@
     "function chunksBreakDeclaredOrder",
     "function computeImageFrontier",
     "function computeLineRanks",
+    "function coverCrop",
+    "function coverTextsOf",
     "function createEncodeBudget",
     "function createImageRegion",
     "function createImageSignals",

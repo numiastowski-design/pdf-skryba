@@ -320,6 +320,7 @@ function recordImage(walker: PageWalker, args: unknown): void {
       drawnWidth: Math.hypot(a, b) * (crop === undefined ? 1 : crop.right - crop.left),
       isArtifact: walker.artifactDepth > 0,
       ...(crop === undefined ? {} : { crop }),
+      ...(b === 0 && c === 0 && a > 0 && d > 0 ? {} : { turned: true as const }),
     });
   }
 }

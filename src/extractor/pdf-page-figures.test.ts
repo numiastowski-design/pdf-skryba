@@ -12,6 +12,10 @@ import { findPageFigures } from "./pdf-page-figures";
 import type { PdfSourcePage } from "./pdf-source";
 
 const source = {
+  // A page with no text and no size: no cover (`images/cover-crop.ts`) reads its pixels.
+  width: 0,
+  height: 0,
+  runs: [],
   readImage: () => undefined,
   findImageReference: () => undefined,
   findImageFailure: () => undefined,

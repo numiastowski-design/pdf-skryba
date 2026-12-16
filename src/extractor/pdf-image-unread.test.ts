@@ -48,6 +48,10 @@ const sourceOf = (
   whys: Record<string, PictureRefusal | undefined> = {},
 ): PdfSourcePage =>
   ({
+    // A page with no text and no size: no cover (`images/cover-crop.ts`) reads its pixels.
+    width: 0,
+    height: 0,
+    runs: [],
     readImage: (name: string) => pixels[name],
     findImageReference: () => undefined,
     findImageFailure: (name: string) => failures[name],
@@ -131,16 +135,16 @@ describe("pageFigures counts the placements it could not read, by cause", () => 
   });
 
   it("🔴 the same pixels placed twice are encoded to PNG ONCE (review 06/11/2026: no cache, each placement recompressed)", () => {
+    // The store keeps ONE array per picture; each read wraps it anew (`extractor/pdf-images.ts#readImageObject`). What
+    // is counted: the pixel reads an encoding makes (counter-review of 16/12/2026: the cache is keyed on the data).
     let reads = 0;
-    const pixels = {
-      width: 2,
-      height: 2,
-      format: "rgb-24" as const,
-      get data() {
-        reads += 1;
-        return new Uint8Array(12);
+    const data = new Proxy(new Array<number>(12).fill(0), {
+      get: (target, key) => {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
+        return Reflect.get(target, key) as unknown;
       },
-    };
+    });
+    const pixels = { width: 2, height: 2, format: "rgb-24" as const, data };
     const { figures } = figuresOf(
       [box("img_1", "5R", 0), box("img_1", "5R", 200)],
       sourceOf({ img_1: pixels }),

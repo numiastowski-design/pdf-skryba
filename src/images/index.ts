@@ -4,7 +4,9 @@
  *  (`./image-frontier.ts`, one rule so that they cannot drift apart). No rule is shared between its files: each stays
  *  beside its code. `./rules.ts` holds the two page verdicts the table detector's walk applies for the images (scan
  *  page, inline or block), handed out to the page assembly (`extractor/pdf-open.ts#PAGE_SIGNAL_RULES`). Held by `../module-boundaries.test.ts`.
+ *  `./cover-crop.ts` cuts a cover's plain band under its title, by the families of `./families/`.
  *  NOT here: what the bands of a page become (`page-plan/pdf-image-anchors.ts`). */
+export { coverCrop, coverTextsOf } from "./cover-crop";
 export { computeImageFrontier } from "./image-frontier";
 export { createEncodeBudget, encodeWindow, type EncodeBudget, type PictureCrop } from "./pdf-image-window";
 export {
