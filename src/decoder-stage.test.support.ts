@@ -555,6 +555,24 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     ],
   },
   {
+    file: "extractor/pdf-fonts/truetype-cmap.ts",
+    reason:
+      "facts of the format, the OpenType « cmap » table and sfnt directory: header and record offsets, the Unicode encodings (3,1) and (3,10), formats 4 and 12, the 16-bit glyph ids of format 4 (0xFFFF)",
+    items: ["2", "3", "4", "6", "8", "10", "12", "14", "16", "65535"],
+  },
+  {
+    file: "extractor/pdf-fonts/double-struck.ts",
+    reason:
+      "the identity of a glyph: the Unicode double-struck letters (U+2102…U+2149, U+1D538…U+1D7E1) that NFKC would fold to a plain letter",
+    items: ["DOUBLE_STRUCK", "DOUBLE_STRUCK_RUNS", "a regular expression"],
+  },
+  {
+    file: "extractor/pdf-fonts/families/double-struck-letter.ts",
+    reason:
+      "the identity of a glyph: the family that keeps a double-struck letter when the font program draws it (51 p6, p9: the specimens' pages)",
+    items: ["DOUBLE_STRUCK_LETTER", "6", "9"],
+  },
+  {
     file: "extractor/pdf-fonts/to-unicode.ts",
     reason:
       "ToUnicode CMap syntax (Adobe TN 5411) and UTF-16 facts: delimiters, white space, hex digits, surrogates, at most four code bytes",
@@ -961,6 +979,11 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     file: "extractor/pdf-outline.ts",
     reason: "caps against hostile input on the outline: entries and title length (read twice the cap, then cut)",
     items: ["OUTLINE_READ_MAX_ENTRIES", "OUTLINE_TITLE_MAX_CHARACTERS", "2000", "300", "2"],
+  },
+  {
+    file: "extractor/page-rotation.ts",
+    reason: "a fact of the format: a page's /Rotate, a multiple of 90 degrees (ISO 32000-1 §7.7.3.3 table 30)",
+    items: ["90", "180", "270"],
   },
   {
     file: "extractor/pdf-page-content.ts",
