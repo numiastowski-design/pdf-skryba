@@ -15,6 +15,10 @@
  *
  * A heading IS promoted from SIZE ALONE (document and page scales, `extractor/pdf-document-scale.ts`): text sizes
  * decide, faithful to the proportions of the page, even if that invents headings.
+ *
+ * Written limit (17/12/2026, 282-dsfa p5): a bold line of body size followed, 1.22 em lower, by an italic line of the
+ * same size (« 5.1 Bereitstellung … [exemplarisch] » / « Verantwortlich: [Abteilung], [Abteilung] ») is one paragraph:
+ * neither signal separates them, and a weight change alone also falls inside a bold lead-in that wraps. No word lost.
  */
 
 import { formsHeadingBlock, type HeadingLevel } from "../headings";

@@ -10,6 +10,9 @@
  *  in the table's slice, and its full lines cross every gutter: no column there, the table read as lines (`05-canada`
  *  p11: a 3.9 pt white, the page's median line white 3.9 pt; p16). No discriminant, the white is the lines' own: we
  *  abstain.
+ *  Written limit (17/12/2026, 282-dsfa p5): a caption whose second half is highlighted (« Tabelle 2 … für die » +
+ *  « [Daten in 3.1. …] », 2.2 pt apart) under a right-aligned running title is cut at 211.7 pt, the highlight's left
+ *  edge, and published as two columns with the running title on the right. Not reached in this lot.
  *
  *  The rules (set on drawings of twelve real pages, 04/12/2026):
  *  1. Everything VISIBLE counts: text, the visible part of images, stroke sides, fills. A drawn element loses 2 pt on each
