@@ -11,7 +11,8 @@ const STROKES = 6000;
 
 describe("strokes that shade a cell: cost bounded on a trap page", () => {
   it(`${STROKES} wide strokes, each between two thin rules: under 3 s`, () => {
-    // FAILS WITH (17/12/2026): AssertionError: expected 31433.3462 to be less than 1000 (bound then 1 s, now 3 s for a loaded machine) — 31 s for 6 000 strokes.
+    // FAILS WITH (17/12/2026): AssertionError: expected 31433.3462 to be less than 1000 (the bound was 1 s then, 3 s
+    // now for a loaded machine) — 31 s for 6 000 strokes.
     const segments: LineSegment[] = [];
     const strokes = new Map<LineSegment, (edge: LineSegment) => LineSegment | undefined>();
     for (let index = 0; index < STROKES; index += 1) {

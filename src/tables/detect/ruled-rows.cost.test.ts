@@ -12,7 +12,8 @@ const RULES = 20_000;
 
 describe("rows ruled cell by cell: cost bounded on a trap page", () => {
   it(`${RULES} rules cut at the same joints, three words in each row: under 3 s`, () => {
-    // FAILS WITH (17/12/2026): AssertionError: expected 37767.146 to be less than 1000 (bound then 1 s, now 3 s for a loaded machine) — 38 s for 20 000 rules.
+    // FAILS WITH (17/12/2026): AssertionError: expected 37767.146 to be less than 1000 (the bound was 1 s then, 3 s
+    // now for a loaded machine) — 38 s for 20 000 rules.
     const lines: ClassifiedLine[] = [];
     const fragments: Fragment[] = [];
     for (let index = 0; index < RULES; index += 1) {
