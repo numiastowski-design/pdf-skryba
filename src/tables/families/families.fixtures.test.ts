@@ -14,6 +14,7 @@ import { extractPdf } from "../../extractor/pdf";
 import { ALIGNED_GRID_FAMILIES, CASE_FAMILIES } from "./index";
 import { RULES_CUT_AT_CELLS } from "./rules-cut-at-cells";
 import { CELL_SHADING_STROKE } from "./cell-shading-stroke";
+import { THIN_EMPTY_ROWS } from "./thin-empty-rows";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -112,9 +113,19 @@ describe("rules cut at the cells: each specimen publishes its table, its header 
     }, 120_000);
 });
 
-describe("cell shaded by a stroke: each specimen publishes its table, every row as wide as the grid", () => {
-  for (const specimen of CELL_SHADING_STROKE.specimens)
-    it(`${specimen.file} page ${specimen.page} publishes a ${specimen.firstColumn.length} × ${specimen.columns} table`, async () => {
+/** The specimens of the families that change a grid's geometry only: each page publishes its table, every row as wide
+ *  as the grid, no row added or invented. */
+const geometrySpecimens = [
+  ...CELL_SHADING_STROKE.specimens.map((specimen) => ({ family: CELL_SHADING_STROKE.name, specimen })),
+  ...THIN_EMPTY_ROWS.specimens.map((specimen) => ({ family: THIN_EMPTY_ROWS.name, specimen })),
+];
+
+describe("families of the grid's geometry: each specimen publishes its table, every row as wide as the grid", () => {
+  // FAILS WITH (17/12/2026), thin empty rows: « first columns: [["Facture type","","Part de la collectivité",…]]:
+  // expected undefined to be defined » (49 p12, an invented empty row before each section); [["Respondent","2017/18",
+  // "Correctional Service Canada",""]] (55 p12); [["# Anglophone","","# Francophone",""]] (07-gba p9).
+  for (const { family, specimen } of geometrySpecimens)
+    it(`${family}: ${specimen.file} page ${specimen.page} publishes a ${specimen.firstColumn.length} × ${specimen.columns} table`, async () => {
       // FAILS WITH (17/12/2026, main before fix/simple-tables), 47 p10 and p32: « first columns: []: expected undefined
       // to be defined » — the false columns at the centre lines of the shading strokes had the table refused.
       const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, specimen.file))));
