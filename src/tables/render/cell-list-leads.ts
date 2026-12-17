@@ -14,6 +14,7 @@
 import type { CellLine } from "./cell-text";
 import type { Fragment } from "doc-ir/internal";
 import { BULLET_LEAD_CHARS } from "./rules";
+import { isItemDash, type DrawnBulletLine } from "../../lists";
 import { SAME_LINE_PT } from "../rules";
 
 /** A marker is set apart from its text by more than this share of the text's height: the gap a reader writes as a space
@@ -26,8 +27,8 @@ const MARKER_GAP_EM = 0.1;
  *  07-moj p15), numbers 1.5 (10-lpc p31); « • » glued to a space, 0.8 (10-lpc p26). */
 const TAB_MIN_FONT_SIZES = 1;
 
-/** Characters that are a marker only set a TAB from their text: Word's second-level « o ». The page flow also takes the
- *  dashes; no cell specimen holds one, so they stay text here. */
+/** Characters that are a marker only set a TAB from their text: Word's second-level « o ». The dashes are read apart
+ *  (`kind: "dash"`, family `lists/dashed-items.ts`, 17/12/2026). */
 const TAB_LEAD_CHARS: ReadonlySet<string> = new Set(["o"]);
 
 /** A lone number with its separator. */
@@ -50,6 +51,8 @@ export interface CellLead {
   flush: boolean;
   /** The marker stands a tab from its text. */
   tabbed: boolean;
+  /** The marker is a dash: never an item alone (`lists/dashed-items.ts`). */
+  dash?: true;
 }
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_LINE_PT;
@@ -70,11 +73,13 @@ function wrappedLefts(ink: readonly Fragment[]): number[] {
 /** The glyphs of the marker the line opens on, with its kind, or `undefined` when it opens on none. */
 function markerOf(
   ink: readonly Fragment[],
-): { glyphs: Fragment[]; text: string; kind: "bullet" | "tab" | "number" } | undefined {
+): { glyphs: Fragment[]; text: string; kind: "bullet" | "tab" | "number" | "dash" } | undefined {
   const first = ink[0];
   if (first === undefined) return undefined;
   const text = first.text.trim();
   if (BULLET_LEAD_CHARS.has(text)) return { glyphs: [first], text, kind: "bullet" };
+  // A dash set apart from a word that is no number (a minus sign): an item when a second one follows (`./pdf-cell-lists.ts`).
+  if (isItemDash(text) && !/^\d/u.test(ink[1]?.text ?? "")) return { glyphs: [first], text, kind: "dash" };
   if (TAB_LEAD_CHARS.has(text)) return { glyphs: [first], text, kind: "tab" };
   if (!/^\d/u.test(text)) return undefined;
   const glyphs = [first];
@@ -87,12 +92,41 @@ function markerOf(
   return ORDERED_LEAD.test(written) ? { glyphs, text: written, kind: "number" } : undefined;
 }
 
+/**
+ * A BULLET THE PAGE PAINTS before the line, not written in its text (`lists/pdf-drawn-bullets.ts`, the page flow's reader,
+ * 17/12/2026): dgf-587c284cc386 p3 and p4, a one-column region read flat, three and five items opened by a 3.8 pt disc at
+ * 47.2 pt, their text at 59.2 pt; the items came out as the lines of one paragraph. Nothing is removed from the text.
+ * The disc's own x is not kept: the item's marker x is set one size left of its text, the same for every item at that
+ * text x, so the levels of `./pdf-cell-lists.ts` compare like with like. Its wrapped lines stand at its text (a hanging
+ * indent), or the line is no item. Never a lone item: a painted dot alone may be anything.
+ */
+function paintedLead(
+  line: CellLine,
+  ink: readonly Fragment[],
+  drawn: (line: DrawnBulletLine) => boolean,
+): CellLead | undefined {
+  const first = ink[0];
+  if (first === undefined || !drawn({ y: first.y, fontSize: line.fontSize, left: first.x })) return undefined;
+  if (wrappedLefts(ink).some((left) => !near(left, first.x))) return undefined;
+  return {
+    item: line,
+    glyph: "painted",
+    markerLeft: first.x - line.fontSize,
+    textLeft: first.x,
+    flush: false,
+    tabbed: false,
+  };
+}
+
 /** A line opening on a marker: the line without it, or `"unreadable"`; `undefined` when the line opens on none. */
-export function readLead(line: CellLine): CellLead | "unreadable" | undefined {
+export function readLead(
+  line: CellLine,
+  drawn?: (line: DrawnBulletLine) => boolean,
+): CellLead | "unreadable" | undefined {
   const fragments = line.fragments ?? [];
   const ink = fragments.filter(isInk);
   const marker = markerOf(ink);
-  if (marker === undefined) return undefined;
+  if (marker === undefined) return drawn === undefined ? undefined : paintedLead(line, ink, drawn);
   // Only a real bullet is unreadable when something is wrong with it: an « o » or a number is then a word.
   const refuse = marker.kind === "bullet" ? "unreadable" : undefined;
   const opener = marker.glyphs[0]!;
@@ -118,5 +152,6 @@ export function readLead(line: CellLine): CellLead | "unreadable" | undefined {
     textLeft: first.x,
     flush,
     tabbed,
+    ...(marker.kind === "dash" ? { dash: true as const } : {}),
   };
 }

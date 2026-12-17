@@ -435,8 +435,10 @@ export function renderTableRegion(
       const lines = JOIN_CELL_LINES && contentColumnCount === 1 ? joinCellLines(recomposed, span.right) : recomposed;
       recordCollapsedPaintings(cellFragments, span, bodyTextSize, report.removal ?? (() => {}));
       // Its paragraphs, and its bulleted lists when it holds readable ones (`./pdf-cell-lists.ts`).
-      const { blocks: textBlocks, boxes } = cellTextBlocks(lines, ({ text, fragments, raised }) =>
-        cellInlines(text, fragments, hrefOf, raised),
+      const { blocks: textBlocks, boxes } = cellTextBlocks(
+        lines,
+        ({ text, fragments, raised }) => cellInlines(text, fragments, hrefOf, raised),
+        markers?.drawnBulletBefore,
       );
       const firstInk = recomposed[0]?.fragments?.find((glyph) => glyph.text.trim().length > 0);
       const blocks = placeCellMarkers(textBlocks, firstInk, grid, cell, markers);

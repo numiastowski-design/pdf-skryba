@@ -30,7 +30,7 @@
  * A LONE ITEM (16/12/2026): a run of ONE bulleted item is a list when its marker stands a TAB from its text (at least one
  * font size, the measure `paragraphs/pdf-line-breaks.ts#isSubBulletUnder` reads a tab with). It is the end or the start
  * of a list cut by the page (14-policing fr p54, p70, p71; 15-trousse p5). A lone number stays a paragraph: an ordered
- * list counts, and one number counts nothing. A lone dash too (`DASHES`).
+ * list counts, and one number counts nothing. A lone dash too (`NEVER_ALONE`).
  *
  * WRITTEN LIMIT (16/12/2026): a lone item whose next block goes on with it has no spacing to measure the join against,
  * so it abstains (19-pmogo p10: « o Supervise … (PMOGO) » then « à la CLCC. », the « o » kept in the text).
@@ -45,7 +45,8 @@
  * bullet glued to its text (1); two of them also hold a bullet line inside an item.
  */
 import { computeMaximum } from "../util";
-import { SAME_LINE_PT } from "./rules";
+import { hasDashItemAgain, ITEM_DASHES } from "./dashed-items";
+import { LOOSE_INDENT_MAX_EM, SAME_LINE_PT } from "./rules";
 
 const BULLET_RUN_MAX_DRIFT_PT = SAME_LINE_PT;
 /** How much farther than the list's own line pitch a continuation may start, in points: the same noise. Starting value to calibrate. */
@@ -54,15 +55,17 @@ const BULLET_CONTINUATION_MAX_GAP_SLACK_PT = 1;
 const MIN_ITEMS = 2;
 
 /** « → » since 15/12/2026 (04-nserc p15). « ➢ » since 16/12/2026: Word's arrow-head bullet, 11-pmogo-cra p19-p30, 55
- *  items published as paragraphs opening on « ➢ ». */
-const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●", "◼", "→", "➢"]);
+ *  items published as paragraphs opening on « ➢ ». « ⮚ » since 17/12/2026: Wingdings' 0xD8 arrow-head as the N4384 table
+ *  reads it, 49-GrandSoissons-RPQS p12 (four items kept as paragraphs). */
+const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●", "◼", "→", "➢", "⮚"]);
 /** Characters that are a bullet only set a TAB from their text (16/12/2026): Word's second-level « o » (Courier New), and
- *  the dashes (25-13-nsi p1: « − » then 18 pt to « les données »). Against them, a plain space: « o » is a word in four
+ *  the dashes (25-13-nsi p1: « − » then 18 pt to « les données »); the middle dot « · » since 17/12/2026 (49-GrandSoissons
+ *  p16: « · » then 35.4 pt to « Les 30 points », a separator anywhere else). Against them, a plain space: « o » is a word in four
  *  languages of the corpus, a dash opens a sentence or a timeline (`./list.ts#DASH`, whose glued dash stays out). */
-const TAB_LEAD_CHARS: ReadonlySet<string> = new Set(["o", "-", "–", "−"]);
-/** The dashes of `TAB_LEAD_CHARS`: never an item ALONE. A lone dash set apart is as often a scan's noise (« - ROBERT »,
+const TAB_LEAD_CHARS: ReadonlySet<string> = new Set(["o", "·", ...ITEM_DASHES]);
+/** The dashes and the middle dot of `TAB_LEAD_CHARS`: never an item ALONE. A lone dash set apart is as often a scan's noise (« - ROBERT »,
  *  Dominion-Saw-Works p5, an OCR text layer) or a press release's « -30- » as an item (16/12/2026). */
-const DASHES: ReadonlySet<string> = new Set(["-", "–", "−"]);
+const NEVER_ALONE: ReadonlySet<string> = new Set([...ITEM_DASHES, "·"]);
 /** A lone number with its separator, as a run of its own: the marker of an ordered simple run. */
 const ORDERED_LEAD = /^(\d{1,2})[.)]$/u;
 
@@ -90,6 +93,13 @@ export const opensOnTabbedBullet = (line: BlockLine): boolean => {
     isTabbed(line)
   );
 };
+
+/** Does `line` stand LEFT of the bullet `previous` opens on, set a tab from its text? It cannot be that item's wrap: a
+ *  wrapped line stands at the item's text or back at its bullet, never further left (17/12/2026, 51-Programme p6: the
+ *  sub-heading « Démonstrations » at 82.2 pt under « − Représenter … d'un point. », dash at 88.7 pt, read as its wrap).
+ *  The line reader asks it (`paragraphs/pdf-paragraphs.ts#junctionOf`): such a line opens a paragraph. */
+export const outdentsUnderTabbedItem = (previous: BlockLine, line: BlockLine): boolean =>
+  opensOnTabbedBullet(previous) && line.left < previous.left - BULLET_RUN_MAX_DRIFT_PT;
 
 /**
  * A TAB AFTER THE MARKER: the marker's left to its text's left, in font sizes. Starting value to calibrate: 1, the measure
@@ -130,6 +140,8 @@ export interface BulletLead {
   hasSecondBullet: boolean;
   /** The number of a lone-number marker (`ORDERED_LEAD`); absent on a bullet. */
   value?: number;
+  /** The first line's font size; absent when unknown. */
+  fontSize?: number;
 }
 
 /** What the simple-bullet rule reads of a block's lines: where the block sits, and its bullet if it opens on a real one of
@@ -163,6 +175,8 @@ export function readBlockLayout(
   )
     return { geometry };
   const afterLead = opened.slice(leadText.length);
+  // A dash before a number is a minus sign, never an item (`./dashed-items.ts`).
+  if (ITEM_DASHES.has(leadText) && /^\s*\d/u.test(afterLead)) return { geometry };
   const textAfterLead = [afterLead, ...lines.slice(1).map((line) => line.text)].join(" ");
   return {
     geometry,
@@ -174,6 +188,7 @@ export function readBlockLayout(
       isTabbed: isTabbed(firstLine),
       continuationLefts: lines.slice(1).map((line) => line.left),
       hasSecondBullet: hasGlyphAgain(textAfterLead, leadText),
+      ...(firstLine.fontSize === undefined ? {} : { fontSize: firstLine.fontSize }),
       ...(number === null ? {} : { value: Number(number[1]) }),
     },
   };
@@ -200,12 +215,15 @@ const textLeftOf = (markerLeft: number, afterMarker: number, wrapped: readonly B
  *  After a lone number, any bullet glyph. */
 const hasGlyphAgain = (text: string, glyph: string): boolean => {
   if (ORDERED_LEAD.test(glyph)) return [...BULLET_LEAD_CHARS].some((bullet) => text.includes(bullet));
+  if (ITEM_DASHES.has(glyph)) return hasDashItemAgain(text, glyph);
   return TAB_LEAD_CHARS.has(glyph) ? ` ${text} `.includes(` ${glyph} `) : text.includes(glyph);
 };
 
 /** What the run reads of a block: the bullet and geometry `readBlockLayout` gave, and whether a marker was read. */
 export interface BulletRunCandidate {
   marker?: unknown;
+  /** Set off the segment's body margin (`./list.ts#ListCandidate`); absent, unknown. */
+  isIndented?: boolean;
   geometry?: BlockGeometry;
   bullet?: BulletLead;
 }
@@ -263,6 +281,36 @@ const continuesAt = (candidate: BulletRunCandidate, before: BulletRunCandidate, 
   candidate.geometry.lefts.every((left) => isNear(left, textLeft)) &&
   before.geometry.lastY - candidate.geometry.firstY > 0;
 
+/**
+ * A FLUSH LINE BETWEEN TWO ITEMS (17/12/2026, family « flush bullets » above): an unmarked block at the body margin, at
+ * the item's marker x, set right under the item and nearer to it than to the next item, which opens on the same glyph at
+ * the same x. 49-GrandSoissons-RPQS p4: « • Existence d'un schéma de distribution … Non » then « au sens de l'article
+ * L2224-7-1 du CGCT » 12.6 pt below at the bullet's x (42.5 pt), the next « • » item 25.3 pt below it; the line came out
+ * as a paragraph between two lists. Two readings: the place (the item's marker x, the body margin: a flush wrap) and the
+ * spacing (it hangs on the item above, not on the next one). A block after the LAST item is never taken: nothing tells
+ * it from the paragraph after the list.
+ */
+const continuesFlushBetween = (candidates: readonly BulletRunCandidate[], index: number, item: BulletLead): boolean => {
+  const block = candidates[index]!;
+  const before = candidates[index - 1]?.geometry;
+  const next = candidates[index + 1];
+  const here = block.geometry;
+  if (here === undefined || before === undefined || next?.bullet === undefined || next.geometry === undefined)
+    return false;
+  const above = before.lastY - here.firstY;
+  return (
+    block.marker === undefined &&
+    block.bullet === undefined &&
+    block.isIndented === false &&
+    item.isTabbed &&
+    next.bullet.glyph === item.glyph &&
+    isNear(next.bullet.markerLeft, item.markerLeft) &&
+    here.lefts.every((left) => isNear(left, item.markerLeft)) &&
+    above > 0 &&
+    above < here.lastY - next.geometry.firstY - BULLET_CONTINUATION_MAX_GAP_SLACK_PT
+  );
+};
+
 /** The items from `start`: consecutive marked blocks of one kind, each with the blocks that go on with it.
  *  `misplaced`: the reading stopped on an item of the same kind at an x no level holds. */
 const collectItems = (
@@ -285,7 +333,10 @@ const collectItems = (
       const depth = depthOf(lead, levels, isNumbered);
       if (depth === undefined) return { items, misplaced: true };
       items.push({ index, depth, continuations: [] });
-    } else if (continuesAt(candidate, candidates[index - 1]!, candidates[last.index]!.bullet!.textLeft))
+    } else if (
+      continuesAt(candidate, candidates[index - 1]!, candidates[last.index]!.bullet!.textLeft) ||
+      continuesFlushBetween(candidates, index, candidates[last.index]!.bullet!)
+    )
       last.continuations.push(index);
     else break;
   }
@@ -326,6 +377,43 @@ const cutAtFarContinuation = (
   return kept;
 };
 
+/**
+ * FAMILY « LOOSE HANGING INDENT » (17/12/2026). Word may set an item's text a few points off its hanging indent: the tab
+ * after the bullet stops short of the indent, or one item's text sits at the indent and the next one's before it.
+ * 40-School-Improvement p1-p2: bullets at 72.0 pt, texts at 86.2 or 89.5 or 90.0 pt, wrapped lines at 86.2 or 90.0 pt
+ * (3.8 pt, 0.32 em at 12 pt); every one of its 33 items was thrown back to a paragraph, the « • » kept as a character.
+ * CONDITION: the items of one level still share their glyph and their marker x (`BULLET_RUN_MAX_DRIFT_PT`: the two
+ * readings that make the run); an item's text and its wrapped lines stand within `LOOSE_INDENT_MAX_EM` of the level's text
+ * x, and every wrapped line stays more than that right of the marker (a line back under the marker is no hanging indent).
+ * LOOSE_INDENT_MAX_EM = 0.5, starting value to calibrate. Measured 17/12/2026: kept, 40-School-Improvement 0.27 to 0.32
+ * em; refused before by the 1 pt rule and still refused (`marker-lists.fixtures.test.ts`, before/after over the 193
+ * fixture PDFs): wrapped lines back under the marker (0 em from the marker), a sub-paragraph indented under an item
+ * (1.5 em and more past its text).
+ */
+
+/** A wrapped line within the slack of the item's text, and more than the slack right of its marker. */
+const isLooseWrap = (lead: BulletLead, left: number, slack: number): boolean =>
+  Math.abs(left - lead.textLeft) <= slack && left - lead.markerLeft > slack;
+
+/** The slack of an item's text and wraps around its level's text x: half an em, never less than the coordinate noise. */
+const looseSlackOf = (lead: BulletLead): number =>
+  Math.max(BULLET_RUN_MAX_DRIFT_PT, LOOSE_INDENT_MAX_EM * (lead.fontSize ?? 0));
+
+/**
+ * FAMILY « FLUSH BULLETS » (17/12/2026), the page flow's twin of `tables/families/flush-cell-bullets.ts`: an item whose
+ * wrapped lines go back under its bullet, not under its text. 49-GrandSoissons-RPQS p16: « · » at 42.5 pt, its text at
+ * 77.9 pt, its wrapped lines at 42.5 pt; both items kept as paragraphs opening on « · ».
+ * CONDITION, two readings that must agree: (1) the marker stands a TAB from its text (`isTabbed`) and every wrapped line
+ * is at the marker's x (`BULLET_RUN_MAX_DRIFT_PT`); (2) the marker stands at the segment's body margin (the block is not
+ * indented, `./list.ts#ListCandidate`): the prose around is set where the wrapped lines are. Without (2), a line back
+ * under a bullet is as likely a paragraph the line reader joined to the item, and the run abstains, as before.
+ */
+const isFlushItem = (lead: BulletLead, candidate: BulletRunCandidate): boolean =>
+  lead.isTabbed &&
+  candidate.isIndented === false &&
+  lead.continuationLefts.length > 0 &&
+  lead.continuationLefts.every((left) => isNear(left, lead.markerLeft));
+
 /** Do the items hold the rule: per depth one glyph, one marker x, one text x right of the marker, wrapped lines at the
  *  text x, no own glyph twice; numbers that follow; enough items? */
 const isSimpleRun = (
@@ -339,7 +427,7 @@ const isSimpleRun = (
   const enough =
     isLoneEcho ||
     items.length >= MIN_ITEMS ||
-    (first.value === undefined && first.isTabbed && !DASHES.has(first.glyph));
+    (first.value === undefined && first.isTabbed && !NEVER_ALONE.has(first.glyph));
   const levelOf = new Map<number, BulletLead>();
   return (
     enough &&
@@ -348,14 +436,17 @@ const isSimpleRun = (
       const lead = leads[k]!;
       const level = levelOf.get(item.depth) ?? lead;
       levelOf.set(item.depth, level);
+      const slack = looseSlackOf(lead);
       return (
         (lead.value !== undefined || lead.glyph === level.glyph) &&
         isNear(lead.markerLeft, level.markerLeft) &&
-        isNear(lead.textLeft, level.textLeft) &&
+        Math.abs(lead.textLeft - level.textLeft) <= slack &&
         lead.textLeft - lead.markerLeft > BULLET_RUN_MAX_DRIFT_PT &&
         (lead.isTabbed || !TAB_LEAD_CHARS.has(lead.glyph)) &&
         !lead.hasSecondBullet &&
-        lead.continuationLefts.every((left) => isNear(left, lead.textLeft))
+        (lead.continuationLefts.every((left) => isNear(left, lead.textLeft)) ||
+          lead.continuationLefts.every((left) => isLooseWrap(lead, left, slack)) ||
+          isFlushItem(lead, candidates[item.index]!))
       );
     })
   );
@@ -403,7 +494,7 @@ const readRun = (
 
 /**
  * A LONE ITEM THAT REPEATS ITS SEGMENT'S LIST (17/12/2026). A lone dash or a lone untabbed bullet stays a paragraph
- * (`DASHES`, `TAB_MIN_FONT_SIZES`): alone, it is as often noise as an item. When a list of the same segment, kept by the
+ * (`NEVER_ALONE`, `TAB_MIN_FONT_SIZES`): alone, it is as often noise as an item. When a list of the same segment, kept by the
  * rule, has an item with the SAME glyph, marker x and text x (`BULLET_RUN_MAX_DRIFT_PT`), the two readings agree and the
  * lone one is an item too. 282-dsfa p4: « - [Beschreibung des Zwecks …] » alone under its heading, two « - » items at
  * 74.7 / 92.7 pt under the heading above, published as a list; the lone one kept its dash as a character.

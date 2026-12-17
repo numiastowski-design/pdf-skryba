@@ -57,7 +57,10 @@ const firstAtOrAbove = (dots: readonly VisibleMark[], y: number): number => {
 /** Whether a dot of the page's `marks` stands just before a line's first word, at its letters' height, sized to its
  *  text. The candidates are sorted out once, by the height of their centre, when the reader is made; a line only looks
  *  at the dots of its own height. */
-export const drawnBulletReader = (marks: readonly VisibleMark[]): ((line: Line) => boolean) => {
+/** What the reader asks of a line: its baseline, size and left edge (a table cell's line has no more, 17/12/2026). */
+export type DrawnBulletLine = Pick<Line, "y" | "fontSize" | "left">;
+
+export const drawnBulletReader = (marks: readonly VisibleMark[]): ((line: DrawnBulletLine) => boolean) => {
   const candidates = drawnBulletCandidates(marks).filter((dot) => Number.isFinite(centreOf(dot)));
   if (candidates.length === 0 || candidates.length > MAX_BULLET_CANDIDATES) return () => false;
   candidates.sort((a, b) => centreOf(a) - centreOf(b));

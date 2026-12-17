@@ -12,6 +12,7 @@
 import type { ImageRef, Inline, IRBlock } from "doc-ir";
 import type { Fragment, TableGrid } from "doc-ir/internal";
 
+import type { DrawnBulletLine } from "../../lists";
 import type { PositionedItem } from "../../model";
 
 /** A character-sized picture's footprint on the page. */
@@ -32,6 +33,9 @@ export interface CellMarkers {
   readonly imageOf: (box: MarkerBox) => ImageRef;
   /** Counts the picture as lost on its page. */
   readonly lose: (box: MarkerBox) => void;
+  /** A bullet the page PAINTS stands before this line (`lists/pdf-drawn-bullets.ts`): read by the cells' lists
+   *  (`./cell-list-leads.ts`, 17/12/2026). Absent, no cell line has one. */
+  readonly drawnBulletBefore?: (line: DrawnBulletLine) => boolean;
 }
 
 /** The space after a marker, the page flow's (`lines/pdf-lines.ts#leadingSeparator`). */

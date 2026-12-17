@@ -3,8 +3,15 @@
  *  and the reseating of a marker set off its line. Its thresholds are its own (`./rules.ts` and beside each file).
  *  Held by `../module-boundaries.test.ts`. */
 export { induceMarkers, readLeadingMarkerToken } from "./induced-markers";
+export { isItemDash, readDashItem } from "./dashed-items";
 export { findItemMarker } from "./item-marker";
-export { findBulletRuns, isSimpleRunMarker, opensOnTabbedBullet, readBlockLayout } from "./bullet-runs";
+export {
+  findBulletRuns,
+  isSimpleRunMarker,
+  opensOnTabbedBullet,
+  outdentsUnderTabbedItem,
+  readBlockLayout,
+} from "./bullet-runs";
 export {
   collectOrderedPieces,
   findItemTextLeft,
@@ -15,5 +22,5 @@ export {
   type Marker,
 } from "./list";
 export { reseatListMarkers, reseatPageListMarkers, type MarkerReseatRules } from "./list-marker-reseat";
-export { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";
+export { drawnBulletCandidates, drawnBulletReader, type DrawnBulletLine } from "./pdf-drawn-bullets";
 export { findTypedMarkerRuns, readTypedLead } from "./typed-marker-run";

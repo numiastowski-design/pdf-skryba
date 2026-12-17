@@ -468,3 +468,30 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
     ).toEqual([{ start: 0, end: 1, items: [[0], [1]], isOrdered: false }]);
   });
 });
+
+describe("a lone number before its list (family of 17/12/2026, 38-SOP p6)", () => {
+  const numbered = (text: string, left = 56.7, textLeft = 78): ListCandidate => ({
+    isIndented: true,
+    marker: readMarker(text),
+    left,
+    textLeft,
+  });
+  const heading = (): ListCandidate => ({ isIndented: true, marker: undefined, left: 56.7 });
+
+  it("« 7. », a sub-heading, then 8 to 9 at the same number x and text x: a list of one item starting at 7", () => {
+    // FAILS WITH (17/12/2026): « expected [ …(3) ] to deeply equal [ …(3) ] », « 7. » a paragraph.
+    const c = [numbered("7. The appraiser"), heading(), numbered("8. Once"), numbered("9. The appraisee")];
+    expect(collectOrderedPieces(c, 0, 3)).toEqual([
+      { kind: "list", first: 7, items: [[0]] },
+      { kind: "paragraph", index: 1 },
+      { kind: "list", first: 8, items: [[2], [3]] },
+    ]);
+  });
+
+  it("a number that does not lead into the next list, or set elsewhere: a paragraph", () => {
+    const skip = [numbered("6. x"), heading(), numbered("8. Once"), numbered("9. The appraisee")];
+    expect(collectOrderedPieces(skip, 0, 3)[0]).toEqual({ kind: "paragraph", index: 0 });
+    const elsewhere = [numbered("7. x", 56.7, 90), heading(), numbered("8. Once"), numbered("9. The appraisee")];
+    expect(collectOrderedPieces(elsewhere, 0, 3)[0]).toEqual({ kind: "paragraph", index: 0 });
+  });
+});
