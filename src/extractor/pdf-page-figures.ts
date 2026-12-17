@@ -19,6 +19,7 @@ import type { ImageCandidate, LostPlace } from "../model";
 import type { PdfSourcePage } from "./pdf-source";
 import type { PageVectorFigure } from "../figures";
 import type { BlockImage } from "../images";
+import { pictureAlignment } from "../paragraphs";
 import { encodePng, encodePngDeflate } from "doc-ir/internal";
 
 export interface PageFigures {
@@ -81,9 +82,12 @@ export const findPageFigures = (
     encodeBudget: EncodeBudget;
     /** The page's vector figures (`pdf-vector-figures.ts`): each a picture, its words as alternative text. */
     vectorFigures?: readonly PageVectorFigure[] | undefined;
+    /** The document's body text area (`paragraphs/body-text-area.ts`): what a picture alone on its line is aligned in
+     *  (`paragraphs/picture-alignment.ts`). Absent, no picture is aligned. */
+    bodyTextArea?: { left: number; right: number } | undefined;
   },
 ): PageFigures => {
-  const { source: sourcePage, blockImages, readEmbedded, encodeBudget } = page;
+  const { source: sourcePage, blockImages, readEmbedded, encodeBudget, bodyTextArea } = page;
   // No `selfDescribed`: a screenshot or a diagram of the document, not a fill we made.
   // Registered only once PLACED — in the flow or in a table cell. Only referenced images become attachments, but the
   // publisher's application counts EVERY registered image, so an image kept out of every block must not be one.
@@ -96,10 +100,20 @@ export const findPageFigures = (
     const pixelWidth = imagePixelWidth(imageBytes);
     return pixelWidth !== undefined ? { pixelWidth } : {};
   };
-  const collectDocumentImage = (imageBytes: Uint8Array, mimeType: string, widthPt: number, alt = ""): IRBlock => {
+  const collectDocumentImage = (
+    imageBytes: Uint8Array,
+    mimeType: string,
+    widthPt: number,
+    { alt = "", align }: { alt?: string; align?: Extract<IRBlock, { kind: "image" }>["align"] } = {},
+  ): IRBlock => {
     const sha256 = sha256Hex(imageBytes);
     const ref = { sha256, mimeType, widthPt, ...readPixelWidth(imageBytes) };
-    const block: IRBlock = { kind: "image", ref, ...(alt === "" ? {} : { alt }) };
+    const block: IRBlock = {
+      kind: "image",
+      ref,
+      ...(alt === "" ? {} : { alt }),
+      ...(align === undefined ? {} : { align }),
+    };
     documentImages.set(block, { sha256, bytes: imageBytes, mimeType });
     return block;
   };
@@ -171,9 +185,19 @@ export const findPageFigures = (
       return undefined;
     }
     count(cost, "imagesRead");
+    // Where a picture alone on its line stands (`paragraphs/picture-alignment.ts`); a cut or turned one is not measured.
+    const align =
+      sourcePage === undefined || crop !== undefined || blockImage.turned === true
+        ? undefined
+        : pictureAlignment(blockImage, {
+            texts: coverTexts(),
+            pictures: [...blockImages, ...(page.vectorFigures ?? []).map(({ box }) => box)],
+            area: bodyTextArea,
+            width: sourcePage.width,
+          });
     // The drawn width of the window a cover keeps (a clip's window is already in `drawnWidth`).
     const drawnWidth = blockImage.drawnWidth * (coverWindow === undefined ? 1 : coverWindow.right - coverWindow.left);
-    return [collectDocumentImage(image.bytes, image.mimeType, drawnWidth)];
+    return [collectDocumentImage(image.bytes, image.mimeType, drawnWidth, { align })];
   };
   // A picture a vector figure draws with its pixels is published inside that figure, not beside it.
   const isDrawnByFigure = (blockImage: BlockImage): boolean =>
@@ -204,12 +228,9 @@ export const findPageFigures = (
     xMin: figure.box.xMin,
     xMax: figure.box.xMax,
     read: () => [
-      collectDocumentImage(
-        new TextEncoder().encode(figure.svg),
-        "image/svg+xml",
-        figure.box.xMax - figure.box.xMin,
-        figure.words,
-      ),
+      collectDocumentImage(new TextEncoder().encode(figure.svg), "image/svg+xml", figure.box.xMax - figure.box.xMin, {
+        alt: figure.words,
+      }),
     ],
   }));
 

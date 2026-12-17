@@ -4,6 +4,9 @@
  *  another line around it, which the general rule does not call centred, starts there too. A single line whose left
  *  edge lies strictly within `SAME_LINE_PT` of such a line is never centred. Accepted consequence (owner, 15/12/2026):
  *  05-libya p1's one-line title (57.7) shares the edge of « ABSTRACT » (56.8) and goes back to left.
+ *  Read for a picture alone on its line too (`../picture-alignment.ts`, 17/12/2026): `01-osfi` p4 to p8, screenshots
+ *  starting where a list's text starts (0.02 pt apart), stay left; the centred pictures of the fixtures lie 18.9 to 36 pt
+ *  from any text's left edge.
  *  Decides: the condition of this family. Called by: `./index.ts`. */
 import { SAME_LINE_PT } from "../rules";
 import type { AlignmentFamily } from "./index";

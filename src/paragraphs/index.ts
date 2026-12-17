@@ -16,4 +16,5 @@ export { paragraphsFromLines, paragraphsFromSegment } from "./pdf-paragraphs";
 export { asidePictureReader } from "./pdf-aside-limits";
 export { createAlignmentContainerReader } from "./alignment-container";
 export { withoutAlignmentInTablesAndLists } from "./alignment-scope";
+export { pictureAlignment } from "./picture-alignment";
 export { withShortLeaders } from "./pdf-leader-dots";

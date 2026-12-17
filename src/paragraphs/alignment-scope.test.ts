@@ -68,3 +68,32 @@ describe("a list item keeps no alignment", () => {
     ]);
   });
 });
+
+describe("a picture keeps its alignment in the page's flow only (17/12/2026)", () => {
+  const picture = (align: "right" | "center"): IRBlock => ({
+    kind: "image",
+    ref: { sha256: align, mimeType: "image/png" },
+    align,
+  });
+  const plain = (align: "right" | "center"): IRBlock => ({
+    kind: "image",
+    ref: { sha256: align, mimeType: "image/png" },
+  });
+
+  it("in the flow it keeps it; in a table cell, a list item or a column it keeps none", () => {
+    const blocks: IRBlock[] = [
+      picture("right"),
+      { kind: "table", rows: [{ cells: [{ blocks: [picture("center")] }] }] },
+      { kind: "list", ordered: false, items: [[picture("right")]] },
+      { kind: "columns", cells: [[picture("center"), centred("in a column")]] },
+    ];
+    // Failure value: every picture keeps its alignment.
+    // FAILS WITH (17/12/2026): AssertionError: expected [ { kind: 'image', …(2) }, …(3) ] to deeply equal [ { kind: 'image', …(2) }, …(3) ]
+    expect(withoutAlignmentInTablesAndLists(blocks)).toEqual([
+      picture("right"),
+      { kind: "table", rows: [{ cells: [{ blocks: [plain("center")] }] }] },
+      { kind: "list", ordered: false, items: [[plain("right")]] },
+      { kind: "columns", cells: [[plain("center"), centred("in a column")]] },
+    ]);
+  });
+});

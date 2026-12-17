@@ -15,6 +15,7 @@ import { drawnBulletCandidates } from "../lists";
 import { documentZones } from "../rows";
 import { gridRulesOf, type GridRule } from "../grid-page";
 import { pageVectorFigures, tableBoxesOf, type PageVectorFigure } from "../figures";
+import type { ContainerBox } from "../paragraphs";
 
 /** What the second reading of the document signals (grids, cuts, bold, boxes...), indexed by page. */
 export interface DocumentSignals {
@@ -80,3 +81,12 @@ export const readSignals = async (
     rulesByPage,
   };
 };
+
+/** The closed rectangles drawn on a page, as the centred-pair rule and the framed blocks read them. */
+export const boxesOfPage = (signals: PdfPageSignals, pageIndex: number): ContainerBox[] =>
+  (signals.boxesByPage.get(pageIndex) ?? []).map((cell) => ({
+    left: cell.xLeft,
+    right: cell.xRight,
+    bottom: cell.yBottom,
+    top: cell.yTop,
+  }));

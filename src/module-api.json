@@ -197,6 +197,7 @@
     "function isDeliberateBreak",
     "function paragraphsFromLines",
     "function paragraphsFromSegment",
+    "function pictureAlignment",
     "function startsNewItem",
     "function valueColumnStarts",
     "function withShortLeaders",
