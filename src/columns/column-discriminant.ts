@@ -7,6 +7,7 @@ import type { Fragment } from "doc-ir/internal";
 import { findMode } from "../util";
 import { findDominantTextSize } from "../layout";
 import { MIN_STRADDLING_LINES, PAPER_SHARE, SIZE_STEP_PT } from "./rules";
+import { MIN_WIDTH_EM } from "./column-whites";
 
 // Four stages. Stage 0 is `buildGridFromVectorLines` (`tables/detect/vector-grid.ts`), which decides alone when the document
 // draws its grid; the other three live here, on geometry only.
@@ -325,6 +326,7 @@ export function cutAlongInkedEdges(lines: readonly Fragment[][], edges: readonly
   for (const cut of edges) {
     if (lines.some((line) => inked(line).some((fragment) => fragment.x < cut && fragment.x + fragment.width > cut)))
       continue;
+    if (lines.some((line) => splitsWords(inked(line), cut))) continue;
     const straddling = lines.filter(
       (line) =>
         inked(line).some((fragment) => fragment.x + fragment.width / 2 < cut) &&
@@ -334,4 +336,22 @@ export function cutAlongInkedEdges(lines: readonly Fragment[][], edges: readonly
     if (best === undefined || straddling > best.straddling) best = { cut, straddling };
   }
   return best?.cut;
+}
+
+/** Whether a cut passes between two words of a line: the white it stands in, between the line's text on its left and
+ *  on its right, is narrower than a gutter (`./column-whites.ts#MIN_WIDTH_EM` of the line's height, the page columns'
+ *  rule 3: a column never passes between two words of a line, the owner, 07/12/2026). 282-dsfa p5 (17/12/2026): a
+ *  highlight painted from « [Daten in 3.1. … » to the end of a caption is a closed box, and its left edge cut the
+ *  caption 2.2 pt after « für die » (0.24 em). The painted cuts of the 193 fixture PDFs on that day: that one, and
+ *  whites of 27 pt (2.7 em, `49` p27) and 169 to 221 pt (a built framed header block). */
+function splitsWords(line: readonly Fragment[], cut: number): boolean {
+  let leftEnd = -Infinity;
+  let rightStart = Infinity;
+  let height = 0;
+  for (const fragment of line) {
+    if (fragment.x + fragment.width / 2 < cut) leftEnd = Math.max(leftEnd, fragment.x + fragment.width);
+    else rightStart = Math.min(rightStart, fragment.x);
+    height = Math.max(height, fragment.height);
+  }
+  return Number.isFinite(leftEnd) && Number.isFinite(rightStart) && rightStart - leftEnd < MIN_WIDTH_EM * height;
 }

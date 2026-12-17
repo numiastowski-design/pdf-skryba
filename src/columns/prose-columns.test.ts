@@ -63,6 +63,28 @@ describe("cutAlongInkedEdges — the column cut over a band, among painted cell 
     expect(cutAlongInkedEdges([band[0]!, band[1]!], [200, 250])).toBe(200);
   });
 
+  it("refuses an edge that passes between two words of a line (282-dsfa p5, a highlight's left edge, 17/12/2026)", () => {
+    // « Tabelle 2 Schutzbedarfsdarstellung für die » ends at 209.5, the highlighted « [Daten in 3.1. … » starts on
+    // the highlight's left edge, 211.73: a 2.2 pt word space at 9 pt. The running title « DSFA [THEMA/SYSTEM] » above,
+    // alone on the right.
+    const caption: Fragment[] = [
+      { text: "Tabelle 2 Schutzbedarfsdarstellung für die", x: 56.6, y: 762.5, width: 152.9, height: 9 },
+      {
+        text: "[Daten in 3.1. beschrieben, ggfs. werden verschiedene Datenarten beschrieben]",
+        x: 211.73,
+        y: 762.5,
+        width: 288.6,
+        height: 9,
+      },
+    ];
+    const title: Fragment[] = [{ text: "DSFA [THEMA/SYSTEM]", x: 410.8, y: 789.1, width: 127.9, height: 11 }];
+    // FAILS WITH (17/12/2026): AssertionError: expected 211.73 to be undefined — the caption cut in two columns, the running title
+    // joining its right half.
+    expect(cutAlongInkedEdges([title, caption], [211.73])).toBeUndefined();
+    // A gutter of half an em and more still cuts (a header in two blocks, 27 pt apart: `49` p27).
+    expect(cutAlongInkedEdges([[frag("1.6.3.", 56, 700, 30), frag("Achats", 113, 700, 60)]], [99.4])).toBe(99.4);
+  });
+
   it("needs one line with text on both sides: a band on one side has nothing to untangle", () => {
     expect(cutAlongInkedEdges([line([50, 100]), line([50, 100])], [200])).toBeUndefined();
     // Blank fragments are not ink: they neither cross nor straddle.

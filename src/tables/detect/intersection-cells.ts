@@ -192,8 +192,9 @@ const buildCellIndex = (list: readonly CellRect[]): CellNeighbourQuery => {
  * rectangles) and NONE of them touches another: that is a diagram of boxes (a slide, a Word drawing) or a layout of
  * cards, not rows and columns. The page then flows as paragraphs and images in reading order, all words kept (bias: a
  * missed table over an invented one; the text stays searchable).
- * The region's cells are those inside the grid extent (2 pt margin). A cell that encloses another one is ignored: a
- * full-page background fill lies inside the extent of the grid it helped to vote.
+ * The region's cells are those inside the grid extent (2 pt margin). A cell that encloses others is ignored: a
+ * full-page background fill lies inside the extent of the grid it helped to vote. A cell that encloses exactly one cell
+ * stands for it (17/12/2026): a highlight in a cell is no box of its own.
  * Caveats: both constants are starting values to calibrate (see `MIN_ISOLATED_BOXES`); a measured connector is a fill
  * 1.98 pt wide, just under the clustering tolerance, so it is not a cell, and a drawing whose connectors were wider
  * could read as touching; a real table made of cards separated by gutters is dropped to prose (accepted, nothing lost).
@@ -209,9 +210,24 @@ export function isBoxesInVoidsRegion(grid: TableGrid, cells: readonly CellRect[]
   );
   // An enclosed cell starts at or after its outer cell, inside it: x in [xLeft, xRight], bottom edge in [yBottom, yTop].
   const hasCellInside = buildCellIndex(regionCells);
-  const boxes = regionCells.filter(
-    (cell) => !hasCellInside(cell, cell.xRight, cell.yBottom, cell.yTop, false, (other) => encloses(cell, other)),
-  );
+  // A cell that encloses exactly one cell is the box, and what it encloses its decoration (282-dsfa p1, 17/12/2026: a
+  // highlight painted under « [Thema/System] » inside the left cell of a one-row box left the cell out, the highlight
+  // and the right cell then two boxes apart, and the box was dropped to prose).
+  const soleInner = new Map<CellRect, CellRect>();
+  const boxes = regionCells
+    .filter((cell) => {
+      let inner: CellRect | undefined;
+      let count = 0;
+      hasCellInside(cell, cell.xRight, cell.yBottom, cell.yTop, false, (other) => {
+        if (!encloses(cell, other)) return false;
+        inner = other;
+        count += 1;
+        return count > 1;
+      });
+      if (count === 1) soleInner.set(inner!, cell);
+      return count === 0;
+    })
+    .map((cell) => soleInner.get(cell) ?? cell);
   if (boxes.length < MIN_ISOLATED_BOXES) return false;
   // Two cells touch only if the later one starts within the tolerance of the earlier one's right edge, and their y
   // extents come within the tolerance of each other (a gap larger than that, on either axis, is no contact).

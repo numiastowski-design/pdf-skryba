@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
+import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "./pdf";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,7 +22,12 @@ describe("07-gba p7: a text column beside a screenshot, on a page with a table",
       "en",
       { firstPages: 7 },
     );
-    const texts = pages[6]!.map(textOf);
+    // Every block, a cell's too (17/12/2026: the column and the screenshot became one row of two cells,
+    // `./pdf-picture-zones.ts`).
+    const texts: string[] = [];
+    walkBlocks(pages[6]!, (block: IRBlock) => {
+      texts.push(textOf(block));
+    });
     // Failure value: « Regarding … and other » then one paragraph per line, « features were designed … in mind. For »
     // first (the table stage read the prose without the picture: every line stopped 190 pt short of the page's margin).
     const paragraph = texts.find((text) => text.startsWith("Regarding the system design"));

@@ -221,6 +221,16 @@ const tablePage: PageStage = {
       laid.isDocumentWord,
       laid.bodyTextArea?.right,
       laid.cellMarkers,
+      // A column zone holding a picture is read as on a page without a table (`./pdf-picture-zones.ts`).
+      laid.cut?.zones === undefined
+        ? undefined
+        : {
+            zones: laid.cut.zones,
+            read: (items, anchors) =>
+              withoutAlignmentInTablesAndLists(
+                readPageWithImages(items, anchors, laid.planner, bandReading(page, laid), flowingBlocks(page, laid)),
+              ),
+          },
     );
     if (!rendered) return undefined;
     laid.placeDocumentImages(rendered);
@@ -237,6 +247,32 @@ const tablePage: PageStage = {
  *  text area (`paragraphs/alignment-container.ts`). The table stage does not ask: its prose and cells keep no alignment. */
 const alignmentContainerOf = (laid: PageLayout): ReturnType<typeof createAlignmentContainerReader> =>
   createAlignmentContainerReader(laid.planner.cuts, laid.planner.bound, laid.bodyTextArea);
+
+/** How the bands of a page read with its pictures come out, as the caller asked. */
+const bandReading = (page: PageContext, laid: PageLayout): Parameters<typeof readPageWithImages>[3] => ({
+  layout: page.bandLayout,
+  framed: page.framed,
+  frames: laid.frames,
+});
+
+/** The paragraphs of a segment of a page read with its pictures (`flowingPage`, and a picture's zone on a table page). */
+const flowingBlocks =
+  (page: PageContext, laid: PageLayout): Parameters<typeof readPageWithImages>[4] =>
+  (segment, reading) =>
+    paragraphsFromSegment(segment, {
+      isBold: page.isBold,
+      wordWidthAt: laid.wordWidthAt,
+      markerBefore: laid.markerBefore,
+      headingLevelOf: page.headingLevelOf,
+      isSmallSize: page.isSmallSize,
+      centredContainer: laid.centredContainer,
+      alignmentContainer: alignmentContainerOf(laid),
+      bodyTextRight: laid.bodyTextArea?.right,
+      asidePicture: asidePictureReader(laid.imageCandidates),
+      drawnBulletBefore: laid.drawnBulletBefore,
+      // A page with column cuts is read in columns: no small block moves below its neighbours there.
+      movesSideBlocks: (reading?.movesSideBlocks ?? true) && laid.planner.cuts.length === 0,
+    });
 
 /**
  * THE STAGE THAT CLOSES THE LIST: whatever no stage above claimed is read as flowing text — images first, then the band
@@ -262,22 +298,8 @@ const flowingPage: PageStage = {
           imageAnchors,
           // The plan carries every cut of the document, not the dominant one alone: a four-column page has three.
           laid.planner,
-          { layout: page.bandLayout, framed: page.framed, frames: laid.frames },
-          (segment, reading) =>
-            paragraphsFromSegment(segment, {
-              isBold: page.isBold,
-              wordWidthAt: laid.wordWidthAt,
-              markerBefore: laid.markerBefore,
-              headingLevelOf: page.headingLevelOf,
-              isSmallSize: page.isSmallSize,
-              centredContainer: laid.centredContainer,
-              alignmentContainer: alignmentContainerOf(laid),
-              bodyTextRight: laid.bodyTextArea?.right,
-              asidePicture: asidePictureReader(laid.imageCandidates),
-              drawnBulletBefore: laid.drawnBulletBefore,
-              // A page with column cuts is read in columns: no small block moves below its neighbours there.
-              movesSideBlocks: (reading?.movesSideBlocks ?? true) && laid.planner.cuts.length === 0,
-            }),
+          bandReading(page, laid),
+          flowingBlocks(page, laid),
           page.declaredRank,
         ),
       ),
