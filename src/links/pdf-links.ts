@@ -30,6 +30,15 @@
  *
  * KNOWN LIMITS, written: a word painted as two runs is judged as two words; a page whose text has no glyph positions
  * (a scan read by another reader) has no link.
+ *
+ * WRITTEN LIMIT (17/12/2026): the tie follows the FILE, never the paint. A rectangle laid over words painted like body
+ * text still makes them a link: 07-moj p17 links « if you are » after the blue « ICO website » (two more rectangles,
+ * same URI); p18 links the white labels « Schedule 1, Part 1 conditions »; 282-dsfa p6 links the black heading « 6.7
+ * Automatisierte Entscheidungen… ». The reverse holds too: a blue underlined address with no annotation (07-moj p5, p9,
+ * p23, p25) stays plain. Paint as a second reading was measured on the fixtures (435 tied links, 30 files): 64 links
+ * share the colour of the text around them, and the three that mix colours inside one target are, twice out of three,
+ * real links painted black and underlined (10-lpc p46, 14-policing-fr p8). Colour alone cannot decide; underline is not
+ * read here. Whether a link must LOOK like one is the owner's decision, not this file's.
  */
 
 import type { GlyphFragment } from "../extractor/glyph-positions";
