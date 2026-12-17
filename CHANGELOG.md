@@ -11,6 +11,35 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.23.0] - 2026-12-17
+
+### Changed
+
+- Lists inside table cells and bordered boxes are rebuilt like the page's: « o » items nested under « • », several
+  lists in one cell, numbered clauses as an ordered list from their first number, a lone tabbed bullet as a one-item
+  list, and bullets set flush with the cell's prose (family « flush cell bullets »).
+- Bullets and numbers typed into the same text run as their words become a list when two or more consecutive blocks
+  share one marker x, one glyph or exact numbering, and one wrap x (family « typed marker run »).
+- Right-aligned roman numerals start their own item; a table-of-contents entry is never an item of an indented list;
+  a lone item that repeats a list kept on the same page joins it.
+- A table continued from the previous page keeps its empty leading columns and is published as a table (family
+  « empty leading columns »); its first row is no longer a header when only one column label stands beside an empty
+  corner.
+- Forms: a one-column frame gives way to the grids drawn inside it; rows of labels with lines to write on get a blank
+  column; an answer column at the foot of a frame becomes a label | blank table (family « form to fill » widened).
+- Paragraphs: in a framed box a full line that ends a sentence and sits below the pitch opens a new paragraph; the
+  line pitch is read beside the gap; numbered clauses (4.29, 4.15.1, (c)) after a clause end open a paragraph
+  (family « numbered clauses »); a table-of-contents entry with a shortened leader is split from the next.
+- A text run closes where the stroke mode changes, so fake bold no longer spreads over the rest of the line.
+- Merged cells: a text highlight no longer cuts a merged cell row by row; Word's empty shading strips no longer add
+  rows; a straddled column pair folds onto its painted rule.
+
+### Documented limits
+
+- Links follow the file's annotations only, never the paint; checkbox glyphs without a character, roman items kept
+  as text after a bullet, side-by-side signature labels without lines, a bar chart with turned labels and an axis
+  crossing a paragraph.
+
 ## [4.22.0] - 2026-12-17
 
 ### Changed
