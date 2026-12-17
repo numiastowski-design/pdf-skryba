@@ -53,6 +53,8 @@ import { detectMergedCells } from "./merged-cells";
 import { withoutUnderlines } from "./underlines";
 import { buildGridsFromVectorLines, removeImageFrames } from "./vector-grid";
 import { splitSideBySideGrids } from "./side-by-side-grids";
+import { withFrameContents } from "./frame-contents";
+import { ruledFieldsMerge } from "../refine/ruled-fields";
 import { fragmentsInRowExtent, refineGrids } from "../refine/grid-refinements";
 import { createDocumentMarkBudget, keepsPageMarks, type VisibleMark } from "../../extractor/pdf-visible-marks";
 import type { PageSignalRules } from "./page-signal-rules";
@@ -319,9 +321,10 @@ export async function detectPdfPageSignals(
     // overlap real tables. Known leftover: a lone box (1x1) stays a one-cell table. A curve gives no edge at all.
     const gridLines = removeImageFrames(withoutUnderlines(classified, allFragments), imageBoxes);
     // Two tables side by side, voted as one grid, are split at the gutter no rule crosses (`./side-by-side-grids.ts`);
-    // never a diagram of boxes in voids, which stays whole and is dropped below.
+    // never a diagram of boxes in voids, which stays whole and is dropped below. A one-column frame first gives way to
+    // the grids drawn inside it (`./frame-contents.ts`).
     const built = splitSideBySideGrids(
-      buildGridsFromVectorLines(gridLines),
+      withFrameContents(buildGridsFromVectorLines(gridLines), gridLines, fragmentsByLine.flat()),
       gridLines,
       fragmentsByLine.flat(),
       (grid) => isBoxesInVoidsRegion(grid, boxes),
@@ -341,7 +344,8 @@ export async function detectPdfPageSignals(
     if (vectorGrids.length > 0) {
       const regions = vectorGrids.map((grid) => ({
         grid,
-        merge: detectMergedCells(gridLines, grid),
+        // A form's lines to write on leave strokes out by design: no merge there (`../refine/ruled-fields.ts`).
+        merge: ruledFieldsMerge(grid, gridLines) ?? detectMergedCells(gridLines, grid),
         ruling: rowRulingOf(grid, gridLines, boxes),
         header: headerFactsOf(grid, filled, page.runs),
       }));

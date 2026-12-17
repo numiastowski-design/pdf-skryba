@@ -42,6 +42,10 @@
  *     p8, 09/12/2026: « Prêts » cut the statement in three tables). A row with text in ANOTHER column only joins it
  *     too, and opens the table when the group's next row is a table of as many columns: the header of a value column
  *     over an empty first cell (report 55 p26: « Number of Requests » was a paragraph above its table).
+ *  Written limit (17/12/2026), rule 6: a block of labels and values above an item table, in the same zone, joins it
+ *  (15-Facture p1: « Numero de facture | | F-2026-0147 | » and three more rows, then the item table's header
+ *  « Designation | Qte | PU HT | Total HT » in the middle of one table). What would part them, a white of two lines
+ *  and a bold header row under it, is not read here; every word is kept.
  *  Tried then dropped (09/12/2026), rule 6: any row in one column other than the first joining a table (report 17 p8:
  *  the title of a second table, its middle in the second column, became a cell and made one table of two). A row
  *  whose text runs over a cut stands in no column (`rowPlaceOf`).

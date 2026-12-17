@@ -15,6 +15,7 @@ import type { PaintedBox } from "../detect/hidden-repaints";
 import { foldGridRowEdges, foldGridShadingEdges } from "./shading-edges";
 import { mergeDoubledBoundaries } from "./straddled-boundaries";
 import { withPartialSeparators } from "./partial-separators";
+import { splitRuledBlanks, withRuledFields } from "./ruled-fields";
 import { SAME_LINE_PT } from "../rules";
 
 /** Two column boundaries of a vector grid at most this far apart (pt, inclusive), with no fragment centre between them,
@@ -53,7 +54,11 @@ function withMergedDoubledRails(
   const flatFragments = fragmentsByLine.flat();
   return grids.map((built) => {
     const grid = withHeaderRowAbove(
-      foldGridRowEdges(withPartialSeparators(built, lines, flatFragments), lines, flatFragments),
+      foldGridRowEdges(
+        withRuledFields(withPartialSeparators(built, lines, flatFragments), lines, flatFragments),
+        lines,
+        flatFragments,
+      ),
       flatFragments,
       grids,
     );
@@ -123,5 +128,9 @@ export function refineGrids(
   lines: readonly ClassifiedLine[],
   fills: readonly PaintedBox[],
 ): TableGrid[] {
-  return withBandedTables(withMergedDoubledRails(built, fragmentsByLine, lines), fills, fragmentsByLine);
+  // A frame whose foot is a ruled answer column splits there first (`./ruled-fields.ts`): the rails and rows below are
+  // read on each part.
+  const flatFragments = fragmentsByLine.flat();
+  const split = built.flatMap((grid) => splitRuledBlanks(grid, lines, flatFragments));
+  return withBandedTables(withMergedDoubledRails(split, fragmentsByLine, lines), fills, fragmentsByLine);
 }

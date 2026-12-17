@@ -5,6 +5,10 @@
  *  field's column too, so « the column carries nothing » missed both; the field is now read on the cells: a column whose
  *  every cell is blank, banners left out. Its blanks were dropped (the render's empty columns, then doc-ir's), and the
  *  first label row published as a header.
+ *  WIDENED 17/12/2026 (sample_2653, sample_2666, sample_5233 p1; 10-lpc p32): a form whose blanks no stroke divides from
+ *  its labels: lines to write on that start past the labels, inside a frame, and a ruled answer column at the foot of
+ *  a frame of prose. Their column is read upstream (`../refine/ruled-fields.ts`, `../detect/frame-contents.ts`); the
+ *  condition here is unchanged.
  *  Decides: the condition and the decision of this family, what a blank field is (`fieldColumnsOf`), and which rows of a
  *  form are its header (`formHeaderRows`). NOT here: where families apply (`./index.ts`).
  *  Called by: `./index.ts`, `../render/pdf-table-render.ts`. */
@@ -152,6 +156,46 @@ export const FILL_IN_FORM: CaseFamily = {
       columns: 3,
       date: "2026-12-16",
       why: "two banners above and below the fields: published with one column, the blanks dropped",
+    },
+    // FAILS WITH (17/12/2026), each of the four below (`./families.fixtures.test.ts`): tables of the page, first columns:
+    // []: expected undefined to be defined.
+    {
+      file: "pdf-crackedpdfs/sample_2653.injected.pdf",
+      page: 1,
+      firstColumn: ["Location", "Date", "Department", "Program", "ID Number", "Phone"],
+      columns: 2,
+      date: "2026-12-17",
+      why: "lines to write on past the labels, inside the form's frame: published as six paragraphs, the lines lost",
+    },
+    {
+      file: "pdf-crackedpdfs/sample_2666.injected.pdf",
+      page: 1,
+      firstColumn: ["Supervisor", "Department", "ID Number", "Name", "Location", "Program"],
+      columns: 2,
+      date: "2026-12-17",
+      why: "the same lines to write on, in another frame: published as six bold paragraphs",
+    },
+    {
+      file: "pdf-crackedpdfs/sample_5233.injected.pdf",
+      page: 1,
+      firstColumn: ["Location", "Email", "Name", "Phone", "Supervisor"],
+      columns: 2,
+      date: "2026-12-17",
+      why: "the same lines to write on, five labels: published as five paragraphs",
+    },
+    {
+      file: "docx-reel/10-lpc-invitation-to-tender-Word.pdf",
+      page: 32,
+      firstColumn: [
+        "Signed",
+        "Print Name",
+        "Dated",
+        "In the Capacity of",
+        "Authorised to sign Tender for and on behalf of",
+      ],
+      columns: 2,
+      date: "2026-12-17",
+      why: "a ruled answer column at the foot of the Form of Tender's frame: published as five paragraphs, the column lost",
     },
   ],
 };
