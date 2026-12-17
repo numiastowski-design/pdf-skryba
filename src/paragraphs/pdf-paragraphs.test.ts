@@ -92,10 +92,17 @@ describe("les lignes qui longent une image se mesurent entre elles (12/11/2026)"
     const butts = line(500, "2) selectionner le groupe IT service desk du portail", { firstWordWidth: 20 });
     const sibling = line(488, "3) selectionner la raison du signalement et remplir", { firstWordWidth: 20 });
     const aside = (l: Line): number | undefined => (l === butts ? 330 : undefined);
-    expect(kinds(paragraphsFromLines([butts, sibling], undefined, undefined, undefined, aside))).toEqual([
-      "paragraph:2) selectionner le groupe IT service desk du portail",
-      "paragraph:3) selectionner la raison du signalement et remplir",
-    ]);
+    // Since 17/12/2026 the two steps, numbers typed in their run that follow, are one ordered list from 2
+    // (`lists/typed-marker-run.ts`): still two items, never one glued block.
+    const [list, ...rest] = paragraphsFromLines([butts, sibling], undefined, undefined, undefined, aside);
+    expect(rest).toEqual([]);
+    expect(list?.kind === "list" ? { start: list.start, items: list.items.map(kinds) } : list).toEqual({
+      start: 2,
+      items: [
+        ["paragraph:selectionner le groupe IT service desk du portail"],
+        ["paragraph:selectionner la raison du signalement et remplir"],
+      ],
+    });
   });
 
   it("une ligne courte de MOINS de 4 caractères reste dans son paragraphe", () => {
@@ -348,7 +355,9 @@ describe("paragraphsFromLines: gathering the lines", () => {
     ];
     const blocks = paragraphsFromLines(lines);
     expect(blocks.map((b) => b.kind)).toEqual(["paragraph", "paragraph", "paragraph", "list", "paragraph"]);
-    // Majority at 90 instead: the items are the body, the body lines are the ones indented against it, and nothing is a list.
+    // Majority at 90 instead: the items are the body, the body lines are the ones indented against it, and the indent
+    // makes no list. Since 17/12/2026 the numbers typed in their run, which follow, are a list of their own
+    // (`lists/typed-marker-run.ts`), and the body lines stay paragraphs.
     const flipped = [
       at(700, 90, "1. first"),
       at(660, 90, "2. second"),
@@ -356,13 +365,7 @@ describe("paragraphsFromLines: gathering the lines", () => {
       at(580, 72, "Body one."),
       at(540, 72, "Body two."),
     ];
-    expect(paragraphsFromLines(flipped).map((b) => b.kind)).toEqual([
-      "paragraph",
-      "paragraph",
-      "paragraph",
-      "paragraph",
-      "paragraph",
-    ]);
+    expect(paragraphsFromLines(flipped).map((b) => b.kind)).toEqual(["list", "paragraph", "paragraph"]);
   });
 });
 

@@ -29,7 +29,9 @@ import {
   findBulletRuns,
   findItemTextLeft,
   findListRuns,
+  findTypedMarkerRuns,
   readMarker,
+  readTypedLead,
   collectOrderedPieces,
   quantiseIndent,
   type ListCandidate,
@@ -188,11 +190,16 @@ const candidateOf = (blockLines: readonly Line[], bodyIndent: number, induced: r
       : undefined;
   const textLeft =
     marker?.kind === "ordered" ? findItemTextLeft({ afterMarker, secondLine: blockLines[1]?.left }) : undefined;
+  const typed = readTypedLead(blockLines, endsWithPageLeader);
+  // A contents entry is never an item of an indented run (17/12/2026, 08-ontario p2: « 1. Introduction … 3 » to « 3. »
+  // published as an ordered list, « 4. » as a paragraph): the simple run already refuses it (`readBlockLayout`).
+  const isContentsEntry = blockLines.some((line) => endsWithPageLeader(line.text));
   return {
-    isIndented: quantiseIndent(first.left) !== bodyIndent,
+    isIndented: !isContentsEntry && quantiseIndent(first.left) !== bodyIndent,
     marker,
     left: computeMinimum(blockLines, (line) => line.left),
     ...(textLeft !== undefined ? { textLeft } : {}),
+    ...(typed !== undefined ? { typed } : {}),
     ...readBlockLayout(blockLines, endsWithPageLeader),
   };
 };
@@ -430,9 +437,17 @@ const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandida
   );
   const runs = findListRuns(listCandidates);
   const bulletRunList = freeBulletRuns(findBulletRuns(listCandidates), runs);
-  if (runs.length === 0 && bulletRunList.length === 0) return [...blocks];
+  // A typed marker run (`lists/typed-marker-run.ts`) only where no other run holds one of its blocks.
+  const isHeld = (index: number): boolean =>
+    [...runs, ...bulletRunList].some((run) => index >= run.start && index <= run.end);
+  const typedRuns = findTypedMarkerRuns(listCandidates).filter((run) => {
+    for (let index = run.start; index <= run.end; index++) if (isHeld(index)) return false;
+    return true;
+  });
+  if (runs.length === 0 && bulletRunList.length === 0 && typedRuns.length === 0) return [...blocks];
   const sequence = [
     ...runs.map((run) => ({ ...run, simple: undefined })),
+    ...typedRuns.map((run) => ({ ...run, simple: undefined })),
     ...bulletRunList.map((run) => ({ ...run, simple: run.isOrdered ? undefined : run })),
   ].sort((a, b) => a.start - b.start);
 
