@@ -11,7 +11,7 @@ const glyphs = rows.slice(1).flatMap((foot, row) => [
   { text: `L${row}`, x: 10, y: foot + 3.7, width: 20, height: 11 },
   { text: `${row}`, x: 110, y: foot + 3.7, width: 10, height: 11 },
 ]);
-const allRuled = { ruledBoundaries: 5, closedRows: 0 };
+const allRuled = { ruledBoundaries: 5, closedRows: 0, outlined: false };
 
 describe("assignByInkWhenLow", () => {
   it("every boundary ruled, glyph boxes over their row's top by 1.7 pt (0.15 of 11): placed by the ink", () => {
@@ -30,9 +30,9 @@ describe("assignByInkWhenLow", () => {
 
   it("a boundary no rule draws: the boxes decide, the table is refused", () => {
     // Six: the first row's glyphs pass the grid's top, which no band lies above.
-    expect(assignByInkWhenLow(glyphs, grid, undefined, { ruledBoundaries: 4, closedRows: 0 }).ambiguous).toHaveLength(
-      6,
-    );
+    expect(
+      assignByInkWhenLow(glyphs, grid, undefined, { ruledBoundaries: 4, closedRows: 0, outlined: false }).ambiguous,
+    ).toHaveLength(6);
     expect(assignByInkWhenLow(glyphs, grid, undefined, undefined).ambiguous).toHaveLength(6);
   });
 
