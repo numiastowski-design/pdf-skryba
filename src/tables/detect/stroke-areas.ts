@@ -150,13 +150,19 @@ export function shadingStrokeFacts(
   return strokeFacts(stroke, indexThinRules(segments));
 }
 
+/** Starting value to calibrate (17/12/2026, counter-review): the wide strokes of one page, at most, that are read as a
+ *  cell's shading; past it every stroke keeps its centre line. Measured on the 193 fixture PDFs: 42 wide strokes on the
+ *  page that holds the most (all 20 pt or wider); a page built to stall, 6 000 strokes along 12 000 rules at one x,
+ *  5.5 s: each stroke reads the whole pile of rules along its sides. */
+const MAX_SHADING_STROKES = 256;
+
 /** `segments` with each stroke of `strokes` the family reads as a cell's shading replaced by the edges of the area it
  *  paints, each edge cut by its `clipEdge` (the clip in force when it was painted). */
 export function withCellShadingStrokes(
   segments: readonly LineSegment[],
   strokes: ReadonlyMap<LineSegment, (edge: LineSegment) => LineSegment | undefined>,
 ): LineSegment[] {
-  if (strokes.size === 0) return [...segments];
+  if (strokes.size === 0 || strokes.size > MAX_SHADING_STROKES) return [...segments];
   const index = indexThinRules(segments);
   return segments.flatMap((segment) => {
     const clipEdge = strokes.get(segment);
