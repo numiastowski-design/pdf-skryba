@@ -63,6 +63,7 @@ import { refusingAlignedFamily } from "../families";
 import { rowRulingOf, type RowRuling } from "./row-ruling";
 import { ruledRowGrids, unmergedCells, withRuledRows } from "./ruled-rows";
 import { headerFactsOf, type HeaderFacts } from "./header-row";
+import type { PanelBox } from "./card-panels";
 
 /** The table candidate of one page. */
 export interface PageTableGrid {
@@ -74,7 +75,14 @@ export interface PageTableGrid {
   grid?: TableGrid;
   /** ALL the tabular regions of the page, in the order the vote finds them. Absent for alignment grids, which only
    *  produce one. */
-  regions?: readonly { grid: TableGrid; merge?: MergeMap; ruling?: RowRuling; header?: HeaderFacts }[];
+  regions?: readonly {
+    grid: TableGrid;
+    merge?: MergeMap;
+    ruling?: RowRuling;
+    header?: HeaderFacts;
+    /** A grid of stat cards (`./card-grids.ts`): its panels, row by row from the top, each from the left. */
+    cards?: readonly (readonly PanelBox[])[];
+  }[];
   /** The merge map, when a vector grid was read — a merged cell leaves a HOLE in the separators, and this is the only
    *  place where that hole is still visible (`layout/merged-cells`). Absent for alignment grids: with no border, there is
    *  no separator whose absence would mean anything. */
