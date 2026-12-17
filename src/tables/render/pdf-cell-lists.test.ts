@@ -65,10 +65,98 @@ describe("cellTextBlocks", () => {
     expect(boxes[1]!.bottom).toBeCloseTo(163.3, 0);
   });
 
-  it("keeps a lone bullet as text: one bulleted line says nothing about the cell's geometry", () => {
-    const blocks = blocksOf([...intro, ...item(207.4, "Specified in the information")]);
+  it("keeps a lone bullet glued close to its text as text: no tab, no list", () => {
+    // A lone item is a list only set a tab (one font size) from its text, as in the page flow (`lists/bullet-runs.ts`).
+    const blocks = blocksOf([...intro, ...item(207.4, "Specified in the information", 173.7, 182.7)]);
     expect(blocks.map((block) => block.kind)).toEqual(["paragraph"]);
     expect(textOf(blocks[0]!)).toContain("• Specified");
+  });
+
+  it("publishes a lone bullet set a tab from its text as a one-item list (10-lpc p33, 17/12/2026)", () => {
+    // FAILS WITH (17/12/2026): expected [ 'paragraph' ] to deeply equal [ 'paragraph', 'list' ]
+    const blocks = blocksOf([...intro, ...item(207.4, "Specified in the information")]);
+    expect(blocks.map((block) => block.kind)).toEqual(["paragraph", "list"]);
+    expect(itemsOf(blocks[1])).toEqual(["Specified in the information"]);
+  });
+
+  it("nests the « o » items set a tab from their text under the bullet item before them (07-moj p12, 17/12/2026)", () => {
+    // FAILS WITH (17/12/2026): expected [ 'paragraph' ] to deeply equal [ 'list' ]
+    const sub = (y: number, text: string): Fragment[] => visual(y, ["o", 208.0], [text, 230.7]);
+    const blocks = blocksOf([
+      ...item(207.4, "A is the organisation"),
+      ...item(192.5, "B should consider:"),
+      ...sub(177.6, "the relevant dataset"),
+      ...sub(162.7, "whether there is any linking"),
+      ...item(147.8, "C should consider:"),
+    ]);
+    expect(blocks.map((block) => block.kind)).toEqual(["list"]);
+    const list = blocks[0] as Extract<IRBlock, { kind: "list" }>;
+    expect(list.items.map((blocks) => blocks.map(textOf))).toEqual([
+      ["A is the organisation"],
+      ["B should consider:", "<list>"],
+      ["C should consider:"],
+    ]);
+    expect(itemsOf(list.items[1]![1])).toEqual(["the relevant dataset", "whether there is any linking"]);
+  });
+
+  it("keeps an « o » set a plain space from its text as text: « o » is a word", () => {
+    const blocks = blocksOf([
+      ...visual(207.4, ["o", 151.0], ["projeto e", 160.0]),
+      ...visual(192.5, ["o", 151.0], ["resto", 160.0]),
+    ]);
+    expect(blocks.every((block) => block.kind === "paragraph")).toBe(true);
+  });
+
+  it("reads two lists of one cell, prose between them, each at its own x (07-moj p15, 17/12/2026)", () => {
+    // FAILS WITH (17/12/2026): expected [ 'paragraph' ] to deeply equal [ 'paragraph', 'list', …(2) ]
+    const blocks = blocksOf([
+      ...intro,
+      ...item(207.4, "Internal work"),
+      ...item(192.5, "Freely available"),
+      ...visual(177.6, ["If you have selected any chargeable outputs:", 151.0]),
+      ...item(162.7, "How the data will be used", 177.5, 200.2),
+      ...item(147.8, "Is there any intention", 177.5, 200.2),
+    ]);
+    expect(blocks.map((block) => block.kind)).toEqual(["paragraph", "list", "paragraph", "list"]);
+    expect(itemsOf(blocks[3])).toEqual(["How the data will be used", "Is there any intention"]);
+  });
+
+  it("publishes numbered items set apart from their text as an ordered list, from their first number (10-lpc p31, 17/12/2026)", () => {
+    // FAILS WITH (17/12/2026): expected [ 'paragraph' ] to deeply equal [ 'paragraph', 'list' ]
+    const numbered = (y: number, number: string, text: string): Fragment[] => visual(y, [number, 151.0], [text, 169.0]);
+    const blocks = blocksOf([
+      ...visual(222.0, ["Declarations", 151.0]),
+      ...numbered(207.4, "2.", "We have examined the ITT"),
+      ...numbered(192.5, "3.", "If this Tender is accepted"),
+      ...numbered(177.6, "4.", "We accept the terms"),
+    ]);
+    expect(blocks.map((block) => block.kind)).toEqual(["paragraph", "list"]);
+    const list = blocks[1] as Extract<IRBlock, { kind: "list" }>;
+    expect(list.ordered).toBe(true);
+    expect(list.start).toBe(2);
+    expect(itemsOf(list)).toEqual(["We have examined the ITT", "If this Tender is accepted", "We accept the terms"]);
+  });
+
+  it("keeps numbered lines whose numbers do not follow as text", () => {
+    const numbered = (y: number, number: string, text: string): Fragment[] => visual(y, [number, 151.0], [text, 169.0]);
+    const blocks = blocksOf([...numbered(207.4, "2.", "We have"), ...numbered(192.5, "4.", "If this")]);
+    expect(blocks.every((block) => block.kind === "paragraph")).toBe(true);
+  });
+
+  it("reads bullets flush with the cell's prose, their wrapped lines back under the bullet (10-lpc p26, 17/12/2026)", () => {
+    // FAILS WITH (17/12/2026): expected [ 'paragraph', 'paragraph' ] to deeply equal [ 'paragraph', 'list', 'paragraph' ]
+    // Family `../families/flush-cell-bullets.ts`.
+    const flush = (y: number, text: string): Fragment[] => visual(y, ["•", 151.0], [text, 160.3]);
+    const blocks = blocksOf([
+      ...intro,
+      ...flush(207.4, "A detailed description of the methods to be used in undertaking the project, indicating"),
+      ...visual(192.5, ["the resources that will be utilised; and", 151.0]),
+      ...flush(177.6, "Set out how your methods meet the project objectives."),
+      ...visual(160.5, [" ", 151.0]),
+      ...visual(143.5, ["In detail, please specify the techniques.", 151.0]),
+    ]);
+    expect(blocks.map((block) => block.kind)).toEqual(["paragraph", "list", "paragraph"]);
+    expect(itemsOf(blocks[1])).toHaveLength(2);
   });
 
   it("abstains on the whole cell when a bullet is glued to its text", () => {

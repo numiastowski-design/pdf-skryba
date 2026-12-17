@@ -27,10 +27,6 @@ export const BULLET = new RegExp(`^\\s*[${BULLET_CHARS}]\\s*`, "u");
  *  own. */
 export const BULLET_LEAD_CHARS: ReadonlySet<string> = new Set(["•", "▪", "◦", "‣", "●"]);
 
-/** A lone item is not a list: a cell list needs at least this many. Taken from `lists/list.ts#MIN_ITEMS`; now the
- *  tables' own. */
-export const MIN_ITEMS = 2;
-
 /** A same-size gap between two cell lines wider than this many font sizes opens a paragraph. Taken from
  *  `paragraphs/pdf-paragraphs.ts#PARAGRAPH_BREAK_GAP_RATIO`; now the tables' own. */
 export const PARAGRAPH_BREAK_GAP_RATIO = 2.2;
