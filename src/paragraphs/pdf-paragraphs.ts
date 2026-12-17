@@ -580,7 +580,9 @@ export const paragraphsFromSegment = (
     linesFromGroups(segment, reading.isBold, reading.wordWidthAt, reading.markerBefore),
     reading,
   );
-  return (reading.keepsLines === true ? lines.map((line) => [line]) : [lines]).flatMap((group) =>
+  // A block set beside another keeps no alignment, as it takes no heading.
+  const alignmentContainer = shouldClassifyTextSizes ? reading.alignmentContainer : undefined;
+  const read = (group: Line[], container: typeof alignmentContainer): IRBlock[] =>
     paragraphsFromLines(
       group,
       shouldClassifyTextSizes ? reading.headingLevelOf : undefined,
@@ -589,9 +591,17 @@ export const paragraphsFromSegment = (
       reading.asidePicture,
       reading.movesSideBlocks ?? true,
       reading.containerRight,
-      // A block set beside another keeps no alignment, as it takes no heading.
-      shouldClassifyTextSizes ? reading.alignmentContainer : undefined,
+      container,
       reading.bodyTextRight,
+    );
+  if (reading.keepsLines !== true) return read(lines, alignmentContainer);
+  // One paragraph per line: each takes the alignment of the BLOCK its lines make, never its own. A line measured alone
+  // is always « all its lines agree » (47-GrandSoissons p23, 17/12/2026: three lines of a left-set address, read
+  // centred one by one in a wide column).
+  const align = alignmentReader(lines, alignmentContainer)?.(lines);
+  return lines.flatMap((line) =>
+    read([line], undefined).map((block) =>
+      align !== undefined && (block.kind === "paragraph" || block.kind === "heading") ? { ...block, align } : block,
     ),
   );
 };
