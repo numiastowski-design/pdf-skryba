@@ -13,6 +13,7 @@ import { FILL_IN_FORM, fieldColumnsOf, fieldsOf, type BuiltCell } from "./fill-i
 import { EMPTY_LEADING_COLUMNS } from "./empty-leading-columns";
 import { HANGING_INDENT_LIST } from "./hanging-indent-list";
 import { RULED_LIST } from "./ruled-list";
+import { OUTLINED_BLOCK } from "./outlined-block";
 import type { RowRuling } from "../detect/row-ruling";
 import { groupFragmentsIntoVisualLines } from "../detect/fragment-cells";
 import type { Fragment } from "doc-ir/internal";
@@ -40,10 +41,15 @@ export interface GridFacts {
   readonly rowsWithText: number;
   /** The most text lines one row holds. */
   readonly mostLinesInARow: number;
+  /** The grid is one box drawn around its rows, no rule inside (`../detect/row-ruling.ts#RowRuling`); false without rules. */
+  readonly outlined: boolean;
+  /** The text lines of the whole grid, row by row. */
+  readonly textLines: number;
 }
 
-/** What a family publishes: `table` keeps the grid as a table, its empty columns included (they are the blanks to fill). */
-export type FamilyDecision = "table";
+/** What a family publishes: `table` keeps the grid as a table, its empty columns included (they are the blanks to fill);
+ *  `framed` reads the grid as ONE cell and publishes it as a one-cell table marked `framed` (`./outlined-block.ts`). */
+export type FamilyDecision = "table" | "framed";
 
 /** A page where the family was seen, and what it must publish there: the table whose first column reads `firstColumn`. */
 export interface FamilySpecimen {
@@ -65,7 +71,7 @@ export interface CaseFamily {
   readonly specimens: readonly FamilySpecimen[];
 }
 
-export const CASE_FAMILIES: readonly CaseFamily[] = [FILL_IN_FORM, RULED_LIST, EMPTY_LEADING_COLUMNS];
+export const CASE_FAMILIES: readonly CaseFamily[] = [FILL_IN_FORM, RULED_LIST, EMPTY_LEADING_COLUMNS, OUTLINED_BLOCK];
 
 /** The decision of the first family whose condition holds, or `undefined`: the general rules then decide. */
 export function familyDecision(facts: GridFacts): FamilyDecision | undefined {
@@ -99,6 +105,8 @@ export function gridFactsOf(
     closedRows: ruling?.closedRows ?? 0,
     rowsWithText: linesPerRow.filter((lines) => lines > 0).length,
     mostLinesInARow: Math.max(0, ...linesPerRow),
+    outlined: ruling?.outlined ?? false,
+    textLines: linesPerRow.reduce((sum, lines) => sum + lines, 0),
   };
 }
 

@@ -25,7 +25,7 @@ import type { ReadSegment } from "../model";
 import { DEFAULT_FRAMED_BLOCKS, renderFramedCell, type FramedBlocks } from "./pdf-framed-blocks";
 import { framedBand, sideBoxColumns } from "./pdf-side-box";
 import { pictogramNoteColumns } from "./pdf-pictogram-note";
-import type { ContainerBox } from "../paragraphs";
+import { withDrawnFrames, type FrameBox } from "./pdf-drawn-frames";
 import { groupItemsIntoLines } from "../lines";
 import type { ImageAnchor, PageRegion } from "../model";
 import type { PagePlanReader } from "./pdf-page-plan";
@@ -53,14 +53,14 @@ export interface BandRendering {
   /** The boxed blocks of a column (`pdf-framed-blocks.ts#FramedBlocks`). Absent: the default, applied here. */
   framed?: FramedBlocks | undefined;
   /** The closed rectangles drawn on the page — the candidate frames. Absent or empty: nothing is framed. */
-  frames?: readonly ContainerBox[];
+  frames?: readonly FrameBox[];
 }
 
 /** What `rowBlocks` needs beyond the bands: the frames of the page and the option that says what to do with them, and the
  *  figures that follow a row of bands (`figuresUnder`). */
 interface RowExtras {
   readonly framed: FramedBlocks;
-  readonly frames: readonly ContainerBox[];
+  readonly frames: readonly FrameBox[];
   readonly figuresUnder: (bands: readonly PdfTextRun[][][]) => IRBlock[];
   /** The declared zone a band was read in (`images/pdf-zone-images.ts#cellOfLines`); undefined on a page without zones. */
   readonly zoneOf?: (band: PdfTextRun[][]) => number | undefined;
@@ -201,7 +201,8 @@ const groupBandRuns = <T>(segments: readonly ReadSegment<T>[]): BandRun<T>[] => 
   return runs;
 };
 
-/** The blocks of a run read as prose, its title first, then band after band. */
+/** The blocks of a run read as prose, its title first, then band after band; in `rows`, each with its drawn frames
+ *  (`./pdf-drawn-frames.ts#withDrawnFrames`, 17/12/2026). */
 const renderFlatRun = (run: BandRun<PdfTextRun>, toBlocks: (segment: PdfTextRun[][]) => IRBlock[]): IRBlock[] => [
   ...(run.left === undefined ? [] : toBlocks(run.left)),
   ...(run.title === undefined ? [] : toBlocks(run.title)),
@@ -292,7 +293,7 @@ const rowBlocks = (
   extras: RowExtras,
   bandLayout: BandLayout = DEFAULT_BAND_LAYOUT,
 ): IRBlock[] => {
-  if (!run.column || run.bands.length < 2) return renderFlatRun(run, toBlocks);
+  if (!run.column || run.bands.length < 2) return renderFlatRun(run, withDrawnFrames(toBlocks, extras));
   const findColumn = (lines: PdfTextRun[][]): number => {
     let left = Number.POSITIVE_INFINITY;
     for (const fragment of lines.flat()) if (fragment.text.trim().length > 0 && fragment.x < left) left = fragment.x;
@@ -713,7 +714,7 @@ export function readPageWithImages(
     (chunk) => {
       const read = plan.declared(chunk, declaredRank);
       chunkRanks.push(computeLineRanks(read, declaredRank));
-      return read.flatMap((segment) => toBlocks(segment));
+      return read.flatMap(withDrawnFrames(toBlocks, rendering));
     },
     figures,
   );

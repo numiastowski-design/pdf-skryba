@@ -185,8 +185,10 @@
   ],
   "page-plan": [
     "function createPagePlanReader",
+    "function paintBoxes",
     "function readPageWithImages",
     "type BandLayout",
+    "type FrameBox",
     "type FramedBlocks",
     "type PagePlan",
     "type PagePlanReader"
