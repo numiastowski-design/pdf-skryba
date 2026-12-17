@@ -13,6 +13,7 @@ import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
 import { ALIGNED_GRID_FAMILIES, CASE_FAMILIES } from "./index";
 import { RULES_CUT_AT_CELLS } from "./rules-cut-at-cells";
+import { CELL_SHADING_STROKE } from "./cell-shading-stroke";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -108,6 +109,26 @@ describe("rules cut at the cells: each specimen publishes its table, its header 
         specimen.firstColumn.map(() => specimen.columns),
       );
       expect(found!.rows[0]!.cells.every((cell) => cell.header === true)).toBe(true);
+    }, 120_000);
+});
+
+describe("cell shaded by a stroke: each specimen publishes its table, every row as wide as the grid", () => {
+  for (const specimen of CELL_SHADING_STROKE.specimens)
+    it(`${specimen.file} page ${specimen.page} publishes a ${specimen.firstColumn.length} × ${specimen.columns} table`, async () => {
+      // FAILS WITH (17/12/2026, main before fix/simple-tables), 47 p10 and p32: « first columns: []: expected undefined
+      // to be defined » — the false columns at the centre lines of the shading strokes had the table refused.
+      const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, specimen.file))));
+      const tables = tablesOf(pages[specimen.page - 1] ?? []);
+      const found = tables.find(
+        (table) => table.rows.map((_, row) => cellText(table, row, 0)).join("|") === specimen.firstColumn.join("|"),
+      );
+      expect(
+        found,
+        `first columns: ${JSON.stringify(tables.map((t) => t.rows.map((_, r) => cellText(t, r, 0))))}`,
+      ).toBeDefined();
+      expect(found!.rows.map((row) => row.cells.reduce((sum, cell) => sum + (cell.colspan ?? 1), 0))).toStrictEqual(
+        specimen.firstColumn.map(() => specimen.columns),
+      );
     }, 120_000);
 });
 
