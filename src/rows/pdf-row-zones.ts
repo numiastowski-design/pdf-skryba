@@ -64,7 +64,7 @@
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
 import { declaredZones, isArticleDocument, isProse, isProseColumn, pageColumnsOf, rowsMeet } from "../columns";
-import { isFramedSideBySide, isSideBySideBlocks, type Frame } from "./families/side-by-side-blocks";
+import { framedZone, isSideBySideBlocks, type Frame } from "./families/side-by-side-blocks";
 import { ASCENT_EM, BULLET, DESCENT_EM, SAME_ROW_PT } from "./pdf-row-rules";
 import { computeMaximum, computeMinimum } from "../util";
 import { isContentsColumn } from "./pdf-contents-rows";
@@ -374,8 +374,9 @@ export function tableZones(
     const zone = rule === undefined ? declared : { ...declared, bottom: rule };
     const within = rule === undefined ? inDeclared : inDeclared.filter((run) => run.y >= rule);
     // Two framed blocks side by side are one row of cells, never a table (`./families/side-by-side-blocks.ts`).
-    if (frames.length > 1 && isFramedSideBySide(zone.cuts, frames, textsOf(within))) return [{ ...zone, blocks: true }];
-    if (isProseZone(zone.cuts, within) || isContentsZone(zone.cuts, within)) return [zone];
+    const framed = framedZone(zone, frames, runs);
+    if (framed !== undefined || isProseZone(zone.cuts, within) || isContentsZone(zone.cuts, within))
+      return [framed ?? zone];
     return (
       tablesAroundTitles(zone, within, marks, group) ??
       tableRowsOf(zone, within, marks, group, 0)?.zones ??

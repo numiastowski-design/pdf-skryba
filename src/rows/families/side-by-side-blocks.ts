@@ -10,6 +10,8 @@
  *  coordinate table.
  *  No threshold: a text crosses a separator or does not. */
 
+import type { DeclaredZone } from "../../model";
+
 /** A piece of text of the zone: its x extent. */
 interface Piece {
   readonly xMin: number;
@@ -45,7 +47,19 @@ export const SIDE_BY_SIDE_BLOCKS_SPECIMENS: readonly RowFamilySpecimen[] = [
  *  rectangles apart on either side of the cut. 47-GrandSoissons p29, p33, p37 (once its turned pages read as shown):
  *  « Emprunteur : … / N° du Contrat de Prêt … / Opération … / Produit … » framed left, « Capital prêté … / Taux
  *  actuariel … / Taux effectif global … » framed right, their lines at other heights; read as a table, the lines of the
- *  two frames came out paired across. The owner, 17/12/2026: one row, two cells, one line per line. No threshold. */
+ *  two frames came out paired across. The owner, 17/12/2026: one row, two cells, one line per line. A frame's side is
+ *  that of its middle: the cut may run on a frame's stroke (p29 merged with the turned pages' reading: the cut at
+ *  496.4 pt, the right frame opening at 496.1). No threshold. */
+/*  ⚠️ WRITTEN LIMIT (17/12/2026), 47-GrandSoissons p29-p40 read as shown: the owner's order is the letterhead block,
+ *  the title « Tableau d'Amortissement » with « En Euros », « Edité … 22/08/2022 », the two frames, the table, the
+ *  « (*) » note, the footer, then « 1/4 ». Two parts of it are not reached. The HEADER stands in three columns (the
+ *  letterhead from 56.7 pt, the title 348.2-493.7 pt, « Edité … » 703.1-785.2 pt) but the page columns find one cut
+ *  only, at 288.6 pt: the title and « Edité … » share the right side, « Edité … » (baseline 443.5) one point above the
+ *  title (442.5) and read first; without a picture in the zone (p33, p37, p40) its lines interleave with the
+ *  letterhead's. The FOOTER (p33): « 1/4 » stands right of the address, its baseline 27.0 between the second address
+ *  line (34.3) and the third (24.4), the turned margin text « PR0090… » at 25.3: read by height, « 1/4 » and
+ *  « PR0090… » come before « hauts-de-france@… ». Both need a cut the page columns do not find on so few lines; not
+ *  changed here. */
 export interface Frame {
   readonly xLeft: number;
   readonly xRight: number;
@@ -64,8 +78,8 @@ const holds = (frame: Frame, piece: PlacedPiece): boolean =>
   piece.baseline >= frame.yBottom &&
   piece.baseline <= frame.yTop;
 
-/** Whether a zone of one cut is two framed blocks side by side: every text inside a frame wholly left of the cut or
- *  one wholly right of it, both sides holding some. */
+/** Whether a zone of one cut is two framed blocks side by side: every text inside a frame and on that frame's side of
+ *  the cut, both sides holding some. */
 export function isFramedSideBySide(
   zoneCuts: readonly number[],
   frames: readonly Frame[],
@@ -73,14 +87,14 @@ export function isFramedSideBySide(
 ): boolean {
   if (zoneCuts.length !== 1 || pieces.length === 0) return false;
   const [cut] = zoneCuts as [number];
-  const left = frames.filter((frame) => frame.xRight <= cut);
-  const right = frames.filter((frame) => frame.xLeft >= cut);
+  const left = frames.filter((frame) => frame.xLeft + frame.xRight < 2 * cut);
+  const right = frames.filter((frame) => frame.xLeft + frame.xRight > 2 * cut);
   if (left.length === 0 || right.length === 0) return false;
   // Stops at the first piece outside every frame: a page of many runs reads few of them.
   let [isLeftHeld, isRightHeld] = [false, false];
   for (const piece of pieces) {
-    if (left.some((frame) => holds(frame, piece))) isLeftHeld = true;
-    else if (right.some((frame) => holds(frame, piece))) isRightHeld = true;
+    if (piece.xMax <= cut && left.some((frame) => holds(frame, piece))) isLeftHeld = true;
+    else if (piece.xMin >= cut && right.some((frame) => holds(frame, piece))) isRightHeld = true;
     else return false;
   }
   return isLeftHeld && isRightHeld;
@@ -99,4 +113,34 @@ export function isSideBySideBlocks(
   const [own] = zoneCuts as [number];
   const [read] = tableCuts as [number];
   return pieces.some((piece) => crosses(piece, read)) && !pieces.some((piece) => crosses(piece, own));
+}
+
+/** A run of the page, as the zones read it. */
+interface PageRun {
+  readonly x: number;
+  readonly width: number;
+  readonly y: number;
+}
+
+/** The zone of two framed blocks side by side (form 2), stretched to its frames' height and marked `blocks`; undefined
+ *  when the form does not hold. The page columns may find the cut over the shorter frame only: 47 p29's zone stopped at
+ *  312.9 pt, the right frame's foot, and left « Produit : … » (y 304) of the left frame below it. Every text of the
+ *  stretched band must still stand in a frame on its side of the cut. */
+export function framedZone(
+  zone: DeclaredZone,
+  frames: readonly Frame[],
+  runs: readonly PageRun[],
+): DeclaredZone | undefined {
+  if (frames.length < 2 || zone.cuts.length !== 1) return undefined;
+  const placed = (from: number, to: number): PlacedPiece[] =>
+    runs
+      .filter((run) => run.y >= from && run.y <= to)
+      .map((run) => ({ xMin: run.x, xMax: run.x + run.width, baseline: run.y }));
+  if (!isFramedSideBySide(zone.cuts, frames, placed(zone.bottom, zone.top))) return undefined;
+  const met = frames.filter((frame) => frame.yBottom <= zone.top && frame.yTop >= zone.bottom);
+  const bottom = met.reduce((lowest, frame) => Math.min(lowest, frame.yBottom), zone.bottom);
+  const top = met.reduce((highest, frame) => Math.max(highest, frame.yTop), zone.top);
+  return isFramedSideBySide(zone.cuts, frames, placed(bottom, top))
+    ? { ...zone, bottom, top, blocks: true }
+    : undefined;
 }

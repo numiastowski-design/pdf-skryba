@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isFramedSideBySide, isSideBySideBlocks } from "./side-by-side-blocks";
+import { framedZone, isFramedSideBySide, isSideBySideBlocks } from "./side-by-side-blocks";
 
 describe("blocks side by side: the coordinate table's separator crosses a line, the zone's white none", () => {
   // 38-SOP p7 (17/12/2026): the gutter at 289.2 pt, the coordinate table's separator at 252.1 pt.
@@ -47,10 +47,43 @@ describe("framed blocks side by side: each side's text inside its own drawn rect
     expect(isFramedSideBySide([494.7], frames, texts)).toBe(true);
   });
 
+  it("47 p29: the cut on the right frame's stroke (496.4 pt, the frame opening at 496.1) still parts the frames", () => {
+    // FAILS WITH (17/12/2026): expected false to be true — the right frame read as straddling the cut.
+    expect(isFramedSideBySide([496.4], frames, texts)).toBe(true);
+  });
+
   it("a text outside the frames, one frame only, or several cuts: no family", () => {
     // Failure value: true.
     expect(isFramedSideBySide([494.7], frames, [...texts, { xMin: 59.7, xMax: 120, baseline: 290 }])).toBe(false);
     expect(isFramedSideBySide([494.7], frames.slice(0, 1), texts)).toBe(false);
+    expect(isFramedSideBySide([494.7], [{ xLeft: 56.7, xRight: 779.5, yBottom: 298.7, yTop: 358.2 }], texts)).toBe(
+      false,
+    );
     expect(isFramedSideBySide([300, 494.7], frames, texts)).toBe(false);
+  });
+});
+
+describe("framed blocks side by side: the zone stretched to its frames", () => {
+  // 47-GrandSoissons p29 read as shown (17/12/2026): the page columns' zone 312.9-354.1 (the right frame's height), the
+  // left frame down to 298.7 holding « Produit : … » at 304.
+  const frames = [
+    { xLeft: 56.7, xRight: 481.9, yBottom: 298.7, yTop: 358.2 },
+    { xLeft: 496.1, xRight: 779.5, yBottom: 312.8, yTop: 355.3 },
+  ];
+  const runs = [
+    { x: 59.7, width: 234.2, y: 346.3 },
+    { x: 59.7, width: 200, y: 304 },
+    { x: 499.1, width: 102, y: 343.5 },
+  ];
+  const zone = { top: 354.1, bottom: 312.9, cuts: [496.4] };
+
+  it("47 p29: « Produit : … » under the zone joins it", () => {
+    // FAILS WITH (17/12/2026): framedZone is not a function — « Produit : … » published under the 1×2 table.
+    expect(framedZone(zone, frames, runs)).toEqual({ top: 358.2, bottom: 298.7, cuts: [496.4], blocks: true });
+  });
+
+  it("a text of the stretched band outside the frames: no family", () => {
+    // Failure value: the stretched zone.
+    expect(framedZone(zone, frames, [...runs, { x: 600, width: 50, y: 300 }])).toBeUndefined();
   });
 });
