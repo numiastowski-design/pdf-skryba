@@ -19,9 +19,9 @@
  *  - Wrapped lines back under the bullet: family `../families/flush-cell-bullets.ts` (10-lpc p26).
  *
  * WRITTEN LIMIT (17/12/2026): a list split over several ROWS of the grid is read row by row, and a wrapped line in a row
- * of its own is no item's: 38-SOP-Video-Appraisals p3, a framed box whose grid cuts one row per text line (detection,
- * `../detect`), publishes « • New members … or the State », then « Pathologist's Department, Northern Ireland. » as a
- * paragraph, then « • Members who… » as a second list. Only the grid can tell; no word is lost.
+ * of its own is no item's. Only the grid can tell; no word is lost. Its first specimen, 38-SOP-Video-Appraisals p3 (a
+ * framed box whose grid cut one row per text line), is read as ONE cell since the family `../families/outlined-block.ts`
+ * (17/12/2026), and publishes one list of two items.
  *
  * NOT here: the logical lines (`./cell-text.ts`), the paragraphs and line breaks between them
  * (`./pdf-cell-paragraphs.ts#cellParagraphs`), the inlines and images (`./pdf-table-render.ts`). Pure.

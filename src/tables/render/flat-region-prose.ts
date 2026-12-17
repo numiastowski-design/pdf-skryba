@@ -7,9 +7,10 @@
  *  (its font's, `extractor/font-weight.ts`, or stroked, fake bold) and the page's heading scale
  *  (`headings/page-scale.ts`). A paragraph is a heading when all its inked glyphs share one size the scale ranks; a
  *  paragraph of mixed sizes stays a paragraph (abstention: no size names it).
- *  Not touched: a table block (a cell still carries no bold, a written limit of `./pdf-table-render.ts`), a list, and a
+ *  Not touched: a table block (a cell still carries no bold, a written limit of `./pdf-table-render.ts`) save the one cell
+ *  of a framed box, which takes its bold and no heading level (38-SOP p3, 17/12/2026), a list, and a
  *  paragraph whose inlines a picture marker rebuilt (`./cell-markers.ts`): it is found by its inlines, and keeps them.
- *  Called by: `./pdf-table-render.ts#renderTableRegion`, on the flat exit only. */
+ *  Called by: `./pdf-table-render.ts#renderTableRegion`, on the flat exit only (a framed box's cell is read through it). */
 import type { Inline, IRBlock } from "doc-ir";
 import type { Fragment } from "doc-ir/internal";
 import { roundToStep } from "../../util";

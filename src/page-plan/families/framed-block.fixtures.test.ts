@@ -50,3 +50,21 @@ describe("framed block: each specimen publishes its box as one framed one-cell t
     });
   }
 });
+
+describe("framed block: the box keeps the bold its words carry on the page", () => {
+  it("38-SOP p3: « face-to-face appraisals should take place » bold in the framed cell, and nothing else", async () => {
+    const { pages } = await extractPdf(
+      new Uint8Array(readFileSync(join(fixtures, "pdf/38-SOP-Video-Appraisals-Word365.pdf"))),
+    );
+    const table = (pages[2] ?? []).find((block) => block.kind === "table" && block.framed === true);
+    const bold: string[] = [];
+    walkBlocks(table === undefined ? [] : [table], (block) => {
+      if (block.kind === "paragraph" || block.kind === "heading")
+        for (const inline of block.inlines)
+          if (inline.marks?.includes("strong") === true && inline.text.trim().length > 0) bold.push(inline.text.trim());
+    });
+    // FAILS WITH (17/12/2026): AssertionError: expected [] to deeply equal [ Array(1) ] — the framed cell's words all
+    // plain, the bold of the page lost.
+    expect(bold).toEqual(["face-to-face appraisals should take place"]);
+  });
+});

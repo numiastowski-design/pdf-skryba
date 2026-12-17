@@ -360,7 +360,8 @@ export function renderTableRegion(
       const firstInk = recomposed[0]?.fragments?.find((glyph) => glyph.text.trim().length > 0);
       const blocks = placeCellMarkers(textBlocks, firstInk, grid, cell, markers);
       // Written limit: a cell of a TABLE carries no bold. A `CellLine` carries no emphasis, and a cell paragraph is one
-      // plain inline; the text itself is kept. A region published flat takes its bold back (`./flat-region-prose.ts`).
+      // plain inline; the text itself is kept. A region published flat, and the one cell of a framed box, take their
+      // bold back (`./flat-region-prose.ts`).
       //
       // In a cell, a line the join left alone is a line break, not a new paragraph (`cellParagraphs`): only a real
       // paragraph blank, measured by the vertical gap, opens a second paragraph.
@@ -386,10 +387,23 @@ export function renderTableRegion(
   const builtCells = built.map((row) => row.map(({ cell, blocks }) => ({ ...cell, filled: blocks.length > 0 })));
   const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling, builtCells));
   // ONE BOX DRAWN AROUND THE REGION (`../families/outlined-block.ts`): the grid read again as ONE cell, its rows joined
-  // (a bullet's wrapped line stays in its item), published as a one-cell table marked `framed`.
+  // (a bullet's wrapped line stays in its item), published as a one-cell table marked `framed`. Its words keep their bold
+  // (38-SOP p3, 17/12/2026), the page's own weight reading (`./flat-region-prose.ts`); a cell takes no heading level.
   if (family === "framed") {
     const whole = { ...grid, rowBoundaries: [top, bottom] };
-    const blocks = renderTableRegion(whole, glyphs, undefined, images, {}, isDocumentWord, undefined, markers);
+    const boldOnly = prose && { isBold: prose.isBold, headingLevelOf: () => undefined };
+    const blocks = renderTableRegion(
+      whole,
+      glyphs,
+      undefined,
+      images,
+      {},
+      isDocumentWord,
+      undefined,
+      markers,
+      undefined,
+      boldOnly,
+    );
     return [{ kind: "table", framed: true, rows: [{ cells: [{ blocks: blocks ?? flatOneColumnRegion(built) }] }] }];
   }
   if (family === undefined && contentColumnCount === 1 && images.length === 0) {
