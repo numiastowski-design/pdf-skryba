@@ -13,7 +13,7 @@
 import type { Inline, IRBlock } from "doc-ir";
 import { measureCellPadding, recomposeCellText } from "./cell-text";
 import type { Fragment, MergedCell, MergeMap, TableGrid } from "doc-ir/internal";
-import { assignFragmentsToCells } from "../detect/fragment-cells";
+import { assignByInkWhenLow } from "./ink-rows";
 import { findDominantTextSize } from "../../layout";
 import { SIZE_STEP_PT } from "../rules";
 import { computeImageFrontier as sharedImageFrontier } from "../../images";
@@ -368,7 +368,8 @@ export function renderTableRegion(
 
   // WRITTEN LIMIT: a grid with glyphs ambiguous or outside it renders no table; its text stays published as prose.
   // Guarded as intended, not a defect of the grid reading.
-  const { cells, ambiguous, outside } = assignFragmentsToCells(inRange, grid, merge);
+  // A table whose rows are lower than their text is placed by the glyphs' ink (a case family, `./ink-rows.ts`).
+  const { cells, ambiguous, outside } = assignByInkWhenLow(inRange, grid, merge, ruling);
   // TRIED AND SET ASIDE: exempting an AMBIGUOUS glyph declared an artifact from this refusal (left out of the cells, its
   // text published as a paragraph after the table). On pages whose producer declares EVERYTHING an artifact it tore words
   // apart between cells and the paragraph, and interleaved a watermark into cell words; the artifact share of the page
