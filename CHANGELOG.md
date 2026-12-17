@@ -11,6 +11,24 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.24.0] - 2026-12-17
+
+### Added
+
+- A picture standing alone on its line carries the alignment it has on the page (`align` on the `image` block,
+  doc-ir 0.8.0): right or centre when the text area and the page agree, left otherwise; never inside a table cell, a
+  list or columns. A screenshot starting at a list's text indent stays left (family « single line at the text edge »).
+
+### Changed
+
+- A lone line at the top of one side of a column band (a right-aligned running header), with nothing facing it and a
+  white of at least 1.25 em under it, sits above the columns instead of opening one.
+- A painted cut that falls between two words of one line no longer splits the page into columns.
+- A table cell that encloses exactly one cell stands for it, so a highlight inside a drawn box no longer drops its
+  grid.
+- On a page holding a table, a column zone holding a picture is read as on a page without a table.
+- Requires doc-ir 0.8.0.
+
 ## [4.23.0] - 2026-12-17
 
 ### Changed
