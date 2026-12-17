@@ -31,6 +31,7 @@
     "glyph-runs.ts",
     "glyph-shelters.ts",
     "marked-content-stack.ts",
+    "page-rotation.ts",
     "pdf-ccitt-images.ts",
     "pdf-colour-operators.ts",
     "pdf-colour-ours.ts",

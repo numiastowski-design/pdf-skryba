@@ -61,6 +61,7 @@ import type { PageSignalRules } from "./page-signal-rules";
 import { walkPage } from "./page-walk";
 import { refusingAlignedFamily } from "../families";
 import { rowRulingOf, type RowRuling } from "./row-ruling";
+import { ruledRowGrids, unmergedCells, withRuledRows } from "./ruled-rows";
 import { headerFactsOf, type HeaderFacts } from "./header-row";
 
 /** The table candidate of one page. */
@@ -268,9 +269,7 @@ export async function detectPdfPageSignals(
     if (bold.size > 0) boldByPage.set(pageIndex, bold);
     // Rotated runs come out BEFORE any geometric reading: their bounding box is wrong, and the gutter is the entry guard
     // of the column discriminant.
-    // Accepted limit (15/12/2026): a page with /Rotate has its content read unrotated, so a table on it is not detected
-    // (47-GrandSoissons p29–40, a 40-page document above the app's 15-page cap); reopened when a real document within the
-    // cap shows it.
+    // A page with /Rotate is read as it is shown (`extractor/page-rotation.ts`, 17/12/2026): its table is upright here.
     const rotated = new Set(page.runs.filter((run) => run.isRotated).map((run) => positionKey(run.x, run.y, run.text)));
     const fragmentsByLine = groupFragmentsIntoVisualLines(
       rotated.size === 0
@@ -329,7 +328,10 @@ export async function detectPdfPageSignals(
       fragmentsByLine.flat(),
       (grid) => isBoxesInVoidsRegion(grid, boxes),
     );
-    const allVectorGrids = refineGrids(built, fragmentsByLine, gridLines, filled);
+    // A table ruled by rows only, each rule cut at the cells, has no vertical to vote: its grid is read from the joints
+    // (`./ruled-rows.ts`, a case family), after the refinements; it merges no cell.
+    const ruled = ruledRowGrids(gridLines, fragmentsByLine.flat());
+    const allVectorGrids = withRuledRows(refineGrids(built, fragmentsByLine, gridLines, filled), ruled);
     const vectorGrids = allVectorGrids.filter((grid) => !isBoxesInVoidsRegion(grid, boxes));
     if (allVectorGrids.length > 0 && vectorGrids.length === 0) {
       grids.push({ pageIndex, origin: "no-grid" });
@@ -345,7 +347,9 @@ export async function detectPdfPageSignals(
       const regions = vectorGrids.map((grid) => ({
         grid,
         // A form's lines to write on leave strokes out by design: no merge there (`../refine/ruled-fields.ts`).
-        merge: ruledFieldsMerge(grid, gridLines) ?? detectMergedCells(gridLines, grid),
+        merge: ruled.includes(grid)
+          ? unmergedCells(grid)
+          : (ruledFieldsMerge(grid, gridLines) ?? detectMergedCells(gridLines, grid)),
         ruling: rowRulingOf(grid, gridLines, boxes),
         header: headerFactsOf(grid, filled, page.runs),
       }));

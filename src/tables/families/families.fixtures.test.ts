@@ -12,6 +12,7 @@ type TableBlock = Extract<IRBlock, { kind: "table" }>;
 import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
 import { ALIGNED_GRID_FAMILIES, CASE_FAMILIES } from "./index";
+import { RULES_CUT_AT_CELLS } from "./rules-cut-at-cells";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -91,6 +92,23 @@ describe("case families: each specimen still publishes what its family decides",
       });
     }
   }
+});
+
+describe("rules cut at the cells: each specimen publishes its table, its header row on top", () => {
+  for (const specimen of RULES_CUT_AT_CELLS.specimens)
+    it(`${specimen.file} page ${specimen.page} publishes a ${specimen.firstColumn.length} × ${specimen.columns} table`, async () => {
+      // FAILS WITH (17/12/2026), dgf p2: « expected undefined to be defined » — six paragraphs, no table.
+      const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, specimen.file))));
+      const tables = tablesOf(pages[specimen.page - 1] ?? []);
+      const found = tables.find(
+        (table) => table.rows.map((_, row) => cellText(table, row, 0)).join("|") === specimen.firstColumn.join("|"),
+      );
+      expect(found).toBeDefined();
+      expect(found!.rows.map((row) => row.cells.length)).toStrictEqual(
+        specimen.firstColumn.map(() => specimen.columns),
+      );
+      expect(found!.rows[0]!.cells.every((cell) => cell.header === true)).toBe(true);
+    }, 120_000);
 });
 
 describe("borderless grid families: each specimen's page publishes no table, and its list", () => {
