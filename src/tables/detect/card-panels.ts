@@ -82,19 +82,54 @@ const toPanel = (fill: PanelFill): PanelBox => ({
   top: fill.yMax,
 });
 
+/** The centres in one block of `CENTRE_BLOCK` consecutive heights, their abscissas sorted. */
+const CENTRE_BLOCK = 64;
+
+/** The first index of `sorted` (rising) at which `isPast` holds (binary search). */
+const firstPast = (
+  sorted: readonly number[],
+  isPast: (value: number) => boolean,
+  from = 0,
+  to = sorted.length,
+): number => {
+  let [low, high] = [from, to];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (isPast(sorted[mid]!)) high = mid;
+    else low = mid + 1;
+  }
+  return low;
+};
+
 /** Whether a box holds the centre of an inked fragment: the centres sorted by height ONCE, each box looks up its own
- *  height range only (a page of many fills and many words does not test every pair). */
+ *  height range only (a page of many fills and many words does not test every pair). Within that range, whole blocks of
+ *  `CENTRE_BLOCK` heights are asked by their sorted abscissas (counter-review of 17/12/2026: a tall narrow fill beside
+ *  the words scanned every centre of its height, 20 000 such fills over 20 000 words 5.5 s,
+ *  `./card-panels.test.ts`). The answer is the same: some centre within both ranges. */
 const textIndexOf = (inked: readonly Fragment[]): ((box: PanelBox) => boolean) => {
   const centres = inked.map(centreOf).sort((first, second) => first.y - second.y);
+  const heights = centres.map((centre) => centre.y);
+  const blocks: number[][] = [];
+  for (let start = 0; start < centres.length; start += CENTRE_BLOCK)
+    blocks.push(
+      centres
+        .slice(start, start + CENTRE_BLOCK)
+        .map((centre) => centre.x)
+        .filter((x) => !Number.isNaN(x))
+        .sort((first, second) => first - second),
+    );
+  const isAt = (at: number, box: PanelBox): boolean => centres[at]!.x >= box.left && centres[at]!.x <= box.right;
   return (box) => {
-    let [low, high] = [0, centres.length];
-    while (low < high) {
-      const mid = (low + high) >> 1;
-      if (centres[mid]!.y < box.bottom) low = mid + 1;
-      else high = mid;
+    const low = firstPast(heights, (y) => !(y < box.bottom));
+    const end = firstPast(heights, (y) => y > box.top, low);
+    let at = low;
+    for (; at < end && at % CENTRE_BLOCK !== 0; at++) if (isAt(at, box)) return true;
+    for (; at + CENTRE_BLOCK <= end; at += CENTRE_BLOCK) {
+      const xs = blocks[at / CENTRE_BLOCK]!;
+      const first = firstPast(xs, (x) => x >= box.left);
+      if (first < xs.length && xs[first]! <= box.right) return true;
     }
-    for (let at = low; at < centres.length && centres[at]!.y <= box.top; at++)
-      if (centres[at]!.x >= box.left && centres[at]!.x <= box.right) return true;
+    for (; at < end; at++) if (isAt(at, box)) return true;
     return false;
   };
 };

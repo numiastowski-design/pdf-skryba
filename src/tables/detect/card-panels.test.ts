@@ -119,3 +119,23 @@ describe("cost: a page of many colours, each four fills in a grid", () => {
     expect(performance.now() - started).toBeLessThan(3000);
   }, 120_000);
 });
+
+describe("cost: tall narrow fills beside the words", () => {
+  it("20 000 fills one point wide, each as tall as 20 000 words beside it: under 3 s", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected 5540.5578000000005 to be less than 3000 — each fill scanned
+    // every word centre of its height, 4e8 tests.
+    const fills = Array.from({ length: 20_000 }, (_, at) => ({
+      color: "#000000",
+      xMin: 500 + at * 0.01,
+      xMax: 501 + at * 0.01,
+      yMin: 0,
+      yMax: 20_000,
+    }));
+    const words = Array.from({ length: 20_000 }, (_, at) => ({ text: "w", x: 50, y: at, width: 3, height: 1 }));
+    const started = performance.now();
+    const grids = cardGridsOf(fills, words, 4, 2);
+    const elapsed = performance.now() - started;
+    expect(grids).toEqual([]);
+    expect(elapsed).toBeLessThan(3000);
+  }, 120_000);
+});
