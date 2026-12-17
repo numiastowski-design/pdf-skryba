@@ -45,6 +45,7 @@ import { readDeclaredStructure } from "./pdf-structure";
 import { buildLayerConfig, type LayerConfig } from "./pdf-layers";
 import { buildReferenceTextRuns } from "./pdf-reference-ours";
 import { displayFrameOf, linksInDisplayFrame, operatorsInDisplayFrame, shownPageBox } from "./page-rotation";
+import { normalizeKeepingDoubleStruck } from "./pdf-fonts/double-struck";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { GraphicsStateStack, type PdfOperator } from "./pdf-ops";
 import type { Matrix2D } from "doc-ir/internal";
@@ -599,9 +600,6 @@ function resolveRunWeights(fontObjectOf: (name: string) => FontFacts | undefined
 /** The pdf object number of a page, the prefix of its marked-content ids (`p<num>R[<gen>]`). */
 const pageObjectIdOf = (entry: PdfPageEntry): string => `p${formatReferenceKey(entry.reference)}`;
 
-/** The normalisation of the published text: NFKC, which folds the compatibility characters (ligatures, widths). */
-const normalizeUnicode = (text: string): string => text.normalize("NFKC");
-
 /** The first pass over one page: its operators, its fonts, its glyphs and its runs, all read from our document. */
 export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const entry = ctx.ourDoc.readPages()[pageIndex]!;
@@ -627,7 +625,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
           groupGlyphsIntoRuns(glyphs, {
             pageObjectId,
             view: [x0, y0, x1, y1],
-            normalize: normalizeUnicode,
+            normalize: normalizeKeepingDoubleStruck,
             sameFont,
             rules: ctx.rules.runs,
           }),

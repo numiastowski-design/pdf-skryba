@@ -9,9 +9,9 @@
  *  accent sitting on its letter has its centre within a few hundredths of an em of the letter's; a `´` between two
  *  letters is a third of an em away or more (`CENTRE_EM`).
  *  WHY IT EXISTS: TeX paints an accent as a glyph of its own, and the NFKC normalisation of the published text
- *  (`pdf-source.ts#normalizeUnicode`) decomposes a spacing acute (U+00B4) into a SPACE and U+0301, which put a real
- *  space inside the word (« donn ́ees ») and made every accented word unfindable. Acute, diaeresis, cedilla and macron
- *  decompose that way; grave and circumflex do not.
+ *  (`pdf-fonts/double-struck.ts#normalizeKeepingDoubleStruck`) decomposes a spacing acute (U+00B4) into a SPACE and
+ *  U+0301, which put a real space inside the word (« donn ́ees ») and made every accented word unfindable. Acute,
+ *  diaeresis, cedilla and macron decompose that way; grave and circumflex do not.
  *  NOT here: the glyph positions (`./glyph-positions.ts`), the runs and their thresholds (`./glyph-runs.ts`),
  *  the normalisation of the published text (`./pdf-source.ts`), the cells (`tables/render/cell-text.ts`, which reads these
  *  same glyphs and so gets the composed character too). */
