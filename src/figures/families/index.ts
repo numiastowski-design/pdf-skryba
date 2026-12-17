@@ -32,7 +32,11 @@ import type { CurveFacts } from "./curve-facts";
 import type { InkFacts } from "./ink-facts";
 import type { KeyFigureFacts } from "./key-figure-facts";
 import { KEY_FIGURES } from "./key-figures";
+import { LEVEL_BAR_IN_A_CELL, type CellBarFacts } from "./cell-bars";
+import { PICTURE_CHART_IN_ITS_FRAME, type FramedPictureFacts } from "./framed-pictures";
+import { LEGEND_ENTRY, type LegendFacts } from "./legend-entries";
 import { LINE_ON_SCALE } from "./line-on-scale";
+import { OUTLINED_LABELS } from "./outlined-labels";
 import { PAINTED_SHAPES } from "./painted-shapes";
 import type { PictureFacts } from "./picture-facts";
 import { PIE_CHART } from "./pie-chart";
@@ -51,6 +55,9 @@ export {
   type KeyFigureRun,
 } from "./key-figure-facts";
 export { pictureFactsOf, type PictureFacts, type PictureMark } from "./picture-facts";
+export type { FramedPictureFacts } from "./framed-pictures";
+export { cellBarFactsOf, type BarSegment, type CellBarFacts } from "./cell-bars";
+export { legendFactsOf, type LegendFacts, type LegendMark, type LegendRun } from "./legend-entries";
 
 /** A page where the family was seen: the figure must still be drawn, its words in its picture and out of the text. */
 export interface CurveFamilySpecimen {
@@ -105,13 +112,46 @@ export interface BarFamily {
   readonly specimens: readonly CurveFamilySpecimen[];
 }
 
+/** A family of LEGEND ENTRIES: a long line after a chart's colour swatch, which is no prose (`../vector-figures.ts`,
+ *  17/12/2026; its facts `./legend-entries.ts`). */
+export interface LegendFamily {
+  readonly name: string;
+  readonly applies: (facts: LegendFacts) => boolean;
+  readonly specimens: readonly CurveFamilySpecimen[];
+}
+
+/** A family of FRAMED PICTURES: a chart exported as a picture inside its closed frame, its labels text over it
+ *  (`../framed-pictures.ts`, 17/12/2026; its facts `./framed-pictures.ts`). */
+export interface FramedPictureFamily {
+  readonly name: string;
+  readonly applies: (facts: FramedPictureFacts) => boolean;
+  readonly specimens: readonly CurveFamilySpecimen[];
+}
+
+/** A family of BARS IN A CELL: a drawing in a table cell, published as a picture in it (`../cell-bars.ts`, 17/12/2026;
+ *  its facts `./cell-bars.ts`). */
+export interface CellBarFamily {
+  readonly name: string;
+  readonly applies: (facts: CellBarFacts) => boolean;
+  readonly specimens: readonly CurveFamilySpecimen[];
+}
+
 /** The first family that applies holds the group: rounded boxes before rounded bars, since a row of boxes holding words
  *  lines up as bars do, and only the boxes read piece by piece (review of 14/12/2026). */
-export const CURVE_FAMILIES: readonly CurveFamily[] = [POINT_MARKERS, PIE_CHART, ROUNDED_BOXES, ROUNDED_BARS];
+export const CURVE_FAMILIES: readonly CurveFamily[] = [
+  POINT_MARKERS,
+  PIE_CHART,
+  ROUNDED_BOXES,
+  ROUNDED_BARS,
+  OUTLINED_LABELS,
+];
 export const INK_FAMILIES: readonly InkFamily[] = [LINE_ON_SCALE];
 export const PICTURE_FAMILIES: readonly PictureFamily[] = [PAINTED_SHAPES];
 export const KEY_FIGURE_FAMILIES: readonly KeyFigureFamily[] = [KEY_FIGURES];
 export const BAR_FAMILIES: readonly BarFamily[] = [BARS_ON_AN_AXIS];
+export const LEGEND_FAMILIES: readonly LegendFamily[] = [LEGEND_ENTRY];
+export const CELL_BAR_FAMILIES: readonly CellBarFamily[] = [LEVEL_BAR_IN_A_CELL];
+export const FRAMED_PICTURE_FAMILIES: readonly FramedPictureFamily[] = [PICTURE_CHART_IN_ITS_FRAME];
 
 /** The family that holds a group's facts; `undefined` when none does, and the figure is refused as today. */
 export const curveFamilyOf = (facts: CurveFacts): CurveFamily | undefined =>
@@ -132,3 +172,15 @@ export const keyFigureFamilyOf = (facts: KeyFigureFacts): KeyFigureFamily | unde
 /** The family of bars that holds one fill's facts; `undefined` when none does. */
 export const barFamilyOf = (facts: BarFacts): BarFamily | undefined =>
   BAR_FAMILIES.find((family) => family.applies(facts));
+
+/** The family of legend entries that holds a run's facts; `undefined` when none does, or when no swatch stands before it. */
+export const legendFamilyOf = (facts: LegendFacts | undefined): LegendFamily | undefined =>
+  facts === undefined ? undefined : LEGEND_FAMILIES.find((family) => family.applies(facts));
+
+/** The family of framed pictures that holds a frame's facts; `undefined` when none does. */
+export const framedPictureFamilyOf = (facts: FramedPictureFacts): FramedPictureFamily | undefined =>
+  FRAMED_PICTURE_FAMILIES.find((family) => family.applies(facts));
+
+/** The family of bars in a cell that holds a cell's facts; `undefined` when none does. */
+export const cellBarFamilyOf = (facts: CellBarFacts): CellBarFamily | undefined =>
+  CELL_BAR_FAMILIES.find((family) => family.applies(facts));

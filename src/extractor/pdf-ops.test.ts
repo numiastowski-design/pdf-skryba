@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import {
   decodeOperators,
   decodePathSubpaths,
+  flattenFillOutlines,
   flattenPathSubpaths,
   HiddenLayerStack,
   readPathOperand,
@@ -292,6 +293,34 @@ describe("flattenPathSubpaths: the curves of a path cut into chords (14/12/2026,
     expect(flattenPathSubpaths([2, 1, 1, 2, 2, 3, 3], 400)).toBeUndefined();
     // A curve cut short (fewer than six coordinates) is no curve.
     expect(flattenPathSubpaths([0, 0, 0, 2, 1, 1, 2], 400)).toBeUndefined();
+  });
+});
+
+describe("flattenFillOutlines: a fill past the cap at eight chords is cut by its flatness (17/12/2026, outlined labels)", () => {
+  /** A row of `count` tiny arcs, each a curve 1 pt across bulging 0.05 pt: the contour of an outlined glyph's edge. */
+  const tinyArcs = (count: number): number[] => [
+    0,
+    0,
+    0,
+    ...Array.from({ length: count }, (_, i) => [2, i + 0.3, 0.07, i + 0.7, 0.07, i + 1, 0]).flat(),
+    4,
+  ];
+
+  it("🔴 400 tiny curves: 3 202 points at eight chords, past the cap; one chord each by flatness", () => {
+    // 55-PA p11: an axis label drawn as its glyphs' outlines, 316 to 354 curves, 2 590 to 2 883 points at eight chords.
+    // FAILS WITH (17/12/2026): flattenFillOutlines is not a function.
+    const outlines = flattenFillOutlines(tinyArcs(400), 400);
+    expect(outlines?.[0]).toHaveLength(402);
+  });
+
+  it("a fill under the cap at eight chords keeps them: nothing changes for it", () => {
+    // Failure value: fewer points (the flatness cut used on every fill).
+    expect(flattenFillOutlines(tinyArcs(10), 400)?.[0]).toHaveLength(82);
+  });
+
+  it("past the outline cap by flatness too, no outlines", () => {
+    // Failure value: 1 202 points kept.
+    expect(flattenFillOutlines(tinyArcs(1200), 400)).toBeUndefined();
   });
 });
 

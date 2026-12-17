@@ -10,6 +10,10 @@
  *  (`vmetric`, see `verticalGlyphs`) and the position reader refuses them; (2) the images are not decoded here:
  *  `paintImageXObject` carries the resource name, and our image readers (`pdf-images.ts` and the decoders) read the picture; (3) a colour in another space than
  *  the device ones and those `pdf-colour-spaces.ts` reads is not converted (`pdf-colour-operators.ts`).
+ *  (4) an INLINE image (`BI`…`ID`…`EI`, §8.9.7) becomes no operator: it is never painted, counted or published
+ *  (17/12/2026, 49-GrandSoissons p4-p26: the round blue service icons under the section headings are each drawn as about
+ *  190 inline images one pixel high, 1 133 on p4; publishing them needs their pixels read and the strips stitched into
+ *  one picture, not done).
  *  NOT here: what the operators mean (`glyph-positions.ts`, `tables/detect/page-walk.ts`), the fonts (`pdf-font-*.ts`). */
 
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";

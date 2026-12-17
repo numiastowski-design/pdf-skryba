@@ -10,7 +10,7 @@
  *  NOT here: the colour and the transformation of the path (`tables/detect/page-walk.ts`, `glyph-positions.ts`). */
 
 import type { PdfValue } from "./pdf-objects/objects";
-import { decodePathSubpaths, flattenPathSubpaths, type PdfPathOperand } from "./pdf-ops";
+import { decodePathSubpaths, flattenFillOutlines, type PdfPathOperand } from "./pdf-ops";
 import { FILLS, MAX_SHAPE_POINTS } from "./pdf-visible-marks";
 
 /** The packed segment codes: move to (`m`), line to (`l`), cubic Bézier curve (`c`, `v`, `y`), close subpath (`h`). */
@@ -184,8 +184,8 @@ export class PathBuilder {
     if (CLOSING_PAINT_OPERATORS.has(op)) this.#packed.push(CLOSE);
     const minMax = computeMinMax(this.#packed);
     // Only a fill's chords are read (`pdf-visible-marks.ts#fillDrawing`): a stroke, a clip or `n` carries none. A fill
-    // past the shapes' cap keeps no shapes anyway: its curves are not cut either.
-    const outlines = FILLS.test(paint) ? frozen(flattenPathSubpaths(this.#packed, MAX_SHAPE_POINTS)) : undefined;
+    // past the shapes' cap is cut by its flatness, under its own cap (`pdf-ops.ts#flattenFillOutlines`).
+    const outlines = FILLS.test(paint) ? frozen(flattenFillOutlines(this.#packed, MAX_SHAPE_POINTS)) : undefined;
     const painted: PdfPathOperand = {
       paintOperator: 0,
       paint,

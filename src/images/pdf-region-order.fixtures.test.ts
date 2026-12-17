@@ -49,16 +49,16 @@ describe("a column beside a picture, read in one go", () => {
     expect(texts.some((text) => text.startsWith("n = 14 (7 Stage 1 and 7 Stage 2) (Stage 1:"))).toBe(true);
   });
 
-  it("49-GrandSoissons p8: a centred label beside a diagram stays one paragraph", async () => {
-    const texts = await textsOf("pdf/49-GrandSoissons-RPQS-Eau-2021-PDFium.pdf", 8);
-    // Failure value: « Importations (V2) » and « 809 m3 » apart (its second line starts right of the column's edge).
-    expect(texts).toContain("Importations (V2) 809 m3");
-  });
-
-  it("55-PA p15: two labels set on a pie, either side of its median, stay apart", async () => {
-    const texts = await textsOf("pdf/55-PA-Annual-Report-2022-Word.pdf", 15);
-    // Failure value: « 2 946 547 », the labels on the picture read with the lines beside it.
-    expect(texts).toContain("2 946");
-    expect(texts).toContain("547");
+  // 49-GrandSoissons p8 and 55-PA p15 were this file's specimens of labels beside a picture, until 17/12/2026: the owner
+  // asked that the diagram and the pie be drawn whole, their labels in the picture (`figures/`). Their labels are no
+  // longer lines to read beside a picture; what stays true is that none is left a paragraph.
+  // FAILS WITH (17/12/2026, the old expectations): « expected [ '1.6. Eaux traitées', …(25) ] to include
+  // 'Importations (V2) 809 m3' » and « expected [ …(5) ] to include '2 946' ».
+  it("49-GrandSoissons p8 and 55-PA p15: the labels of the diagram and of the pie are drawn, no paragraph", async () => {
+    // Failure values (before 17/12/2026): « Importations (V2) 809 m3 » and « 2 946 » paragraphs beside the picture.
+    expect(await textsOf("pdf/49-GrandSoissons-RPQS-Eau-2021-PDFium.pdf", 8)).not.toContain("Importations (V2) 809 m3");
+    const pie = await textsOf("pdf/55-PA-Annual-Report-2022-Word.pdf", 15);
+    expect(pie).not.toContain("2 946");
+    expect(pie).not.toContain("547");
   });
 });

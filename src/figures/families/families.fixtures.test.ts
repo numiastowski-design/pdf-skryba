@@ -10,7 +10,15 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
 import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
-import { BAR_FAMILIES, CURVE_FAMILIES, INK_FAMILIES, KEY_FIGURE_FAMILIES, PICTURE_FAMILIES } from "./index";
+import {
+  BAR_FAMILIES,
+  CURVE_FAMILIES,
+  FRAMED_PICTURE_FAMILIES,
+  INK_FAMILIES,
+  KEY_FIGURE_FAMILIES,
+  LEGEND_FAMILIES,
+  PICTURE_FAMILIES,
+} from "./index";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -49,6 +57,8 @@ describe("families of figures: each specimen is still drawn", () => {
     ...PICTURE_FAMILIES,
     ...KEY_FIGURE_FAMILIES,
     ...BAR_FAMILIES,
+    ...LEGEND_FAMILIES,
+    ...FRAMED_PICTURE_FAMILIES,
   ])
     for (const specimen of family.specimens)
       it(`${family.name}: ${specimen.file} page ${String(specimen.page)} draws its figure`, async () => {
@@ -59,6 +69,10 @@ describe("families of figures: each specimen is still drawn", () => {
         // p9 and p10 (rounded boxes): « pictures: [] », the bars loose text, the diagrams read as tables. 06 p9 (a donut,
         // under the first pie condition): « pictures: [] ». 05-libya p3 and p4
         // (painted shapes, 15/12/2026): « pictures: [] », their words loose paragraphs, their shadows PNGs.
+        // 55-PA p19 (legend entry, 17/12/2026): « AssertionError: pictures: []: expected false to be true ». 55-PA p11
+        // and p14 (outlined labels, 17/12/2026): no figure on the page, « pictures: [] », its value labels paragraphs.
+        // 55-PA p15 and p17 (picture chart in its frame, 17/12/2026): « AssertionError: pictures: []: expected false to be
+        // true », the pie a bare picture, its labels and legend paragraphs.
         expect(
           alts.some((alt) => alt.includes(specimen.alt)),
           `pictures: ${JSON.stringify(alts)}`,

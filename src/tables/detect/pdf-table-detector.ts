@@ -276,7 +276,19 @@ export async function detectPdfPageSignals(
         ? allFragments
         : allFragments.filter((fragment) => !rotated.has(positionKey(fragment.x, fragment.y, fragment.text))),
     );
-    if (fragmentsByLine.length === 0) continue;
+    if (fragmentsByLine.length === 0) {
+      // Every run turned (a `/Rotate` page read unrotated, 47-GrandSoissons p29-40): no table, but its pictures are
+      // sorted as on any page with text (17/12/2026: its three logos were dropped).
+      if (page.operators.length > 0)
+        sortTextPageImages(
+          images,
+          pageIndex,
+          page,
+          walkPage(rules, page.operators, page.width, page.height, page.isLayerVisible).imageBoxes,
+          findDominantTextSize(allFragments, SIZE_STEP_PT),
+        );
+      continue;
+    }
 
     const {
       segments: rawSegments,

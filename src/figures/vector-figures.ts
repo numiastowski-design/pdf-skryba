@@ -28,7 +28,8 @@
  * group past `MAX_ARTIFACT_RUNS` labels.
  *
  * Accepted limit (14/12/2026): a logo drawn in paths, with no text, has no candidate and is not published
- * (`sd-5832532` p1, the Atos logo: filled curves, no image to decode); a rule for wordless ink would take shaded cells too.
+ * (`sd-5832532` p1, the Atos logo: filled curves, no image to decode; 17/12/2026, dgf p1: the « 4 » square before
+ * « Pavois 4 », one rounded fill, three white strokes, three discs); a rule for wordless ink would take shaded cells too.
  * Missed on purpose, a written limit: a diagram drawn on the page without text; the misses of `./figure-labels.ts`; a horizontal bar
  * chart, whose bars are as low as shaded cells (06 p88: no chart's ink, so its frame's title still refuses it).
  * Pure: no PDF, no IR. Drawn by `./figure-svg.ts`.
@@ -40,6 +41,8 @@ import {
   curveFamilyOf,
   inkFactsOf,
   inkFamilyOf,
+  legendFactsOf,
+  legendFamilyOf,
   scalesOf,
   type CurveFamily,
   type Scales,
@@ -208,14 +211,17 @@ function placeRuns(runs: readonly FigureRun[]): PlacedRuns {
   return { placed, tallest };
 }
 
-/** The labels of an ink group: the first run within `LABEL_PT` of its box, in the runs' order, then every run within
+/** The labels of an ink group: the first run within `LABEL_PT` of its box, in the runs' order (one inside it first), then every run within
  *  `GROW_PT` of what they make (a fixed point: the box only grows). `undefined` past `MAX_ARTIFACT_RUNS` labels. */
 function labelsOf(
   runs: readonly FigureRun[],
   placed: PlacedRuns,
   ink: Box,
 ): { labels: FigureRun[]; box: Box } | undefined {
-  const first = runs.find((run) => run.prose !== "edge" && near(runBox(run), ink, LABEL_PT));
+  // A run inside the ink first: the page's first run near it may be a heading above the figure (49 p8, 17/12/2026: the
+  // labels grew from « 1.6.1. » into its heading's twelve words, and the diagram was refused).
+  const isSeed = (run: FigureRun): boolean => run.prose !== "edge" && near(runBox(run), ink, LABEL_PT);
+  const first = runs.find((run) => isSeed(run) && centreIn(runBox(run), ink)) ?? runs.find((run) => isSeed(run));
   if (first === undefined) return { labels: [], box: ink };
   const labels = new Set<FigureRun>([first]);
   let box = union([ink, runBox(first)]);
@@ -306,7 +312,10 @@ function inkFigures(
     if (!isInk) continue;
     const framed = ownFrame(union(group), framing.frames, runs, framing.hasChartInk);
     if (framed !== undefined) {
-      const long = framed.inside.filter((run) => run.prose === "long");
+      // A legend entry is no prose, however long (`./families/legend-entries.ts`, 55-PA p19, 17/12/2026).
+      const long = framed.inside.filter(
+        (run) => run.prose === "long" && legendFamilyOf(legendFactsOf(run, marks)) === undefined,
+      );
       if (new Set(long.map((run) => Math.round(run.y))).size < FRAME_LONG_LINES)
         boxes.push(union([framed.frame, ...group]));
       continue;
@@ -367,9 +376,11 @@ function curvedInputs(box: Box, marks: readonly FigureMark[], runs: readonly Fig
 /** Each group of touching curved fills over `box` with its family, computed once per figure, after its other refusals
  *  (`findVectorFigures` bounds the work first). */
 function curvedGroups({ curved, strokes, centres }: ReturnType<typeof curvedInputs>): CurvedGroup[] {
-  return groupsOf(curved, (mark) => mark, TOUCH_PT).map((group) => ({
+  const groups = groupsOf(curved, (mark) => mark, TOUCH_PT);
+  const boxes = groups.map((group) => union(group));
+  return groups.map((group) => ({
     group,
-    family: curveFamilyOf(curveFactsOf(group, strokes, centres)),
+    family: curveFamilyOf(curveFactsOf(group, strokes, centres, boxes)),
   }));
 }
 
