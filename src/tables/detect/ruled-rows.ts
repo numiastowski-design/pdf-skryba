@@ -68,15 +68,53 @@ function stacksOf(rules: readonly Rule[]): Rule[][] {
   return stacks.filter((stack) => stack[0]!.cuts.length >= 3);
 }
 
+/** An inked fragment with its centre height and its rank among the page's fragments. */
+interface Centred {
+  readonly fragment: Fragment;
+  readonly centre: number;
+  readonly rank: number;
+}
+
+/** The first index of `sorted` whose centre passes `isPast`, the centres rising (binary search). */
+function firstPast(sorted: readonly Centred[], isPast: (centre: number) => boolean): number {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (isPast(sorted[middle]!.centre)) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+/** The inked fragments whose centre stands strictly between `bottom` and `top`, in the page's order. They are sorted by
+ *  centre ONCE and each band is taken by binary search (17/12/2026: filtering every fragment again for each rule cost
+ *  rules × fragments, 38 s for 20 000 rules, `./ruled-rows.cost.test.ts`). A centre that is no finite number stands
+ *  strictly between no two heights: it is left out from the start. */
+function bandReader(fragments: readonly Fragment[]): (top: number, bottom: number) => Fragment[] {
+  const sorted = fragments
+    .map((fragment, rank) => ({ fragment, centre: fragment.y + fragment.height / 2, rank }))
+    .filter(({ fragment, centre }) => fragment.text.trim().length > 0 && Number.isFinite(centre))
+    .sort((a, b) => a.centre - b.centre || a.rank - b.rank);
+  return (top, bottom) => {
+    if (Number.isNaN(top) || Number.isNaN(bottom)) return [];
+    const from = firstPast(sorted, (centre) => centre > bottom);
+    const to = firstPast(sorted, (centre) => centre >= top);
+    return sorted
+      .slice(from, Math.max(from, to))
+      .sort((a, b) => a.rank - b.rank)
+      .map(({ fragment }) => fragment);
+  };
+}
+
 /** The family's facts on one stack, and its grid's top. */
-function measureStack(stack: readonly Rule[], fragments: readonly Fragment[]): { facts: RuledRowsFacts; top: number } {
+function measureStack(
+  stack: readonly Rule[],
+  between: (top: number, bottom: number) => Fragment[],
+): { facts: RuledRowsFacts; top: number } {
   const cuts = stack[0]!.cuts;
   const left = cuts[0]!;
   const right = cuts[cuts.length - 1]!;
-  const inked = fragments.filter((fragment) => fragment.text.trim().length > 0);
-  const centre = (fragment: Fragment): number => fragment.y + fragment.height / 2;
-  const between = (top: number, bottom: number): Fragment[] =>
-    inked.filter((fragment) => centre(fragment) < top && centre(fragment) > bottom);
   const lineCount = (band: readonly Fragment[]): number =>
     groupFragmentsIntoVisualLines(band.filter((fragment) => fragment.x < right && fragment.x + fragment.width > left))
       .length;
@@ -108,9 +146,11 @@ function measureStack(stack: readonly Rule[], fragments: readonly Fragment[]): {
 
 /** The grids of the page's tables ruled by rows only, each one the family accepts (`RULES_CUT_AT_CELLS`). */
 export function ruledRowGrids(lines: readonly ClassifiedLine[], fragments: readonly Fragment[]): TableGrid[] {
-  return stacksOf(rulesOf(lines)).flatMap((stack) => {
-    if (stack.length < 2) return [];
-    const { facts, top } = measureStack(stack, fragments);
+  const stacks = stacksOf(rulesOf(lines)).filter((stack) => stack.length >= 2);
+  if (stacks.length === 0) return [];
+  const between = bandReader(fragments);
+  return stacks.flatMap((stack) => {
+    const { facts, top } = measureStack(stack, between);
     if (!RULES_CUT_AT_CELLS.applies(facts)) return [];
     const rows = stack.map((rule) => rule.y);
     return [{ rowBoundaries: top === rows[0] ? rows : [top, ...rows], colBoundaries: [...stack[0]!.cuts] }];
