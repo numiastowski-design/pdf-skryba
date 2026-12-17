@@ -21,6 +21,7 @@ import type { VisibleMark } from "../extractor/pdf-visible-marks";
 import type { PdfSourcePage } from "../extractor/pdf-source";
 import { ASCENT_EM, DESCENT_EM, SAME_ROW_PT } from "./rules";
 import { withFamilyColumns } from "./families";
+import { withoutDiagonalWatermark } from "./families/diagonal-watermark";
 
 /** One run as a column box. */
 const boxOf = (run: PdfSourcePage["runs"][number]): ColumnText => ({
@@ -139,7 +140,8 @@ export function pageColumnsOf(
 ): PageColumns {
   if (signals.visibleOverflowPages.has(pageIndex)) return { corridors: [], columns: [] };
   const bottom = page.bottom ?? 0;
-  const marks = signals.visibleByPage.get(pageIndex) ?? [];
+  // A diagonal watermark's letters are drawn under the text and separate nothing (`./families/diagonal-watermark.ts`).
+  const marks = withoutDiagonalWatermark(signals.visibleByPage.get(pageIndex) ?? []);
   const box = { xMin: 0, xMax: page.width, yMin: bottom, yMax: bottom + page.height };
   const texts = textBoxes(page);
   const tables = tableBoxes(signals, pageIndex).filter((region) => !isRule({ ...region, kind: "fill" }));

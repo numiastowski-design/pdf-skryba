@@ -13,6 +13,7 @@ import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
 import type { ContainerBox } from "../paragraphs";
 import type { PdfTextRun } from "../extractor/pdf-source";
+import { keepsItsLines } from "./families/short-line-cell";
 
 /**
  * HOW THE BOXED BLOCKS OF A COLUMN ARE PUBLISHED. A newsletter page carries a masthead, a membership box, practical
@@ -175,18 +176,27 @@ export const splitFramed = (lines: readonly PdfTextRun[][], frames: readonly Con
   return { rest, groups };
 };
 
+/** The blocks of a segment: `movesSideBlocks` see `./pdf-image-anchors.ts#readPageWithImages`; `keepsLines`, each line
+ *  a paragraph of its own (a block of short lines beside another, `./families/short-line-cell.ts`). */
+export type CellReader = (
+  segment: PdfTextRun[][],
+  reading?: { readonly movesSideBlocks?: boolean; readonly keepsLines?: boolean },
+) => IRBlock[];
+
 /**
  * THE BLOCKS OF ONE CELL, AND THE BOXED BLOCKS THAT LEAVE IT. The lines a drawn frame holds (`splitFramed`) become a
  * one-cell table marked `framed` (`lib/ir.ts`): at their place in the cell (`nested`), or handed back in `below` for the
  * caller to publish after the column table. The lines between two frames are read as their own segment: a frame is a
  * block boundary by nature, so the paragraphs around it never cross it. `flat` reads the band whole, as if no frame
- * were drawn.
+ * were drawn. A block of short lines keeps one paragraph per line (`./families/short-line-cell.ts`).
  */
 export const renderFramedCell = (
   band: PdfTextRun[][],
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
+  readSegment: CellReader,
   { framed, frames }: { readonly framed: FramedBlocks; readonly frames: readonly ContainerBox[] },
 ): { blocks: IRBlock[]; below: IRBlock[] } => {
+  const reading = { keepsLines: keepsItsLines(band) };
+  const toBlocks = (segment: PdfTextRun[][]): IRBlock[] => readSegment(segment, reading);
   if (framed === "flat" || frames.length === 0) return { blocks: toBlocks(band), below: [] };
   const { rest, groups } = splitFramed(band, frames);
   if (groups.length === 0) return { blocks: toBlocks(band), below: [] };

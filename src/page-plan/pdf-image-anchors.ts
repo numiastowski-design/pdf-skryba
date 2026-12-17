@@ -19,18 +19,16 @@ import type { IRTable } from "doc-ir/internal";
 import { computeMaximum, computeMinimum } from "../util";
 import { findAsideFigures } from "./pdf-aside-figures";
 import { findCaptions, mergeCaption } from "./pdf-captions";
-import { buildContentsRows } from "../rows";
+import { buildContentsRows, groupIntoRows, mergeRowTables, rowPlaceOf } from "../rows";
 import { addPictureCells, cellOfImage, cellOfLines, imageSpan, isSameCell, pictureRows } from "../images";
-import type { ReadSegment } from "../model";
-import { DEFAULT_FRAMED_BLOCKS, renderFramedCell, type FramedBlocks } from "./pdf-framed-blocks";
+import type { ImageAnchor, PageRegion, ReadSegment } from "../model";
+import { DEFAULT_FRAMED_BLOCKS, renderFramedCell, type CellReader, type FramedBlocks } from "./pdf-framed-blocks";
 import { framedBand, sideBoxColumns } from "./pdf-side-box";
 import { pictogramNoteColumns } from "./pdf-pictogram-note";
 import type { ContainerBox } from "../paragraphs";
 import { groupItemsIntoLines } from "../lines";
-import type { ImageAnchor, PageRegion } from "../model";
 import type { PagePlanReader } from "./pdf-page-plan";
 import { chunksBreakDeclaredOrder, computeLineRanks, interleaveImages, measureExtent, readTaggedPage } from "../images";
-import { groupIntoRows, mergeRowTables, rowPlaceOf } from "../rows";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** What the bands of a page become. `rows`: a band of N >= 2 columns is one table of one row x N cells (`rowBlocks`).
@@ -135,7 +133,7 @@ const figuresUnder = (
  *  the other (`flow`). */
 function renderBands(
   segments: readonly ReadSegment<PdfTextRun>[],
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
+  toBlocks: CellReader,
   bandLayout: BandLayout,
   cuts: readonly number[],
   extras: RowExtras,
@@ -287,7 +285,7 @@ const measureItemColumnWidths = (items: readonly PdfTextRun[][][]): number[] => 
  */
 const rowBlocks = (
   run: BandRun<PdfTextRun>,
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
+  toBlocks: CellReader,
   cuts: readonly number[],
   extras: RowExtras,
   bandLayout: BandLayout = DEFAULT_BAND_LAYOUT,
@@ -314,7 +312,7 @@ const rowBlocks = (
  *  blocks that left their cells. */
 const renderRow = (
   bands: PdfTextRun[][][],
-  toBlocks: (segment: PdfTextRun[][]) => IRBlock[],
+  toBlocks: CellReader,
   extras: RowExtras,
   bandLayout: BandLayout,
   around?: Pick<BandRun<PdfTextRun>, "title" | "left" | "right">,
@@ -330,7 +328,7 @@ const renderRow = (
       ...bands,
       ...(around?.right === undefined ? [] : [around.right]),
     ]);
-  if (bands.length < 2) return [...left, ...above, ...bands.flatMap(toBlocks), ...right];
+  if (bands.length < 2) return [...left, ...above, ...bands.flatMap((band) => toBlocks(band)), ...right];
   const items =
     bandLayout === "items" || bandLayout === "item-cells"
       ? buildItemRows(bands, toBlocks, bandLayout === "item-cells")
@@ -450,7 +448,7 @@ const filterInked = (lines: readonly (readonly PdfTextRun[])[]): PdfTextRun[] =>
 interface ColumnReading {
   readonly plan: PagePlanReader;
   readonly rendering: BandRendering;
-  readonly toBlocks: (segment: PdfTextRun[][]) => IRBlock[];
+  readonly toBlocks: CellReader;
   /** The side-by-side tables already built for this page (`pdf-aside-figures.ts`), to order with the images. */
   readonly figures: readonly PageRegion[];
 }
@@ -607,7 +605,7 @@ function readColumnsWithImages(
       .sort((first, second) => second.top - first.top)
       .flatMap(figure);
   // An image within one column joins the flow of the band of that column it overlaps.
-  const toBlocksWithImages = (lines: PdfTextRun[][]): IRBlock[] => {
+  const toBlocksWithImages: CellReader = (lines, reading) => {
     const alone = pictureCells.get(lines);
     if (alone !== undefined) return alone.filter((anchor) => !emitted.has(anchor)).flatMap(figureBlocks);
     const bandInk = filterInked(lines);
@@ -624,11 +622,11 @@ function readColumnsWithImages(
             ),
             ...inCells.filter((anchor) => !emitted.has(anchor) && isSameCell(cellOfImage(zones, anchor), cell)),
           ];
-    if (mine.length === 0) return toBlocks(lines);
+    if (mine.length === 0) return toBlocks(lines, reading);
     for (const anchor of mine) emitted.add(anchor);
     // An image in the flow of its column carries its caption, right under it.
     const withCaptions = mine.map((anchor) => ({ ...anchor, blocks: figureBlocks(anchor) }));
-    return interleaveImages(lines.flat(), withCaptions, (runs) => toBlocks(groupItemsIntoLines(runs)));
+    return interleaveImages(lines.flat(), withCaptions, (runs) => toBlocks(groupItemsIntoLines(runs), reading));
   };
   const readChunk = (chunk: readonly PdfTextRun[]): IRBlock[] => {
     // The columns are read first: `within` images are emitted there, and `placeLiftedFigures` then takes what is left.
@@ -666,7 +664,7 @@ export function readPageWithImages(
   rendering: BandRendering,
   /** The blocks of a segment. `movesSideBlocks: false` when the segment is read as a table cell (text beside a picture):
    *  no small block moves below its neighbours there (`paragraphs/pdf-side-blocks.ts`). */
-  toBlocks: (segment: PdfTextRun[][], reading?: { readonly movesSideBlocks: boolean }) => IRBlock[],
+  toBlocks: CellReader,
   /** The rank the document's own structure tree gives a cycle, when the page
    *  is tagged and its tree accounts for all of its text — see
    *  `./pdf-reading-order`. Absent on every untagged page, which is most of

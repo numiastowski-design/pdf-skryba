@@ -16,7 +16,8 @@ import type { PdfTextRun } from "./pdf-source";
 /** The declared zones of the page, and how a zone's lines and pictures are read. */
 export interface PictureZoneReader {
   readonly zones: readonly DeclaredZone[];
-  readonly read: (items: PdfTextRun[], anchors: ImageAnchor[]) => IRBlock[];
+  /** `zone`: the zone read, a zone of blocks side by side keeping one paragraph per line in its cells. */
+  readonly read: (items: PdfTextRun[], anchors: ImageAnchor[], zone: DeclaredZone) => IRBlock[];
 }
 
 /** An image's vertical centre; its top when its bottom is unknown. */
@@ -40,7 +41,8 @@ export function pictureZoneRegions(
     const inZone = (y: number): boolean => y <= zone.top && y >= zone.bottom;
     const pictures = rest.filter((anchor) => inZone(centreOf(anchor)));
     const lines = items.filter((run) => inZone(run.y + run.height / 2));
-    if (pictures.length === 0 || !lines.some((run) => run.text.trim() !== "")) continue;
+    // A zone of blocks side by side (`rows/families/side-by-side-blocks.ts`) is read so without a picture too.
+    if ((pictures.length === 0 && zone.blocks !== true) || !lines.some((run) => run.text.trim() !== "")) continue;
     // Each picture within one band: a picture over a cut is no cell of the zone (`49` p8, a diagram across the zone).
     const acrossCut = (anchor: ImageAnchor): boolean =>
       anchor.xMax === undefined || zone.cuts.some((cut) => anchor.xMin < cut && anchor.xMax! > cut);
@@ -49,7 +51,7 @@ export function pictureZoneRegions(
       top: zone.top,
       bottom: zone.bottom,
       xMin: [...lines.map((run) => run.x), ...pictures.map((anchor) => anchor.xMin)].reduce((a, b) => Math.min(a, b)),
-      blocks: reader!.read(lines, pictures),
+      blocks: reader!.read(lines, pictures, zone),
       consumesBand: true,
       box: { top: zone.top, bottom: zone.bottom, xMin: Number.NEGATIVE_INFINITY, xMax: Number.POSITIVE_INFINITY },
     });

@@ -8,6 +8,7 @@
  *  (a size change, a wide gap, a marker: `../pdf-paragraphs.ts#junctionOf`).
  *  Called by: `../geometric-break.ts#breaksOnGeometry`, before the general rule. */
 import type { Line } from "../../model";
+import { CAPITAL_LINES } from "./capital-lines";
 import { CENTRED_WRAP_IN_ITS_CONTAINER } from "./centred-wrap-in-its-container";
 import { LABEL_VALUE_LINES } from "./label-value-lines";
 import { MARGIN_PAST_THE_TEXT_AREA } from "./margin-past-the-text-area";
@@ -51,6 +52,7 @@ export const BREAK_FAMILIES: readonly BreakFamily[] = [
   CENTRED_WRAP_IN_ITS_CONTAINER,
   MARGIN_PAST_THE_TEXT_AREA,
   NUMBERED_CLAUSES,
+  CAPITAL_LINES,
 ];
 
 /** The first family that decides this pair; `undefined` when none does, and the general rule answers. */

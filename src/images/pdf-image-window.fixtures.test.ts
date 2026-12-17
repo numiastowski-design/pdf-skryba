@@ -12,9 +12,18 @@ import { extractPdf } from "../extractor/pdf";
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(join(here, "../../fixtures", name)));
 
-/** The top-level blocks of a page, a picture by its drawn width. */
+/** A block by its kind, a picture by its drawn width. */
+const shapeOfBlock = (block: IRBlock): string =>
+  block.kind === "image" ? `image ${String(Math.round(block.ref.widthPt ?? 0))}` : block.kind;
+/** The top-level blocks of a page; a row of pictures (`./families/picture-row.ts`) by its pictures, in order. */
 const shapeOf = (page: readonly IRBlock[]): string[] =>
-  page.map((block) => (block.kind === "image" ? `image ${String(Math.round(block.ref.widthPt ?? 0))}` : block.kind));
+  page.flatMap((block) =>
+    block.kind === "table" &&
+    block.rows.length === 1 &&
+    block.rows[0]!.cells.every((cell) => cell.blocks.every((inner) => inner.kind === "image"))
+      ? block.rows[0]!.cells.flatMap((cell) => cell.blocks.map(shapeOfBlock))
+      : [shapeOfBlock(block)],
+  );
 
 describe("a picture cut by its clip (`31-Guide` p1, the GIEE logo)", () => {
   it("stands in the row of logos, as wide as its window, before the title", async () => {
