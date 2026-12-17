@@ -4,7 +4,16 @@
  *  body-size text, furniture, turned runs and detected grids excluded.
  *  In the paragraph module since 11/12/2026 (split from `extractor/pdf-document-scale.ts`, which still gathers the
  *  document's decisions): the area is read by the paragraphs alone. NOT here: which sizes are the body (`headings/`,
- *  handed in as `isBodySize`). */
+ *  handed in as `isBodySize`).
+ *
+ *  WRITTEN LIMIT (17/12/2026): ONE area for a document whose pages differ in format. 47-GrandSoissons sets pages 1 to
+ *  28 portrait (595 pt wide) and pages 29 on turned landscape (/Rotate 90, 842 pt): their text lends the area its
+ *  right edge, 643.8 pt, wider than a portrait page, and a short line of p23 reads « centred » in it. Tried that day:
+ *  one area per page format (width × height as read). On the 193 fixture PDFs it changed 134 pages of 8 documents
+ *  (06-sshrcs, 12-orn, 11-pmogo, 19-pmogo, 10-pco, 08-tbs, 18-rapport, 10-lpc): page numbers then set right as on
+ *  the page, but quotes and a heading set right too, 10 pages re-cut their paragraphs, one changed its word order.
+ *  Not a small fix: the area feeds the centred pairs, the alignment, the break families and the pictures. Kept
+ *  document-wide until that change is judged page by page. */
 
 import type { PositionedItem } from "../model";
 import { isInBand, type GridBand } from "../layout";
