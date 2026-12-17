@@ -29,9 +29,17 @@ export interface InkRowsFacts {
  *  not (1.2 to 2.0 pt over). */
 export const INK_SHARE = 0.75;
 
-/** Starting value to calibrate. Measured (17/12/2026): the specimen's glyphs pass their row's top by 0.11 to 0.18 of
- *  their size; on the 193 fixture PDFs no other ruled grid with every boundary drawn and three rows of text has a
- *  crossing glyph left once this family reads it (only 55 p16 changes). */
+/** Starting value to calibrate. Two populations measured on the 193 fixture PDFs (17/12/2026), every ruled grid
+ *  whose glyphs pass the top of a row other than the first, baseline inside:
+ *   - to change: 55 p16, 18 glyphs over by 0.109 to 0.174 of their size;
+ *   - to keep (16 grids, tables already published or refused for other reasons): per grid, worst overflow 0.086 (06-sshrcs
+ *     p78), 0.172 (11-pmogo p24), 0.187 (06-sshrcs p86), 0.205 (19-pmogo p12), 0.223 (06-sshrcs p81), 0.294 (55 p30),
+ *     0.301 (06-sshrcs p84), 0.31 (18-rapport p20, p22; 19-pmogo p16), 0.419 (55 p18), 0.428 to 0.43 (18-rapport p16,
+ *     p22; 10-lpc p31), 0.484 (11-pmogo p23), 0.5 (19-pmogo p14).
+ *  The share does NOT separate them alone: 0.086 to 0.223 overlap the specimen. The rules do: every one of the 16
+ *  leaves a row boundary undrawn (2 to 10 drawn of 3 to 26; nearest, 18-rapport p16, p20, p22, one short), so none
+ *  passes `ruledBoundaries === rows + 1`. Kept at 0.25, above the specimen (gap 0.174 to 0.25), under the first kept
+ *  grid past it (0.294, 55 p30). */
 const MAX_OVERFLOW_SHARE = 0.25;
 
 /** Starting value to calibrate: three rows of text, so that a box around one line, or a header and a value, stay as
