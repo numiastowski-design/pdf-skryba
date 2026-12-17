@@ -17,6 +17,7 @@ import { readBuiltInType1Encoding } from "./type1-encoding";
 import { decodeUnicodeCode, findUnicodeCodeForm } from "./predefined-cmaps";
 import { chargeTableEntries, type TableBudget } from "./table-budget";
 import { readToUnicode, type ToUnicode } from "./to-unicode";
+import { confirmDoubleStruck } from "./double-struck";
 import { PdfObjectsRefusal } from "../pdf-objects/refusal";
 
 /** What this layer needs of a document: two lookups and the bytes of a stream. */
@@ -201,6 +202,9 @@ export function readFontText(
 ): (code: number) => string | undefined {
   const toUnicode = readFontToUnicode(reader, font, memo, budget);
   const isComposite = readName(reader.resolve(font.get("Subtype"))) === "Type0";
-  if (isComposite) return readCompositeFontText(reader, font, toUnicode);
-  return readSimpleFontText(reader, font, toUnicode);
+  const textOf = isComposite
+    ? readCompositeFontText(reader, font, toUnicode)
+    : readSimpleFontText(reader, font, toUnicode);
+  // A double-struck letter is kept only if the font program agrees (`./double-struck.ts`), else it is its plain letter.
+  return confirmDoubleStruck(reader, font, textOf);
 }
