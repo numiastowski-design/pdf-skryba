@@ -20,7 +20,13 @@ import { interleaveRegions } from "../images";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "./pdf-source";
 import { pictureZoneRegions, type PictureZoneReader } from "./pdf-picture-zones";
-import { claimingRegions, renderTableRegion, type CellMarkers, type PageTableGrid } from "../tables";
+import {
+  claimingRegions,
+  renderTableRegion,
+  withoutTurnedTextBeside,
+  type CellMarkers,
+  type PageTableGrid,
+} from "../tables";
 
 /** The top/bottom of the rendered regions that hold a table block (a region published flat carries no band). */
 const tableBandsOf = (
@@ -94,10 +100,16 @@ export function renderPageTables(
     const y = glyph.y + glyph.height / 2;
     return x >= box.xMin && x <= box.xMax && y >= box.bottom && y <= box.top;
   };
+  // Turned text in the margin beside a grid is the prose's, not the grid's (`tables/render/turned-margin.ts`).
   const glyphsOf = (regionIndex: number): readonly GlyphFragment[] =>
-    boxes.length < 2
-      ? glyphs
-      : glyphs.filter((glyph) => !boxes.some((box, other) => other !== regionIndex && isInside(glyph, box)));
+    withoutTurnedTextBeside(
+      boxes.length < 2
+        ? glyphs
+        : glyphs.filter((glyph) => !boxes.some((box, other) => other !== regionIndex && isInside(glyph, box))),
+      regions[regionIndex]!.grid,
+      boxes[regionIndex]!,
+      pageItems,
+    );
   const rendered = regions
     .map((region, regionIndex) => ({
       ...boxes[regionIndex]!,

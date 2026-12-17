@@ -29,6 +29,7 @@ import {
   type Matrix2D,
 } from "doc-ir/internal";
 import { pictureWindow } from "./picture-crop";
+import { strokeAreaEdges } from "./stroke-areas";
 import { findHiddenRepaintFills, type PaintedBox } from "./hidden-repaints";
 import {
   imageMark,
@@ -400,10 +401,11 @@ function recordPath(walker: PageWalker, args: unknown): void {
   const whole = boundingBox(subpaths, state.matrix);
   // A loop, not a spread: a spread of a huge path overflows the argument limit.
   if (strokes || !isPageBackground(whole, walker))
-    for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(strokes, subpaths, state))) {
-      const shown = segmentInClip(segment, clip);
-      if (shown !== undefined) walker.segments.push(shown);
-    }
+    for (const painted of subpathsToSegments(subpaths, state.matrix, pathThickness(strokes, subpaths, state)))
+      for (const segment of strokes ? strokeAreaEdges(painted) : [painted]) {
+        const shown = segmentInClip(segment, clip);
+        if (shown !== undefined) walker.segments.push(shown);
+      }
 
   // THE FLAT FILL ITSELF, kept in addition to its edges. A flat fill carries a datum that the text does not carry — the
   // bars of a chart table, the legend dots — and its colour survives nowhere else. A fill at zero opacity is none: a

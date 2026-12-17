@@ -240,6 +240,7 @@
     "function isWordSpaceCut",
     "function renderTableRegion",
     "function walkPage",
+    "function withoutTurnedTextBeside",
     "type CellMarkers",
     "type CoordinateTable",
     "type MarkerBox",

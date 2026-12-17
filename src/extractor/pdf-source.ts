@@ -44,6 +44,7 @@ import { readPageLinkAnnotations } from "./pdf-links-ours";
 import { readDeclaredStructure } from "./pdf-structure";
 import { buildLayerConfig, type LayerConfig } from "./pdf-layers";
 import { buildReferenceTextRuns } from "./pdf-reference-ours";
+import { displayFrameOf, linksInDisplayFrame, operatorsInDisplayFrame, shownPageBox } from "./page-rotation";
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { GraphicsStateStack, type PdfOperator } from "./pdf-ops";
 import type { Matrix2D } from "doc-ir/internal";
@@ -604,7 +605,7 @@ const normalizeUnicode = (text: string): string => text.normalize("NFKC");
 /** The first pass over one page: its operators, its fonts, its glyphs and its runs, all read from our document. */
 export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const entry = ctx.ourDoc.readPages()[pageIndex]!;
-  const ops = readPageOperators(ctx.ourDoc, entry, ctx.memo);
+  const ops = operatorsInDisplayFrame(displayFrameOf(entry), readPageOperators(ctx.ourDoc, entry, ctx.memo));
   if (ops.length > PDF_MAX_OPERATORS_PER_PAGE)
     throw new ReaderError("FILE_UNSAFE", "the PDF has a page with too many drawing operations to be read");
   count(ctx.cost, "operatorsWalked", ops.length);
@@ -613,7 +614,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const fonts = readPageFontFacts(ctx.ourDoc, entry);
   const fontObjectOf = (name: string): FontFacts | undefined => fonts.get(name);
   const pageObjectId = pageObjectIdOf(entry);
-  const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = entry.visibleBox;
+  const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = displayFrameOf(entry).view;
 
   const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, pageFontReaders(fonts));
   // The operator reader closes a cut page with its marker: the operators past the cut already carry no glyph.
@@ -772,12 +773,6 @@ function readPageWants(
   return { wantsGlyphs, wantsOps };
 }
 
-/** The page box of the view, as the page's `width`, `height` and `bottom`. */
-function readPageBox(entry: PdfPageEntry): { width: number; height: number; bottom: number } {
-  const [vx0 = 0, vy0 = 0, vx1 = 0, vy1 = 0] = entry.visibleBox;
-  return { width: Math.abs(vx1 - vx0), height: Math.abs(vy1 - vy0), bottom: Math.min(vy0, vy1) };
-}
-
 /** Second pass over one page: what the caller's predicates ask for (operators, images, glyphs), the declared reading
  *  order and the notes of the structure tree, and the links. */
 export function readPageSource(text: PageText, pageIndex: number, wants: PageWants, ctx: ReadContext): PdfSourcePage {
@@ -786,13 +781,14 @@ export function readPageSource(text: PageText, pageIndex: number, wants: PageWan
   const { ops, decoded, painted, refusals } = readPagePictures(text, ctx, wantsOps);
   const entry = ctx.ourDoc.readPages()[pageIndex]!;
   const { declaredOrder, noteIds, reference } = readPageStructure(text, ctx, entry);
-  const links = runs.length === 0 ? [] : readPageLinkAnnotations(ctx.ourDoc, entry);
+  const links =
+    runs.length === 0 ? [] : linksInDisplayFrame(displayFrameOf(entry), readPageLinkAnnotations(ctx.ourDoc, entry));
   const glyphs = wantsGlyphs ? text.glyphs : [];
   if (wantsGlyphs) count(ctx.cost, "glyphFragments", glyphs.length);
 
   const store = { get: (name: string) => decoded.get(name) };
   return {
-    ...readPageBox(entry),
+    ...shownPageBox(entry),
     runs,
     hasText: hasReadableRuns(runs),
     operators: wantsOps ? ops : [],
