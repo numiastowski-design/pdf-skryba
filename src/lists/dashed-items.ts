@@ -1,7 +1,7 @@
 /** FAMILY « DASHED ITEMS » (owner's decision of 17/12/2026): lines opening on a dash are list items when at least TWO
  *  consecutive ones open on the same dash at the same x. Until then a dash opened a list only set a TAB from its text
  *  (`./bullet-runs.ts#TAB_LEAD_CHARS`), and a dash typed in its text never (`./list.ts#DASH`, `./typed-marker-run.ts`):
- *  47-GrandSoissons p7-p20 (« - sur la Courbe de Taux… », the dash glued in its run or set a space from its text),
+ *  47-GrandSoissons p7-p20 (a dash then « Courbe de Taux… », the dash glued in its run or set a space from its text),
  *  48-Programme p5-p14 (in table cells, `tables/render/cell-list-leads.ts`) and 51-Programme p6-p7 (« − », a tab from
  *  its text, thrown back to paragraphs by a minus sign inside an item) kept every dash as a character.
  *
