@@ -15,7 +15,7 @@ import { drawnBulletCandidates } from "../lists";
 import { documentZones } from "../rows";
 import { gridRulesOf, type GridRule } from "../grid-page";
 import { pageVectorFigures, tableBoxesOf, type PageVectorFigure } from "../figures";
-import type { ContainerBox } from "../paragraphs";
+import { paintBoxes, type FrameBox } from "../page-plan";
 
 /** What the second reading of the document signals (grids, cuts, bold, boxes...), indexed by page. */
 export interface DocumentSignals {
@@ -35,6 +35,9 @@ export interface DocumentSignals {
   /** The thin horizontal rules of each page (`grid-page/pdf-grid-rules.ts`), kept when the other marks are dropped: a
    *  signature block's lines (`grid-page/families/signature-block.ts`). */
   readonly rulesByPage: Map<number, GridRule[]>;
+  /** The closed rectangles of each page, each with what its visible marks draw on it (`page-plan/pdf-drawn-frames.ts`),
+   *  measured before the marks are dropped: the drawn frames of the flow are read on them. */
+  readonly framesByPage: Map<number, FrameBox[]>;
 }
 
 /** The document's second reading, indexed by page. */
@@ -52,6 +55,7 @@ export const readSignals = async (
   const trimByPage = new Map<number, MarkBox>();
   const figuresByPage = new Map<number, PageVectorFigure[]>();
   const rulesByPage = new Map<number, GridRule[]>();
+  const framesByPage = new Map<number, FrameBox[]>();
   source.pages.forEach((page, pageIndex) => {
     const marks = signals.visibleByPage.get(pageIndex) ?? [];
     const tables = tableBoxesOf(gridByPage.get(pageIndex));
@@ -65,6 +69,8 @@ export const readSignals = async (
     if (trim !== undefined) trimByPage.set(pageIndex, trim);
     const rules = gridRulesOf(marks);
     if (rules.length > 0) rulesByPage.set(pageIndex, rules);
+    const boxes = closedBoxesOf(signals, pageIndex);
+    if (boxes.length > 0) framesByPage.set(pageIndex, paintBoxes(boxes, marks));
   });
   // The marks have served: dropped now, not kept for the whole extraction (the bullet candidates alone stay).
   signals.visibleByPage.clear();
@@ -79,11 +85,17 @@ export const readSignals = async (
     trimByPage,
     figuresByPage,
     rulesByPage,
+    framesByPage,
   };
 };
 
-/** The closed rectangles drawn on a page, as the centred-pair rule and the framed blocks read them. */
-export const boxesOfPage = (signals: PdfPageSignals, pageIndex: number): ContainerBox[] =>
+/** The closed rectangles drawn on a page, as the centred-pair rule and the framed blocks read them, each with what is
+ *  drawn on it (`page-plan/pdf-drawn-frames.ts#paintBoxes`). */
+export const boxesOfPage = (signals: DocumentSignals, pageIndex: number): FrameBox[] =>
+  signals.framesByPage.get(pageIndex) ?? [];
+
+/** The closed rectangles of a page (`tables#boxesByPage`), as boxes. */
+const closedBoxesOf = (signals: PdfPageSignals, pageIndex: number): FrameBox[] =>
   (signals.boxesByPage.get(pageIndex) ?? []).map((cell) => ({
     left: cell.xLeft,
     right: cell.xRight,

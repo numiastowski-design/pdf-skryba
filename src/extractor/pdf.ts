@@ -223,7 +223,7 @@ const pageLayoutReader = (
         : painted?.above !== undefined
           ? pageColumnCut(pageItems, painted, undefined)
           : undefined;
-    const boxes = boxesOfPage(detected.signals, pageIndex);
+    const boxes = boxesOfPage(detected, pageIndex);
     const planner = createPagePlanReader(cut);
     pagePlans?.set(pageIndex, planner.plan);
     laid = {

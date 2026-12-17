@@ -16,6 +16,8 @@ const CONTINUED: GridFacts = {
   closedRows: 0,
   rowsWithText: 1,
   mostLinesInARow: 16,
+  outlined: false,
+  textLines: 16,
 };
 
 describe("family « empty leading columns »", () => {

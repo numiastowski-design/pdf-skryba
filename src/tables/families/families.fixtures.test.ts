@@ -85,6 +85,12 @@ describe("case families: each specimen still publishes what its family decides",
               : [],
           ),
         ).toStrictEqual([]);
+        // A drawn box around a block of text is a framed one-cell table (17/12/2026), no form: no blank column to keep.
+        // FAILS WITH (17/12/2026, 38-SOP p3): AssertionError: expected undefined to be true — the box was published flat.
+        if (family.decision === "framed") {
+          expect(found!.table.framed).toBe(true);
+          return;
+        }
         // FAILS WITH (13/12/2026): undefined — the blank answer column was dropped by the app's renderer (doc-ir
         // `withoutEmptyTableParts`) until the family marked its table.
         expect(found!.table.keepsBlankColumns).toBe(true);
@@ -120,7 +126,7 @@ describe("ruled list: the one-column grids it leaves flat", () => {
     { file: "docx-reel/10-lpc-invitation-to-tender-Word.pdf", page: 32, section: "We confirm that" },
   ];
   for (const { file, page, section } of flatPages)
-    it(`${file} page ${page} publishes its section in no table`, async () => {
+    it(`${file} page ${page} publishes its section in no table but a framed box`, async () => {
       const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, file))));
       const tables = tablesOf(pages[page - 1] ?? []);
       if (section === "") expect(tables.length).toBe(0);
@@ -128,7 +134,9 @@ describe("ruled list: the one-column grids it leaves flat", () => {
         const holding = tables.filter((table) =>
           table.rows.some((row, index) => row.cells.some((_, col) => cellText(table, index, col).includes(section))),
         );
-        expect(holding).toStrictEqual([]);
+        // Since 17/12/2026 a section the page draws ONE box around is a framed one-cell table (`./outlined-block.ts`),
+        // never a ruled list: 10-lpc p32 is boxed from the previous page down to the form.
+        expect(holding.filter((table) => table.framed !== true)).toStrictEqual([]);
       }
     }, 120_000);
 });

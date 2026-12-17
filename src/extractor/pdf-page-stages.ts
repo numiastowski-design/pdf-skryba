@@ -34,9 +34,8 @@ import type { FramedBlocks } from "../page-plan";
 import { cutsLeaveGrid, gridPageBlocks, type GridRule } from "../grid-page";
 import { readPageWithImages, type BandLayout } from "../page-plan";
 import { placeImages } from "../images";
-import type { ContainerBox } from "../paragraphs";
 import type { ImageCandidate, Line, PositionedItem } from "../model";
-import type { PagePlanReader } from "../page-plan";
+import type { FrameBox, PagePlanReader } from "../page-plan";
 import { renderPageTables } from "./pdf-page-tables";
 import { withoutFigureGrids } from "../figures";
 import type { PageMarkers } from "./pdf-page-markers";
@@ -71,8 +70,9 @@ export interface PageLayout extends PageMarkers {
    *  (`page-plan/pdf-page-plan.ts`): it holds the cuts above, and records the slices the page is read in. */
   planner: PagePlanReader;
   /** The closed rectangles drawn on the page (`tables/detect/pdf-table-detector.ts#boxesByPage`): the candidate frames of the boxed
-   *  blocks of a column (`page-plan/pdf-framed-blocks.ts`). */
-  frames: readonly ContainerBox[];
+   *  blocks of a column (`page-plan/pdf-framed-blocks.ts`), each with what is drawn on it: the drawn frames of the flow
+   *  (`page-plan/pdf-drawn-frames.ts`). */
+  frames: readonly FrameBox[];
   /** The thin horizontal rules drawn on the page (`grid-page/pdf-grid-rules.ts`): what the grid's table families read. */
   rules: readonly GridRule[];
   /** Is this token written whole somewhere in the document (`tables/render/document-words.ts#documentWordsOf`)? For the words a

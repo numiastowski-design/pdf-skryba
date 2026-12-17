@@ -466,6 +466,13 @@ export function renderTableRegion(
   // only its leading rows with no blank to fill are its header.
   const builtCells = built.map((row) => row.map(({ cell, blocks }) => ({ ...cell, filled: blocks.length > 0 })));
   const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling, builtCells));
+  // ONE BOX DRAWN AROUND THE REGION (`../families/outlined-block.ts`): the grid read again as ONE cell, its rows joined
+  // (a bullet's wrapped line stays in its item), published as a one-cell table marked `framed`.
+  if (family === "framed") {
+    const whole = { ...grid, rowBoundaries: [top, bottom] };
+    const blocks = renderTableRegion(whole, glyphs, undefined, images, {}, isDocumentWord, undefined, markers);
+    return [{ kind: "table", framed: true, rows: [{ cells: [{ blocks: blocks ?? flatOneColumnRegion(built) }] }] }];
+  }
   if (family === undefined && contentColumnCount === 1 && images.length === 0) return flatReported(built, report);
   const fieldColumns = fieldColumnsOf(columnWidths, contentColumns, builtCells);
   const keep = family === "table" ? new Set([...contentColumns, ...fieldColumns]) : contentColumns;
