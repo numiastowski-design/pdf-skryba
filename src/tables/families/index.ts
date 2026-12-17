@@ -10,6 +10,7 @@
  *  `../detect/row-ruling.ts`), and the rendering (`../render/pdf-table-render.ts`).
  *  Called by: `../render/pdf-table-render.ts#renderTableRegion`, `../detect/pdf-table-detector.ts`. */
 import { FILL_IN_FORM, fieldColumnsOf, fieldsOf, type BuiltCell } from "./fill-in-form";
+import { EMPTY_LEADING_COLUMNS } from "./empty-leading-columns";
 import { HANGING_INDENT_LIST } from "./hanging-indent-list";
 import { RULED_LIST } from "./ruled-list";
 import type { RowRuling } from "../detect/row-ruling";
@@ -64,7 +65,7 @@ export interface CaseFamily {
   readonly specimens: readonly FamilySpecimen[];
 }
 
-export const CASE_FAMILIES: readonly CaseFamily[] = [FILL_IN_FORM, RULED_LIST];
+export const CASE_FAMILIES: readonly CaseFamily[] = [FILL_IN_FORM, RULED_LIST, EMPTY_LEADING_COLUMNS];
 
 /** The decision of the first family whose condition holds, or `undefined`: the general rules then decide. */
 export function familyDecision(facts: GridFacts): FamilyDecision | undefined {

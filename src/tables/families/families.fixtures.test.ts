@@ -48,6 +48,14 @@ describe("case families: each specimen still publishes what its family decides",
     );
   });
 
+  it("🔴 the families hold the continued table born on 07-moj page 13 (17/12/2026)", () => {
+    // FAILS WITH (17/12/2026): expected [ …(6) ] to include 'docx-reel/07-moj-data-sharing-guidance-Word.pdf' — the page
+    // was published flat by the one-column rule, its empty label column dropped.
+    expect(CASE_FAMILIES.flatMap((family) => family.specimens.map((specimen) => specimen.file))).toContain(
+      "docx-reel/07-moj-data-sharing-guidance-Word.pdf",
+    );
+  });
+
   for (const family of CASE_FAMILIES) {
     for (const specimen of family.specimens) {
       it(`${family.name}: ${specimen.file} page ${specimen.page} publishes a ${specimen.firstColumn.length} × ${specimen.columns} table`, async () => {

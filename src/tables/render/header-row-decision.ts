@@ -11,7 +11,8 @@
  *    of a font without one (10-lpc p45) — and the body does not.
  *  - THE COLOUR: every word of the block is in a colour no word below has (19-pmogo p12, a blue header).
  *  - THE CORNER: the first cell is empty, every other cell of the first row and the first cell of every other row hold
- *    words — the labels of a crosstab's columns, over the labels of its rows (14-policing p59).
+ *    words — the labels of a crosstab's columns, at least two, over the labels of its rows (14-policing p59). One
+ *    written cell beside the empty corner is a row continued from the previous page (07-moj p12, p14, 17/12/2026).
  *  One reading that marks the block makes it a header: none is the rule of every producer. Taking the header away changes
  *  the reading of old, so it takes every reading agreeing that the block is unmarked, and the weight must be READABLE:
  *  - a block word whose font names no weight (`unknown`, `../../extractor/font-weight.ts`) might be bold;
@@ -52,9 +53,12 @@ const isStrokedThroughout = (rows: Cells): boolean => {
   return ink.length > 0 && ink.every((glyph) => glyph.isStroked === true);
 };
 
+/** A crosstab labels at least two columns: with one, the empty corner reads as a continued row too, and abstains. */
+const MIN_COLUMN_LABELS = 2;
+
 const isMarkedByCorner = (cells: Cells): boolean => {
   const [first, ...rest] = cells;
-  if (first === undefined || first.length < 2 || holdsWords(first[0])) return false;
+  if (first === undefined || first.length < 1 + MIN_COLUMN_LABELS || holdsWords(first[0])) return false;
   return first.slice(1).every(holdsWords) && rest.every((row) => holdsWords(row[0]));
 };
 
