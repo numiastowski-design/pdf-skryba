@@ -14,7 +14,13 @@ interface Subtable {
   readonly format: number;
 }
 
-/** The `cmap` lookup of an sfnt program, or `undefined` when it has no readable Unicode subtable. */
+/** The distinct Unicode subtables tried, at most, in record order (17/12/2026, a bound against a hostile program: a cmap
+ *  may list 65 535 records, all pointing at one large table, and each lookup walked it once per record; real fonts
+ *  carry two to four Unicode subtables). Records pointing at a subtable already kept are skipped. */
+const MAX_CMAP_SUBTABLES = 8;
+
+/** The `cmap` lookup of an sfnt program, or `undefined` when it has no readable Unicode subtable. Each code point is
+ *  looked up once: the answer is kept for the next glyph that paints it. */
 export function readTrueTypeCmap(bytes: Uint8Array): CmapLookup | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u16 = (at: number): number | undefined => (at >= 0 && at + 2 <= bytes.length ? view.getUint16(at) : undefined);
@@ -23,7 +29,7 @@ export function readTrueTypeCmap(bytes: Uint8Array): CmapLookup | undefined {
   if (cmapAt === undefined) return undefined;
   const count = u16(cmapAt + 2) ?? 0;
   const subtables: Subtable[] = [];
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < count && subtables.length < MAX_CMAP_SUBTABLES; i++) {
     const record = cmapAt + 4 + 8 * i;
     const platform = u16(record);
     const encoding = u16(record + 2);
@@ -31,16 +37,25 @@ export function readTrueTypeCmap(bytes: Uint8Array): CmapLookup | undefined {
     if (platform === undefined || encoding === undefined || offset === undefined) break;
     const isUnicode = platform === 0 || (platform === 3 && (encoding === 1 || encoding === 10));
     const format = u16(cmapAt + offset);
-    if (isUnicode && (format === 4 || format === 12)) subtables.push({ at: cmapAt + offset, format });
+    const at = cmapAt + offset;
+    if (isUnicode && (format === 4 || format === 12) && !subtables.some((table) => table.at === at))
+      subtables.push({ at, format });
   }
   if (subtables.length === 0) return undefined;
+  const known = new Map<number, number | undefined>();
   return (codePoint) => {
+    if (known.has(codePoint)) return known.get(codePoint);
+    let found: number | undefined;
     for (const table of subtables) {
       const glyph =
         table.format === 4 ? lookupFormat4(table.at, codePoint, u16) : lookupFormat12(table.at, codePoint, u32);
-      if (glyph !== undefined && glyph !== 0) return glyph;
+      if (glyph !== undefined && glyph !== 0) {
+        found = glyph;
+        break;
+      }
     }
-    return undefined;
+    known.set(codePoint, found);
+    return found;
   };
 }
 

@@ -40,28 +40,90 @@ export function areaEdges(area: Area): LineSegment[] {
   ];
 }
 
-/** The share of `[low, high]` that the thin rules at `position` (within `distance`) cover, on the axis `vertical`. */
+/** A thin rule of the page, classified once: its axis, its position across it, its span along it, its rank among the
+ *  page's segments (the order the spans were read in, kept for ties). */
+interface ThinRule {
+  readonly segment: LineSegment;
+  readonly at: number;
+  readonly from: number;
+  readonly to: number;
+  readonly rank: number;
+}
+
+/** The page's thin rules by axis, each axis bucketed by the whole point nearest its position; a rule at a position that
+ *  is no finite number is kept apart and always tested (a lookup tests the exact distance anyway). */
+interface RuleIndex {
+  readonly byAxis: Readonly<Record<"vertical" | "horizontal", Map<number, ThinRule[]>>>;
+  readonly strays: Readonly<Record<"vertical" | "horizontal", ThinRule[]>>;
+}
+
+/** The thin rules of `segments`, classified ONCE (17/12/2026: classifying every segment again for each wide stroke cost
+ *  strokes × segments, 31 s for 6 000 strokes, `./stroke-areas.cost.test.ts`). */
+function indexThinRules(segments: readonly LineSegment[]): RuleIndex {
+  const index: RuleIndex = {
+    byAxis: { vertical: new Map(), horizontal: new Map() },
+    strays: { vertical: [], horizontal: [] },
+  };
+  segments.forEach((segment, rank) => {
+    if ((segment.thickness ?? 0) > MAX_SEPARATOR_THICKNESS) return;
+    const line = classifyLineSegment(segment);
+    if (line === undefined) return;
+    const rule =
+      line.orientation === "vertical"
+        ? { segment, at: line.x, from: line.yMin, to: line.yMax, rank }
+        : { segment, at: line.y, from: line.xMin, to: line.xMax, rank };
+    if (!Number.isFinite(rule.at)) {
+      index.strays[line.orientation].push(rule);
+      return;
+    }
+    const buckets = index.byAxis[line.orientation];
+    const key = Math.round(rule.at);
+    const bucket = buckets.get(key);
+    if (bucket === undefined) buckets.set(key, [rule]);
+    else bucket.push(rule);
+  });
+  return index;
+}
+
+/** The thin rules on the axis `vertical` that may stand within `distance` of `position`: the buckets of the whole points
+ *  from `position - distance` to `position + distance`, a fixed count of keys (a walk from bound to bound never ends at
+ *  1e16, `../../page-plan/pdf-drawn-frames.ts#marksNear`), and the strays. Every axis rule when `position` is no finite
+ *  number.
+ *  WRITTEN LIMIT (17/12/2026): rules piled at ONE position all share a bucket, and each wide stroke along them reads the
+ *  whole pile: thousands of strokes along thousands of rules at one x still cost their product. */
+function rulesNear(index: RuleIndex, vertical: boolean, position: number, distance: number): ThinRule[] {
+  const axis = vertical ? "vertical" : "horizontal";
+  const buckets = index.byAxis[axis];
+  if (!Number.isFinite(position) || !Number.isFinite(distance))
+    return [...[...buckets.values()].flat(), ...index.strays[axis]];
+  const reach = Math.ceil(distance) + 1;
+  const centre = Math.round(position);
+  const keys = new Set<number>();
+  for (let offset = -reach; offset <= reach; offset += 1) keys.add(centre + offset);
+  return [...[...keys].flatMap((key) => buckets.get(key) ?? []), ...index.strays[axis]];
+}
+
+/** The share of `[low, high]` that the thin rules at `position` (within `distance`) cover, on the axis `vertical`, but
+ *  for `stroke` itself. */
 function ruledShare(
-  rules: readonly LineSegment[],
+  index: RuleIndex,
+  stroke: LineSegment,
   vertical: boolean,
   position: number,
   [low, high]: readonly [number, number],
   distance: number,
 ): number {
-  const spans = rules
+  const spans = rulesNear(index, vertical, position, distance)
     .flatMap((rule) => {
-      const line = classifyLineSegment(rule);
-      if (line === undefined || (line.orientation === "vertical") !== vertical) return [];
-      const at = line.orientation === "vertical" ? line.x : line.y;
-      if (Math.abs(at - position) > distance) return [];
-      const from = Math.max(low, line.orientation === "vertical" ? line.yMin : line.xMin);
-      const to = Math.min(high, line.orientation === "vertical" ? line.yMax : line.xMax);
-      return to > from ? [[from, to] as const] : [];
+      if (rule.segment === stroke || Math.abs(rule.at - position) > distance) return [];
+      const from = Math.max(low, rule.from);
+      const to = Math.min(high, rule.to);
+      return to > from ? [{ from, to, rank: rule.rank }] : [];
     })
-    .sort((a, b) => a[0] - b[0]);
+    .sort((a, b) => a.from - b.from || a.rank - b.rank);
   let covered = 0;
   let reach = low;
-  for (const [from, to] of spans) {
+  for (const { from, to } of spans) {
     if (to <= reach) continue;
     covered += to - Math.max(from, reach);
     reach = to;
@@ -69,26 +131,30 @@ function ruledShare(
   return high > low ? covered / (high - low) : 0;
 }
 
-/** What the family reads of one wide stroke among the page's segments: its width, and the share of each of its two long
- *  sides that a thin rule of the page runs along. */
-export function shadingStrokeFacts(
-  stroke: LineSegment,
-  segments: readonly LineSegment[],
-): ShadingStrokeFacts | undefined {
+/** What the family reads of one wide stroke among the page's thin rules: its width, and the share of each of its two
+ *  long sides that a thin rule of the page runs along. */
+function strokeFacts(stroke: LineSegment, index: RuleIndex): ShadingStrokeFacts | undefined {
   const painted = paintedArea(stroke);
   if (painted === undefined) return undefined;
   const { area, vertical } = painted;
-  const rules = segments.filter((segment) => segment !== stroke && (segment.thickness ?? 0) <= MAX_SEPARATOR_THICKNESS);
   const length: [number, number] = vertical ? [area.yMin, area.yMax] : [area.xMin, area.xMax];
   const [first, second] = vertical ? [area.xMin, area.xMax] : [area.yMin, area.yMax];
   const distance = CELL_SHADING_STROKE.sideOnRulePt;
   return {
     width: stroke.thickness ?? 0,
     sidesRuled: [
-      ruledShare(rules, vertical, first, length, distance),
-      ruledShare(rules, vertical, second, length, distance),
+      ruledShare(index, stroke, vertical, first, length, distance),
+      ruledShare(index, stroke, vertical, second, length, distance),
     ],
   };
+}
+
+/** What the family reads of one wide stroke among the page's segments (`strokeFacts`, the rules classified for it). */
+export function shadingStrokeFacts(
+  stroke: LineSegment,
+  segments: readonly LineSegment[],
+): ShadingStrokeFacts | undefined {
+  return strokeFacts(stroke, indexThinRules(segments));
 }
 
 /** `segments` with each stroke of `strokes` the family reads as a cell's shading replaced by the edges of the area it
@@ -98,10 +164,11 @@ export function withCellShadingStrokes(
   strokes: ReadonlyMap<LineSegment, (edge: LineSegment) => LineSegment | undefined>,
 ): LineSegment[] {
   if (strokes.size === 0) return [...segments];
+  const index = indexThinRules(segments);
   return segments.flatMap((segment) => {
     const clipEdge = strokes.get(segment);
     if (clipEdge === undefined) return [segment];
-    const facts = shadingStrokeFacts(segment, segments);
+    const facts = strokeFacts(segment, index);
     if (facts === undefined || !CELL_SHADING_STROKE.applies(facts)) return [segment];
     return areaEdges(paintedArea(segment)!.area).flatMap((edge) => clipEdge(edge) ?? []);
   });

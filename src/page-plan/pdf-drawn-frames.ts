@@ -82,11 +82,15 @@ const indexMarks = (marks: readonly PaintMark[]): MarkIndex => {
   return index;
 };
 
-/** The marks indexed under every whole point within `EDGE_REACH_PT` of `at`. */
-const marksNear = (map: Map<number, PaintMark[]>, at: number): PaintMark[] => {
+/** The marks indexed under every whole point within `EDGE_REACH_PT` of `at`: a fixed count of keys, never a walk from one
+ *  bound to the other (17/12/2026: at 1e16 adding one to a key changed nothing, and at Infinity the bound was never
+ *  reached — the page hung). A position that is no finite number draws no edge. */
+export const marksNear = (map: Map<number, PaintMark[]>, at: number): PaintMark[] => {
+  if (!Number.isFinite(at)) return [];
+  const centre = Math.round(at);
   const found: PaintMark[] = [];
-  for (let key = Math.round(at - EDGE_REACH_PT); key <= Math.round(at + EDGE_REACH_PT); key += 1)
-    found.push(...(map.get(key) ?? []));
+  for (let offset = -EDGE_REACH_PT; offset <= EDGE_REACH_PT; offset += 1)
+    found.push(...(map.get(centre + offset) ?? []));
   return found;
 };
 

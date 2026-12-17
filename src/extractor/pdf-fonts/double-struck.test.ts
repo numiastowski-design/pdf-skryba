@@ -101,6 +101,40 @@ describe("readTrueTypeCmap", () => {
   });
 });
 
+describe("readTrueTypeCmap on a hostile program", () => {
+  /** A cmap of `records` Unicode records, all pointing at ONE format-12 table of `groups` groups none of which maps
+   *  U+2102. */
+  const pointingAtOne = (records: number, groups: number): Uint8Array => {
+    const tableAt = 4 + 8 * records;
+    const table = [...u16(12), ...u16(0), ...u32(16 + 12 * groups), ...u32(0), ...u32(groups)];
+    for (let group = 0; group < groups; group += 1)
+      table.push(...u32(0x30000 + 2 * group), ...u32(0x30000 + 2 * group), ...u32(5));
+    const cmap = [...u16(0), ...u16(records)];
+    for (let record = 0; record < records; record += 1) cmap.push(...u16(3), ...u16(10), ...u32(tableAt));
+    cmap.push(...table);
+    const directory = [...u32(0x00010000), ...u16(1), ...u16(16), ...u16(0), ...u16(0)];
+    const entry = [0x63, 0x6d, 0x61, 0x70, ...u32(0), ...u32(12 + 16), ...u32(cmap.length)];
+    return new Uint8Array([...directory, ...entry, ...cmap]);
+  };
+
+  it("65 535 records pointing at one table of 2 000 groups, ten lookups of one letter: under 1 s", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected 35899.416099999995 to be less than 1000 — 36 s: every lookup
+    // walked the one table once per record.
+    const glyphOf = readTrueTypeCmap(pointingAtOne(65_535, 2000));
+    const started = performance.now();
+    for (let painted = 0; painted < 10; painted += 1) expect(glyphOf?.(0x2102)).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(1000);
+  }, 120_000);
+
+  it("tries the first eight distinct Unicode subtables only", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected 1319 to be undefined — every subtable was tried.
+    const misses = Array.from({ length: 8 }, () => ({ platform: 3, encoding: 1, body: format4(0x41, 0x41, 1) }));
+    const font = sfnt([...misses, { platform: 3, encoding: 1, body: format4(0x2102, 0x2102, 1319 - 0x2102) }]);
+    expect(readTrueTypeCmap(font)?.(0x2102)).toBeUndefined();
+    expect(readTrueTypeCmap(font)?.(0x41)).toBe(0x42);
+  });
+});
+
 describe("confirmDoubleStruck: two readings must agree", () => {
   const program = sfnt([{ platform: 3, encoding: 1, body: format4(0x2102, 0x2102, 1319 - 0x2102) }]);
   const name = (value: string): PdfValue => ({ kind: "name", value });
@@ -140,5 +174,18 @@ describe("confirmDoubleStruck: two readings must agree", () => {
     });
     expect(confirmDoubleStruck(reader, mapped, textOf)(1319)).toBe("C");
     expect(confirmDoubleStruck(reader, withProgram, textOf)(2)).toBe("a");
+  });
+
+  it("reads each code once, however often it is painted", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected 200 to be 2 // Object.is equality — each painted glyph read its
+    // code again, and looked its letters up in the program again.
+    let reads = 0;
+    const counted = (code: number): string | undefined => {
+      reads += 1;
+      return textOf(code);
+    };
+    const confirmed = confirmDoubleStruck(reader, withProgram, counted);
+    for (let painted = 0; painted < 100; painted += 1) expect([confirmed(1319), confirmed(7)]).toEqual(["ℂ", "C"]);
+    expect(reads).toBe(2);
   });
 });

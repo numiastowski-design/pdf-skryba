@@ -216,7 +216,11 @@ function findCoveringLinks(
   for (const index of touching) {
     if (!wordGlyphs.some((glyph) => centreIn(links[index]!.rect, glyph))) continue;
     const url = links[index]!.url;
-    holdingByTarget.set(url, [...(holdingByTarget.get(url) ?? []), index]);
+    // Pushed in place: a copy per link cost k² for the k rectangles of one target on a word (up to
+    // `PDF_MAX_LINKS_PER_PAGE`, 500, on every word of the run; review of 17/12/2026).
+    const holding = holdingByTarget.get(url);
+    if (holding === undefined) holdingByTarget.set(url, [index]);
+    else holding.push(index);
   }
   const covering: number[] = [];
   let coveringTargets = 0;

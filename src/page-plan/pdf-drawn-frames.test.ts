@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
-import { drawnFramesOf, paintBoxes, withDrawnFrames, type PaintMark } from "./pdf-drawn-frames";
+import { drawnFramesOf, marksNear, paintBoxes, withDrawnFrames, type PaintMark } from "./pdf-drawn-frames";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 const box = (left: number, bottom: number, right: number, top: number) => ({ left, bottom, right, top });
@@ -33,6 +33,50 @@ describe("paintBoxes", () => {
     const [bordered, bare] = paintBoxes([box(50, 600, 300, 700), box(50, 100, 300, 200)], thin);
     expect(bordered?.drawn).toEqual({ edges: { left: true, right: true, top: true, bottom: true } });
     expect(bare?.drawn).toBeUndefined();
+  });
+});
+
+describe("the marks near a position far off the page", () => {
+  /** A map that counts its lookups and stops a runaway walk instead of hanging the worker. */
+  const countingMap = (): Map<number, PaintMark[]> & { lookups: number } => {
+    const map = new Map<number, PaintMark[]>() as Map<number, PaintMark[]> & { lookups: number };
+    map.lookups = 0;
+    const get = map.get.bind(map);
+    map.get = (key: number) => {
+      map.lookups += 1;
+      if (map.lookups > 1000) throw new Error(`runaway walk: ${map.lookups} lookups`);
+      return get(key);
+    };
+    return map;
+  };
+
+  it("looks up five whole points at most, even at 1e16 where adding one to a key changes nothing", () => {
+    // FAILS WITH (17/12/2026): Error: runaway walk: 1001 lookups — at 1e16, `key += 1` leaves the key unchanged, the walk
+    // never ends (a hang in production: a rectangle edge at 1e16 or a huge `cm` hangs the page).
+    const map = countingMap();
+    expect(marksNear(map, 1e16)).toEqual([]);
+    expect(map.lookups).toBeLessThanOrEqual(5);
+  });
+
+  it("looks up nothing at an infinite or undefined position", () => {
+    // FAILS WITH (17/12/2026): Error: runaway walk: 1001 lookups — `Math.round(Infinity + 2)` is Infinity, the walk never
+    // ends.
+    for (const at of [Infinity, -Infinity, Number.NaN]) {
+      const map = countingMap();
+      expect(marksNear(map, at)).toEqual([]);
+      expect(map.lookups).toBe(0);
+    }
+  });
+
+  it("paints a box whose edges stand at 1e16 or at Infinity, and returns", { timeout: 5000 }, () => {
+    // FAILS WITH (17/12/2026): Error: [vitest-pool]: Worker forks emitted error. Caused by: Error: Worker exited
+    // unexpectedly with exit code 143 during started state — a synchronous loop: vitest's own timeout cannot fire inside
+    // it, the worker was killed from outside.
+    const boxes = [box(1e16, 0, 1e16 + 4, 10), box(0, 0, Infinity, 10)];
+    expect(paintBoxes(boxes, [fill(500, 500, 501, 510)]).map((painted) => painted.drawn)).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 });
 
