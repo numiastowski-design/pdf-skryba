@@ -50,3 +50,20 @@ describe("stat cards: each specimen is one table of cards, the cards in reading 
     });
   }
 });
+
+describe("stat cards: the page around the cards reads as it did before them", () => {
+  it("dgf p1: the title stays heading 1, « Pourquoi… » heading 2", async () => {
+    const bytes = new Uint8Array(readFileSync(join(fixtures, "pdf/sauvages-revus/dgf-587c284cc386.pdf")));
+    const { pages } = await extractPdf(bytes, "en");
+    const headings = (pages[0] ?? []).flatMap((block) =>
+      block.kind === "heading" ? [[block.level, String(outline(block)).slice(0, 30)]] : [],
+    );
+    // FAILS WITH (17/12/2026): expected [ [ 2, …(1) ], [ 2, …(1) ] ] to deeply equal [ [ 1, …(1) ], [ 2, …(1) ] ] — the
+    // cards took the frame's body row whole, so the title left the frame for the page's prose: its size entered the
+    // document's heading classes, and the page ranked it below the card numbers.
+    expect(headings).toEqual([
+      [1, "Sosies de messagerie : deux gr"],
+      [2, "Pourquoi un sosie d'adresse ma"],
+    ]);
+  });
+});

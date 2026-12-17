@@ -2,7 +2,7 @@
  *  A grid of panels the family holds becomes a region of its page, its panels kept on it (`cards`) for the cells'
  *  reading (`../render/card-grid.ts`). A one-column region around it (a frame drawn around the page's body, dgf p1) gives
  *  way to it, as a frame gives way to the grids drawn inside it (`./frame-contents.ts`): the rows of the frame that the
- *  cards stand in leave it, and their text around the cards is read as the page's prose; its other rows stay.
+ *  cards stand in are cut at their box, and what stands above and below them stays in the frame.
  *  ABSTAINS, the page left as the detector read it: a page whose text reads in bands (a column cut: the cards would cut
  *  across its columns), a grid read by alignment, a region of two columns or more meeting the cards' box.
  *  Decides: where a card grid goes among a page's regions. NOT here: the panels and their facts (`./card-panels.ts`), the
@@ -32,19 +32,20 @@ const contains = (outer: PanelBox, inner: PanelBox): boolean =>
 
 type Region = NonNullable<PageTableGrid["regions"]>[number];
 
-/** The rows of a one-column region that stay clear of the cards' box, each run of them a region of its own (the band of
- *  a page's header above a frame around its body, dgf p1). Its merges, ruling and header facts were read on the whole
- *  grid and do not carry over: a run is read as a plain grid. */
-const rowsClearOf = (region: Region, box: PanelBox): Region[] => {
+/** The one-column region around the cards, its rows cut at the cards' box: what stands above the cards and what stands
+ *  below stay in the frame, each a region of its own (dgf p1: the header band and the title above, the notes and the
+ *  sections below). Its merges, ruling and header facts were read on the whole grid and do not carry over: a part is
+ *  read as a plain grid.
+ *  TRIED THEN DROPPED (17/12/2026): the rows the cards meet left the frame whole, their text read as the page's prose.
+ *  On dgf p1 that was the whole body: the title's size, out of every table band, entered the document's heading classes,
+ *  and the page ranked it below the card numbers, a heading 2 (`../families/stat-cards.fixtures.test.ts`). */
+const rowsAround = (region: Region, box: PanelBox): Region[] => {
   const { colBoundaries, rowBoundaries } = region.grid;
-  const runs: number[][] = [];
-  rowBoundaries.slice(1).forEach((bottom, row) => {
-    const top = rowBoundaries[row]!;
-    if (bottom < box.top && box.bottom < top) runs.push([]);
-    else if (runs.length === 0 || runs.at(-1)!.length === 0) runs.push([top, bottom]);
-    else runs.at(-1)!.push(bottom);
-  });
-  return runs.filter((run) => run.length > 0).map((run) => ({ grid: { colBoundaries, rowBoundaries: run } }));
+  const above = [...rowBoundaries.filter((edge) => edge > box.top), box.top];
+  const below = [box.bottom, ...rowBoundaries.filter((edge) => edge < box.bottom)];
+  return [above, below]
+    .filter((part) => part.length > 1 && part[0]! > part.at(-1)!)
+    .map((part) => ({ grid: { colBoundaries, rowBoundaries: part } }));
 };
 
 /** The page's entry with its card grids as regions, or `undefined` when nothing changes (no card, or an abstention). */
@@ -66,7 +67,7 @@ export function withCardRegions(
     // A one-column region holding the cards is a frame around them; any other region in their way refuses them.
     if (met.some((region) => region.grid.colBoundaries.length !== 2 || !contains(boxOf(region.grid), box)))
       return undefined;
-    regions = [...regions.flatMap((region) => (met.includes(region) ? rowsClearOf(region, box) : [region])), card];
+    regions = [...regions.flatMap((region) => (met.includes(region) ? rowsAround(region, box) : [region])), card];
   }
   const [first] = regions as [Region];
   return {

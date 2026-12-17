@@ -52,6 +52,13 @@ export interface CardGrid {
   readonly facts: CardGridFacts;
 }
 
+/** A COLOUR WITH MORE TEXT-HOLDING FILLS THAN THIS MAKES NO CARD GRID, and pays no nesting test nor facts: both compare
+ *  pairs, and a page may hold 20 000 fills of one colour (`MAX_VISIBLE_MARKS`, highlighted text: 31 s). Starting value
+ *  to calibrate. Measured on the 193 fixture PDFs (17/12/2026), colours holding text in four fills or more: the one
+ *  card grid the family holds has 6 (dgf p1); 245 colour-pages have 4 to 64, 16 have 65 to 193, all table cell shadings
+ *  (`#c6d9f1` of the 2015 Word plans, 19-pmogo p14 the largest), none a card grid. */
+export const MAX_CARD_PANELS = 64;
+
 const centreOf = (fragment: Fragment): { x: number; y: number } => ({
   x: fragment.x + fragment.width / 2,
   y: fragment.y + fragment.height / 2,
@@ -133,6 +140,7 @@ const continuesGrid = (above: readonly PanelBox[], below: readonly PanelBox[], t
       Math.abs(panel.right - below[col]!.right) <= tolerancePt,
   );
 
+/** The facts of one grid: at most `MAX_CARD_PANELS` panels, each looking at the page's inked fragments once. */
 const factsOf = (
   panels: readonly (readonly PanelBox[])[],
   inked: readonly Fragment[],
@@ -205,8 +213,9 @@ export function cardGridsOf(
   }
   const grids: CardGrid[] = [];
   for (const candidates of byColour.values()) {
-    // Two rows of two at least: a colour with fewer panels makes no grid, and pays no nesting test.
-    if (candidates.length < 4) continue;
+    // Two rows of two at least: a colour with fewer panels makes no grid; one with more than `MAX_CARD_PANELS` is not a
+    // grid of cards. Neither pays the nesting test, nor the facts, which compare pairs.
+    if (candidates.length < 4 || candidates.length > MAX_CARD_PANELS) continue;
     const panels = candidates.filter((panel) => !candidates.some((other) => isInside(other, panel)));
     let chain: PanelBox[][] = [];
     const close = (): void => {

@@ -17,15 +17,18 @@ const fragments = [45, 217, 389].flatMap((left) =>
 const cardsBox = { colBoundaries: [45, 211, 383, 549], rowBoundaries: [510, 377.5, 260] };
 
 describe("card grids made regions of their page", () => {
-  it("dgf p1: the frame around the body gives way to the cards, its header row stays", () => {
+  it("dgf p1: the frame around the body gives way to the cards, its rows cut at the cards' box and kept", () => {
     // FAILS WITH (17/12/2026): Cannot find module './card-grids' — the cards were read inside the frame, as prose.
+    // Then FAILS WITH (17/12/2026): expected [ { …(2) }, { …(2) } ] to match object [ { …(2) }, { …(2) }, { …(2) } ] —
+    // the body row left the frame whole, its title with it (`../families/stat-cards.fixtures.test.ts`).
     const frame = { grid: { colBoundaries: [45, 550], rowBoundaries: [797, 762.4, 51.4] } };
     const entry = withCardRegions({ pageIndex: 0, origin: "vector-borders", regions: [frame] }, 0, fills, fragments);
     expect(entry?.regions?.map((region) => region.grid)).toMatchObject([
-      { colBoundaries: [45, 550], rowBoundaries: [797, 762.4] },
+      { colBoundaries: [45, 550], rowBoundaries: [797, 762.4, 510] },
+      { colBoundaries: [45, 550], rowBoundaries: [260, 51.4] },
       cardsBox,
     ]);
-    expect(entry?.regions?.[1]?.cards?.flat()).toHaveLength(6);
+    expect(entry?.regions?.[2]?.cards?.flat()).toHaveLength(6);
   });
 
   it("a page with no grid gets one region, the cards", () => {

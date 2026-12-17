@@ -71,3 +71,19 @@ describe("card panels: fills of one colour in a grid, measured", () => {
     expect(grid!.facts.textOutsidePanels).toBe(1);
   });
 });
+
+describe("cost: a page of many fills of one colour", () => {
+  it("20 000 fills each holding a word (highlighted text) are read in linear time", () => {
+    // MAX_VISIBLE_MARKS fills of one colour, a regular grid of 200 by 100, each holding the centre of a word: the
+    // nesting test and the facts paid every pair, about 4e8 comparisons.
+    const many = Array.from({ length: 20_000 }, (_, at) => {
+      const [col, row] = [at % 200, Math.floor(at / 200)];
+      return { color: "#ffff00", xMin: col * 4, xMax: col * 4 + 3, yMin: row * 8, yMax: row * 8 + 6 };
+    });
+    const words = many.map((fill) => ({ text: "w", x: fill.xMin, y: fill.yMin + 1, width: 3, height: 4 }));
+    const started = performance.now();
+    cardGridsOf(many, words, 4, 2);
+    // FAILS WITH (17/12/2026): expected 30817.3601 to be less than 1000 — 31 s for the page.
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
