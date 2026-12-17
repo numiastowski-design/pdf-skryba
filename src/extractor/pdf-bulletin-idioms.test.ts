@@ -162,13 +162,15 @@ describe("30 — one text cycle carrying three cells", () => {
 });
 
 describe("30 — data carried by colour alone", () => {
-  it("LA PERTE ASSUMÉE (23/09/2026) : la barre de chaque ligne n'est plus publiée", () => {
+  // The loss accepted on 23/09/2026 (no bar published) is lifted: the owner, 17/12/2026, « each bar a picture in its
+  // cell » (family `../figures/families/cell-bars.ts`).
+  it("each row's level bar is published as one picture in its cell (owner, 17/12/2026)", () => {
     for (const row of table.rows.slice(2)) {
       const last = row.cells[row.cells.length - 1]!;
       expect(
         last.blocks.filter((b) => b.kind === "image"),
-        `la ligne « ${cellText(row.cells[0]!)} »`,
-      ).toEqual([]);
+        `row « ${cellText(row.cells[0]!)} »`,
+      ).toHaveLength(1);
     }
   });
 

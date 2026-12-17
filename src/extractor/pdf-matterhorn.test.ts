@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
+import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "./pdf";
 import { readPdfSource } from "./pdf-read";
 
@@ -110,39 +111,32 @@ describe("20 — Matterhorn 01-002: a section heading already read in the table 
 });
 
 describe("21 — Matterhorn 15-004: a coloured box declared as a table", () => {
-  // Since lot « 33 » (22/09/2026) no background colour is published: the box that came
-  // out as a `#dbebff` panel comes out flat, as its content. The test used to check the
-  // panel and its colour; it now checks that no `bgColor` is written and nothing is lost.
-  it("ACCEPTED BEHAVIOUR (22/09/2026): the box comes out flat, no panel and no one-cell table", async () => {
-    // Not a defect for this product: the criterion is that a consumer's search finds
-    // the page, and "A retenir" is indexed whether it lives in a table or in a panel
-    // (decision of 15/09/2026, STATUS). Both forms are accepted; the test pins the current
-    // one so that it does not change unnoticed.
-    //
-    // Written for 09-002, a box label promoted to heading and nested in a panel. Until
-    // 22/09/2026 the box never reached the panel: eight shapes tried on 15/09/2026 all came
-    // out as a 1x1 table, and what set the real bulletin apart was not identified. It is
-    // now: the borderless box is a LYING FILL of 470 x 78 pt, whose two short sides won
-    // the grid vote. Since they no longer vote (`tables/detect/vector-grid.ts`, step 2), no grid
-    // is found.
+  // Since lot « 33 » (22/09/2026) no background colour is published. Until 17/12/2026 the box came out flat, as its
+  // content; the owner's decision of 17/12/2026 publishes a drawn box as ONE framed one-cell table
+  // (`page-plan/families/framed-block.ts`, this page among its specimens). No `bgColor` is written, nothing is lost.
+  it("DECIDED BEHAVIOUR (17/12/2026): the box comes out as one framed one-cell table holding « A retenir »", async () => {
+    // Written for 09-002, a box label promoted to heading and nested in a panel. The borderless box is a LYING FILL of
+    // 470 x 78 pt, whose two short sides no longer vote for a grid (`tables/detect/vector-grid.ts`, step 2): no table is
+    // DETECTED; the frame is the page plan's.
     const { pages, tableDetections } = await extractPdf(bytesOf("21-Encadre-Avec-Intitule"));
     expect(tableDetections).toBeUndefined();
     const blocks = pages[0]!;
-    expect(blocks.some((b) => b.kind === "table")).toBe(false);
-    // The reader's half: the label is in the blocks handed over. That the PAGE writes no `bgColor` and carries the
-    // label is held where the page is rendered.
-    expect(pageText(blocks)).toContain("A retenir");
+    const framed = blocks.filter((b) => b.kind === "table" && b.framed === true);
+    expect(framed).toHaveLength(1);
+    expect(pageText(framed)).toContain("A retenir");
   });
 
-  it("WITNESS: the page title, outside the box, stays a level-1 heading", async () => {
-    // « A retenir » was already an h2, inside the panel, where this top-level filter did
-    // not see it. Since lot « 33 » the box is flat, so it shows up here: same heading.
+  it("WITNESS: the page title, outside the box, stays a level-1 heading; « A retenir » stays an h2, in the box", async () => {
     const { pages } = await extractPdf(bytesOf("21-Encadre-Avec-Intitule"));
     const titres = pages[0]!.filter((b): b is Extract<IRBlock, { kind: "heading" }> => b.kind === "heading");
     expect(titres.map((h) => `h${h.level} ${h.inlines.map((i) => i.text).join("")}`)).toEqual([
       "h1 Bilan du trimestre",
-      "h2 A retenir",
     ]);
+    const everyHeading: string[] = [];
+    walkBlocks(pages[0]!, (b) => {
+      if (b.kind === "heading") everyHeading.push(`h${b.level} ${b.inlines.map((i) => i.text).join("")}`);
+    });
+    expect(everyHeading).toEqual(["h1 Bilan du trimestre", "h2 A retenir"]);
   });
 });
 
