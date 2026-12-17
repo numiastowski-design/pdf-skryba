@@ -341,8 +341,8 @@ const junctionOf = (
     opensWithNoteNumber(line)
   )
     return "paragraph";
-  if (stopsShortAfterMarker(previous, line, context.marginRight)) return "lineBreak";
-  if (!breaksOnGeometry(previous, line, context)) return "space";
+  if (stopsShortAfterMarker(previous, line, context.marginRight, context.pitchAround(index))) return "lineBreak";
+  if (!breaksOnGeometry(previous, line, context, index)) return "space";
   // Two heading lines of one block are one heading: the geometry's break is not the author's there, the line is.
   const isHeadingBlock = formsHeadingBlock(previous, line, context.isHeadingSize, PARAGRAPH_BREAK_GAP_RATIO);
   return isHeadingBlock ? "lineBreak" : "paragraph";

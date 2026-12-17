@@ -132,3 +132,30 @@ describe("a cell's wrapped lines join like body text, its real breaks stay", () 
       ).toBe(true);
   }, 60_000);
 });
+
+describe("a sentence end followed by Word's space after a paragraph ends the cell's paragraph (17/12/2026)", () => {
+  /** Every paragraph of a page, list items and cells included, line breaks as `\n`. */
+  const pageParagraphs = async (page: number): Promise<string[]> => {
+    const file = join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../fixtures/pdf/48-Programme-Terminale-Spe-Word2010.pdf",
+    );
+    const { pages } = await extractPdf(new Uint8Array(readFileSync(file)), "fr", { firstPages: page });
+    const texts: string[] = [];
+    walkBlocks(pages[page - 1] ?? [], (block) => {
+      if (block.kind === "paragraph") texts.push(block.inlines.map((inline) => inline.text).join(""));
+    });
+    return texts;
+  };
+
+  it("🔴 48-Programme p17 and p19: « Exprimer u(n) en fonction de u(0) et n. » and « …l’intelligence artificielle. » end their paragraphs", async () => {
+    // « …u(0) et n. » then « Produire… » 14.76 pt lower, the cell's pitch 12.6 (0.20 em more); « …artificielle. » then
+    // « Utiliser… » 17.52 pt lower, the pitch 14.52 (0.27 em more). The next words did not fit, so the room joined them.
+    // FAILS WITH (17/12/2026): AssertionError: expected [ Array(1) ] to deeply equal [] — « Exprimer u(n) en fonction de u(0)
+    // et n. Produire et interpréter … » one paragraph.
+    const glued = (texts: readonly string[], end: string, next: string): string[] =>
+      texts.filter((text) => text.replace(/[^\S\n]+/gu, " ").includes(`${end} ${next}`));
+    expect(glued(await pageParagraphs(17), "u(0) et n.", "Produire")).toEqual([]);
+    expect(glued(await pageParagraphs(19), "artificielle.", "Utiliser")).toEqual([]);
+  }, 120_000);
+});

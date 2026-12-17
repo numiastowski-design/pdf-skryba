@@ -336,6 +336,11 @@ export function renderTableRegion(
   // cell carries its `colspan`.
   // Each cell paragraph's source, by its inlines: what a flat region reads its bold and its size from.
   const sources = new Map<readonly Inline[], CellParagraph>();
+  const recordedInlines = (paragraph: CellParagraph): Inline[] => {
+    const inlines = cellInlines(paragraph.text, paragraph.fragments, hrefOf, paragraph.raised);
+    sources.set(inlines, paragraph);
+    return inlines;
+  };
   const built = cells.map((_, rowIndex) =>
     collectRowCells(cells, rowIndex, merge).map(({ fragments: cellFragments, cell }) => {
       // A LOGICAL LINE IS NEVER MERGED WITH ITS NEIGHBOUR HERE. `recomposeCellText` tells a wrap (it joins) from a real
@@ -350,15 +355,7 @@ export function renderTableRegion(
       const lines = JOIN_CELL_LINES && contentColumnCount === 1 ? joinCellLines(recomposed, span.right) : recomposed;
       recordCollapsedPaintings(cellFragments, span, bodyTextSize, report.removal ?? (() => {}));
       // Its paragraphs, and its bulleted lists when it holds readable ones (`./pdf-cell-lists.ts`).
-      const { blocks: textBlocks, boxes } = cellTextBlocks(
-        lines,
-        (paragraph) => {
-          const inlines = cellInlines(paragraph.text, paragraph.fragments, hrefOf, paragraph.raised);
-          sources.set(inlines, paragraph);
-          return inlines;
-        },
-        markers?.drawnBulletBefore,
-      );
+      const { blocks: textBlocks, boxes } = cellTextBlocks(lines, recordedInlines, markers?.drawnBulletBefore);
       const firstInk = recomposed[0]?.fragments?.find((glyph) => glyph.text.trim().length > 0);
       const blocks = placeCellMarkers(textBlocks, firstInk, grid, cell, markers);
       // Written limit: a cell of a TABLE carries no bold. A `CellLine` carries no emphasis, and a cell paragraph is one
@@ -388,7 +385,18 @@ export function renderTableRegion(
   const builtCells = built.map((row) => row.map(({ cell, blocks }) => ({ ...cell, filled: blocks.length > 0 })));
   const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling, builtCells));
   if (family === undefined && contentColumnCount === 1 && images.length === 0) {
-    const flat = flatReported(built, report);
+    // ROWS DRAWN BY FILLS ALONE ARE NO ROWS (55-PA p8, review of 17/12/2026): Word shades a paragraph with one filled band
+    // per line, the bands' edges became row boundaries, and the region came out one paragraph per line. With no ruled
+    // boundary and no cell picture, the column is read as ONE cell: its own lines decide its paragraphs.
+    const asOneCell = ruling?.ruledBoundaries === 0 && !hasCellMarkers(markers, grid);
+    const span = { left: grid.colBoundaries[0]!, right: grid.colBoundaries.at(-1)! };
+    const oneCell = (): IRBlock[] =>
+      cellTextBlocks(
+        joinCellLines(recomposeCellText(cells.flat(2), span, bodyTextSize, cutWords), span.right),
+        recordedInlines,
+        markers?.drawnBulletBefore,
+      ).blocks;
+    const flat = flatReported(asOneCell ? [[{ blocks: oneCell() }]] : built, report);
     return prose === undefined ? flat : withFlatProse(flat, sources, prose, hrefOf);
   }
   const fieldColumns = fieldColumnsOf(columnWidths, contentColumns, builtCells);

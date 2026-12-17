@@ -140,6 +140,17 @@ const isInked = (item: PositionedItem): boolean => item.text.trim().length > 0;
 /** The inked items of a line. */
 const inked = <T extends PositionedItem>(group: readonly T[]): T[] => group.filter(isInked);
 
+/** A section number: « 4.10 », « 1.6.3. », « 15. ». */
+const SECTION_NUMBER = /^\d{1,3}(?:\.\d{1,3})*\.?$/u;
+/** The inked text of a half-line is a section number alone. */
+const isSectionNumber = <T extends PositionedItem>(half: readonly T[]): boolean =>
+  SECTION_NUMBER.test(
+    inked(half)
+      .map((item) => item.text)
+      .join("")
+      .trim(),
+  );
+
 /** The items of a line on one side, without the blanks at its two ends (the gutter filler); the document's spaces
  *  between its words stay. Empty when the side holds no ink. */
 const sideWithoutBlankEnds = <T extends PositionedItem>(group: readonly T[], isOnSide: (item: T) => boolean): T[] => {
@@ -270,6 +281,11 @@ export const bandedSplit = <T extends PositionedItem>(
   const right = inside
     .map((g) => ({ g, half: sideWithoutBlankEnds(g, (item) => !isLeftOf(item)) }))
     .filter((entry) => entry.half.length > 0);
+  // A NUMBERED HEADING IS NOT TWO COLUMNS (49-GrandSoissons p9, 17/12/2026): « 1.6.3.<tab>Achats d’eaux traitées »,
+  // alone in its band, was cut at a painted cell edge into « 1.6.3. » beside its title. A left side holding nothing
+  // but section numbers, each with its line's text on the right, is a numbered line, not a column.
+  if (left.length > 0 && left.every((entry) => straddling.has(entry.g) && isSectionNumber(entry.half)))
+    return undefined;
 
   // A line that crosses the left edge of a column does not belong to that column: a notice centred on the page, its
   // centre right of the cut, sits under both blocks and not in the right one. The discriminant is the column's edge
