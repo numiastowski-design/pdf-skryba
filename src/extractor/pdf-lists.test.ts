@@ -48,7 +48,7 @@ describe("lettered items keep their letter", () => {
     expect(itemTexts(blocks)).toEqual(["a. Purpose", "b. Niceties about previous support", "c. Number of crew?"]);
   });
 
-  it("a numbered list still hands its number to `<ol>`; a run of bullets is no list at all", () => {
+  it("a numbered list still hands its number to `<ol>`; a run of typed bullets is a list too (typed-marker-run, 17/12/2026)", () => {
     const numbered = paragraphsFromLines([
       at(72, 700, "Body."),
       at(72, 670, "Body."),
@@ -64,8 +64,7 @@ describe("lettered items keep their letter", () => {
       at(90, 610, "• two"),
       at(72, 580, "Body."),
     ]);
-    expect(itemTexts(bullets)).toEqual([]);
-    expect(bullets.map(texteOf)).toContain("• one");
+    expect(itemTexts(bullets)).toEqual(["one", "two"]);
   });
 });
 

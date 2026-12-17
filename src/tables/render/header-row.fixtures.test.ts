@@ -55,7 +55,7 @@ describe("header row: only where the page marks one (16/12/2026)", () => {
     ["docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf", 22, "Value:"],
     // FAILS WITH (17/12/2026): expected 1 to be +0 // Object.is equality — an empty label cell read as a crosstab corner.
     ["docx-reel/07-moj-data-sharing-guidance-Word.pdf", 12, "It may be that"],
-    ["docx-reel/07-moj-data-sharing-guidance-Word.pdf", 14, "o sample size"],
+    ["docx-reel/07-moj-data-sharing-guidance-Word.pdf", 14, "sample size"],
   ])(
     "%s page %i: the table opening on « %s », a continued or unmarked first row, has no header",
     async (file, page, start) => {
