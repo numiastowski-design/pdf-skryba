@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../extractor/pdf";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -76,7 +77,12 @@ describe("the pictures of a page whose every word is turned (a `/Rotate 90` page
     const { pages } = await extractPdf(fixture("pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf"), "fr", {
       firstPages: 29,
     });
-    const widths = pages[28]!.flatMap((block) => (block.kind === "image" ? [block.ref.pixelWidth] : []));
+    // The afaq logo sits in the 1x2 table of the letterhead once the page is read turned (simple-tables and layout,
+    // 17/12/2026): every picture of the page is counted, in a cell or not.
+    const widths: (number | undefined)[] = [];
+    walkBlocks(pages[28]!, (block) => {
+      if (block.kind === "image") widths.push(block.ref.pixelWidth);
+    });
     expect(widths.sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([108, 827, 2024]);
   });
 });
