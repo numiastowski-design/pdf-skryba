@@ -101,14 +101,26 @@ describe("borderless grid families: each specimen's page publishes no table, and
 describe("ruled list: the one-column grids it leaves flat", () => {
   // Chart gridlines, ruled but no row closed (06 p38); a framed text section of many lines per row (10-lpc p32). Until
   // 16/12/2026 the framed section was 48-Programme p5: its « Savoirs | Savoir-faire » rows are two columns since
-  // (`../refine/partial-separators.ts`), so the page has no one-column grid left.
+  // (`../refine/partial-separators.ts`), so the page has no one-column grid left. Since 17/12/2026 the foot of the
+  // 10-lpc p32 frame is a form of its own (`../refine/ruled-fields.ts`): the page's tables hold none of the section.
   const flatPages = [
-    { file: "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf", page: 38 },
-    { file: "docx-reel/10-lpc-invitation-to-tender-Word.pdf", page: 32 },
+    {
+      file: "docx-heading-reel/06-sshrcs-performance-in-2023-24_report-on-competitions-final-e-Word.pdf",
+      page: 38,
+      section: "",
+    },
+    { file: "docx-reel/10-lpc-invitation-to-tender-Word.pdf", page: 32, section: "We confirm that" },
   ];
-  for (const { file, page } of flatPages)
-    it(`${file} page ${page} publishes no table`, async () => {
+  for (const { file, page, section } of flatPages)
+    it(`${file} page ${page} publishes its section in no table`, async () => {
       const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, file))));
-      expect(tablesOf(pages[page - 1] ?? []).length).toBe(0);
+      const tables = tablesOf(pages[page - 1] ?? []);
+      if (section === "") expect(tables.length).toBe(0);
+      else {
+        const holding = tables.filter((table) =>
+          table.rows.some((row, index) => row.cells.some((_, col) => cellText(table, index, col).includes(section))),
+        );
+        expect(holding).toStrictEqual([]);
+      }
     }, 120_000);
 });

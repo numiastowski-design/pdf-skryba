@@ -21,6 +21,12 @@
  *  Written limit (16/12/2026): a page with a picture, a frame, or a column cut other than the blocks' own
  *  (`../pdf-grid-page.ts#cutsLeaveGrid`) never reaches the grid (`extractor/pdf-page-stages.ts#gridPage`), so its
  *  signature blocks are read as before.
+ *  Written limit (17/12/2026): two signers' labels side by side with no line of their own (« Supervisor Signature |
+ *  Coordinator Signature » under a rule across the form, sample_2653, sample_2666, sample_5233 p1; « Riley Brooks |
+ *  Department Lead » under the page's closing rule, sample_6166 p1) are no block of this family (condition 1 wants two
+ *  lines), and their pages hold a table, so they never reach the grid: each pair is read as one line, its two labels
+ *  joined by a space. No word lost. A family for them needs its own measured condition (two pieces far apart, small
+ *  type, under a rule across the text); not written here.
  *  Decides: the condition of this family. Called by: `./index.ts`. */
 import type { GridFacts, GridRowFacts, GridRule, GridTableBlock, GridTableFamily } from "./index";
 
