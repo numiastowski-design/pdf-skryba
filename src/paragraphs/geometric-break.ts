@@ -38,7 +38,13 @@ export interface SegmentContext {
  * picture's BOTTOM edge would fall back on the segment's margin — a width `previous` could never reach, the picture being
  * in the way — and the line would be declared deliberately short and cut.
  */
-export const breaksOnGeometry = (previous: Line, line: Line, context: SegmentContext): boolean => {
+export const breaksOnGeometry = (
+  previous: Line,
+  line: Line,
+  context: SegmentContext,
+  /** `line`'s place in the segment, for the families that read the lines around the pair. */
+  index?: number,
+): boolean => {
   if (hangsFromMarker(previous, line)) return false;
   // Read on demand: the container is searched among the page's boxes, and only a centred pair asks for it.
   const containerWidth = (): number | undefined => context.centredContainerWidth?.(previous, line, context.lines);
@@ -48,6 +54,8 @@ export const breaksOnGeometry = (previous: Line, line: Line, context: SegmentCon
     marginRight: context.marginRight,
     containerWidth,
     bodyTextRight: context.bodyTextRight,
+    segment: context.lines,
+    ...(index === undefined ? {} : { index }),
   });
   if (family !== undefined) return family.breaks;
   if (isCentredPair(previous, line) && !continuesCentredLine(previous, line, containerWidth())) return true;

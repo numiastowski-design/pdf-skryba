@@ -466,7 +466,19 @@ export function renderTableRegion(
   // only its leading rows with no blank to fill are its header.
   const builtCells = built.map((row) => row.map(({ cell, blocks }) => ({ ...cell, filled: blocks.length > 0 })));
   const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling, builtCells));
-  if (family === undefined && contentColumnCount === 1 && images.length === 0) return flatReported(built, report);
+  if (family === undefined && contentColumnCount === 1 && images.length === 0) {
+    // ROWS DRAWN BY FILLS ALONE ARE NO ROWS (55-PA p8, review of 17/12/2026): Word shades a paragraph with one filled band
+    // per line, the bands' edges became row boundaries, and the region came out one paragraph per line. With no ruled
+    // boundary and no cell picture, the column is read as ONE cell: its own lines decide its paragraphs.
+    const asOneCell = ruling?.ruledBoundaries === 0 && !hasCellMarkers(markers, grid);
+    if (!asOneCell) return flatReported(built, report);
+    const span = { left: grid.colBoundaries[0]!, right: grid.colBoundaries.at(-1)! };
+    const lines = joinCellLines(recomposeCellText(cells.flat(2), span, bodyTextSize, cutWords), span.right);
+    const { blocks } = cellTextBlocks(lines, ({ text, fragments, raised }) =>
+      cellInlines(text, fragments, hrefOf, raised),
+    );
+    return flatReported([[{ blocks }]], report);
+  }
   const fieldColumns = fieldColumnsOf(columnWidths, contentColumns, builtCells);
   const keep = family === "table" ? new Set([...contentColumns, ...fieldColumns]) : contentColumns;
   const headerRowsOfForm = family === "table" ? formHeaderRows(fieldColumns, builtCells) : built.length;

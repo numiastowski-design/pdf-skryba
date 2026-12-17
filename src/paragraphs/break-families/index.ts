@@ -12,17 +12,23 @@ import { CENTRED_WRAP_IN_ITS_CONTAINER } from "./centred-wrap-in-its-container";
 import { LABEL_VALUE_LINES } from "./label-value-lines";
 import { MARGIN_PAST_THE_TEXT_AREA } from "./margin-past-the-text-area";
 import { NUMBERED_CLAUSES } from "./numbered-clauses";
+import { ONE_SENTENCE_PER_LINE } from "./one-sentence-per-line";
+import { PARAGRAPH_NARROWER_THAN_ITS_SEGMENT } from "./paragraph-narrower-than-its-segment";
 import { STACKED_FACTS } from "./stacked-facts";
 
 /** What a family measures: the pair, the segment's right margin, the width of the container the pair shares
  *  (`../pdf-line-breaks.ts#createCentredContainerReader`, read on demand: a search among the page's boxes) and the right edge of the document's body text area
- *  (`../body-text-area.ts`), each `undefined` when unknown. */
+ *  (`../body-text-area.ts`), each `undefined` when unknown; and the segment's lines around the pair. */
 export interface BreakFacts {
   readonly previous: Line;
   readonly line: Line;
   readonly marginRight: number;
   readonly containerWidth: () => number | undefined;
   readonly bodyTextRight: number | undefined;
+  /** The segment's lines and the place of `line` among them, for a family that reads the lines around the pair; absent,
+   *  such a family abstains. */
+  readonly segment?: readonly Line[];
+  readonly index?: number;
 }
 
 /** A page where the family was seen: each pattern must match the whole text of one paragraph or heading of the page
@@ -51,6 +57,9 @@ export const BREAK_FAMILIES: readonly BreakFamily[] = [
   CENTRED_WRAP_IN_ITS_CONTAINER,
   MARGIN_PAST_THE_TEXT_AREA,
   NUMBERED_CLAUSES,
+  // Before the family that joins: a segment drawn one sentence per line has no paragraph measure to read.
+  ONE_SENTENCE_PER_LINE,
+  PARAGRAPH_NARROWER_THAN_ITS_SEGMENT,
 ];
 
 /** The first family that decides this pair; `undefined` when none does, and the general rule answers. */

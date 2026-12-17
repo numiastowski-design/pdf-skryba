@@ -100,12 +100,16 @@ export const isDeliberateBreak = (line: Line, next: Line, marginRight: number): 
  * no group (`./no-break-group.ts`).
  */
 const GROUP_LINE_FILL = 0.5;
+/** The line spans at least `GROUP_LINE_FILL` of its width up to `marginRight`: a line a layout engine wrapped, never one
+ *  that stops before half its width. Also asked by the break families (`./break-families/`). */
+export const fillsItsWidth = (line: Line, marginRight: number): boolean =>
+  line.right - line.left >= GROUP_LINE_FILL * (marginRight - line.left);
 const nextUnitWidth = (line: Line, next: Line, marginRight: number): number =>
   next.firstGroupWidth !== undefined &&
   !endsSentence(line.text) &&
   readMarker(next.text) === undefined &&
   next.left <= line.left + SAME_LINE_PT &&
-  line.right - line.left >= GROUP_LINE_FILL * (marginRight - line.left)
+  fillsItsWidth(line, marginRight)
     ? next.firstGroupWidth
     : next.firstWordWidth;
 
@@ -411,8 +415,25 @@ export const hangsFromMarker = (line: Line, next: Line): boolean =>
  * margin taken out to the page number at 538.7 while the text stops near 528. Measured, 120 PDFs: 18 pages, 12 joins
  * the Word contradicts repaired, no word moved.
  */
-export const stopsShortAfterMarker = (line: Line, next: Line, marginRight: number): boolean =>
-  hangsFromMarker(line, next) && isDeliberateBreak(line, next, Math.min(marginRight, next.right));
+export const stopsShortAfterMarker = (line: Line, next: Line, marginRight: number, pitch?: number): boolean =>
+  hangsFromMarker(line, next) &&
+  (isDeliberateBreak(line, next, Math.min(marginRight, next.right)) ||
+    leavesRoomForTheWholeLine(line, next, marginRight, pitch));
+
+/** THE WHOLE NEXT LINE WOULD HAVE FITTED in the room the marker line left, with the spare of `isDeliberateBreak`, AND
+ *  the next line sits further below than the segment's pitch: the second reading of `stopsShortAfterMarker` when the
+ *  next line is short itself (51-Programme p6 and p7, 17/12/2026: « • Nombres complexes : point de vue algébrique »
+ *  stops at 329.7 against 524.5, and « Contenus », 50.9 pt, the sub-heading of the item, was glued to it). Not the first
+ *  word only: a margin set too wide (23-inca p10, out to the page number) still leaves less room than a whole line of
+ *  text. Not the room alone either: 55-PA p16 « ▪ … information obtained in » (482.2) then « confidence; » (56.4 pt)
+ *  left 90 pt against a margin of 572.8 set wider than the list's own measure. The pitch tells them apart (starting
+ *  value to calibrate, 17/12/2026): the wrapped item's line sits at the pitch (12.7 pt for 12.8), the sub-headings 4.2 to
+ *  4.3 pt below it (Word's space before a paragraph); beyond the coordinate noise (`SAME_LINE_PT`) is not a wrap. */
+const leavesRoomForTheWholeLine = (line: Line, next: Line, marginRight: number, pitch: number | undefined): boolean =>
+  next.firstWordWidth > 0 &&
+  pitch !== undefined &&
+  line.y - next.y - pitch > SAME_LINE_PT &&
+  marginRight - line.right - (next.right - next.left) >= DELIBERATE_BREAK_SPARE_EM * line.fontSize;
 
 /** `next` is a one-character bullet indented past the item's text, which starts where the marker line's `lead` ends.
  *  An item whose marker is glued to its text in ONE run has no `lead` (« - que l’Emprunteur produise … : », 47-GrandSoissons

@@ -8,6 +8,12 @@
  *  same-line tolerance, and no further apart than a paragraph allows (`maxGapRatio`, the caller's own ratio). No new
  *  threshold.
  *
+ *  A NUMBERED HEADING HANGS ITS SECOND LINE (55-PA p20, review of 17/12/2026): « 4.10<tab>Disclosures Made Pursuant to
+ *  Paragraph » then « 8(2)(e) of the Privacy Act », the second line at Word's hanging indent (93.6 pt), between the
+ *  number (72.0) and the text after its tab (102.98): no edge is shared, and the heading came out as two. Two readings: the
+ *  first line opens on a section number set as a run of its own (`Line.lead`, « 4.10 », « 1.6.3. »), and the second
+ *  starts past that number's start and not past its text. A heading with no number keeps the three edges above.
+ *
  *  THE BIAS, CHOSEN AND WRITTEN: two distinct headings of one size stacked one line apart on a common edge are read as
  *  one heading. Body text is never touched: it is not of a heading size.
  *  Called by: `paragraphs/pdf-paragraphs.ts#junctionOf`. */
@@ -18,6 +24,16 @@ import type { Line } from "../model";
 const isBoldLine = (line: Line): boolean => line.runs.length > 0 && line.runs.every((run) => run.isBold);
 
 const sameEdge = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_LINE_PT;
+
+/** A section number: « 4.10 », « 1.6.3. », « 15. ». */
+const SECTION_NUMBER = /^\d{1,3}(?:\.\d{1,3})*\.?$/u;
+
+/** `line` hangs under the text of the numbered heading `previous` (see the module doc). */
+const hangsUnderNumber = (previous: Line, line: Line): boolean =>
+  previous.lead !== undefined &&
+  SECTION_NUMBER.test(previous.lead.text.trim()) &&
+  line.left > previous.left + SAME_LINE_PT &&
+  line.left <= previous.lead.nextLeft + SAME_LINE_PT;
 
 /** Whether `line` continues the heading `previous` opened, as one block. */
 export const formsHeadingBlock = (
@@ -32,4 +48,5 @@ export const formsHeadingBlock = (
   (previous.y - line.y) / line.fontSize <= maxGapRatio &&
   (sameEdge(previous.left, line.left) ||
     sameEdge(previous.right, line.right) ||
-    sameEdge((previous.left + previous.right) / 2, (line.left + line.right) / 2));
+    sameEdge((previous.left + previous.right) / 2, (line.left + line.right) / 2) ||
+    hangsUnderNumber(previous, line));

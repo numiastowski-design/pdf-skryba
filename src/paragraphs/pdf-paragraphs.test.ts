@@ -696,6 +696,39 @@ describe("a short marker line ends with a line break inside its item (toolkit 03
     ];
     expect(JSON.stringify(paragraphsFromLines(lines))).not.toContain("\\n");
   });
+
+  it("🔴 a short line under a short marker line, the whole of it fitting in the room left, is a line of its own (51-Programme p6, 17/12/2026)", () => {
+    // « • Nombres complexes : point de vue algébrique » ends at 329.7, the margin is 524.5; « Contenus » (85.3 → 136.1)
+    // would have fitted whole in the 195 pt left: a sub-heading, not the item's wrap.
+    // FAILS WITH (17/12/2026): AssertionError: expected '[{"kind":"paragraph","inlines":[{"tex…' to contain
+    // 'algébrique\nContenus' — the two lines joined by a space.
+    const lines = [
+      at(594.1, "• Nombres complexes : point de vue algébrique", 70.8, 329.7, 5),
+      at(575.4, "Contenus", 85.3, 136.1, 50.9),
+      at(560.9, "Ensemble des nombres complexes. Partie réelle et partie imaginaire. Opérations.", 88.7, 524.5, 50),
+    ];
+    expect(JSON.stringify(paragraphsFromLines(lines))).toContain("algébrique\\nContenus");
+  });
+
+  it("a marker line's wrap at the segment's pitch stays a space, however much room the margin leaves (55-PA p16, 17/12/2026)", () => {
+    // « ▪ … information obtained in » ends at 482.2, the segment's margin 572.8 is set wider than the list's own measure;
+    // « confidence; » (56.4 pt) sits at the pitch, 12.7 pt below. Failure value: 'in\nconfidence;'.
+    // FAILS WITH (17/12/2026): AssertionError: expected '[{"kind":"list","ordered":false,"item…' to contain
+    // 'obtained in confidence;' — a line break inside the item.
+    const lines = [
+      at(664.6, "▪ Section 26 was invoked in 3 cases (1%) where information will be published;", 90.5, 572.8, 5),
+      at(651.9, "▪ Section 21 was invoked in 21 cases (16%) to protect information obtained in", 90.5, 482.2, 5),
+      at(639.2, "confidence;", 108.1, 164.5, 56.5),
+      at(
+        626.5,
+        "▪ Section 22 was invoked in 57 cases (43%) to protect information about law enforcement;",
+        90.5,
+        560.4,
+        5,
+      ),
+    ];
+    expect(JSON.stringify(paragraphsFromLines(lines))).toContain("obtained in confidence;");
+  });
 });
 
 /**

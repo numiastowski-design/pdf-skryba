@@ -184,3 +184,168 @@ describe("family « numbered clauses »: a clause number set apart, after a clau
     for (const pair of [goesOn, sameRun, plain]) expect(familyDecidingBreak(pair)).toBeUndefined();
   });
 });
+
+/** A line at baseline `y`, for the families that read the lines around the pair. */
+const at = (y: number, left: number, right: number, text: string, firstWordWidth = 20, fontSize = 11.04): Line => ({
+  ...line(left, right, text, fontSize, firstWordWidth),
+  y,
+});
+
+describe("family « paragraph narrower than its segment »: a paragraph's lines are measured against each other", () => {
+  // 55-PA p3: the paragraph « The Privacy Act (PA) protects … » ends its lines at 537.9, 530.7, 526.6, 509.7 and 411.4;
+  // the segment's margin is 575.2, set by a later paragraph that runs wider. « the » is 15.3 pt.
+  const paragraph = [
+    at(
+      669.5,
+      72,
+      537.9,
+      "The Privacy Act (PA) protects the privacy of Canadian citizens and permanent residents against",
+    ),
+    at(
+      656.6,
+      72,
+      530.7,
+      "the unauthorized use and disclosure of personal information about them held by a government",
+      15.3,
+    ),
+    at(
+      643.9,
+      72,
+      526.6,
+      "institution. It also provides individuals with a right of access to that information and the right to",
+      49.7,
+    ),
+    at(
+      631.2,
+      72,
+      509.7,
+      "correct inaccurate personal information. In addition, the PA legislates how the government",
+      33.7,
+    ),
+    at(618.3, 72, 411.4, "collects, stores, disposes of, uses and discloses personal information.", 39.9),
+  ];
+  const pairAt = (segment: readonly Line[], index: number, marginRight: number): BreakFacts =>
+    facts(segment[index - 1]!, segment[index]!, { marginRight, segment, index });
+
+  it("a line that fills the measure of its own paragraph goes on (55-PA p3, p34)", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected undefined to be 'paragraph narrower than its segment'
+    for (const index of [1, 2, 3, 4]) {
+      const verdict = familyDecidingBreak(pairAt(paragraph, index, 575.2));
+      expect(verdict?.name).toBe("paragraph narrower than its segment");
+      expect(verdict?.breaks).toBe(false);
+    }
+    // 55-PA p34: « Section 1: … and the Privacy » 30.8 → 520.0, then « Act » (17.8 pt) alone, the segment's margin 557.8.
+    const heading = [
+      at(596.7, 30.8, 377.2, "Reporting period: 2021-04-01 to 2022-03-31"),
+      at(
+        571.4,
+        30.8,
+        520.0,
+        "Section 1: Capacity to Receive Requests under the Access to Information Act and the Privacy",
+      ),
+      at(558.8, 30.8, 48.6, "Act", 17.8),
+      at(
+        533.5,
+        30.8,
+        557.8,
+        "Enter the number of weeks your institution was able to receive ATIP requests through the",
+      ),
+    ];
+    expect(familyDecidingBreak(pairAt(heading, 2, 557.8))?.name).toBe("paragraph narrower than its segment");
+  });
+
+  it("leaves short lines, a line short of its paragraph's measure, a measure at the margin and a lone pair of short lines", () => {
+    // Failure value: the family named for each.
+    const short = [at(700, 72, 160, "Jean Dupont"), at(687.3, 72, 130, "Director", 40)];
+    const ending = [...paragraph.slice(0, 4), at(618.3, 72, 300, "Annual Report, to the Commissioner.", 30)];
+    const atMargin = [paragraph[0]!, at(656.6, 72, 575.2, "the unauthorized use and disclosure", 15.3)];
+    expect(familyDecidingBreak(pairAt(short, 1, 575.2))).toBeUndefined();
+    // « collects, … information. » (411.4) then a line of the next paragraph at the same pitch: 98 pt short of 509.7.
+    expect(familyDecidingBreak(pairAt([...paragraph, at(605.6, 72, 500, "Next one", 30)], 5, 575.2))).toBeUndefined();
+    expect(familyDecidingBreak(pairAt(ending, 4, 575.2))?.name).toBe("paragraph narrower than its segment");
+    expect(familyDecidingBreak(pairAt(atMargin, 1, 575.2))).toBeUndefined();
+  });
+
+  it("leaves a stack with one long line besides the pair, a line opening on a symbol or a clause number, and a lone pair of words", () => {
+    // Review of 17/12/2026, after the corpus comparison. Failure value: the family named for each.
+    // FAILS WITH (17/12/2026): AssertionError: expected { …(4) } to be undefined — the address joined.
+    // 08-tbs p5, an address: « Acting … Information Management » 487.3, « Senior Official », « Information Management …
+    // Corporate Services Sector » 462.1, « Treasury Board of Canada Secretariat » (« Treasury » 45 pt), margin 520.
+    const address = [
+      at(700, 72, 487.3, "Acting Executive Director and Chief Information Officer, and Information Management"),
+      at(687.3, 72, 142.4, "Senior Official", 33),
+      at(674.6, 72, 462.1, "Information Management and Technology Directorate, Corporate Services Sector", 60),
+      at(661.9, 72, 250.2, "Treasury Board of Canada Secretariat", 45),
+    ];
+    expect(familyDecidingBreak(pairAt(address, 3, 520))).toBeUndefined();
+    // 49-GrandSoissons p12: an item « ⮚ Délibération … » under a long line; 10-lpc p16 « 4.12 The Authority may: ».
+    const opening = (text: string): Line[] => [...paragraph.slice(0, 4), at(618.3, 72, 300, text, 7)];
+    expect(
+      familyDecidingBreak(pairAt(opening("⮚ Délibération du __/__/___ effective à compter du"), 4, 575.2)),
+    ).toBeUndefined();
+    expect(familyDecidingBreak(pairAt(opening("4.12 The Authority may:"), 4, 575.2))).toBeUndefined();
+    // 06-sshrcs p6: « Key changes implemented in the 2023-24 competition cycle » then « New funding opportunities: ».
+    const pair = [
+      at(600, 72, 327.4, "Key changes implemented in the 2023-24 competition cycle"),
+      at(585.5, 72, 167.1, "New funding opportunities:", 20),
+    ];
+    expect(familyDecidingBreak(pairAt(pair, 1, 520))).toBeUndefined();
+  });
+});
+
+describe("family « one sentence per line »: a segment whose long lines all end a sentence sets one per line", () => {
+  // 21-Encadre p1: every line of the body is one sentence, drawn at one pitch without composing; the widest line
+  // (445.6) set the margin and glued the line under it.
+  const segment = [
+    at(770, 72, 227.6, "Bilan du trimestre", 30, 20),
+    at(730, 72, 411.3, "Le trimestre se termine avec une activite en hausse sur tous les sites.", 12.2, 11),
+    at(715, 72, 445.6, "Les demandes traitees progressent sans degradation des delais de reponse.", 17.7, 11),
+    at(700, 72, 409.2, "Les effectifs sont restes stables et aucun recrutement n'a ete reporte.", 17.7, 11),
+    at(685, 72, 442.5, "Le budget de fonctionnement est consomme conformement au previsionnel.", 12.2, 11),
+  ];
+
+  it("each line of such a segment opens a paragraph (21-Encadre p1, 20-Sommaire p1)", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected undefined to be 'one sentence per line'
+    const verdict = familyDecidingBreak(facts(segment[2]!, segment[3]!, { marginRight: 445.6, segment, index: 3 }));
+    expect(verdict?.name).toBe("one sentence per line");
+    expect(verdict?.breaks).toBe(true);
+  });
+
+  it("leaves a segment with one long line going on, and a single pair", () => {
+    // Failure value: the family named.
+    const composed = [
+      ...segment.slice(0, 3),
+      at(700, 72, 409.2, "Les effectifs sont restes stables et aucun"),
+      segment[4]!,
+    ];
+    const verdict = familyDecidingBreak(
+      facts(composed[1]!, composed[2]!, { marginRight: 445.6, segment: composed, index: 2 }),
+    );
+    expect(verdict?.name).not.toBe("one sentence per line");
+    const single = segment.slice(0, 3);
+    expect(
+      familyDecidingBreak(facts(single[1]!, single[2]!, { marginRight: 445.6, segment: single, index: 2 }))?.name,
+    ).not.toBe("one sentence per line");
+  });
+});
+
+describe("family « stacked facts »: labels of one shape, a colon closing them", () => {
+  it("« Status row: … » then « Certificate row: … » open two paragraphs (signed_verified p1)", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected undefined to be 'stacked facts'
+    const verdict = familyDecidingBreak(
+      facts(
+        line(50, 334.2, 'Status row: GREEN check, "Status: Signature verified".'),
+        line(50, 372, 'Certificate row: GREEN check, "Certificate: Trusted (pdf-sign-ca)".', 11, 49.5),
+        { marginRight: 372 },
+      ),
+    );
+    expect(verdict?.name).toBe("stacked facts");
+  });
+
+  it("leaves a sentence whose colon comes after more words, and two labels of different shapes", () => {
+    // Failure value: 'stacked facts'.
+    const long = facts(line(50, 334, "The reasons are these: one"), line(50, 372, "The reasons are those: two"));
+    const shapes = facts(line(50, 334, "Status row: GREEN"), line(50, 372, "Certificate: GREEN"));
+    for (const pair of [long, shapes]) expect(familyDecidingBreak(pair)?.name).not.toBe("stacked facts");
+  });
+});

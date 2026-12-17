@@ -403,7 +403,17 @@ const nextWordDidNotFit = (
  *  A line of no measurable size says nothing against a wrap. Accepted cost: in a cell whose pitch a subscript shrank, a
  *  filled line ending a sentence in mid-paragraph is followed by a line break (visible, no word moves). */
 const sitsAtThePitch = (previous: BuildingLine, line: VisualLine, pitch: number): boolean =>
-  line.size <= 0 || (previous.endMiddle - line.middle - pitch) / line.size <= WRAP_PITCH_SPREAD_EM;
+  line.size <= 0 ||
+  ((previous.endMiddle - line.middle - pitch) / line.size <= WRAP_PITCH_SPREAD_EM &&
+    !endsWithSpaceAfter(previous, line, pitch));
+/** A SENTENCE END FOLLOWED BY A SPACE AFTER IT (48-Programme p17 and p19, review of 17/12/2026): « …u(0) et n. » then
+ *  « Produire… » 2.16 pt further below than the cell's pitch (0.20 em), « …artificielle. » then « Utiliser… » 3.0 pt
+ *  (0.27 em), both under `WRAP_PITCH_SPREAD_EM`: Word's small space after a paragraph, and the next words did not fit, so
+ *  the room joined two paragraphs. Two readings: the upper line ends a sentence, and the lower one sits further than the
+ *  coordinate noise (`SAME_LINE_PT`) below the pitch — a wrap sits AT the pitch (within 0.1 em on the specimen pages of
+ *  15/12/2026). */
+const endsWithSpaceAfter = (previous: BuildingLine, line: VisualLine, pitch: number): boolean =>
+  endsSentence(previous.lastVisualText) && previous.endMiddle - line.middle - pitch > SAME_LINE_PT;
 const fillWrapHolds = (previous: BuildingLine, line: VisualLine, pitch: number): boolean =>
   !endsSentence(previous.lastVisualText) || sitsAtThePitch(previous, line, pitch);
 

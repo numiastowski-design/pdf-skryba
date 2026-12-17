@@ -29,7 +29,9 @@ export const LINES_SHARING_AN_EDGE: AlignmentFamily = {
     {
       file: "pdf/55-PA-Annual-Report-2022-Word.pdf",
       page: 3,
-      selects: /^(the unauthorized use and disclosure|Annual Report to Parliament on the administration)/u,
+      // Since 17/12/2026 the lines are read as the paragraphs they belong to (`../break-families/` « paragraph narrower
+      // than its segment »): the specimen selects those paragraphs.
+      selects: /^(The Privacy Act \(PA\) protects|Section 72 of the PA requires)/u,
       align: "left",
       date: "2026-12-15",
       why: "two left-set lines of prose, each near the container's centre, read as centred",

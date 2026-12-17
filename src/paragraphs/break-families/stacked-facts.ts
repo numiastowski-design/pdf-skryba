@@ -11,9 +11,16 @@
 import { SAME_LINE_PT } from "../rules";
 import type { BreakFamily } from "./index";
 
-/** A first word's shape: each capital A, each run of small letters a, each run of digits 9, the rest as it is. */
+/** A LABEL OF TWO WORDS closed by a colon reads as one head (signed_verified p1, 17/12/2026: « Status row: … » then
+ *  « Certificate row: … », both « Aa a: », were glued: the second's first word, 49.5 pt, did not fit in 37.8). Two words
+ *  is what was measured (« Status row: », « Certificate row: », « Toolbar icon: »); a colon after more words is a
+ *  sentence's. */
+const TWO_WORD_LABEL = /^\s*(\S+\s+\S+:)(?=\s)/u;
+/** A first word's shape — or a two-word label's: each capital A, each run of small letters a, each run of digits 9, the
+ *  rest as it is. */
 const shapeOf = (text: string): string =>
-  (/^\s*(\S+)/u.exec(text)?.[1] ?? "")
+  (TWO_WORD_LABEL.exec(text)?.[1] ?? /^\s*(\S+)/u.exec(text)?.[1] ?? "")
+    .replace(/\s+/gu, " ")
     .replace(/\p{Lu}/gu, "A")
     .replace(/\p{Ll}+/gu, "a")
     .replace(/\p{Nd}+/gu, "9");
@@ -40,6 +47,13 @@ export const STACKED_FACTS: BreakFamily = {
       ],
       date: "2026-12-15",
       why: "review of 15/12: two lines of figures, each its own fact, published as one paragraph",
+    },
+    {
+      file: "pdf/pdfjs-tests/signed_verified.pdf",
+      page: 1,
+      blocks: [/^Status row: GREEN check, "Status: Signature verified"\.$/u, /^Certificate row: GREEN check, /u],
+      date: "2026-12-17",
+      why: "review of 17/12: « Status row: … » and « Certificate row: … », two lines of the PDF, glued",
     },
   ],
 };

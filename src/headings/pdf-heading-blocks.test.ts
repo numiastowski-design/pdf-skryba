@@ -63,6 +63,33 @@ describe("formsHeadingBlock (01/12/2026)", () => {
   });
 });
 
+describe("a numbered heading whose second line hangs under its text (55-PA p20, 17/12/2026)", () => {
+  // « 4.10<tab>Disclosures Made Pursuant to Paragraph » 72.0 → 472.1, its text from 102.98; « 8(2)(e) of the Privacy
+  // Act » 93.6 → 312.6, both 18 pt and bold, 20.6 pt apart.
+  const first = {
+    ...line("4.10 Disclosures Made Pursuant to Paragraph", 505.4, 18, 72, 472.1),
+    lead: { text: "4.10", nextLeft: 102.98 },
+  };
+  const second = line("8(2)(e) of the Privacy Act", 484.8, 18, 93.6, 312.6);
+
+  it("🔴 the second line, starting past the number and not past its text, continues the heading", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected false to be true // Object.is equality
+    expect(formsHeadingBlock(first, second, isHeadingSize)).toBe(true);
+  });
+
+  it("does not join a line past the heading's text, a heading with no number, or one that starts left of its number", () => {
+    // Failure value: true.
+    expect(formsHeadingBlock(first, line("8(2)(e) of the Privacy Act", 484.8, 18, 120, 312.6), isHeadingSize)).toBe(
+      false,
+    );
+    const unnumbered = { ...first, lead: { text: "Disclosures", nextLeft: 102.98 } };
+    expect(formsHeadingBlock(unnumbered, second, isHeadingSize)).toBe(false);
+    expect(formsHeadingBlock(first, line("8(2)(e) of the Privacy Act", 484.8, 18, 60, 312.6), isHeadingSize)).toBe(
+      false,
+    );
+  });
+});
+
 describe("a heading block in the paragraphs (01/12/2026, the owner: « one heading, a line break inside »)", () => {
   it("🔴 comes out as ONE heading whose two lines are kept, joined by a line break", () => {
     const wide = { ...line("ÉCRIVAINS", 489.8, 61.4, 226.3, 394.8), firstWordWidth: 168 };
