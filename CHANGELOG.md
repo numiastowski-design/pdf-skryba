@@ -11,6 +11,36 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.25.0] - 2026-12-18
+
+### Added
+
+- Stat cards (a large number then a sentence, on equal filled panels in a grid of at least 2 × 2) are published as one
+  table flagged `cards` (doc-ir 0.9.0), one card per cell.
+- Dashed items (« - », « – ») open list items when at least two align, never a minus before a number; « ⮚ » and « · »
+  are bullets; painted bullet discs are read inside table cells; a lone number before its list starts a list at that
+  number.
+- A framed or shaded block of at least two lines is published as a framed one-cell table, bold kept.
+- Double-struck letters (ℂ 𝕌 ℤ ℕ ℝ) are kept when the font's ToUnicode and its own cmap agree on the painted glyph.
+- Vector charts whose labels are drawn as glyph outlines, charts stored as one picture in their frame, and level bars
+  in table cells are published as pictures; logos on rotated pages are published.
+- Pictures side by side on one line are published as one row; two framed blocks side by side as a 1 × 2 table.
+- Table families: shading painted by a wide stroke between rules, thin empty rows, rows lower than their font, a foot
+  row past its frame, rules cut at cells; pages with `/Rotate` read upright.
+
+### Changed
+
+- Paragraphs: a paragraph narrower than its segment is not cut before a capital; one sentence per line when every line
+  ends a sentence; a number standing left of its title stays with it; letterhead lines in capitals and short address
+  lines stay one per line, with the alignment of their block.
+- Headings: flat one-column regions keep bold and heading sizes; a regular subtitle under a bold title on page 1, a
+  contents block repeating later headings, and a centred sentence ending with a full stop become paragraphs.
+- Links: rectangles of one target are read together, so a link split by Word into overlapping rectangles stays one
+  link; blanks and a closing bracket between its runs take the link.
+- Cost bounds on hostile input: drawn-frame lookup on non-finite positions, shading strokes and rules per side, row
+  bands, link indexes, TrueType cmap subtables, card panels per page.
+- Requires doc-ir 0.9.0.
+
 ## [4.24.0] - 2026-12-17
 
 ### Added
