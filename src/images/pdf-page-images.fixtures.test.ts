@@ -67,3 +67,16 @@ describe("a wide picture of a marker's height, alone on its line, is published (
     expect(pages[0]!.filter((block) => block.kind === "image").length).toBe(1);
   });
 });
+
+describe("the pictures of a page whose every word is turned (a `/Rotate 90` page read unrotated, 17/12/2026)", () => {
+  it("47-GrandSoissons p29: the BANQUE des TERRITOIRES logo, the afaq logo and the footer strip are published", async () => {
+    // Pages 29 to 40 carry `/Rotate 90`: their content is drawn turned, so every run is turned and the page walk stopped
+    // before sorting the pictures (3 JPEG objects on the page). Failure value: 0 image blocks.
+    // FAILS WITH (17/12/2026): AssertionError: expected [] to deeply equal [ 108, 827, 2024 ]
+    const { pages } = await extractPdf(fixture("pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf"), "fr", {
+      firstPages: 29,
+    });
+    const widths = pages[28]!.flatMap((block) => (block.kind === "image" ? [block.ref.pixelWidth] : []));
+    expect(widths.sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([108, 827, 2024]);
+  });
+});

@@ -24,6 +24,9 @@ const facts = (over: Partial<CurveFacts>): CurveFacts => ({
   footSpread: 0,
   leftSpread: 0,
   piecesHoldingText: 0,
+  fewestContours: 1,
+  largestContour: 5.04,
+  rowMates: 1,
   ...over,
 });
 
@@ -206,5 +209,45 @@ describe("pie charts beyond 06: a ring with a hole, slices pulled off the centre
     expect(
       curveFamilyOf(curveFactsOf([slice(200, 300, 50, 0, 2), slice(200, 300, 40, 2, 2 * Math.PI)], [])),
     ).toBeUndefined();
+  });
+});
+
+describe("outlined labels (17/12/2026: 55-PA p11 and p14, axis labels drawn as their glyphs' outlines)", () => {
+  /** A label of `glyphs` small closed contours, 5 pt each, from x `left` on a foot at `foot`. */
+  const label = (left: number, foot: number, glyphs: number): CurvedFill => {
+    const shapes = Array.from({ length: glyphs }, (_, i) => [
+      { x: left + 6 * i, y: foot },
+      { x: left + 6 * i + 5, y: foot },
+      { x: left + 6 * i + 5, y: foot + 5 },
+      { x: left + 6 * i, y: foot },
+    ]);
+    return { xMin: left, xMax: left + 6 * glyphs, yMin: foot, yMax: foot + 5, shapes };
+  };
+  const row = [label(100, 500, 9), label(150, 500, 9), label(200, 500, 9)];
+
+  it("🔴 a label among a row of three alike is held: its contours small and many", () => {
+    // FAILS WITH (17/12/2026): « expected undefined to be 'outlined labels' », the chart refused for its curves.
+    expect(curveFamilyOf(curveFactsOf([row[0]!], [], [], row))?.name).toBe("outlined labels");
+  });
+
+  it("a label alone (a logo's lettering), or big letters (a watermark), is not held", () => {
+    // Failure values: « outlined labels ».
+    expect(curveFamilyOf(curveFactsOf([row[0]!], [], [], [row[0]!]))).toBeUndefined();
+    const big = (left: number): CurvedFill => ({
+      xMin: left,
+      xMax: left + 90,
+      yMin: 200,
+      yMax: 290,
+      shapes: [
+        [
+          { x: left, y: 200 },
+          { x: left + 90, y: 200 },
+          { x: left + 90, y: 290 },
+          { x: left, y: 200 },
+        ],
+      ],
+    });
+    const letters = [big(0), big(100), big(200)];
+    expect(curveFamilyOf(curveFactsOf([letters[0]!], [], [], letters))).toBeUndefined();
   });
 });

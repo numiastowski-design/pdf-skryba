@@ -22,8 +22,9 @@
  *    scan whose OCR layer lies under it, and that also carries visible text painted after it, loses its OCR layer;
  *  - the glyph's WHOLE box inside the rectangle, cut to the clip in force, its box reaching `DESCENT_EM` below the
  *    baseline and `ASCENT_EM` above it.
- *  Written limit: a fill of more than 50 curves keeps no outline (`pdf-paths-ours.ts`, `MAX_SHAPE_POINTS`) and its
- *  subpaths stop at the first curve, so a rectangle followed by such a curve reads as a rectangle.
+ *  Written limit: a fill whose curves pass `pdf-ops.ts#MAX_OUTLINE_POINTS`, even cut by their flatness, keeps no outline
+ *  (`pdf-paths-ours.ts`) and its subpaths stop at the first curve, so a rectangle followed by such a curve reads as a
+ *  rectangle.
  *  NOT here: the walk (`./glyph-positions.ts#readGlyphs`, which calls these functions), the filter (`isGlyphDropped`). */
 import { applyMatrix, type Matrix2D } from "doc-ir/internal";
 import type { PageBox } from "./pdf-form-window";

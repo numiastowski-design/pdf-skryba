@@ -262,10 +262,51 @@ function bezierPoint(packed: ArrayLike<number>, at: number, from: PathPoint, t: 
   };
 }
 
+/** How far a curve's control points may stand from its chord, in points, for one chord to stand for it; past it, more
+ *  chords, up to `CURVE_CHORDS` (a chord strays at most about a quarter of that from its arc). Starting value to
+ *  calibrate: 55-PA p11's outlined labels (316 to 354 curves each) bulge under 0.1 pt on most curves. */
+const FLATNESS_PT = 0.1;
+
+/** The points a fill cut by its flatness may keep (`flattenFillOutlines`). Starting value to calibrate: 55-PA p11's
+ *  outlined labels hold 376 to 409 points so cut, p14's 114 to 165; the page's and the figure's caps bound the rest
+ *  (`pdf-visible-marks.ts#MAX_PAGE_SHAPE_POINTS`, `figures/vector-figures.ts#MAX_FIGURE_POINTS`). */
+export const MAX_OUTLINE_POINTS = 1_000;
+
+/** The chords of the curve at `at` from `from`: `CURVE_CHORDS`, or by its flatness (`FLATNESS_PT`). */
+type ChordCount = (packed: ArrayLike<number>, at: number, from: PathPoint) => number;
+const EIGHT_CHORDS: ChordCount = () => CURVE_CHORDS;
+const BY_FLATNESS: ChordCount = (packed, at, from) => {
+  const [dx, dy] = [packed[at + 4]! - from.x, packed[at + 5]! - from.y];
+  const length = Math.hypot(dx, dy);
+  const off = (x: number, y: number): number =>
+    length === 0 ? Math.hypot(x - from.x, y - from.y) : Math.abs((x - from.x) * dy - (y - from.y) * dx) / length;
+  const bulge = Math.max(off(packed[at]!, packed[at + 1]!), off(packed[at + 2]!, packed[at + 3]!));
+  return Math.min(CURVE_CHORDS, Math.max(1, Math.ceil(Math.sqrt(bulge / FLATNESS_PT))));
+};
+
 /** The subpaths of a packed path (`decodePathSubpaths`' codes, plus `2` = a cubic curve, six coordinates) with each curve
  *  cut into `CURVE_CHORDS` chords. `undefined` when the path holds no curve (its subpaths say it all), on an unknown code
  *  or a truncated one, or past `maxPoints` points: the caller's bound, checked as the points are made. */
 export function flattenPathSubpaths(packed: ArrayLike<number>, maxPoints: number): PathPoint[][] | undefined {
+  const flat = flatten(packed, maxPoints, EIGHT_CHORDS);
+  return flat === "over" ? undefined : flat;
+}
+
+/** A fill's outlines for the figures: `flattenPathSubpaths` under `maxPoints`; past it, each curve cut by its flatness
+ *  under `MAX_OUTLINE_POINTS` (17/12/2026: an axis label drawn as its glyphs' outlines, 55-PA p11, holds 2 590 to 2 883
+ *  points at eight chords, 376 to 409 so). A fill under the first cap keeps its eight chords: nothing changes for it. */
+export function flattenFillOutlines(packed: ArrayLike<number>, maxPoints: number): PathPoint[][] | undefined {
+  const flat = flatten(packed, maxPoints, EIGHT_CHORDS);
+  if (flat !== "over") return flat;
+  const coarse = flatten(packed, MAX_OUTLINE_POINTS, BY_FLATNESS);
+  return coarse === "over" ? undefined : coarse;
+}
+
+function flatten(
+  packed: ArrayLike<number>,
+  maxPoints: number,
+  chordsOf: ChordCount,
+): PathPoint[][] | "over" | undefined {
   const subpaths: PathPoint[][] = [];
   let current: PathPoint[] = [];
   let points = 0;
@@ -275,6 +316,7 @@ export function flattenPathSubpaths(packed: ArrayLike<number>, maxPoints: number
     const code = packed[i];
     const count = code === 2 ? 6 : code === 4 ? 0 : 2;
     if (i + count >= packed.length || (code !== 0 && code !== 1 && code !== 2 && code !== 4)) return undefined;
+    let made = 1;
     if (code === 0) {
       if (current.length > 0) subpaths.push(current);
       current = [{ x: packed[i + 1]!, y: packed[i + 2]! }];
@@ -282,16 +324,16 @@ export function flattenPathSubpaths(packed: ArrayLike<number>, maxPoints: number
     else if (code === 2) {
       const from = current[current.length - 1];
       if (from === undefined) return undefined;
-      for (let chord = 1; chord <= CURVE_CHORDS; chord += 1)
-        current.push(bezierPoint(packed, i + 1, from, chord / CURVE_CHORDS));
+      made = chordsOf(packed, i + 1, from);
+      for (let chord = 1; chord <= made; chord += 1) current.push(bezierPoint(packed, i + 1, from, chord / made));
       curves += 1;
     } else {
       // A close repeats the start, as `decodePathSubpaths` does.
       const start = current[0];
       if (start !== undefined && current.length > 1) current.push({ ...start });
     }
-    points += code === 2 ? CURVE_CHORDS : 1;
-    if (points > maxPoints) return undefined;
+    points += made;
+    if (points > maxPoints) return "over";
     i += 1 + count;
   }
   if (current.length > 0) subpaths.push(current);

@@ -17,6 +17,8 @@ import type { TableGrid } from "../layout";
 import type { CellGrid } from "./figure-frames";
 import { findVectorFigures, type Box, type FigureMark, type VectorFigure } from "./vector-figures";
 import { findShapeFigures } from "./shape-figures";
+import { findFramedPictures } from "./framed-pictures";
+import { findCellBars } from "./cell-bars";
 import { findKeyFigureBlocks } from "./key-figure-blocks";
 import { overlap } from "./figure-geometry";
 import type { PdfTextRun } from "../extractor/pdf-source";
@@ -83,7 +85,16 @@ export function pageVectorFigures(
   const byKeyFigures = findKeyFigureBlocks(figureRuns, marks, page).filter(
     (figure) => ![...byLabels, ...byShapes].some((other) => overlap(other.box, figure.box) > 0),
   );
-  return [...byLabels, ...byShapes, ...byKeyFigures].map((figure) => ({
+  // The reading by frames adds a chart exported as one picture in its frame, its labels over it, where none found one.
+  const found = [...byLabels, ...byShapes, ...byKeyFigures];
+  const byFrames = findFramedPictures(figureRuns, marks, page).filter(
+    (figure) => !found.some((other) => overlap(other.box, figure.box) > 0),
+  );
+  // The reading by cells adds the bars drawn in a table's cells, each a picture in its cell (`./cell-bars.ts`).
+  const byCells = findCellBars(figureRuns, marks, tables).filter(
+    (figure) => ![...found, ...byFrames].some((other) => overlap(other.box, figure.box) > 0),
+  );
+  return [...found, ...byFrames, ...byCells].map((figure) => ({
     box: figure.box,
     svg: figureSvg({ ...figure, marks: [...figure.marks, ...coveringWhites(figure, whiteFills)] }, imageHref),
     words: figureWords(figure),

@@ -17,7 +17,7 @@
  *  background photo) stays a mark, so such a page has no column. */
 
 import { applyMatrix, type LineSegment, type Matrix2D } from "doc-ir/internal";
-import type { PdfPathOperand } from "./pdf-ops";
+import { MAX_OUTLINE_POINTS, type PdfPathOperand } from "./pdf-ops";
 import type { AxialGradient } from "./pdf-shading-ours";
 
 export interface MarkBox {
@@ -437,7 +437,8 @@ function fillDrawing(
   const subpaths = outlines ?? path.subpaths;
   let points = 0;
   for (const subpath of subpaths) points += subpath.length;
-  if (points > MAX_SHAPE_POINTS) return {};
+  // Chords cut by flatness have their own cap (`pdf-ops.ts#flattenFillOutlines`).
+  if (points > (outlines === undefined ? MAX_SHAPE_POINTS : MAX_OUTLINE_POINTS)) return {};
   // Past the page's budget `addMarks` drops the shapes: they are not transformed first (a form drawn many times shares
   // its chords, `pdf-paths-ours.ts#copyPainted`; fourth review of 14/12/2026).
   if (points > shapesLeft) return outlines === undefined ? {} : { hasCurves: true };

@@ -952,6 +952,12 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["CURVE_CHORDS", "8", "5"],
   },
   {
+    file: "extractor/pdf-ops.ts",
+    reason:
+      "a filled outline over the 8-chord cap is drawn as chords to its flatness (0.1 pt off its arc), bounded by a point cap against hostile input (55 p11, 17/12/2026)",
+    items: ["FLATNESS_PT", "0.1", "MAX_OUTLINE_POINTS", "1000"],
+  },
+  {
     file: "extractor/pdf-outline.ts",
     reason: "caps against hostile input on the outline: entries and title length (read twice the cap, then cut)",
     items: ["OUTLINE_READ_MAX_ENTRIES", "OUTLINE_TITLE_MAX_CHARACTERS", "2000", "300", "2"],

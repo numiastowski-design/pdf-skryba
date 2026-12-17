@@ -20,7 +20,18 @@ export interface CurveFacts extends RectangleFacts, PieFacts {
   readonly offSquare: number;
   /** The farthest a fill's centre stands from the nearest stroke, pt (`Infinity` without a stroke). */
   readonly farthestFromStroke: number;
+  /** The fewest contours (subpaths) a fill of the group holds: one for a slice or a disc, one per glyph contour for a
+   *  label drawn as its outlines. */
+  readonly fewestContours: number;
+  /** The longest side of the largest contour of the group, pt. */
+  readonly largestContour: number;
+  /** The groups of the figure (this one included) on its row: their boxes' feet and heights within `ROW_PT`. */
+  readonly rowMates: number;
 }
+
+/** Two boxes whose feet and heights differ by at most this stand on one row, alike. Starting value to calibrate: 55-PA
+ *  p11's nine outlined labels share their foot within 0.0 pt and their height within 0.9 pt. */
+const ROW_PT = 1;
 
 const distanceToSegment = (point: Point, segment: Segment): number => {
   const dx = segment.x2 - segment.x1;
@@ -44,11 +55,13 @@ const union = (boxes: readonly CurveBox[]): CurveBox => ({
   yMax: Math.max(...boxes.map((box) => box.yMax)),
 });
 
-/** The facts of one group of curved fills, the page's strokes and the centres of its runs beside it. */
+/** The facts of one group of curved fills, the page's strokes, the centres of its runs beside it, and the boxes of the
+ *  figure's groups of curved fills (`peers`, itself among them). */
 export function curveFactsOf(
   group: readonly CurvedFill[],
   strokes: readonly Segment[],
   runCentres: readonly Point[] = [],
+  peers: readonly CurveBox[] = [],
 ): CurveFacts {
   const boxes = group.map(tightBox);
   const box = union(boxes);
@@ -64,6 +77,20 @@ export function curveFactsOf(
     for (const stroke of strokes) nearestStroke = Math.min(nearestStroke, distanceToSegment(middle, stroke));
     farthestFromStroke = Math.max(farthestFromStroke, nearestStroke);
   }
+  let fewestContours = Infinity;
+  let largestContour = 0;
+  for (const fill of group) {
+    const contours = fill.shapes ?? [];
+    fewestContours = Math.min(fewestContours, contours.length);
+    for (const contour of contours) {
+      const own = boxOfPoints(contour);
+      if (own !== undefined) largestContour = Math.max(largestContour, own.xMax - own.xMin, own.yMax - own.yMin);
+    }
+  }
+  const height = box.yMax - box.yMin;
+  const rowMates = peers.filter(
+    (peer) => Math.abs(peer.yMin - box.yMin) <= ROW_PT && Math.abs(peer.yMax - peer.yMin - height) <= ROW_PT,
+  ).length;
   return {
     ...rectangleFactsOf(group, runCentres),
     ...pieFactsOf(group, { x: (box.xMin + box.xMax) / 2, y: (box.yMin + box.yMax) / 2 }),
@@ -71,5 +98,8 @@ export function curveFactsOf(
     largestSide,
     offSquare,
     farthestFromStroke,
+    fewestContours,
+    largestContour,
+    rowMates,
   };
 }
