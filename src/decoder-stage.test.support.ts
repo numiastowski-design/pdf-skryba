@@ -561,6 +561,12 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["2", "3", "4", "6", "8", "10", "12", "14", "16", "65535"],
   },
   {
+    file: "extractor/pdf-fonts/truetype-cmap.ts",
+    reason:
+      "cap against hostile input, a cost bound on reading the font program: at most 8 distinct Unicode subtables tried (a cmap may list 65 535 records at one large table; real fonts carry two to four)",
+    items: ["MAX_CMAP_SUBTABLES"],
+  },
+  {
     file: "extractor/pdf-fonts/double-struck.ts",
     reason:
       "the identity of a glyph: the Unicode double-struck letters (U+2102…U+2149, U+1D538…U+1D7E1) that NFKC would fold to a plain letter",
