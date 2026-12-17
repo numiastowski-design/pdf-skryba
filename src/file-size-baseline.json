@@ -1,6 +1,6 @@
 {
   "extractor/glyph-positions.ts": 554,
-  "page-plan/pdf-image-anchors.ts": 511,
+  "page-plan/pdf-image-anchors.ts": 509,
   "extractor/pdf-objects/document.ts": 518,
   "extractor/pdf-objects/parse.ts": 487,
   "extractor/pdf-objects/streams.ts": 412,

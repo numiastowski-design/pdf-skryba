@@ -228,10 +228,17 @@ const tablePage: PageStage = {
         ? undefined
         : {
             zones: laid.cut.zones,
-            read: (items, anchors) =>
-              withoutAlignmentInTablesAndLists(
-                readPageWithImages(items, anchors, laid.planner, bandReading(page, laid), flowingBlocks(page, laid)),
-              ),
+            read: (items, anchors, zone) => {
+              const toBlocks = flowingBlocks(page, laid);
+              // A zone of blocks side by side keeps one paragraph per line in its cells (`rows/families/side-by-side-blocks.ts`).
+              const cellBlocks: typeof toBlocks =
+                zone.blocks === true
+                  ? (segment, reading) => toBlocks(segment, { ...reading, keepsLines: true })
+                  : toBlocks;
+              return withoutAlignmentInTablesAndLists(
+                readPageWithImages(items, anchors, laid.planner, bandReading(page, laid), cellBlocks),
+              );
+            },
           },
     );
     if (!rendered) return undefined;
@@ -275,6 +282,7 @@ const flowingBlocks =
       drawnBulletBefore: laid.drawnBulletBefore,
       // A page with column cuts is read in columns: no small block moves below its neighbours there.
       movesSideBlocks: (reading?.movesSideBlocks ?? true) && laid.planner.cuts.length === 0,
+      keepsLines: reading?.keepsLines,
     });
 
 /**

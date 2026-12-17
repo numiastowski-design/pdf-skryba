@@ -9,6 +9,7 @@ import { groupByBaseline } from "../layout";
 import { isInBand } from "../layout";
 import { computeImageFrontier as sharedImageFrontier } from "./image-frontier";
 import type { PageRegion } from "../model";
+import { withPictureRows } from "./families/picture-row";
 import type { PdfTextRun } from "../extractor/pdf-source";
 
 /** The text item nearest to `blank` along x (the leftmost on a tie); `text` is not empty. */
@@ -67,9 +68,16 @@ function blankCentresOf(items: readonly PdfTextRun[]): Map<PdfTextRun, number> {
  */
 export function interleaveRegions(
   items: readonly PdfTextRun[],
-  regions: readonly PageRegion[],
+  regionsGiven: readonly PageRegion[],
   prose: (items: PdfTextRun[]) => IRBlock[],
 ): IRBlock[] {
+  // Pictures side by side with no text between them are one row (`./families/picture-row.ts`).
+  const regions = withPictureRows(
+    regionsGiven,
+    items
+      .filter((run) => run.text.trim() !== "")
+      .map((run) => ({ x: run.x + run.width / 2, y: run.y + run.height / 2 })),
+  );
   const blankCentre = blankCentresOf(items);
   const centerOf = (run: PdfTextRun): number => blankCentre.get(run) ?? run.y + run.height / 2;
   const bands = regions.filter((region) => region.consumesBand);

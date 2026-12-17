@@ -35,6 +35,9 @@ export interface DeclaredZone {
   /** The zone's one cut is a line a column family drew beside a framed box (`columns/families/index.ts`), the box on
    *  this side: published as columns, the box alone framed (`page-plan/pdf-side-box.ts`). Absent: any other zone. */
   framedBox?: "left" | "right";
+  /** The zone is blocks side by side (`rows/families/side-by-side-blocks.ts`): one row of cells, read as on a page
+   *  without a table even on a page with tables (`extractor/pdf-picture-zones.ts`). Absent: any other zone. */
+  blocks?: true;
 }
 
 /** A row of a zone of rows: its group, the columns of the zone, and the column each of its bands stands in. */

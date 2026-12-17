@@ -560,6 +560,9 @@ export interface SegmentReading {
   alignmentContainer?: ((lines: readonly Line[]) => HorizontalSpan | undefined) | undefined;
   /** The right edge of the document's body text area (`./body-text-area.ts`). Absent, no break family reads it. */
   bodyTextRight?: number | undefined;
+  /** Every line is a paragraph of its own: a block of short lines set beside another (two addresses, two contacts; the
+   *  owner, 17/12/2026: « one line per line »), as the caller judges it. Absent, the lines join as the rules say. */
+  keepsLines?: boolean | undefined;
 }
 
 /** The lines a painted bullet opens, marked so (`Line.opensWithDrawnBullet`); the others as they are. */
@@ -572,16 +575,23 @@ export const paragraphsFromSegment = (
   segment: readonly PositionedItem[][],
   reading: SegmentReading,
   shouldClassifyTextSizes = true,
-): IRBlock[] =>
-  paragraphsFromLines(
-    withDrawnBullets(linesFromGroups(segment, reading.isBold, reading.wordWidthAt, reading.markerBefore), reading),
-    shouldClassifyTextSizes ? reading.headingLevelOf : undefined,
-    reading.centredContainer,
-    shouldClassifyTextSizes ? reading.isSmallSize : undefined,
-    reading.asidePicture,
-    reading.movesSideBlocks ?? true,
-    reading.containerRight,
-    // A block set beside another keeps no alignment, as it takes no heading.
-    shouldClassifyTextSizes ? reading.alignmentContainer : undefined,
-    reading.bodyTextRight,
+): IRBlock[] => {
+  const lines = withDrawnBullets(
+    linesFromGroups(segment, reading.isBold, reading.wordWidthAt, reading.markerBefore),
+    reading,
   );
+  return (reading.keepsLines === true ? lines.map((line) => [line]) : [lines]).flatMap((group) =>
+    paragraphsFromLines(
+      group,
+      shouldClassifyTextSizes ? reading.headingLevelOf : undefined,
+      reading.centredContainer,
+      shouldClassifyTextSizes ? reading.isSmallSize : undefined,
+      reading.asidePicture,
+      reading.movesSideBlocks ?? true,
+      reading.containerRight,
+      // A block set beside another keeps no alignment, as it takes no heading.
+      shouldClassifyTextSizes ? reading.alignmentContainer : undefined,
+      reading.bodyTextRight,
+    ),
+  );
+};

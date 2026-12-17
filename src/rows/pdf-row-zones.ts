@@ -63,13 +63,12 @@
 
 import type { IRBlock } from "doc-ir";
 import type { IRTable } from "doc-ir/internal";
-import { declaredZones, isProse, pageColumnsOf, rowsMeet } from "../columns";
-import { ASCENT_EM, DESCENT_EM, SAME_ROW_PT } from "./pdf-row-rules";
+import { declaredZones, isArticleDocument, isProse, isProseColumn, pageColumnsOf, rowsMeet } from "../columns";
+import { framedZone, isSideBySideBlocks, type Frame } from "./families/side-by-side-blocks";
+import { ASCENT_EM, BULLET, DESCENT_EM, SAME_ROW_PT } from "./pdf-row-rules";
 import { computeMaximum, computeMinimum } from "../util";
 import { isContentsColumn } from "./pdf-contents-rows";
-import { isArticleDocument, isProseColumn } from "../columns";
 import { coordinateTable, isWordSpaceCut, type CoordinateTable } from "../tables";
-import { BULLET } from "./pdf-row-rules";
 import type { ColumnText } from "../columns";
 import type { DeclaredZone, RowForm, RowPlace } from "../model";
 import { cellOfLines } from "../images";
@@ -313,6 +312,8 @@ function tableRowsOf(
   const cuts = read?.cuts.filter((_, index) => !isBulletColumn(read.cuts, index, within)) ?? [];
   const table = read === undefined || cuts.length === 0 ? undefined : { ...read, cuts };
   if (table === undefined || isSideBySide(table, within) || hasIndependentSides(zone.cuts, texts)) return undefined;
+  // Two readings of the columns that disagree: the zone stays as the page columns found it (`./families/`).
+  if (isSideBySideBlocks(zone.cuts, table.cuts, texts)) return { zones: [{ ...zone, blocks: true }], parts: 1 };
   const rowEdges = [table.top ?? zone.top, ...table.splits, zone.bottom];
   const reading = table.ruled === true ? undefined : readingOf(table, rowEdges, within, marks);
   const edges = reading?.edges ?? rowEdges;
@@ -364,6 +365,7 @@ export function tableZones(
   zones: readonly DeclaredZone[],
   page: PdfSourcePage,
   marks: readonly VisibleMark[] = [],
+  frames: readonly Frame[] = [],
 ): DeclaredZone[] {
   const runs = page.runs.filter((run) => !run.isRotated && run.text.trim() !== "");
   return zones.flatMap((declared, group) => {
@@ -371,7 +373,10 @@ export function tableZones(
     const rule = closingRule(declared, inDeclared, marks);
     const zone = rule === undefined ? declared : { ...declared, bottom: rule };
     const within = rule === undefined ? inDeclared : inDeclared.filter((run) => run.y >= rule);
-    if (isProseZone(zone.cuts, within) || isContentsZone(zone.cuts, within)) return [zone];
+    // Two framed blocks side by side are one row of cells, never a table (`./families/side-by-side-blocks.ts`).
+    const framed = framedZone(zone, frames, runs);
+    if (framed !== undefined || isProseZone(zone.cuts, within) || isContentsZone(zone.cuts, within))
+      return [framed ?? zone];
     return (
       tablesAroundTitles(zone, within, marks, group) ??
       tableRowsOf(zone, within, marks, group, 0)?.zones ??
@@ -522,7 +527,8 @@ export function documentZones(pages: readonly PdfSourcePage[], signals: PdfPageS
   const zonesByPage = new Map<number, DeclaredZone[]>();
   pages.forEach((page, pageIndex) => {
     const zones = declaredZones(columns[pageIndex]!, rowsMeet(page));
-    const read = isArticle ? zones : tableZones(zones, page, signals.visibleByPage.get(pageIndex));
+    const frames = signals.boxesByPage.get(pageIndex);
+    const read = isArticle ? zones : tableZones(zones, page, signals.visibleByPage.get(pageIndex), frames);
     if (read.length > 0) zonesByPage.set(pageIndex, read);
   });
   return zonesByPage;
