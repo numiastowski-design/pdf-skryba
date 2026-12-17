@@ -16,7 +16,8 @@
  *     centre reads them right without a tolerance to calibrate.
  *  2. A WORD (letters, digits and their marks) is covered when all its glyphs are, untouched when none is. Some
  *     but not all: the rectangle cuts a word, and that link ABSTAINS everywhere — text unchanged.
- *  3. A word covered by two links with different targets: both abstain. The same target twice is one link.
+ *  3. A word covered by two links with different targets: both abstain. The same target twice is one link: its
+ *     rectangles are read together for rule 2 (a word they hold whole between them is covered, never cut).
  *  4. Punctuation glued to a linked word (« / » ending a URL, « . » inside one) carries the link while its own
  *     glyph centre is inside the rectangle, so « (example.com) » keeps its parentheses outside. Spaces and
  *     punctuation BETWEEN two characters of the same link carry it too: « Data Protection Act » is one link.
@@ -200,32 +201,50 @@ function tieWordsToLinks<T extends PdfTextRun>(
   return placed;
 }
 
-/** Rules 2 and 3 for one word: the touching links whose rectangle holds the centre of every glyph of the word. A link
- *  that holds some of them only, and every covering link when they name different targets, is added to `abstained`. */
+/** Rules 2 and 3 for one word: the touching links of the targets whose rectangles, TOGETHER, hold the centre of every
+ *  glyph of the word — rectangles of one target are one link (rule 3), so one that reaches into a word another of its
+ *  target holds whole does not cut it (40-school p4, 17/12/2026: Word splits a link into overlapping rectangles, the
+ *  last starting inside the « t » of « gov.scot »). The rectangles of a target that hold some of the glyphs only, and
+ *  every covering link when they name different targets, are added to `abstained`. */
 function findCoveringLinks(
   wordGlyphs: readonly GlyphFragment[],
   touching: readonly number[],
   links: readonly PdfLinkAnnotation[],
   abstained: Set<number>,
 ): number[] {
-  const covering: number[] = [];
+  const holdingByTarget = new Map<string, number[]>();
   for (const index of touching) {
-    const insideCount = wordGlyphs.filter((glyph) => centreIn(links[index]!.rect, glyph)).length;
-    if (insideCount === wordGlyphs.length) covering.push(index);
-    else if (insideCount > 0) abstained.add(index);
+    if (!wordGlyphs.some((glyph) => centreIn(links[index]!.rect, glyph))) continue;
+    const url = links[index]!.url;
+    holdingByTarget.set(url, [...(holdingByTarget.get(url) ?? []), index]);
   }
-  if (new Set(covering.map((index) => links[index]!.url)).size > 1) for (const index of covering) abstained.add(index);
+  const covering: number[] = [];
+  let coveringTargets = 0;
+  for (const holding of holdingByTarget.values()) {
+    const isCovered = wordGlyphs.every((glyph) => holding.some((index) => centreIn(links[index]!.rect, glyph)));
+    if (isCovered) {
+      covering.push(...holding);
+      coveringTargets++;
+    } else for (const index of holding) abstained.add(index);
+  }
+  if (coveringTargets > 1) for (const index of covering) abstained.add(index);
   return covering;
 }
 
 /** Rule 4, glued punctuation: outward from a linked word character, in both directions, while the glyph centre stays
- *  in the link's rectangle. Fills `linkAt` in place. */
+ *  in a live rectangle of the link's target (rule 3: its rectangles are one link — 40-school p4, 17/12/2026, the « ) »
+ *  of « (LfS) » lies in the next rectangle of the same URI). Fills `linkAt` in place. */
 function extendGluedPunctuation(
   text: string,
   at: readonly (GlyphFragment | undefined)[],
   linkAt: (number | undefined)[],
   links: readonly PdfLinkAnnotation[],
+  abstained: ReadonlySet<number>,
 ): void {
+  const isInsideTarget = (link: number, glyph: GlyphFragment): boolean =>
+    links.some(
+      (other, index) => other.url === links[link]!.url && !abstained.has(index) && centreIn(other.rect, glyph),
+    );
   for (let index = 0; index < text.length; index++) {
     const link = linkAt[index];
     if (link === undefined || !WORD_CHARACTER.test(text[index]!)) continue;
@@ -236,7 +255,7 @@ function extendGluedPunctuation(
         neighbour += step
       ) {
         const glyph = at[neighbour];
-        if (WORD_CHARACTER.test(text[neighbour]!) || glyph === undefined || !centreIn(links[link]!.rect, glyph)) break;
+        if (WORD_CHARACTER.test(text[neighbour]!) || glyph === undefined || !isInsideTarget(link, glyph)) break;
         linkAt[neighbour] = link;
       }
     }
@@ -256,7 +275,7 @@ function computeLinkPerCodeUnit<T extends PdfTextRun>(
     const live = word.links.find((index) => !abstained.has(index));
     if (live !== undefined) linkAt.fill(live, word.start, word.end);
   }
-  extendGluedPunctuation(text, at, linkAt, links);
+  extendGluedPunctuation(text, at, linkAt, links, abstained);
   fillBetween(text, linkAt, (index) => links[index]!.url);
   return linkAt;
 }
@@ -319,28 +338,63 @@ export const buildPageLinkTie = <T extends PdfTextRun>(
     const spans = buildSpans(linkAt, links);
     if (spans.length > 0) spansByRun.set(placedRun.run, spans);
   }
-  bridgePunctuationRuns(runs, glyphsByBaseline, links, abstained, spansByRun, glyphLink);
+  bridgeAcrossRuns(runs, glyphsByBaseline, links, abstained, spansByRun, glyphLink);
+  glueAcrossRuns(runs, glyphsByBaseline, links, abstained, spansByRun, glyphLink);
   for (const [glyph, href] of glyphLink) if (href !== null) hrefByGlyph.set(glyph, href);
   return { spansByRun, hrefByGlyph };
 };
 
-/** The target a run's spans carry at its very end (`atEnd`) or very start, if any. */
-function targetAtEdge(text: string, spans: readonly PdfLinkSpan[] | undefined, atEnd: boolean): string | undefined {
-  const span = atEnd ? spans?.at(-1) : spans?.[0];
-  if (span === undefined) return undefined;
-  return (atEnd ? span.end === text.trimEnd().length : span.start === text.length - text.trimStart().length)
-    ? span.href
-    : undefined;
+/** The glyphs that paint the code units [from, to) of a run (none for blanks), or `undefined` when its glyphs do not
+ *  read as its text. */
+function findRangeGlyphs(
+  run: PdfTextRun,
+  glyphsByBaseline: readonly GlyphFragment[],
+  from: number,
+  to: number,
+): GlyphFragment[] | undefined {
+  if (run.isRotated) return undefined;
+  const at = mapGlyphsToCodeUnits(run.text, findRunGlyphs(run, glyphsByBaseline, CENTRE_WINDOW));
+  if (at === undefined) return undefined;
+  return [...new Set(at.slice(from, to))].filter((glyph): glyph is GlyphFragment => glyph !== undefined);
 }
 
+/** Whether the point (x, y) lies inside a live rectangle of the target `href`, borders included. */
+const isInsideTarget = (
+  links: readonly PdfLinkAnnotation[],
+  abstained: ReadonlySet<number>,
+  href: string,
+  x: number,
+  y: number,
+): boolean =>
+  links.some(
+    (link, index) =>
+      link.url === href &&
+      !abstained.has(index) &&
+      x >= link.rect[0] &&
+      x <= link.rect[2] &&
+      y >= link.rect[1] &&
+      y <= link.rect[3],
+  );
+
+/** Whether `run` lies on the baseline of `other`, within the link window's quarter em. */
+const isOnBaseline = (run: PdfTextRun, other: PdfTextRun): boolean =>
+  Math.abs(run.y - other.y) <= CENTRE_WINDOW.baselineEm * other.fontSize;
+
+/** A run that may sit between two pieces of one link: no word, no link of its own, upright. */
+const isBetweenRun = <T extends PdfTextRun>(run: T, spansByRun: ReadonlyMap<T, PdfLinkSpan[]>): boolean =>
+  !run.isRotated && !spansByRun.has(run) && !WORD_CHARACTER.test(run.text);
+
 /**
- * Rule 4 ACROSS RUNS (16/12/2026, 15-trousse p14): punctuation painted as a run of its own — the two hyphens of
- * « SPAC.DGSGCHHubinfo-HCMSBHubinfo.PSPC@tpsgc-pwgsc.gc.ca » are set in another font — has no word for rule 2 to tie,
- * and the address was published as three links with two plain hyphens. Such a run takes a target when two readings
- * agree: the runs painted just before and just after it, on its baseline, carry that target at their touching ends;
- * and the centre of each of its glyphs lies inside a live rectangle of that target (rule 1).
+ * Rule 4 ACROSS RUNS: the punctuation and blanks between the last linked character of one run and the first of a later
+ * run on its baseline, through runs that hold no word, take the link when both ends carry the same target. Two readings
+ * must agree: that target on both sides; and the centre of each glyph between them, and the box of each blank run between
+ * them, inside a live rectangle of that target (rule 1). Else the text between stays plain.
+ *  - 16/12/2026, 15-trousse p14: the two hyphens of « SPAC.DGSGCHHubinfo-HCMSBHubinfo.PSPC@tpsgc-pwgsc.gc.ca », set in
+ *    another font, are runs of their own; the address was three links with two plain hyphens.
+ *  - 17/12/2026, 40-school p4: Word paints « Putting Learners … Education - gov.scot (www.gov.scot) » with each space
+ *    between two runs as a run of its own, and the « - » at the end of a run; the entry was four links.
  */
-function bridgePunctuationRuns<T extends PdfTextRun>(
+function bridgeAcrossRuns<T extends PdfTextRun>(
   runs: readonly T[],
   glyphsByBaseline: readonly GlyphFragment[],
   links: readonly PdfLinkAnnotation[],
@@ -348,19 +402,147 @@ function bridgePunctuationRuns<T extends PdfTextRun>(
   spansByRun: Map<T, PdfLinkSpan[]>,
   glyphLink: Map<GlyphFragment, string | null>,
 ): void {
-  for (let index = 1; index + 1 < runs.length; index++) {
-    const [before, run, after] = [runs[index - 1]!, runs[index]!, runs[index + 1]!];
-    if (run.isRotated || spansByRun.has(run) || run.text.trim() === "" || WORD_CHARACTER.test(run.text)) continue;
-    const href = targetAtEdge(before.text, spansByRun.get(before), true);
-    if (href === undefined || targetAtEdge(after.text, spansByRun.get(after), false) !== href) continue;
-    if (Math.abs(before.y - run.y) > CENTRE_WINDOW.baselineEm * run.fontSize) continue;
-    if (Math.abs(after.y - run.y) > CENTRE_WINDOW.baselineEm * run.fontSize) continue;
-    const own = findRunGlyphs(run, glyphsByBaseline, CENTRE_WINDOW);
-    const isInside = (glyph: GlyphFragment): boolean =>
-      links.some((link, linkIndex) => link.url === href && !abstained.has(linkIndex) && centreIn(link.rect, glyph));
-    if (own.length === 0 || !own.every(isInside)) continue;
-    const start = run.text.length - run.text.trimStart().length;
-    spansByRun.set(run, [{ start, end: run.text.trimEnd().length, href }]);
-    for (const glyph of own) if (!glyphLink.has(glyph)) glyphLink.set(glyph, href);
+  for (let index = 0; index < runs.length; index++) {
+    const before = runs[index]!;
+    const beforeSpans = spansByRun.get(before);
+    const lastSpan = beforeSpans?.at(-1);
+    if (beforeSpans === undefined || lastSpan === undefined || WORD_CHARACTER.test(before.text.slice(lastSpan.end)))
+      continue;
+    let next = index + 1;
+    while (next < runs.length && isBetweenRun(runs[next]!, spansByRun) && isOnBaseline(runs[next]!, before)) next++;
+    const after = runs[next];
+    const afterSpans = after === undefined ? undefined : spansByRun.get(after);
+    const firstSpan = afterSpans?.[0];
+    if (after === undefined || afterSpans === undefined || firstSpan === undefined) continue;
+    if (firstSpan.href !== lastSpan.href || !isOnBaseline(after, before)) continue;
+    if (WORD_CHARACTER.test(after.text.slice(0, firstSpan.start))) continue;
+
+    const href = lastSpan.href;
+    const isInside = (x: number, y: number): boolean => isInsideTarget(links, abstained, href, x, y);
+    const middle = runs.slice(index + 1, next);
+    const ranges = [
+      findRangeGlyphs(before, glyphsByBaseline, lastSpan.end, before.text.length),
+      ...middle.map((run) => findRangeGlyphs(run, glyphsByBaseline, 0, run.text.length)),
+      findRangeGlyphs(after, glyphsByBaseline, 0, firstSpan.start),
+    ];
+    if (ranges.some((range) => range === undefined)) continue;
+    const between = ranges.flatMap((range) => range ?? []);
+    if (!between.every((glyph) => isInside(glyph.x + glyph.width / 2, glyph.y + glyph.height / 2))) continue;
+    const blanks = middle.filter((run) => run.text.trim() === "");
+    if (!blanks.every((run) => isInside(run.x + run.width / 2, run.y + run.fontSize / 2))) continue;
+    // The middle of the stretch between the two runs too: two columns that share a baseline have no rectangle there.
+    if (!isInside((before.x + before.width + after.x) / 2, before.y + before.fontSize / 2)) continue;
+
+    beforeSpans[beforeSpans.length - 1] = { ...lastSpan, end: before.text.length };
+    for (const run of middle) spansByRun.set(run, [{ start: 0, end: run.text.length, href }]);
+    afterSpans[0] = { ...firstSpan, start: 0 };
+    for (const glyph of between) glyphLink.set(glyph, href);
+    index = next - 1;
   }
+}
+
+/** The brackets a link may close or open across runs, by their partner. */
+const CLOSER_OF: Readonly<Record<string, string>> = { "(": ")", "[": "]", "{": "}" };
+const OPENER_OF: Readonly<Record<string, string>> = { ")": "(", "]": "[", "}": "{" };
+
+/**
+ * Rule 4, a BRACKET painted as a run of its own ACROSS RUNS (17/12/2026, 40-school p4): the « ) » of « (LfS) » and of
+ * « (education.gov.scot) » is a run of its own at the end of its line, with no link after it for `bridgeAcrossRuns`, and
+ * the link read « (LfS ». A run of punctuation next to a link on its baseline takes the link for its ONE bracket that
+ * closes a bracket the link opened (or opens one it closes), when that bracket's glyph centre and the middle of the
+ * stretch between the two runs lie inside a live rectangle of the target. Tried and set aside the same day: gluing any
+ * punctuation whose centre lies in a rectangle — Word's rectangles overhang the black, non-underlined full stop or comma
+ * painted after a link (07-moj p19 « webpage. », 12-orn p2 « lio@ontario.ca. »): 90 pages of 30 files changed, the
+ * link taking a mark the PDF does not show as part of it.
+ */
+function glueAcrossRuns<T extends PdfTextRun>(
+  runs: readonly T[],
+  glyphsByBaseline: readonly GlyphFragment[],
+  links: readonly PdfLinkAnnotation[],
+  abstained: ReadonlySet<number>,
+  spansByRun: Map<T, PdfLinkSpan[]>,
+  glyphLink: Map<GlyphFragment, string | null>,
+): void {
+  for (let index = 0; index < runs.length; index++) {
+    const run = runs[index]!;
+    if (!isBetweenRun(run, spansByRun) || run.text.trim() === "") continue;
+    const at = run.isRotated
+      ? undefined
+      : mapGlyphsToCodeUnits(run.text, findRunGlyphs(run, glyphsByBaseline, CENTRE_WINDOW));
+    if (at === undefined) continue;
+    const context = { runs, at, links, abstained, spansByRun };
+    const span = glueBracket(context, index, true) ?? glueBracket(context, index, false);
+    if (span === undefined) continue;
+    spansByRun.set(run, [span]);
+    const glyph = at[span.start];
+    if (glyph !== undefined && !glyphLink.has(glyph)) glyphLink.set(glyph, span.href);
+  }
+}
+
+/** 🔴 SECURITY BOUND: the most runs `readLinkText` reads for one bracket, so that a hostile page of many bracket runs
+ *  along one long link costs no square. A real link spans a few runs; a bracket further than this stays plain. */
+const MAX_LINK_RUNS_READ = 64;
+
+/** The text of the link `href` read from run `from` outward (backward when `backward`), over the runs that carry it. */
+function readLinkText<T extends PdfTextRun>(
+  runs: readonly T[],
+  spansByRun: ReadonlyMap<T, PdfLinkSpan[]>,
+  from: number,
+  href: string,
+  backward: boolean,
+): string {
+  const parts: string[] = [];
+  for (
+    let index = from;
+    index >= 0 && index < runs.length && parts.length < MAX_LINK_RUNS_READ;
+    index += backward ? -1 : 1
+  ) {
+    const run = runs[index]!;
+    const own = (spansByRun.get(run) ?? []).filter((span) => span.href === href);
+    if (own.length === 0) break;
+    const text = own.map((span) => run.text.slice(span.start, span.end)).join("");
+    if (backward) parts.unshift(text);
+    else parts.push(text);
+  }
+  return parts.join("");
+}
+
+/** How many more `open` than `close` the text holds. */
+const countUnclosed = (text: string, open: string, close: string): number =>
+  [...text].reduce((depth, character) => depth + (character === open ? 1 : character === close ? -1 : 0), 0);
+
+/** The span the bracket at the edge of the punctuation run `runs[index]` takes from its neighbour (painted before it
+ *  when `isBefore`), or `undefined`. */
+function glueBracket<T extends PdfTextRun>(
+  context: {
+    readonly runs: readonly T[];
+    readonly at: readonly (GlyphFragment | undefined)[];
+    readonly links: readonly PdfLinkAnnotation[];
+    readonly abstained: ReadonlySet<number>;
+    readonly spansByRun: ReadonlyMap<T, PdfLinkSpan[]>;
+  },
+  index: number,
+  isBefore: boolean,
+): PdfLinkSpan | undefined {
+  const { runs, at, links, abstained, spansByRun } = context;
+  const run = runs[index]!;
+  const neighbour = runs[isBefore ? index - 1 : index + 1];
+  if (neighbour === undefined || !isOnBaseline(run, neighbour)) return undefined;
+  const spans = spansByRun.get(neighbour);
+  const edge = isBefore ? spans?.at(-1) : spans?.[0];
+  if (edge === undefined || (isBefore ? edge.end !== neighbour.text.length : edge.start !== 0)) return undefined;
+  const position = isBefore ? 0 : run.text.length - 1;
+  const bracket = run.text[position]!;
+  const partner = isBefore ? OPENER_OF[bracket] : CLOSER_OF[bracket];
+  if (partner === undefined) return undefined;
+  const linkText = readLinkText(runs, spansByRun, isBefore ? index - 1 : index + 1, edge.href, isBefore);
+  const unclosed = isBefore ? countUnclosed(linkText, partner, bracket) : countUnclosed(linkText, bracket, partner);
+  if ((isBefore ? unclosed : -unclosed) <= 0) return undefined;
+  const glyph = at[position];
+  const gapMiddle = isBefore ? (neighbour.x + neighbour.width + run.x) / 2 : (run.x + run.width + neighbour.x) / 2;
+  if (glyph === undefined || !isInsideTarget(links, abstained, edge.href, gapMiddle, run.y + run.fontSize / 2))
+    return undefined;
+  if (!isInsideTarget(links, abstained, edge.href, glyph.x + glyph.width / 2, glyph.y + glyph.height / 2))
+    return undefined;
+  return { start: position, end: position + 1, href: edge.href };
 }

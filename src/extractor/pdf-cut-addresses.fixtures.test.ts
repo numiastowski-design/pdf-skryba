@@ -3,7 +3,7 @@
  *  - 12-orn p10, p30, p110, p112: a web address Word broke after one of its hyphens, or between two characters, was
  *    joined to its next line with a space (`cut-words/cut-address.ts`);
  *  - 15-trousse p14: an e-mail address whose two hyphens are set in another font was published as three links with two
- *    plain hyphens (`links/pdf-links.ts#bridgePunctuationRuns`).
+ *    plain hyphens (`links/pdf-links.ts#bridgeAcrossRuns`).
  * This file belongs to the `pdf` batch of `vitest.config.ts`: it reads PDFs with our reader.
  */
 import { readFileSync } from "node:fs";

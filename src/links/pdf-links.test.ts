@@ -113,6 +113,14 @@ describe("linkSpansOfPage: a link goes on the words its rectangle covers", () =>
     expect(linked(text, [over(5, 16, "https://example.com/")])).toEqual(["example.com -> https://example.com/"]);
   });
 
+  it("punctuation glued to a linked word follows every rectangle of its target, not only the one over the word (40-school p4, 17/12/2026)", () => {
+    // FAILS WITH (17/12/2026): expected [ Array(1) ] to deeply equal [ Array(1) ] — received '(example.com', the « ) »
+    // plain. « (LfS) » : one rectangle over « (LfS », another of the same target over « ) ».
+    const text = "see (example.com) now";
+    const url = "https://example.com/";
+    expect(linked(text, [over(4, 16, url), over(16, 17, url)])).toEqual([`(example.com) -> ${url}`]);
+  });
+
   it("a rectangle over no word links nothing", () => {
     expect(linked(TEXT, [over(5, 6, "https://example.com/")])).toEqual([]);
   });
@@ -125,6 +133,30 @@ describe("linkSpansOfPage: a link goes on the words its rectangle covers", () =>
     expect(linked(TEXT, [over(6, 17, "https://a.example/"), over(6, 23, "https://a.example/")])).toEqual([
       "example.com today -> https://a.example/",
     ]);
+  });
+
+  it("rectangles of one target that overlap on a word are one link: the one that reaches into the word does not cut it (40-school p4, 17/12/2026)", () => {
+    // FAILS WITH (17/12/2026): expected [ 'Visit example.com -> https://a.example/' ] to deeply equal [ 'Visit example.com today -> https://a.example/' ]
+    // The third rectangle starts inside the « m » of « com », as Word draws a link split across rectangles; the
+    // second holds « com » whole.
+    expect(
+      linked(TEXT, [
+        over(0, 6, "https://a.example/"),
+        over(6, 17, "https://a.example/"),
+        over(16, 23, "https://a.example/"),
+      ]),
+    ).toEqual(["Visit example.com today -> https://a.example/"]);
+  });
+
+  it("a word split between two rectangles of one target is covered by the two together", () => {
+    // FAILS WITH (17/12/2026): expected [] to deeply equal [ 'example.com -> https://a.example/' ]
+    expect(linked(TEXT, [over(6, 9, "https://a.example/"), over(9, 17, "https://a.example/")])).toEqual([
+      "example.com -> https://a.example/",
+    ]);
+  });
+
+  it("a word that rectangles of one target cover only in part, together, still abstains", () => {
+    expect(linked(TEXT, [over(6, 9, "https://a.example/"), over(10, 17, "https://a.example/")])).toEqual([]);
   });
 
   it("a run whose glyphs do not read as its text abstains", () => {
@@ -355,5 +387,126 @@ describe("linkSpansOfPage: punctuation painted as a run of its own between two p
       { url: "https://other.example/", rect: [127.6, 698, 151, 711] as const },
     ];
     expect(spansOf(two)[1]).toBe("");
+  });
+});
+
+describe("linkSpansOfPage: the blanks and punctuation between two runs of one link, on one baseline (40-school p4)", () => {
+  const URL = "https://a.example/";
+  // « Education - » then a blank run then « gov.scot », as Word paints a link's line: the hyphen at the end of the
+  // first run, the space as a run of its own (40-school p4, 17/12/2026).
+  const first = runAt("Education -", 100);
+  const blank = runAt(" ", 155);
+  const last = runAt("gov.scot", 160);
+  const runs = [first.run, blank.run, last.run];
+  const glyphs = [...first.glyphs, ...last.glyphs];
+  const spansOf = (links: readonly PdfLinkAnnotation[]): string[] => {
+    const spans = findPageLinkSpans(runs, glyphs, links);
+    return runs.map((run) =>
+      (spans.get(run) ?? []).map((span) => `«${run.text.slice(span.start, span.end)}» -> ${span.href}`).join(","),
+    );
+  };
+
+  it("take the link both neighbours carry when the glyphs, and the blank run's box, lie inside its rectangles", () => {
+    // FAILS WITH (17/12/2026): expected [ …(3) ] to deeply equal [ …(3) ] — received « Education » alone, then '' for
+    // the blank run: the entry was cut into separate links.
+    expect(spansOf([{ url: URL, rect: [99, 698, 201, 711] }])).toEqual([
+      `«Education -» -> ${URL}`,
+      `« » -> ${URL}`,
+      `«gov.scot» -> ${URL}`,
+    ]);
+  });
+
+  it("stay plain when the hyphen or the blank run lies outside every rectangle of the target", () => {
+    // The rectangles stop after « Education » and start again at « gov.scot »: nothing between them is the link's.
+    const apart = [
+      { url: URL, rect: [99, 698, 146, 711] as const },
+      { url: URL, rect: [159, 698, 201, 711] as const },
+    ];
+    expect(spansOf(apart)).toEqual([`«Education» -> ${URL}`, "", `«gov.scot» -> ${URL}`]);
+  });
+
+  it("stay plain between two different targets", () => {
+    const two = [
+      { url: URL, rect: [99, 698, 157.4, 711] as const },
+      { url: "https://other.example/", rect: [157.6, 698, 201, 711] as const },
+    ];
+    expect(spansOf(two)[1]).toBe("");
+    expect(spansOf(two)[0]).toBe(`«Education» -> ${URL}`);
+  });
+});
+
+describe("linkSpansOfPage: a bracket painted as a run of its own, closing or opening a bracket of the link (40-school p4)", () => {
+  const URL = "https://a.example/";
+  // « (LfS » then « ) - » at the end of a line, two runs (40-school p4, 17/12/2026).
+  const spansOf = (texts: readonly [string, number][], links: readonly PdfLinkAnnotation[]): string[] => {
+    const made = texts.map(([text, x]) => runAt(text, x));
+    const runs = made.map((one) => one.run);
+    const spans = findPageLinkSpans(
+      runs,
+      made.flatMap((one) => one.glyphs),
+      links,
+    );
+    return runs.map((run) =>
+      (spans.get(run) ?? []).map((span) => `«${run.text.slice(span.start, span.end)}»`).join(","),
+    );
+  };
+
+  it("a closing bracket takes the link that opened it when its glyph lies inside a rectangle of the target", () => {
+    // FAILS WITH (17/12/2026): expected [ '«(LfS»', '' ] to deeply equal [ '«(LfS»', '«)»' ]
+    expect(
+      spansOf(
+        [
+          ["(LfS", 100],
+          [") -", 120],
+        ],
+        [{ url: URL, rect: [99, 698, 136, 711] }],
+      ),
+    ).toEqual(["«(LfS»", "«)»"]);
+  });
+
+  it("stays plain when its glyph lies outside every rectangle of the target", () => {
+    expect(
+      spansOf(
+        [
+          ["(LfS", 100],
+          [") -", 120],
+        ],
+        [{ url: URL, rect: [99, 698, 120.5, 711] }],
+      ),
+    ).toEqual(["«(LfS»", ""]);
+  });
+
+  it("a bracket the link did not open, and a full stop, stay plain even inside the rectangle (Word's overhang, 07-moj p19)", () => {
+    expect(
+      spansOf(
+        [
+          ["LfS", 100],
+          [").", 115],
+        ],
+        [{ url: URL, rect: [99, 698, 126, 711] }],
+      ),
+    ).toEqual(["«LfS»", ""]);
+    expect(
+      spansOf(
+        [
+          ["webpage", 100],
+          [".", 135],
+        ],
+        [{ url: URL, rect: [99, 698, 141, 711] }],
+      ),
+    ).toEqual(["«webpage»", ""]);
+  });
+
+  it("an opening bracket before the link takes it when the link closes it", () => {
+    // FAILS WITH (17/12/2026): expected [ '', '«LfS)»' ] to deeply equal [ '«(»', '«LfS)»' ]
+    expect(
+      spansOf(
+        [
+          ["(", 200],
+          ["LfS)", 205],
+        ],
+        [{ url: URL, rect: [199, 698, 226, 711] }],
+      ),
+    ).toEqual(["«(»", "«LfS)»"]);
   });
 });
