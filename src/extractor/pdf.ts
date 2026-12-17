@@ -49,7 +49,6 @@ import {
   createFirstWordWidthReader,
   valueColumnStarts,
   withShortLeaders,
-  type ContainerBox,
 } from "../paragraphs";
 import { pageMarkers } from "./pdf-page-markers";
 import { findPageFigures } from "./pdf-page-figures";
@@ -71,7 +70,7 @@ export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 import { imageLossOf, withCellLosses, type ImageLoss } from "./pdf-image-loss";
 import { pdfImageUnreadNotices, pdfPartUnreadNotices, pdfTextUnreadNotices } from "./pdf-notices";
 import { withoutFigureRuns } from "../figures";
-import { readSignals, type DocumentSignals } from "./pdf-document-signals";
+import { boxesOfPage, readSignals, type DocumentSignals } from "./pdf-document-signals";
 
 /** The pictures of the document: the large ones of each page, the furniture among them, the store the kept ones go
  *  into, and which pages placed each kept one. */
@@ -179,15 +178,6 @@ const boldTestOf = (
     strokedAt.has(positionKey(item.x, item.y, ""));
 };
 
-/** The closed rectangles drawn on a page, as the centred-pair rule and the framed blocks read them. */
-const boxesOfPage = (signals: PdfPageSignals, pageIndex: number): ContainerBox[] =>
-  (signals.boxesByPage.get(pageIndex) ?? []).map((cell) => ({
-    left: cell.xLeft,
-    right: cell.xRight,
-    bottom: cell.yBottom,
-    top: cell.yTop,
-  }));
-
 /**
  * What the stages ask for, built on the FIRST read and once. A page with no text builds it too, for its pictures alone: a
  * scan's page has no candidate (`pdf-open.ts` names no operator of it), so it opens and counts nothing.
@@ -216,6 +206,7 @@ const pageLayoutReader = (
       readEmbedded: images.readEmbedded,
       encodeBudget: images.encodeBudget,
       vectorFigures: detected.figuresByPage.get(pageIndex),
+      bodyTextArea: scale.bodyTextArea,
     });
     lostImageCounts.set(pageIndex, withCellLosses(lost, markers.lostInCells));
     // The page columns decide (04/12/2026): their zones when they found some; else only a painted cut bound above a

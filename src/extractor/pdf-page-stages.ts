@@ -225,7 +225,8 @@ const tablePage: PageStage = {
     if (!rendered) return undefined;
     laid.placeDocumentImages(rendered);
     return {
-      blocks: rendered,
+      // A picture in a table cell keeps no alignment (`paragraphs/alignment-scope.ts`); its prose measured none.
+      blocks: withoutAlignmentInTablesAndLists(rendered),
       tableBands,
       ...(flattenedGrid ? { hasFlattenedGrid: true } : {}),
       ...(deliberateRemovals.length > 0 ? { deliberateRemovals } : {}),

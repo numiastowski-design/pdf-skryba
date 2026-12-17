@@ -40,8 +40,9 @@ export interface AlignedLine extends HorizontalSpan {
   readonly isRotated?: true;
 }
 
-/** The alignment of one line in its container; `undefined` is left. */
-const lineAlignment = (line: HorizontalSpan, container: HorizontalSpan): BlockAlignment | undefined => {
+/** The alignment of one line in its container; `undefined` is left. Also the alignment of a picture alone on its line
+ *  (`./picture-alignment.ts`), its box read as a line. */
+export const lineAlignment = (line: HorizontalSpan, container: HorizontalSpan): BlockAlignment | undefined => {
   const rawLeft = line.left - container.left;
   const rawRight = container.right - line.right;
   // A line its container does not hold: the discriminant is undefined there (a negative gap beats every distance). An
