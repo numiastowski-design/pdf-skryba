@@ -12,7 +12,7 @@ import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
 import { findBandedTables } from "./banded-table";
 import { withHeaderRowAbove, withRowBelow } from "./header-above-grid";
 import type { PaintedBox } from "../detect/hidden-repaints";
-import { foldGridRowEdges, foldGridShadingEdges } from "./shading-edges";
+import { foldGridRowEdges, foldGridShadingEdges, isOnRule, verticalRulesAcross } from "./shading-edges";
 import { mergeDoubledBoundaries } from "./straddled-boundaries";
 import { withPartialSeparators } from "./partial-separators";
 import { SAME_LINE_PT } from "../rules";
@@ -68,7 +68,8 @@ function withMergedDoubledRails(
     const fragmentCenters = inExtent.map((fragment) => fragment.x + fragment.width / 2);
     // The text PASSES OVER the pair: a fragment starts before its lower boundary and ends after the upper one.
     const crosses = (low: number, high: number) => inExtent.some((f) => f.x < low && f.x + f.width > high);
-    const merged = mergeDoubledBoundaries(columns, fragmentCenters, DOUBLED_RAIL_MAX_GAP_PT, crosses);
+    const onRule = isOnRule(verticalRulesAcross(grid, lines));
+    const merged = mergeDoubledBoundaries(columns, fragmentCenters, DOUBLED_RAIL_MAX_GAP_PT, crosses, onRule);
     return { ...grid, colBoundaries: foldGridShadingEdges({ ...grid, colBoundaries: merged }, lines, fragmentCenters) };
   });
 }

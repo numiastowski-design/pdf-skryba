@@ -27,7 +27,7 @@ import type { ClassifiedLine, MergeMap, TableGrid } from "doc-ir/internal";
 import { measureUnionLength } from "./intervals";
 import { buildMergeMap } from "doc-ir/internal";
 import { splitByOrientation } from "doc-ir/internal";
-import { SAME_POSITION_PT } from "../rules";
+import { RULE_MAX_THICKNESS_PT, SAME_POSITION_PT } from "../rules";
 import { MIN_COVERAGE } from "./rules";
 
 /** The share of a band's height a separator must cover to count as drawn. A stroke that covers only a bit of it (the
@@ -147,6 +147,13 @@ function detectRowMerges(lines: readonly ClassifiedLine[], grid: TableGrid): boo
       merges.push(Array.from({ length: columnCount }, () => false));
       continue;
     }
+    // A RULED BOUNDARY IS READ ON ITS RULES. When thin rules draw this boundary somewhere, a fill's edge counts only
+    // when it reaches both rules of its column (a cell's shading): an edge set in from them is a text highlight or a
+    // shading strip (282-dsfa p5, 17/12/2026: the highlight under « [wie ist es … wie ist » covered 94 % of the merged
+    // « Begründung » cell, which was cut row by row). Starting value to calibrate (`SAME_POSITION_TOLERANCE`): full-cell
+    // fills end 0.1 to 0.3 pt from their rules, highlights and Word's strips 5.4 to 12 pt. A boundary drawn by fills
+    // alone keeps reading them (a table ruled by its shading).
+    const isRuled = strokesAtBoundary.some((stroke) => (stroke.thickness ?? 0) <= RULE_MAX_THICKNESS_PT);
     const rowMerges: boolean[] = [];
     for (let column = 0; column < columnCount; column++) {
       const left = colBoundaries[column]!;
@@ -156,8 +163,13 @@ function detectRowMerges(lines: readonly ClassifiedLine[], grid: TableGrid): boo
         rowMerges.push(false);
         continue;
       }
+      const isEvidence = (stroke: (typeof strokesAtBoundary)[number]): boolean =>
+        !isRuled ||
+        (stroke.thickness ?? 0) <= RULE_MAX_THICKNESS_PT ||
+        (stroke.xMin <= left + SAME_POSITION_TOLERANCE && stroke.xMax >= right - SAME_POSITION_TOLERANCE);
       const coveredLength = measureUnionLength(
         strokesAtBoundary
+          .filter(isEvidence)
           .map((horizontal) => [Math.max(horizontal.xMin, left), Math.min(horizontal.xMax, right)] as const)
           .filter(([low, high]) => high > low),
       );

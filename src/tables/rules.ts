@@ -11,6 +11,12 @@
  *  `layout/tolerances.ts#SAME_POSITION_PT`; now the tables' own. */
 export const SAME_POSITION_PT = 2;
 
+/** A stroke at most this thick is a painted RULE; the edges of a fill carry the fill's smaller side
+ *  (`detect/pdf-table-detector.ts#pathThickness`). Starting value to calibrate: rules of 0.5 pt, shading strips of
+ *  8.6 pt and more (one text line high), report 19 (09/12/2026); text highlights of 13.4 pt, 282-dsfa p5 (17/12/2026).
+ *  Moved here from `refine/shading-edges.ts` on 17/12/2026: detect reads it too. */
+export const RULE_MAX_THICKNESS_PT = 3;
+
 /** Two baselines (or edges) within this many PDF points are the same line / alignment. Taken from
  *  `layout/tolerances.ts#SAME_LINE_PT`; now the tables' own. */
 export const SAME_LINE_PT = 1;

@@ -70,6 +70,30 @@ describe("foldGridRowEdges", () => {
     expect(foldGridRowEdges(grid, rules, crossing).rowBoundaries).toContain(785.5);
   });
 
+  it("drops the edge of an empty padding strip that fills a sliver beside a rule (282-dsfa p9, 17/12/2026)", () => {
+    // Word shades each cell of the risk matrix with a 5.6-pt strip above and below its text; the strip's edge read as a
+    // row boundary, and the matrix got empty rows. Rules at 341.7 and 319.0; the strip spans 319.1 to 324.7.
+    // A fill reaches the grid as its edges, each carrying the fill's smaller side as its thickness.
+    const stripEdge = (y: number): ClassifiedLine => ({
+      orientation: "horizontal",
+      y,
+      xMin: 31,
+      xMax: 104,
+      thickness: 5.6,
+    });
+    const strip = [stripEdge(319.1), stripEdge(324.7)];
+    const matrix = { colBoundaries: [31, 55.5, 104.4], rowBoundaries: [341.7, 324.8, 319.0, 296.2] };
+    const ruled = [rule(341.7, 31, 104), rule(319.0, 31, 104), rule(296.2, 31, 104)];
+    const text = [word("Gering", 40, 330.4)];
+    // FAILS WITH (17/12/2026): expected [ 341.7, 324.8, 319, 296.2 ] to deeply equal [ 341.7, 319, 296.2 ]
+    expect(foldGridRowEdges(matrix, [...ruled, ...strip], text).rowBoundaries).toEqual([341.7, 319.0, 296.2]);
+    // The same sliver with no strip filling it, or with a word in it, stays a row.
+    expect(foldGridRowEdges(matrix, ruled, text).rowBoundaries).toEqual(matrix.rowBoundaries);
+    expect(foldGridRowEdges(matrix, [...ruled, ...strip], [...text, word("x", 40, 320)]).rowBoundaries).toEqual(
+      matrix.rowBoundaries,
+    );
+  });
+
   it("never drops the outer boundaries", () => {
     const top = [word("Title", 40, 793.5)];
     expect(foldGridRowEdges({ ...grid, rowBoundaries: [795.6, 785.5] }, [], top).rowBoundaries).toEqual([795.6, 785.5]);

@@ -26,6 +26,21 @@ function replacementOf(boundaries: readonly number[], first: number, last: numbe
   return [(boundaries[first]! + boundaries[last]!) / 2];
 }
 
+/** The edge a crossed pair folds onto: the high one when it alone is a painted rule and the column beyond it holds text
+ *  (a fragment centre before `next`), else the low one. An empty column beyond keeps the low edge: read on the rule, it
+ *  stood as an empty column the height of the table (06-homes p8, the margin right of a form's answer boxes). */
+const crossedEdge = (
+  pair: { low: number; high: number; next: number | undefined },
+  fragmentCenters: readonly number[],
+  onRule: ((x: number) => boolean) | undefined,
+): number =>
+  onRule !== undefined &&
+  onRule(pair.high) &&
+  !onRule(pair.low) &&
+  fragmentCenters.some((center) => center > pair.high && center < (pair.next ?? Number.POSITIVE_INFINITY))
+    ? pair.high
+    : pair.low;
+
 /**
  * Measured on 63 PDFs (3 124 boundaries):
  * - A rule « a rail straddled by k lines is no boundary » was rejected by measure: the boundary it targeted is straddled
@@ -42,12 +57,15 @@ export function mergeDoubledBoundaries(
    *  the splinters of a doubled rule from a narrow column that holds its own text, text running over the pair does.
    *  Absent: nothing is crossed and `delta` decides alone. */
   crosses?: (low: number, high: number) => boolean,
+  /** Whether a painted RULE runs at this abscissa. A crossed pair folds onto its edge that is one: Word's shading strip
+   *  ends before the rule, so the low edge may be the strip's (282-dsfa p10, 17/12/2026). Absent: the low edge. */
+  onRule?: (x: number) => boolean,
 ): number[] {
   // A DESCENDING list (TableGrid.rowBoundaries runs top-down) would make every negative gap "qualify" and the centre guard
   // unsatisfiable, merging the whole list in silence. Mirror it instead, so either order is read for what it is, and the
   // caller's order is given back.
   if (boundaries.length > 1 && boundaries[0]! > boundaries[boundaries.length - 1]!) {
-    return mergeDoubledBoundaries([...boundaries].reverse(), fragmentCenters, delta, crosses).reverse();
+    return mergeDoubledBoundaries([...boundaries].reverse(), fragmentCenters, delta, crosses, onRule).reverse();
   }
   const merged: number[] = [];
   const count = boundaries.length;
@@ -73,7 +91,17 @@ export function mergeDoubledBoundaries(
     while (end + 1 < count && findMergeReason(end) !== undefined) end += 1;
     // A crossed pair merges on its edge, never on its midpoint: the midpoint of a wide pair is no painted rule, so
     // every row would read a colspan over it and the table would collapse. The edge is the rule.
-    merged.push(...(reason === "crossed" ? [boundaries[i]!] : replacementOf(boundaries, i, end)));
+    merged.push(
+      ...(reason === "crossed"
+        ? [
+            crossedEdge(
+              { low: boundaries[i]!, high: boundaries[i + 1]!, next: boundaries[i + 2] },
+              fragmentCenters,
+              onRule,
+            ),
+          ]
+        : replacementOf(boundaries, i, end)),
+    );
     i = end + 1;
   }
   return merged;
