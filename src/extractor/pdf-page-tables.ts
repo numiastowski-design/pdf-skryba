@@ -8,6 +8,7 @@
  *  reading in bands, the paragraphs, the images) and holds no threshold of its own. */
 
 import type { ImageRef, IRBlock } from "doc-ir";
+import type { Fragment } from "doc-ir/internal";
 import { computeGridBand, type GridBand } from "../layout";
 import type { HeadingLevel } from "../headings";
 import type { GlyphFragment } from "./glyph-positions";
@@ -98,6 +99,12 @@ export function renderPageTables(
     boxes.length < 2
       ? glyphs
       : glyphs.filter((glyph) => !boxes.some((box, other) => other !== regionIndex && isInside(glyph, box)));
+  // A region published flat is prose and keeps its bold (`tables/render/flat-region-prose.ts`): a glyph is bold when its
+  // font is (the weight a run carries is its font's, `./pdf-source.ts#resolveRunWeights`) or when it is stroked.
+  const boldFonts = new Set(pageItems.filter((run) => run.weight === "bold").map((run) => run.fontId));
+  const boldGlyphs = new Set<Fragment>(
+    glyphs.filter((glyph) => glyph.isStroked || (glyph.font !== undefined && boldFonts.has(glyph.font))),
+  );
   const rendered = regions
     .map((region, regionIndex) => ({
       ...boxes[regionIndex]!,
@@ -115,6 +122,7 @@ export function renderPageTables(
         region.ruling,
         cellMarkers,
         region.header,
+        headingLevelOf === undefined ? undefined : { isBold: (glyph) => boldGlyphs.has(glyph), headingLevelOf },
       ),
       index: regionIndex,
     }))

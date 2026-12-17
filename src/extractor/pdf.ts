@@ -35,7 +35,7 @@ import type { PdfExtractResult, PositionedItem, TextSourceRun } from "../model";
 import { openPdfSource, createGlyphReader } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
-import { scaleOfPage, withoutPageNumberHeadings } from "../headings";
+import { scaleOfPage, withHeadingFamilies, withoutPageNumberHeadings } from "../headings";
 import { createImageStore, type ImageStore } from "./pdf-image-store";
 import { createEncodeBudget, type BlockImage, type EncodeBudget } from "../images";
 import { linesFromItems } from "../lines";
@@ -321,7 +321,7 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
     pages.push(withoutPageNumberHeadings(outcome.blocks, pageIndex + 1));
   }
   return {
-    pages,
+    pages: withHeadingFamilies(pages),
     scannedPageIndices,
     deliberateRemovals,
     deliberateRemovalsByPage,

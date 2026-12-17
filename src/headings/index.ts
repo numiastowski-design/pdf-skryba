@@ -8,3 +8,4 @@ export { pageBodySizesOf, scaleOfPage, type DocumentSizes, type PageScale } from
 export { decideDocumentHeadings } from "./document-headings";
 export { formsHeadingBlock } from "./pdf-heading-blocks";
 export { withoutPageNumberHeadings } from "./page-number-headings";
+export { withHeadingFamilies } from "./families";

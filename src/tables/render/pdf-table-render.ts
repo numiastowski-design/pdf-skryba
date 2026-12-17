@@ -23,102 +23,12 @@ import { joinCutUrlRows } from "./pdf-row-url-join";
 import type { GlyphFragment } from "../../extractor/glyph-positions";
 import { gatherRotatedWords } from "./pdf-rotated-words";
 import { cellTextBlocks } from "./pdf-cell-lists";
-import { joinCellLines } from "./pdf-cell-paragraphs";
-import { fillBetween } from "../../links";
+import { type CellParagraph, joinCellLines } from "./pdf-cell-paragraphs";
+import { cellInlines } from "./cell-inlines";
+import { type FlatProse, withFlatProse } from "./flat-region-prose";
 import { familyDecision, fieldColumnsOf, formHeaderRows, gridFactsOf, type RowRuling } from "../families";
 import { columnWidthsOf, combTable, combText } from "./pdf-table-comb";
 import { type CellMarkers, hasCellMarkers, placeCellMarkers } from "./cell-markers";
-
-const SPACE = /\s/u;
-
-/**
- * A cell paragraph's inlines, cut at its links and its raised calls. The links are the ones `links/pdf-links.ts` tied to the
- * GLYPHS (`hrefOf`), the calls the ones the lines read as raised (`raised`, `./cell-text.ts#CellLine.raised`), never
- * a second geometry: each non-space character of `text` is led back to the glyph that paints it by ORDER alone —
- * `fragments` are the paragraph's glyphs in reading order, and `text` is their texts joined, whitespace aside
- * (`CellLine.fragments`). A space or punctuation between two characters of the same link takes it (rule 4,
- * `fillBetween`), except the cell's line break. A `sup` is never filled across a space: a space is plain.
- * Abstention: the two readings disagree (a character that is not the next glyph's) → one plain inline.
- */
-const cellInlines = (
-  text: string,
-  fragments: readonly Fragment[] | undefined,
-  hrefOf: ReadonlyMap<Fragment, string>,
-  raised?: ReadonlySet<Fragment>,
-): Inline[] => {
-  const hasRaised =
-    raised !== undefined && fragments !== undefined && fragments.some((fragment) => raised.has(fragment));
-  if (
-    fragments === undefined ||
-    (!hasRaised && (hrefOf.size === 0 || !fragments.some((fragment) => hrefOf.has(fragment))))
-  )
-    return [{ text }];
-  const painted = paintedCharacters(fragments, hrefOf, raised);
-  const targets: string[] = [];
-  const linkAt: (number | undefined)[] = new Array<number | undefined>(text.length).fill(undefined);
-  const supAt: boolean[] = new Array<boolean>(text.length).fill(false);
-  let next = 0;
-  for (let at = 0; at < text.length;) {
-    const char = String.fromCodePoint(text.codePointAt(at)!);
-    if (!SPACE.test(char)) {
-      const glyph = painted[next++];
-      if (glyph === undefined || glyph.char !== char) return [{ text }];
-      if (glyph.href !== undefined) {
-        let target = targets.indexOf(glyph.href);
-        if (target < 0) target = targets.push(glyph.href) - 1;
-        linkAt.fill(target, at, at + char.length);
-      }
-      if (glyph.sup) supAt.fill(true, at, at + char.length);
-    }
-    at += char.length;
-  }
-  if (next !== painted.length) return [{ text }];
-  fillBetween(text, linkAt, (target) => targets[target]!);
-  // A line break never carries a link: no link wraps a line break, and a link split by one is two links with the same
-  // target, as in the page flow when the lines differ.
-  for (let at = 0; at < text.length; at++) if (text[at] === "\n") linkAt[at] = undefined;
-  return inlinesOfCharacters(text, linkAt, targets, supAt);
-};
-
-/** The non-space characters the fragments paint, in reading order, each with the link and the raised call of its
- *  glyph. */
-const paintedCharacters = (
-  fragments: readonly Fragment[],
-  hrefOf: ReadonlyMap<Fragment, string>,
-  raised: ReadonlySet<Fragment> | undefined,
-): { char: string; href: string | undefined; sup: boolean }[] => {
-  const painted: { char: string; href: string | undefined; sup: boolean }[] = [];
-  for (const fragment of fragments) {
-    for (const char of fragment.text)
-      if (!SPACE.test(char)) painted.push({ char, href: hrefOf.get(fragment), sup: raised?.has(fragment) === true });
-  }
-  return painted;
-};
-
-/** The text cut into inlines where its link target or its raised call changes. */
-const inlinesOfCharacters = (
-  text: string,
-  linkAt: readonly (number | undefined)[],
-  targets: readonly string[],
-  supAt: readonly boolean[],
-): Inline[] => {
-  const inlines: Inline[] = [];
-  let lastSup = false;
-  for (let at = 0; at < text.length; at++) {
-    const href = linkAt[at] === undefined ? undefined : targets[linkAt[at]!];
-    const sup = supAt[at]!;
-    const last = inlines[inlines.length - 1];
-    if (last !== undefined && last.href === href && lastSup === sup) last.text += text[at]!;
-    else
-      inlines.push({
-        text: text[at]!,
-        ...(href !== undefined ? { href } : {}),
-        ...(sup ? { marks: ["sup" as const] } : {}),
-      });
-    lastSup = sup;
-  }
-  return inlines;
-};
 
 /** The REAL cells of a row: those the merge map makes START there, with the fragments of all the boxes they cover,
  *  concatenated in reading order. Without a map, each box is its own cell.
@@ -346,6 +256,9 @@ export function renderTableRegion(
   markers?: CellMarkers,
   /** How the page marks the grid's first row (`../detect/header-row.ts`); absent, the first row is the header. */
   header?: HeaderFacts,
+  /** The page's readings of its prose, for a region published flat (`./flat-region-prose.ts`); absent, its paragraphs
+   *  stay plain. */
+  prose?: FlatProse,
 ): IRBlock[] | undefined {
   const top = grid.rowBoundaries[0]!;
   const bottom = grid.rowBoundaries[grid.rowBoundaries.length - 1]!;
@@ -421,6 +334,8 @@ export function renderTableRegion(
 
   // A merged row renders FEWER cells than the grid has columns: the fragments of the covered columns are joined, and the
   // cell carries its `colspan`.
+  // Each cell paragraph's source, by its inlines: what a flat region reads its bold and its size from.
+  const sources = new Map<readonly Inline[], CellParagraph>();
   const built = cells.map((_, rowIndex) =>
     collectRowCells(cells, rowIndex, merge).map(({ fragments: cellFragments, cell }) => {
       // A LOGICAL LINE IS NEVER MERGED WITH ITS NEIGHBOUR HERE. `recomposeCellText` tells a wrap (it joins) from a real
@@ -435,13 +350,15 @@ export function renderTableRegion(
       const lines = JOIN_CELL_LINES && contentColumnCount === 1 ? joinCellLines(recomposed, span.right) : recomposed;
       recordCollapsedPaintings(cellFragments, span, bodyTextSize, report.removal ?? (() => {}));
       // Its paragraphs, and its bulleted lists when it holds readable ones (`./pdf-cell-lists.ts`).
-      const { blocks: textBlocks, boxes } = cellTextBlocks(lines, ({ text, fragments, raised }) =>
-        cellInlines(text, fragments, hrefOf, raised),
-      );
+      const { blocks: textBlocks, boxes } = cellTextBlocks(lines, (paragraph) => {
+        const inlines = cellInlines(paragraph.text, paragraph.fragments, hrefOf, paragraph.raised);
+        sources.set(inlines, paragraph);
+        return inlines;
+      });
       const firstInk = recomposed[0]?.fragments?.find((glyph) => glyph.text.trim().length > 0);
       const blocks = placeCellMarkers(textBlocks, firstInk, grid, cell, markers);
-      // Written limit: a cell carries no bold. A `CellLine` carries no emphasis, and a cell paragraph is one plain
-      // inline; the text itself is kept.
+      // Written limit: a cell of a TABLE carries no bold. A `CellLine` carries no emphasis, and a cell paragraph is one
+      // plain inline; the text itself is kept. A region published flat takes its bold back (`./flat-region-prose.ts`).
       //
       // In a cell, a line the join left alone is a line break, not a new paragraph (`cellParagraphs`): only a real
       // paragraph blank, measured by the vertical gap, opens a second paragraph.
@@ -466,7 +383,10 @@ export function renderTableRegion(
   // only its leading rows with no blank to fill are its header.
   const builtCells = built.map((row) => row.map(({ cell, blocks }) => ({ ...cell, filled: blocks.length > 0 })));
   const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling, builtCells));
-  if (family === undefined && contentColumnCount === 1 && images.length === 0) return flatReported(built, report);
+  if (family === undefined && contentColumnCount === 1 && images.length === 0) {
+    const flat = flatReported(built, report);
+    return prose === undefined ? flat : withFlatProse(flat, sources, prose, hrefOf);
+  }
   const fieldColumns = fieldColumnsOf(columnWidths, contentColumns, builtCells);
   const keep = family === "table" ? new Set([...contentColumns, ...fieldColumns]) : contentColumns;
   const headerRowsOfForm = family === "table" ? formHeaderRows(fieldColumns, builtCells) : built.length;

@@ -51,6 +51,7 @@
     "function formsHeadingBlock",
     "function pageBodySizesOf",
     "function scaleOfPage",
+    "function withHeadingFamilies",
     "function withoutPageNumberHeadings",
     "type DocumentSizes",
     "type HeadingLevel",
