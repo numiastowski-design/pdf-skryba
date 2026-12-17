@@ -74,4 +74,27 @@ describe("strokes that shade a cell: cost bounded on a trap page", () => {
     expect(read).toEqual(segments);
     expect(elapsed).toBeLessThan(3000);
   }, 120_000);
+
+  it("250 wide strokes at ONE x, 50 000 thin rules on each side: under 3 s", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected [ …(101000) ] to deeply equal [ …(100250) ] — in 7.4 s, every
+    // side filtering and sorting its 50 000 rules (the strokes were read as shadings).
+    const segments: LineSegment[] = [];
+    const strokes = new Map<LineSegment, (edge: LineSegment) => LineSegment | undefined>();
+    for (let index = 0; index < 50_000; index += 1) {
+      const [low, high] = [index * 0.001, 50 + index * 0.001];
+      segments.push({ x1: 85, y1: low, x2: 85, y2: high, thickness: 0.2 });
+      segments.push({ x1: 115, y1: low, x2: 115, y2: high, thickness: 0.2 });
+    }
+    for (let index = 0; index < 250; index += 1) {
+      const wide = { x1: 100, y1: index * 0.01, x2: 100, y2: 50 + index * 0.01, thickness: 30 };
+      segments.push(wide);
+      strokes.set(wide, (edge) => edge);
+    }
+    const started = performance.now();
+    const read = withCellShadingStrokes(segments, strokes);
+    const elapsed = performance.now() - started;
+    // Past `MAX_RULES_PER_SIDE` along a side, the stroke is read as no shading: it keeps its centre line.
+    expect(read).toEqual(segments);
+    expect(elapsed).toBeLessThan(3000);
+  }, 120_000);
 });

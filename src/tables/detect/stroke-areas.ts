@@ -80,12 +80,19 @@ function indexThinRules(segments: readonly LineSegment[]): RuleIndex {
   return index;
 }
 
+/** Starting value to calibrate (17/12/2026, counter-review): the thin rules that may stand along one side of a wide
+ *  stroke, at most; past it the side is read as ruled by none, and the stroke is no cell's shading. Measured on the 193
+ *  fixture PDFs: 22 rules at most near one side; a page built to stall, 250 strokes at one x along 50 000 rules on each
+ *  side, 7.4 s (each side filtered and sorted the whole pile). */
+const MAX_RULES_PER_SIDE = 1024;
+
 /** The thin rules on the axis `vertical` that may stand within `distance` of `position`: the buckets of the whole points
  *  from `position - distance` to `position + distance`, a fixed count of keys (a walk from bound to bound never ends at
  *  1e16, `../../page-plan/pdf-drawn-frames.ts#marksNear`). None when `position` is no finite number: the side of a stroke
  *  whose width overflows to Infinity (counter-review of 17/12/2026: every rule of the axis was read for it, the trap of
- *  31 s again, `./stroke-areas.cost.test.ts`). */
-function rulesNear(index: RuleIndex, vertical: boolean, position: number, distance: number): ThinRule[] {
+ *  31 s again, `./stroke-areas.cost.test.ts`). `undefined` past `MAX_RULES_PER_SIDE` near the side: the buckets are
+ *  counted before any rule is read. */
+function rulesNear(index: RuleIndex, vertical: boolean, position: number, distance: number): ThinRule[] | undefined {
   const axis = vertical ? "vertical" : "horizontal";
   const buckets = index.byAxis[axis];
   if (!Number.isFinite(position) || !Number.isFinite(distance)) return [];
@@ -93,7 +100,9 @@ function rulesNear(index: RuleIndex, vertical: boolean, position: number, distan
   const centre = Math.round(position);
   const keys = new Set<number>();
   for (let offset = -reach; offset <= reach; offset += 1) keys.add(centre + offset);
-  return [...keys].flatMap((key) => buckets.get(key) ?? []);
+  const near = [...keys].map((key) => buckets.get(key) ?? []);
+  if (near.reduce((count, bucket) => count + bucket.length, 0) > MAX_RULES_PER_SIDE) return undefined;
+  return near.flat();
 }
 
 /** The share of `[low, high]` that the thin rules at `position` (within `distance`) cover, on the axis `vertical`, but
@@ -106,7 +115,9 @@ function ruledShare(
   [low, high]: readonly [number, number],
   distance: number,
 ): number {
-  const spans = rulesNear(index, vertical, position, distance)
+  const candidates = rulesNear(index, vertical, position, distance);
+  if (candidates === undefined) return 0;
+  const spans = candidates
     .flatMap((rule) => {
       if (rule.segment === stroke || Math.abs(rule.at - position) > distance) return [];
       const from = Math.max(low, rule.from);
