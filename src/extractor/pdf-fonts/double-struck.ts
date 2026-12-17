@@ -77,14 +77,16 @@ function readIdentityProgramCmap(reader: ProgramReader, font: PdfDictionary): Cm
 }
 
 /** The text of a code, its double-struck letters kept only when the program's cmap maps each of them to the glyph the
- *  code paints. The program is read once per font, and only if one of its codes declares a double-struck letter. */
+ *  code paints. The program is read once per font, and only if one of its codes declares a double-struck letter; each
+ *  code is read once, its answer kept for every glyph that paints it (17/12/2026: it was read again per painted glyph). */
 export function confirmDoubleStruck(
   reader: ProgramReader,
   font: PdfDictionary,
   textOf: (code: number) => string | undefined,
 ): (code: number) => string | undefined {
   let cmap: CmapLookup | undefined | null = null;
-  return (code) => {
+  const known = new Map<number, string | undefined>();
+  const read = (code: number): string | undefined => {
     const text = textOf(code);
     if (text === undefined || !hasDoubleStruck(text)) return text;
     if (cmap === null) cmap = readIdentityProgramCmap(reader, font);
@@ -97,5 +99,11 @@ export function confirmDoubleStruck(
           DOUBLE_STRUCK_LETTER.applies({ paintedGlyph: code, programGlyph: lookup(letter.codePointAt(0)!) }),
       );
     return confirmed ? text : foldDoubleStruck(text);
+  };
+  return (code) => {
+    if (known.has(code)) return known.get(code);
+    const text = read(code);
+    known.set(code, text);
+    return text;
   };
 }
