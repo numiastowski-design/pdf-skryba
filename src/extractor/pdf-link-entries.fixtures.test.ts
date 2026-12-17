@@ -2,7 +2,7 @@
  * A link is on every word its annotation covers, and only there (owner's review, 17/12/2026): 40-school p4, the entry
  * « Putting Learners at the Centre: … Education - gov.scot (www.gov.scot) » is one link. Word draws its annotation as
  * five overlapping rectangles of one URI and paints each space between two runs as a run of its own
- * (`links/pdf-links.ts`, rule 3 and `bridgeAcrossRuns`).
+ * (`links/pdf-links.ts`, rule 3, `bridgeAcrossRuns` and `glueAcrossRuns`).
  * This file belongs to the `pdf` batch of `vitest.config.ts`: it reads PDFs with our reader.
  */
 import { readFileSync } from "node:fs";
@@ -31,5 +31,12 @@ describe("40-school p4: a link split into overlapping rectangles is one link on 
         href: URL,
       }),
     );
+    // The « ) » of « (LfS) » and of « (education.gov.scot) » is a run of its own at the end of its line
+    // (`links/pdf-links.ts#glueAcrossRuns`).
+    const page = JSON.stringify(pages[3]);
+    // FAILS WITH (17/12/2026): expected '[{"kind":"paragraph","inlines":[{"tex…' to contain
+    // 'learning for sustainability (LfS)","h…'
+    expect(page).toContain('learning for sustainability (LfS)","href"');
+    expect(page).toContain('National Improvement Hub (education.gov.scot)","href"');
   }, 120_000);
 });

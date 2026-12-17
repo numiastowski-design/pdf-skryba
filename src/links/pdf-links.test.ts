@@ -434,3 +434,79 @@ describe("linkSpansOfPage: the blanks and punctuation between two runs of one li
     expect(spansOf(two)[0]).toBe(`«Education» -> ${URL}`);
   });
 });
+
+describe("linkSpansOfPage: a bracket painted as a run of its own, closing or opening a bracket of the link (40-school p4)", () => {
+  const URL = "https://a.example/";
+  // « (LfS » then « ) - » at the end of a line, two runs (40-school p4, 17/12/2026).
+  const spansOf = (texts: readonly [string, number][], links: readonly PdfLinkAnnotation[]): string[] => {
+    const made = texts.map(([text, x]) => runAt(text, x));
+    const runs = made.map((one) => one.run);
+    const spans = findPageLinkSpans(
+      runs,
+      made.flatMap((one) => one.glyphs),
+      links,
+    );
+    return runs.map((run) =>
+      (spans.get(run) ?? []).map((span) => `«${run.text.slice(span.start, span.end)}»`).join(","),
+    );
+  };
+
+  it("a closing bracket takes the link that opened it when its glyph lies inside a rectangle of the target", () => {
+    // FAILS WITH (17/12/2026): expected [ '«(LfS»', '' ] to deeply equal [ '«(LfS»', '«)»' ]
+    expect(
+      spansOf(
+        [
+          ["(LfS", 100],
+          [") -", 120],
+        ],
+        [{ url: URL, rect: [99, 698, 136, 711] }],
+      ),
+    ).toEqual(["«(LfS»", "«)»"]);
+  });
+
+  it("stays plain when its glyph lies outside every rectangle of the target", () => {
+    expect(
+      spansOf(
+        [
+          ["(LfS", 100],
+          [") -", 120],
+        ],
+        [{ url: URL, rect: [99, 698, 120.5, 711] }],
+      ),
+    ).toEqual(["«(LfS»", ""]);
+  });
+
+  it("a bracket the link did not open, and a full stop, stay plain even inside the rectangle (Word's overhang, 07-moj p19)", () => {
+    expect(
+      spansOf(
+        [
+          ["LfS", 100],
+          [").", 115],
+        ],
+        [{ url: URL, rect: [99, 698, 126, 711] }],
+      ),
+    ).toEqual(["«LfS»", ""]);
+    expect(
+      spansOf(
+        [
+          ["webpage", 100],
+          [".", 135],
+        ],
+        [{ url: URL, rect: [99, 698, 141, 711] }],
+      ),
+    ).toEqual(["«webpage»", ""]);
+  });
+
+  it("an opening bracket before the link takes it when the link closes it", () => {
+    // FAILS WITH (17/12/2026): expected [ '', '«LfS)»' ] to deeply equal [ '«(»', '«LfS)»' ]
+    expect(
+      spansOf(
+        [
+          ["(", 200],
+          ["LfS)", 205],
+        ],
+        [{ url: URL, rect: [199, 698, 226, 711] }],
+      ),
+    ).toEqual(["«(»", "«LfS)»"]);
+  });
+});
