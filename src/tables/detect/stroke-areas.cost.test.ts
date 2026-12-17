@@ -30,4 +30,23 @@ describe("strokes that shade a cell: cost bounded on a trap page", () => {
     expect(read).toHaveLength(STROKES * 6);
     expect(elapsed).toBeLessThan(3000);
   }, 120_000);
+
+  it("250 strokes whose width overflows to Infinity, beside 200 000 thin rules: under 3 s", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected 5018.8325 to be less than 3000 — every rule of the axis read
+    // for each side at ±Infinity.
+    const segments: LineSegment[] = [];
+    const strokes = new Map<LineSegment, (edge: LineSegment) => LineSegment | undefined>();
+    for (let index = 0; index < 200_000; index += 1)
+      segments.push({ x1: index, y1: 0, x2: index, y2: 50, thickness: 0.2 });
+    for (let index = 0; index < 250; index += 1) {
+      const wide = { x1: 100 + index, y1: 0, x2: 100 + index, y2: 50, thickness: Infinity };
+      segments.push(wide);
+      strokes.set(wide, (edge) => edge);
+    }
+    const started = performance.now();
+    const read = withCellShadingStrokes(segments, strokes);
+    const elapsed = performance.now() - started;
+    expect(read).toEqual(segments);
+    expect(elapsed).toBeLessThan(3000);
+  }, 120_000);
 });

@@ -50,11 +50,10 @@ interface ThinRule {
   readonly rank: number;
 }
 
-/** The page's thin rules by axis, each axis bucketed by the whole point nearest its position; a rule at a position that
- *  is no finite number is kept apart and always tested (a lookup tests the exact distance anyway). */
+/** The page's thin rules by axis, each axis bucketed by the whole point nearest its position. A rule at a position that
+ *  is no finite number is not indexed: it runs along no side of a stroke (counter-review of 17/12/2026). */
 interface RuleIndex {
   readonly byAxis: Readonly<Record<"vertical" | "horizontal", Map<number, ThinRule[]>>>;
-  readonly strays: Readonly<Record<"vertical" | "horizontal", ThinRule[]>>;
 }
 
 /** The thin rules of `segments`, classified ONCE (17/12/2026: classifying every segment again for each wide stroke cost
@@ -62,7 +61,6 @@ interface RuleIndex {
 function indexThinRules(segments: readonly LineSegment[]): RuleIndex {
   const index: RuleIndex = {
     byAxis: { vertical: new Map(), horizontal: new Map() },
-    strays: { vertical: [], horizontal: [] },
   };
   segments.forEach((segment, rank) => {
     if ((segment.thickness ?? 0) > MAX_SEPARATOR_THICKNESS) return;
@@ -72,10 +70,7 @@ function indexThinRules(segments: readonly LineSegment[]): RuleIndex {
       line.orientation === "vertical"
         ? { segment, at: line.x, from: line.yMin, to: line.yMax, rank }
         : { segment, at: line.y, from: line.xMin, to: line.xMax, rank };
-    if (!Number.isFinite(rule.at)) {
-      index.strays[line.orientation].push(rule);
-      return;
-    }
+    if (!Number.isFinite(rule.at)) return;
     const buckets = index.byAxis[line.orientation];
     const key = Math.round(rule.at);
     const bucket = buckets.get(key);
@@ -87,20 +82,18 @@ function indexThinRules(segments: readonly LineSegment[]): RuleIndex {
 
 /** The thin rules on the axis `vertical` that may stand within `distance` of `position`: the buckets of the whole points
  *  from `position - distance` to `position + distance`, a fixed count of keys (a walk from bound to bound never ends at
- *  1e16, `../../page-plan/pdf-drawn-frames.ts#marksNear`), and the strays. Every axis rule when `position` is no finite
- *  number.
- *  WRITTEN LIMIT (17/12/2026): rules piled at ONE position all share a bucket, and each wide stroke along them reads the
- *  whole pile: thousands of strokes along thousands of rules at one x still cost their product. */
+ *  1e16, `../../page-plan/pdf-drawn-frames.ts#marksNear`). None when `position` is no finite number: the side of a stroke
+ *  whose width overflows to Infinity (counter-review of 17/12/2026: every rule of the axis was read for it, the trap of
+ *  31 s again, `./stroke-areas.cost.test.ts`). */
 function rulesNear(index: RuleIndex, vertical: boolean, position: number, distance: number): ThinRule[] {
   const axis = vertical ? "vertical" : "horizontal";
   const buckets = index.byAxis[axis];
-  if (!Number.isFinite(position) || !Number.isFinite(distance))
-    return [...[...buckets.values()].flat(), ...index.strays[axis]];
+  if (!Number.isFinite(position) || !Number.isFinite(distance)) return [];
   const reach = Math.ceil(distance) + 1;
   const centre = Math.round(position);
   const keys = new Set<number>();
   for (let offset = -reach; offset <= reach; offset += 1) keys.add(centre + offset);
-  return [...[...keys].flatMap((key) => buckets.get(key) ?? []), ...index.strays[axis]];
+  return [...keys].flatMap((key) => buckets.get(key) ?? []);
 }
 
 /** The share of `[low, high]` that the thin rules at `position` (within `distance`) cover, on the axis `vertical`, but
