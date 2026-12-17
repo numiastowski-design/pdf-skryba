@@ -11,6 +11,7 @@ import type { Line } from "../../model";
 import { CENTRED_WRAP_IN_ITS_CONTAINER } from "./centred-wrap-in-its-container";
 import { LABEL_VALUE_LINES } from "./label-value-lines";
 import { MARGIN_PAST_THE_TEXT_AREA } from "./margin-past-the-text-area";
+import { NUMBERED_CLAUSES } from "./numbered-clauses";
 import { STACKED_FACTS } from "./stacked-facts";
 
 /** What a family measures: the pair, the segment's right margin, the width of the container the pair shares
@@ -49,6 +50,7 @@ export const BREAK_FAMILIES: readonly BreakFamily[] = [
   LABEL_VALUE_LINES,
   CENTRED_WRAP_IN_ITS_CONTAINER,
   MARGIN_PAST_THE_TEXT_AREA,
+  NUMBERED_CLAUSES,
 ];
 
 /** The first family that decides this pair; `undefined` when none does, and the general rule answers. */

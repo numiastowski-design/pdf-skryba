@@ -26,6 +26,8 @@ export interface SegmentContext {
   readonly isHeadingSize: (size: number) => boolean;
   /** The segment's median baseline gap (`medianGapOf`), 0 when unknown: its own line pitch. */
   readonly medianGap: number;
+  /** The line pitch the pair ending at the segment's line `index` is judged against (`./line-pitch.ts`), 0 when unknown. */
+  readonly pitchAround: (index: number) => number;
   /** The right edge of the document's body text area (`./body-text-area.ts`), when known. */
   readonly bodyTextRight: number | undefined;
 }

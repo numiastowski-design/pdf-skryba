@@ -67,7 +67,11 @@ export const createFirstWordWidthReader = (glyphs: readonly GlyphFragment[]) => 
  * column (removes few of the mid-sentence cuts).
  * A few false splits sit ABOVE the spare and no threshold separates them from real ends: geometry cannot decide them.
  * A file that draws one sentence per line without composing joins some of its real ends: it says nothing of a real
- * layout engine.
+ * layout engine (19-Annexes-Titre-Repete p1-p3, one layout read 4, 1 and 1 + 3 paragraphs as each page's longest line
+ * sets its margin, 17/12/2026).
+ * Written limit (17/12/2026): the rule assumes text set against a RIGHT margin it could reach. A right-aligned block
+ * (10-lpc p2, « Low Pay Commission » / « Contact: … » / « Email Address: … », each line ending at 517 pt) has its room on
+ * the left, and its lines join; telling it from a justified paragraph's indented first line needs more than one pair.
  */
 const DELIBERATE_BREAK_SPARE_EM = 0.45;
 

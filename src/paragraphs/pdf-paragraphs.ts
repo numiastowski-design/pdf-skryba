@@ -39,12 +39,14 @@ import { linesFromGroups } from "../lines";
 import type { Line, PositionedItem, TextRun } from "../model";
 import { asideLimitsOf } from "./pdf-aside-limits";
 import { breaksOnGeometry, type SegmentContext } from "./geometric-break";
+import { linePitchAround } from "./line-pitch";
 import { alignmentReader, type BlockAlignment, type HorizontalSpan } from "./alignment";
 import { nestContentsByDepth } from "./contents-depth";
 import { simpleBulletList, stripMarker } from "./bullet-run-blocks";
 import {
   changesSize,
   endsWithPageLeader,
+  endsWithShortPageLeader,
   isWideForItsPitch,
   startsNewItem,
   stopsShortAfterMarker,
@@ -306,13 +308,18 @@ const junctionOf = (
   previous: Line | undefined,
   line: Line,
   context: SegmentContext,
+  /** `line`'s place in the segment. */
+  index: number,
 ): "paragraph" | "space" | "lineBreak" => {
   if (
     previous === undefined ||
     endsWithPageLeader(previous.text) ||
+    // A leader Word shortened to two or three dots (`endsWithShortPageLeader`, the looser reading) ends an entry when
+    // the next line is a full contents line: two readings agree (10-lpc p3, « … (TUPE) ... 19 » glued « SECTION 5 »).
+    (endsWithShortPageLeader(previous.text) && endsWithPageLeader(line.text)) ||
     changesSize(previous, line) ||
     (previous.y - line.y) / line.fontSize > PARAGRAPH_BREAK_GAP_RATIO ||
-    isWideForItsPitch(previous, line, context.medianGap) ||
+    isWideForItsPitch(previous, line, context.pitchAround(index)) ||
     startsNewItem(previous, line) ||
     line.opensWithDrawnBullet === true ||
     // A bullet of its own set a tab from its text opens an item, wherever it stands (02-jvmalin p15: the first « • »
@@ -373,11 +380,12 @@ export const paragraphsFromLines = (
     asideLimitOf,
     isHeadingSize: (size) => headingLevelOf?.(size) !== undefined,
     medianGap: measures.medianGap,
+    pitchAround: (index) => linePitchAround(lines, index, measures.medianGap),
     bodyTextRight,
   };
 
   for (const [index, line] of lines.entries()) {
-    const junction = junctionOf(previous, line, segment);
+    const junction = junctionOf(previous, line, segment, index);
     if (junction === "paragraph") {
       flushParagraph(pending, lines, measures, policy, blocks, candidates, induced);
       Object.assign(pending, { size: line.fontSize, first: index, count: 1 });

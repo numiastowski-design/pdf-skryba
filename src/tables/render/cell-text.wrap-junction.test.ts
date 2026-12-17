@@ -117,3 +117,53 @@ describe("recomposeCellText — « the next word did not fit » needs sizes at m
     expect(recomposeCellText([...upper, ...line("zetazetaze end", 691, 7, 12)], WIDE)).toHaveLength(1);
   });
 });
+
+/**
+ * A FILLED LINE IS NO WRAP OF THE LINE A PARAGRAPH'S SPACE BELOW IT (17/12/2026). Real cases: tender 10-lpc p36, p37,
+ * p41, framed one-column boxes of justified text: « …for 2028, 2029 and beyond. » ends its paragraph at 85.5 % of the
+ * cell, past `WRAP_FILL_RATIO`, and « We will commission… » sits 25.1 pt below it where the box's lines are 17.0 pt
+ * apart (0.68 em more). The fill armed the wrap and the two paragraphs became one sentence.
+ */
+describe("recomposeCellText — a filled line then a line a paragraph's space below: two lines (10-lpc p37)", () => {
+  it("🔴 the fill does not join a line further below than the cell's pitch", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected [ Array(1) ] to deeply equal [ …(2) ] — « …beyond. We will
+    // commission », the third line joined.
+    const lines = recomposeCellText(
+      [
+        ...filled("the first paragraph of the box runs on and on until the end", 700, 0.96),
+        ...filled("and it ends there beyond.", 690, 0.9),
+        ...filled("We will commission", 674, 0.3),
+      ],
+      WIDE,
+    ).map((line) => line.text);
+    expect(lines).toEqual([
+      "the first paragraph of the box runs on and on until the end and it ends there beyond.",
+      "We will commission",
+    ]);
+  });
+
+  it("a filled line going on in mid-sentence still joins, however far below (48-Programme p5: a subscript made the pitch a few points)", () => {
+    // Failure value: two lines, « …there » cut from « and goes on ».
+    const lines = recomposeCellText(
+      [
+        ...filled("the first paragraph of the box runs on and on until the end", 700, 0.96),
+        ...filled("and it does not end there", 690, 0.9),
+        ...filled("and goes on", 674, 0.3),
+      ],
+      WIDE,
+    );
+    expect(lines).toHaveLength(1);
+  });
+
+  it("control: the same three lines at the cell's pitch are one", () => {
+    const lines = recomposeCellText(
+      [
+        ...filled("the first paragraph of the box runs on and on until the end", 700, 0.96),
+        ...filled("and it ends there beyond.", 690, 0.9),
+        ...filled("We will commission", 680, 0.3),
+      ],
+      WIDE,
+    );
+    expect(lines).toHaveLength(1);
+  });
+});

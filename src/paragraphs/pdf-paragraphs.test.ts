@@ -264,6 +264,27 @@ describe("paragraphsFromLines: gathering the lines", () => {
     expect(kinds(paragraphsFromLines(lines)).at(-1)).toMatch(/^paragraph:https:\/\/www/u);
   });
 
+  it("🔴 short paragraphs: the pitch is read beside the gap, not on the segment's median (07-moj p25, 17/12/2026)", () => {
+    // Paragraphs of two lines, 25.8 pt apart, lines 14.5 pt apart: the median gap of the segment IS the paragraph gap,
+    // and « …www.gov.uk/government/publications » glued « Any enquiries… » (2.14 sizes, under 2.2).
+    // FAILS WITH (17/12/2026): AssertionError: expected [ 'paragraph:©' ] to deeply equal [ 'paragraph:©', …(3) ].
+    const full = (y: number, text: string) => line(y, `${text} goes on to the right edge of the column here`);
+    const lines = [
+      line(207.1, "© Crown copyright 2025"),
+      full(181.3, "This"),
+      line(166.8, "where otherwise stated."),
+      full(140.9, "Also"),
+      full(115.2, "Any"),
+      line(100.7, "datalinkingteam@justice.gov.uk"),
+    ];
+    expect(kinds(paragraphsFromLines(lines)).map((k) => k.split(" ")[0])).toEqual([
+      "paragraph:©",
+      "paragraph:This",
+      "paragraph:Also",
+      "paragraph:Any",
+    ]);
+  });
+
   it("a gap a little wider than the line pitch, or wide in pitches but narrow in sizes, stays inside the paragraph", () => {
     const full = (y: number, word: string) => line(y, `${word} goes on to the right edge of the column here`);
     // 21 pt after a 16 pt pitch: 1.31 pitches.
@@ -526,6 +547,19 @@ describe("paragraphsFromLines: a contents line ends its paragraph", () => {
     expect(count([full(700, "The text goes on and on and then ........"), full(688, "continues here.")])).toBe(1);
     expect(count([full(700, "In 2024 the total reached 5"), full(688, "and went on from there.")])).toBe(1);
     expect(count([full(700, "He waited... 5"), full(688, "and went on from there.")])).toBe(1);
+  });
+
+  it("🔴 an entry whose leader Word shortened to three dots, then a full contents line: two entries (10-lpc p3, 17/12/2026)", () => {
+    // « Part I: … (TUPE) ... 19 » nearly fills its line, so Word leaves three dots; the next entry has its full leader.
+    // FAILS WITH (17/12/2026): AssertionError: expected 1 to be 2.
+    expect(
+      count([
+        full(700, "Part I: Transfer of Undertakings (TUPE) ... 19"),
+        full(688, "SECTION 5: TENDER EVALUATION ........ 20"),
+      ]),
+    ).toBe(2);
+    // A prose line ending in an ellipsis and a number, before a prose line, stays one paragraph.
+    expect(count([full(700, "He waited... 5"), full(688, "minutes and went on from there.")])).toBe(1);
   });
 });
 

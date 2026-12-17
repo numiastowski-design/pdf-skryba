@@ -142,3 +142,45 @@ describe("family « label-value lines »: a label closed by a colon, its value i
     for (const pair of [oneWeight, longLabel, prose, lefts]) expect(familyDecidingBreak(pair)).toBeUndefined();
   });
 });
+
+describe("family « numbered clauses »: a clause number set apart, after a clause that ended, opens a paragraph", () => {
+  /** A line opening on `label` set as a run of its own, its text starting at `textLeft`. */
+  const clause = (left: number, right: number, label: string, rest: string, textLeft: number): Line => ({
+    ...line(left, right, `${label} ${rest}`, 12, 23.4),
+    lead: { text: label, nextLeft: textLeft },
+  });
+
+  it("« 4.29 » after « …remedy the COI. » (10-lpc p18), « (c) » after « …information; » (p14), « 4.15.1 » after « …circumstances: » (p16)", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected undefined to be 'numbered clauses' — no family, and the general
+    // rule found no room for « 4.29 » (23.4 pt) in the 10.3 pt left.
+    const pairs = [
+      facts(line(144, 513.3, "remedy the COI."), clause(72, 522.9, "4.29", "In the event a Tender is accepted,", 108)),
+      facts(
+        line(157.1, 511, "(b) for the provision of false, inaccurate or misleading information;"),
+        clause(157.1, 523.2, "(c)", "that fails to respond", 178.3),
+      ),
+      facts(
+        line(90, 517.6, "contractors in the following circumstances:"),
+        clause(108, 523.1, "4.15.1", "disclosure is for", 144),
+      ),
+    ];
+    for (const pair of pairs) {
+      expect(familyDecidingBreak(pair)?.name).toBe("numbered clauses");
+      expect(familyDecidingBreak(pair)?.breaks).toBe(true);
+    }
+  });
+
+  it("leaves a clause going on, a number inside the run of its line, and a plain number", () => {
+    // Failure value: the family named for each.
+    const goesOn = facts(
+      line(72, 523, "the rate set out in paragraph"),
+      clause(72, 400, "4.29", "of the Contract.", 108),
+    );
+    const sameRun = facts(
+      line(72, 523, "The rate rose in 2026."),
+      line(72, 400, "4.29 per cent of workers were paid it."),
+    );
+    const plain = facts(line(72, 523, "The rate rose in 2026."), clause(72, 400, "2027", "saw it fall.", 104));
+    for (const pair of [goesOn, sameRun, plain]) expect(familyDecidingBreak(pair)).toBeUndefined();
+  });
+});

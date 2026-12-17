@@ -42,6 +42,8 @@ describe("families of a line break: each specimen's paragraphs are the owner's",
         // Report » and « Type Question » two paragraphs; 07-gba-plus p7, « Portal (canada.ca) » a paragraph of its own.
         // FAILS WITH (16/12/2026, 12-orn p102): ^Parent Table: ORN_ROAD_CLASS$ in ["…","Parent Table: ORN_ROAD_CLASS
         // Primary Key(s): EVENT_ID",…]: expected [] to have a length of 1 but got +0.
+        // FAILS WITH (17/12/2026, 10-lpc p14, p16, p18, before « numbered clauses »): expected [] to have a length of 1
+        // but got +0 — « (b) … information; (c) that fails… » and « …remedy the COI. 4.29 In the event… », one paragraph each.
         for (const pattern of specimen.blocks)
           expect(
             texts.filter((text) => pattern.test(text)),
