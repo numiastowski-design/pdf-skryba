@@ -97,6 +97,17 @@ describe("headerRowsOf: the first row is a header only when the page marks it", 
     ).toBe(1);
   });
 
+  it("an empty first cell beside ONE written cell is a continued row, not a corner (07-moj p12, p14, 17/12/2026)", () => {
+    // A table of two columns continued from the previous page: its first row's label cell is empty, its text cell holds
+    // the end of the row above. One column label over a column of row labels heads nothing a crosstab would.
+    const continued = grid(
+      ["", "It may be that there are researchers"],
+      ["Data protection training", "It is important for us"],
+    );
+    // FAILS WITH (17/12/2026): expected 1 to be +0 // Object.is equality — the corner reading marked the continued row.
+    expect(headerRowsOf(undefined, facts(["none", "none"], [regular(6), regular(9)]), continued)).toBe(0);
+  });
+
   it("a first row whose weight is unknown abstains: the reading of old, a header", () => {
     const unknown: RowWeight = { bold: 0, normal: 0, unknown: 3 };
     expect(headerRowsOf(undefined, facts(["none", "none", "none"], [unknown, regular(5), regular(4)]), body)).toBe(1);
