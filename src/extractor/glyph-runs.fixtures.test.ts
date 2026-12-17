@@ -50,3 +50,16 @@ describe("a blank where a run closes is kept (fixtures 38 and 49)", () => {
     expect(all).not.toContain("3.Indicateurs");
   }, 300_000);
 });
+
+// 17/12/2026: « Note: » drawn in stroke mode, the rest of its line filled only, same font: one run, read bold whole.
+describe("a run closes where the stroking changes (10-lpc p39)", () => {
+  it("only « Note: » is bold, never the words after it", async () => {
+    const bytes = new Uint8Array(
+      readFileSync(join(here, "../../fixtures/docx-reel/10-lpc-invitation-to-tender-Word.pdf")),
+    );
+    const page39 = JSON.stringify((await extractPdf(bytes, "en", { pageLimit: Infinity })).pages[38]);
+    // FAILS WITH (17/12/2026): expected '[{"kind":"image","ref":{"sha256":"28e…' to contain '{"text":"Note: ","marks":["strong"]}'
+    expect(page39).toContain('{"text":"Note: ","marks":["strong"]}');
+    expect(page39).not.toContain("Note: We recognise");
+  }, 120_000);
+});

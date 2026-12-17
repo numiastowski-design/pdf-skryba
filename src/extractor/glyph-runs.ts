@@ -12,7 +12,7 @@
  * writes « é lectrique ». Our glyphs carry the right positions already.
  *
  * THE RULE.
- *  - A run closes on a change of `Tf` font, a change of size, a baseline shift (the text rise REMOVED), a step back or a
+ *  - A run closes on a change of `Tf` font, a change of stroking (fake bold), a change of size, a baseline shift (the text rise REMOVED), a step back or a
  *    gap past the caller's rules, a change of direction, and every marked-content or form XObject boundary
  *    (`GlyphFragment.section`).
  *  - Inside a run, ONE space is written for one or several blank glyphs, or for a gap past the caller's word gap.
@@ -161,7 +161,10 @@ function findCutBefore(
   if (
     !sameFont(glyph.font, previous.font) ||
     glyph.section !== previous.section ||
-    glyph.isArtifact !== previous.isArtifact
+    glyph.isArtifact !== previous.isArtifact ||
+    // A run's weight is read on its FIRST glyph (`pdf.ts#boldTestOf`): a stroked « Note: » glued to filled text in the
+    // same font made the whole line bold (10-lpc p38-p39, 17/12/2026).
+    glyph.isStroked !== previous.isStroked
   )
     return { cut: "cut", gap: 0 };
   if (Math.abs(glyph.height - run.size) > SAME_RELATIVE * Math.max(run.size, glyph.height) + 1e-9)
