@@ -23,6 +23,7 @@ import type { PdfTextRun } from "./pdf-source";
 import { pictureZoneRegions, type PictureZoneReader } from "./pdf-picture-zones";
 import {
   claimingRegions,
+  renderCardGrid,
   renderTableRegion,
   withoutTurnedTextBeside,
   type CellMarkers,
@@ -122,20 +123,28 @@ export function renderPageTables(
       ...boxes[regionIndex]!,
       // A table block, or — one content column — the cells' blocks flat (`renderTableRegion`): either way the region's
       // band is consumed.
-      blocks: renderTableRegion(
-        region.grid,
-        glyphsOf(regionIndex),
-        region.merge,
-        imageCandidates.flatMap((candidate, candidateIndex) =>
-          claimedBy[candidateIndex] === regionIndex ? [candidate] : [],
-        ),
-        { removal: recordRemoval, flattened: recordFlattened },
-        isDocumentWord,
-        region.ruling,
-        cellMarkers,
-        region.header,
-        headingLevelOf === undefined ? undefined : { isBold: (glyph) => boldGlyphs.has(glyph), headingLevelOf },
-      ),
+      blocks: region.cards
+        ? renderCardGrid(
+            region.cards,
+            glyphsOf(regionIndex),
+            claimedBy.filter((claimer) => claimer === regionIndex).length,
+            (glyph) => boldGlyphs.has(glyph),
+            isDocumentWord,
+          )
+        : renderTableRegion(
+            region.grid,
+            glyphsOf(regionIndex),
+            region.merge,
+            imageCandidates.flatMap((candidate, candidateIndex) =>
+              claimedBy[candidateIndex] === regionIndex ? [candidate] : [],
+            ),
+            { removal: recordRemoval, flattened: recordFlattened },
+            isDocumentWord,
+            region.ruling,
+            cellMarkers,
+            region.header,
+            headingLevelOf === undefined ? undefined : { isBold: (glyph) => boldGlyphs.has(glyph), headingLevelOf },
+          ),
       index: regionIndex,
     }))
     .filter((region): region is typeof region & { blocks: IRBlock[] } => region.blocks !== undefined)

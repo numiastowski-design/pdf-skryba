@@ -6,7 +6,7 @@ import type { ExtractionCost } from "./extraction-cost";
 import { readPageSignals } from "./pdf-open";
 import type { EncodeBudget } from "../images";
 import type { PdfSource } from "./pdf-source";
-import type { PageTableGrid, PdfPageSignals } from "../tables";
+import { withCardGrids, type PageTableGrid, type PdfPageSignals } from "../tables";
 import type { MarkBox, VisibleMark } from "./pdf-visible-marks";
 import { findTrimBox } from "../furniture";
 import { figurePictures } from "./pdf-figure-pictures";
@@ -46,7 +46,8 @@ export const readSignals = async (
   cost: ExtractionCost,
   encodeBudget: EncodeBudget,
 ): Promise<DocumentSignals> => {
-  const signals = await readPageSignals(source, cost);
+  // A grid of stat cards is a region of its page before anyone reads the regions (`tables/detect/card-grids.ts`).
+  const signals = withCardGrids(await readPageSignals(source, cost), source.pages);
   const gridByPage = new Map(signals.grids.map((grid) => [grid.pageIndex, grid]));
   const cutByPage = new Map(signals.columnCuts.map((cut) => [cut.pageIndex, cut]));
   const tableDetections: PdfTableDetection[] = signals.grids.map(({ pageIndex, origin }) => ({ pageIndex, origin }));
