@@ -352,13 +352,28 @@ export const valueColumnStarts = (lines: readonly { left: number; valueStart?: n
  * left, opens an item too: the wrap of an item never starts with the item's marker at the marker's place. Glossary 04
  * p28, « → NSERC : … Council of Canada » then « → PSES : … », one line each from x 54.1: the longest entry sets the
  * segment's margin, so `isDeliberateBreak` found no room and glued the next entry to it.
+ *
+ * RIGHT-ALIGNED SIBLINGS (17/12/2026): Word sets a roman numbering right-aligned, so « v. » starts 2.4 pt RIGHT of
+ * « iv. » and their texts start on one x (10-lpc p7: 108.7 and 111.1 pt, texts at 128.7 pt): « v. » was glued under
+ * « iv. ». A line whose marker is a run of its own (`lead`), of the same kind as the line above's own marker run, with
+ * its text on the same x as the line above's text, opens an item. The two readings (the markers' kind, the texts' x)
+ * must agree; a marker glued to its text has no text x to compare and stays out.
  */
 export const startsNewItem = (line: Line, next: Line): boolean => {
   const marker = readMarker(next.text);
   if (marker === undefined) return false;
-  const isFlushSibling = Math.abs(line.left - next.left) <= SAME_LINE_PT && readMarker(line.text)?.kind === marker.kind;
-  return line.left - next.left > SAME_LINE_PT || isFlushSibling;
+  const isSameKind = readMarker(line.text)?.kind === marker.kind;
+  const isFlushSibling = Math.abs(line.left - next.left) <= SAME_LINE_PT && isSameKind;
+  return line.left - next.left > SAME_LINE_PT || isFlushSibling || (isSameKind && isTextAlignedSibling(line, next));
 };
+
+/** Both lines open on a marker run of their own, and their texts start on one x. */
+const isTextAlignedSibling = (line: Line, next: Line): boolean =>
+  line.lead !== undefined &&
+  next.lead !== undefined &&
+  readMarker(`${line.lead.text.trim()} `) !== undefined &&
+  readMarker(`${next.lead.text.trim()} `) !== undefined &&
+  Math.abs(line.lead.nextLeft - next.lead.nextLeft) <= SAME_LINE_PT;
 
 /**
  * A marker line and the indented line after it are an item and its continuation, never a centred block: without this

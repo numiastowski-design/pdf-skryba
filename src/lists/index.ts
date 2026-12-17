@@ -16,3 +16,4 @@ export {
 } from "./list";
 export { reseatListMarkers, reseatPageListMarkers, type MarkerReseatRules } from "./list-marker-reseat";
 export { drawnBulletCandidates, drawnBulletReader } from "./pdf-drawn-bullets";
+export { findTypedMarkerRuns, readTypedLead } from "./typed-marker-run";

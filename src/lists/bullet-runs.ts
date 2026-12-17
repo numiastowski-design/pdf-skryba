@@ -328,10 +328,18 @@ const cutAtFarContinuation = (
 
 /** Do the items hold the rule: per depth one glyph, one marker x, one text x right of the marker, wrapped lines at the
  *  text x, no own glyph twice; numbers that follow; enough items? */
-const isSimpleRun = (candidates: readonly BulletRunCandidate[], items: readonly PendingItem[]): boolean => {
+const isSimpleRun = (
+  candidates: readonly BulletRunCandidate[],
+  items: readonly PendingItem[],
+  /** Read one item alone, whatever its glyph: the test of a lone item that repeats a list (`findBulletRuns`). */
+  isLoneEcho = false,
+): boolean => {
   const leads = items.map((item) => candidates[item.index]!.bullet!);
   const first = leads[0]!;
-  const enough = items.length >= MIN_ITEMS || (first.value === undefined && first.isTabbed && !DASHES.has(first.glyph));
+  const enough =
+    isLoneEcho ||
+    items.length >= MIN_ITEMS ||
+    (first.value === undefined && first.isTabbed && !DASHES.has(first.glyph));
   const levelOf = new Map<number, BulletLead>();
   return (
     enough &&
@@ -353,8 +361,11 @@ const isSimpleRun = (candidates: readonly BulletRunCandidate[], items: readonly 
   );
 };
 
-/** The run starting at `start` and the index to read on from. */
-const readRun = (candidates: readonly BulletRunCandidate[], start: number): { run?: BulletRun; next: number } => {
+/** The run starting at `start` and the index to read on from; `lone`: a refused lone bulleted item, well formed. */
+const readRun = (
+  candidates: readonly BulletRunCandidate[],
+  start: number,
+): { run?: BulletRun; next: number; lone?: number } => {
   const { items: collected, misplaced } = collectItems(candidates, start);
   const lastOf = (items: readonly PendingItem[]): number => {
     const last = items[items.length - 1]!;
@@ -371,7 +382,12 @@ const readRun = (candidates: readonly BulletRunCandidate[], start: number): { ru
   if (hasContinuation && spacing === undefined) return { next: lastOf(collected) + 1 };
   const items = spacing === undefined ? collected : cutAtFarContinuation(candidates, collected, spacing);
   const next = lastOf(items) + 1;
-  if (!isSimpleRun(candidates, items)) return { next };
+  if (!isSimpleRun(candidates, items)) {
+    // A lone number counts nothing: it never echoes a list.
+    const isLone =
+      items.length === 1 && items[0]!.continuations.length === 0 && candidates[start]!.bullet!.value === undefined;
+    return isLone && isSimpleRun(candidates, items, true) ? { next, lone: start } : { next };
+  }
   const depths = items.map((item) => item.depth);
   return {
     next,
@@ -385,18 +401,42 @@ const readRun = (candidates: readonly BulletRunCandidate[], start: number): { ru
   };
 };
 
+/**
+ * A LONE ITEM THAT REPEATS ITS SEGMENT'S LIST (17/12/2026). A lone dash or a lone untabbed bullet stays a paragraph
+ * (`DASHES`, `TAB_MIN_FONT_SIZES`): alone, it is as often noise as an item. When a list of the same segment, kept by the
+ * rule, has an item with the SAME glyph, marker x and text x (`BULLET_RUN_MAX_DRIFT_PT`), the two readings agree and the
+ * lone one is an item too. 282-dsfa p4: « - [Beschreibung des Zwecks …] » alone under its heading, two « - » items at
+ * 74.7 / 92.7 pt under the heading above, published as a list; the lone one kept its dash as a character.
+ */
+const echoesARun = (candidates: readonly BulletRunCandidate[], runs: readonly BulletRun[], index: number): boolean => {
+  const lead = candidates[index]!.bullet!;
+  return runs.some((run) =>
+    run.items.some(([item]) => {
+      const other = candidates[item!]!.bullet!;
+      return (
+        other.glyph === lead.glyph && isNear(other.markerLeft, lead.markerLeft) && isNear(other.textLeft, lead.textLeft)
+      );
+    }),
+  );
+};
+
 /** The simple bulleted runs among consecutive blocks: see the rule above. */
 export function findBulletRuns(candidates: readonly BulletRunCandidate[]): BulletRun[] {
   const runs: BulletRun[] = [];
+  const lone: number[] = [];
   let index = 0;
   while (index < candidates.length) {
     if (candidates[index]!.bullet === undefined) {
       index++;
       continue;
     }
-    const { run, next } = readRun(candidates, index);
-    if (run !== undefined) runs.push(run);
-    index = next;
+    const read = readRun(candidates, index);
+    if (read.run !== undefined) runs.push(read.run);
+    if (read.lone !== undefined) lone.push(read.lone);
+    index = read.next;
   }
-  return runs;
+  const echoes = lone
+    .filter((item) => echoesARun(candidates, runs, item))
+    .map((item): BulletRun => ({ start: item, end: item, items: [[item]], isOrdered: false }));
+  return [...runs, ...echoes].sort((a, b) => a.start - b.start);
 }

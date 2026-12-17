@@ -1,6 +1,7 @@
 /** The lists a PDF never declares, found in the markers and the hanging indent of its lines.
  *  Not here: how a list becomes document blocks, nor paragraph grouping, both in `paragraphs/pdf-paragraphs.ts`. */
 import type { BlockGeometry, BulletLead } from "./bullet-runs";
+import type { TypedLead } from "./typed-marker-run";
 import { SAME_LINE_PT } from "./rules";
 
 /**
@@ -18,7 +19,7 @@ import { SAME_LINE_PT } from "./rules";
  * to its word, a vector disc, a wrapped line taken for an item), and the list is what lets the marker be REMOVED, so a
  * misread marker would make a false list. `findListRuns` therefore publishes no run of bullets or dashes: such a run stays
  * paragraphs, the marker kept in the text (nothing removed, nothing lost). Only `./bullet-runs.ts#findBulletRuns` publishes a bulleted list,
- * under its own conditions. Measured on 51 French and English PDFs: 84 lists, 318 items, 0 invented list.
+ * under its own conditions, and `./typed-marker-run.ts` when the marker is typed in its run (17/12/2026). Measured on 51 French and English PDFs: 84 lists, 318 items, 0 invented list.
  */
 
 /**
@@ -105,6 +106,23 @@ const MIN_ITEMS = 2;
  *    text is lost.
  */
 
+/*
+ * WRITTEN LIMITS OF THE REVIEW OF 17/12/2026 (no text lost in any; each a decision for the owner, not a threshold).
+ *  - A CHECKLIST BOX is no bullet: sample_2666 p1 sets « □ » (U+25A1) as a run of its own at 42.0 pt, its text at 60.0
+ *    pt, six lines. Published as a bullet list, the box would become a bullet (a mark changed); Confluence's own
+ *    checklist is a construct the app does not use. Kept as paragraphs opening on « □ ».
+ *  - A CHECKBOX THAT IS NO CHARACTER: sample_2653 and sample_5233 paint each checklist line's box as code 0 of a subset
+ *    font, which the font's own /ToUnicode maps to U+0000, refused as no character (`extractor/pdf-fonts/to-unicode.ts`);
+ *    what is painted is the font's .notdef glyph. The PDF names no box: the line's words are kept, no list is drawn from
+ *    a glyph without identity.
+ *  - LETTERS AND ROMAN NUMERALS stay in the text of a bullet list (`MarkerKind`): « • i. Tender process… » (10-lpc p7).
+ *    The review reads the bullet as one mark too many; the other two forms lose something (an ordered list renumbers
+ *    i. as 1., paragraphs lose the list).
+ *  - A LIST GOING ON FROM THE PAGE BEFORE starts at depth 0: 08-ontario p6 opens on « o » items whose « • » item is on
+ *    p5. Nesting them would need an empty item; the contents family decided the same (`paragraphs/contents-depth.ts`,
+ *    owner 16/12/2026).
+ */
+
 export const quantiseIndent = (x: number): number => Math.round(x / INDENT_QUANTUM_PT) * INDENT_QUANTUM_PT;
 
 /**
@@ -161,6 +179,8 @@ export interface ListCandidate {
   geometry?: BlockGeometry;
   /** Present when the block opens on a real bullet character of its own (`readBlockLayout`). */
   bullet?: BulletLead;
+  /** Present when the block opens on a marker typed in its first run (`./typed-marker-run.ts#readTypedLead`). */
+  typed?: TypedLead;
 }
 
 interface ListRun {

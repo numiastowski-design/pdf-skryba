@@ -350,6 +350,21 @@ describe("the simple bulleted run is a list again (14/10/2026)", () => {
     expect(findBulletRuns([plain(700, 72), bullet(600, { char: "-", fontSize: 10 }), plain(580, 72)])).toEqual([]);
   });
 
+  it("a lone dash that repeats a list of its segment (same glyph, marker x, text x) is an item (282-dsfa p4, 17/12/2026)", () => {
+    const dash = (y: number): ListCandidate => bullet(y, { char: "-", marker: 74.7, text: 92.7, fontSize: 11 });
+    // FAILS WITH (17/12/2026): expected [ { start: +0, end: 1, …(2) } ] to deeply equal [ { start: +0, end: 1, …(2) }, …(1) ]
+    expect(findBulletRuns([dash(730), dash(716), plain(688, 56.6), dash(660), plain(619, 56.6)])).toEqual([
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
+      { start: 3, end: 3, items: [[3]], isOrdered: false },
+    ]);
+    // Witnesses: another text x, or no list of its own on the segment, and the lone dash stays a paragraph.
+    const elsewhere = bullet(660, { char: "-", marker: 74.7, text: 100, fontSize: 11 });
+    expect(findBulletRuns([dash(730), dash(716), plain(688, 56.6), elsewhere])).toEqual([
+      { start: 0, end: 1, items: [[0], [1]], isOrdered: false },
+    ]);
+    expect(findBulletRuns([plain(688, 56.6), dash(660), plain(619, 56.6)])).toEqual([]);
+  });
+
   // FAILS WITH (16/12/2026): expected [] to deeply equal [ { start: +0, end: 4, …(2) } ]
   it("an item's wrapped lines cut off as blocks of their own stay in the item, and the run goes on (19-pmogo p8, 14-policing fr p61)", () => {
     // First item: two lines (pitch 12), then two one-line blocks at the item's text x, 12 pt under each other.
