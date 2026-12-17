@@ -87,3 +87,35 @@ describe("cost: a page of many fills of one colour", () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 });
+
+describe("cost: a page of many colours, each four fills in a grid", () => {
+  it("5 000 colours, each a 2 × 2 grid over 2 000 words: no grid, under 3 s", () => {
+    // FAILS WITH (17/12/2026): AssertionError: expected [ { …(2) }, { …(2) }, …(4998) ] to deeply equal [] — 5 000
+    // grids, one per colour, in 15 s: `MAX_CARD_PANELS` bounded each colour, not the page.
+    const many = Array.from({ length: 5000 }, (_, colour) =>
+      [
+        [0, 0],
+        [210, 0],
+        [0, 210],
+        [210, 210],
+      ].map(([x, y]) => ({
+        color: `#${colour.toString(16).padStart(6, "0")}`,
+        xMin: x!,
+        xMax: x! + 200,
+        yMin: y!,
+        yMax: y! + 200,
+      })),
+    ).flat();
+    const words = Array.from({ length: 2000 }, (_, at) => ({
+      text: "w",
+      x: (at % 2 === 0 ? 10 : 220) + (at % 40),
+      y: (at % 4 < 2 ? 10 : 220) + (at % 150),
+      width: 3,
+      height: 4,
+    }));
+    const started = performance.now();
+    const grids = cardGridsOf(many, words, 4, 2);
+    expect(grids).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(3000);
+  }, 120_000);
+});

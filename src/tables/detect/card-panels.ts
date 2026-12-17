@@ -59,6 +59,12 @@ export interface CardGrid {
  *  (`#c6d9f1` of the 2015 Word plans, 19-pmogo p14 the largest), none a card grid. */
 export const MAX_CARD_PANELS = 64;
 
+/** Starting value to calibrate (17/12/2026, counter-review): the fills holding text on one page, all colours together,
+ *  past which the page holds no card grid. `MAX_CARD_PANELS` bounds one colour only: 5 000 colours of four fills each, a
+ *  2 × 2 grid over the page's words, cost 15 s. Measured on the 193 fixture PDFs: 193 text-holding fills on the page
+ *  that has the most, 6 on the one card grid the family holds (dgf p1). */
+const MAX_PAGE_PANELS = 4 * MAX_CARD_PANELS;
+
 const centreOf = (fragment: Fragment): { x: number; y: number } => ({
   x: fragment.x + fragment.width / 2,
   y: fragment.y + fragment.height / 2,
@@ -204,9 +210,12 @@ export function cardGridsOf(
   const inked = fragments.filter((fragment) => fragment.text.trim() !== "");
   const holdsText = textIndexOf(inked);
   const byColour = new Map<string, PanelBox[]>();
+  let holding = 0;
   for (const fill of filled) {
     const panel = toPanel(fill);
     if (fill.color === undefined || !holdsText(panel)) continue;
+    holding += 1;
+    if (holding > MAX_PAGE_PANELS) return [];
     const list = byColour.get(fill.color);
     if (list === undefined) byColour.set(fill.color, [panel]);
     else list.push(panel);
