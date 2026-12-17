@@ -16,6 +16,7 @@
 import { computeMaximum, computeMinimum } from "../../util";
 import { firstIndexAtLeast, itemsBetween } from "../../util";
 import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
+import { RULE_MAX_THICKNESS_PT } from "../rules";
 
 /** The widest sliver a shading strip leaves beside a rule. Starting value to calibrate: slivers of 5.2 to 6.6 pt (Word's
  *  cell padding, report 19); the narrowest real column with text is 4.73 pt, kept by the fragment-centre guard. */
@@ -54,20 +55,11 @@ export function foldShadingEdges(
   return folded;
 }
 
-/** A vertical line at most this thick is a painted RULE; the edges of a fill carry the fill's smaller side
- *  (`../detect/pdf-table-detector.ts#pathThickness`). Starting value to calibrate: rules of 0.5 pt, shading strips of
- *  8.6 pt and more (one text line high), report 19 (09/12/2026). */
-const RULE_MAX_THICKNESS_PT = 3;
-
-/** A grid's column boundaries with its shading edges folded, the rules read from the page's lines across its rows. */
-export function foldGridShadingEdges(
-  grid: TableGrid,
-  lines: readonly ClassifiedLine[],
-  fragmentCenters: readonly number[],
-): number[] {
+/** The x of the thin vertical rules painted across a grid's rows. */
+export function verticalRulesAcross(grid: TableGrid, lines: readonly ClassifiedLine[]): number[] {
   const top = grid.rowBoundaries[0] ?? 0;
   const bottom = grid.rowBoundaries[grid.rowBoundaries.length - 1] ?? 0;
-  const rules = lines.flatMap((line) =>
+  return lines.flatMap((line) =>
     line.orientation === "vertical" &&
     (line.thickness ?? 0) <= RULE_MAX_THICKNESS_PT &&
     line.yMax > Math.min(top, bottom) &&
@@ -75,6 +67,21 @@ export function foldGridShadingEdges(
       ? [line.x]
       : [],
   );
+}
+
+/** Whether an abscissa lies on one of `rules` (`ON_RULE_PT`). */
+export const isOnRule =
+  (rules: readonly number[]) =>
+  (x: number): boolean =>
+    rules.some((rule) => Math.abs(rule - x) <= ON_RULE_PT);
+
+/** A grid's column boundaries with its shading edges folded, the rules read from the page's lines across its rows. */
+export function foldGridShadingEdges(
+  grid: TableGrid,
+  lines: readonly ClassifiedLine[],
+  fragmentCenters: readonly number[],
+): number[] {
+  const rules = verticalRulesAcross(grid, lines);
   const folded = foldShadingEdges(grid.colBoundaries, fragmentCenters, rules);
   // One column left is a frame (a box around a page of prose, 10 p38-p40), not a table: the fold abstains rather than
   // hand the page a one-cell table it never had.
@@ -91,6 +98,12 @@ const LETTER_SHARE = 0.7;
  * dropped when two readings agree: no thin rule backs it (`ON_RULE_PT`, `RULE_MAX_THICKNESS_PT`), and a letter of the
  * grid crosses it (between a baseline and `LETTER_SHARE` of the text's height above it). Either alone keeps it: a table
  * ruled by its shading alone, or a rule a raised letter touches. The outer boundaries are never dropped.
+ * THE PADDING STRIPS: Word also shades a cell's top and bottom padding, one empty strip each (282-dsfa p9, 17/12/2026:
+ * 5.6-pt strips beside the rules of a risk matrix, three empty rows inserted). An inner boundary no rule backs is dropped
+ * when two readings agree: the band between it and a neighbour ON a rule is an empty sliver (`SHADING_SLIVER_MAX_PT`, no
+ * letter in it), and a fill spans exactly that band (an edge on each of its boundaries, as thick as the band, within
+ * `ON_RULE_PT`). Starting values to
+ * calibrate: strips of 5.6 pt filling bands of 5.8 to 5.9 pt; the text rows of that matrix are 22.8 pt high.
  */
 export function foldGridRowEdges(
   grid: TableGrid,
@@ -122,8 +135,38 @@ export function foldGridRowEdges(
     itemsBetween(words, boundary - LETTER_SHARE * tallest, boundary, (fragment) => fragment.y).some(
       (fragment) => fragment.y < boundary && boundary < fragment.y + LETTER_SHARE * fragment.height,
     );
+  const strips = lines
+    .flatMap((line) =>
+      line.orientation === "horizontal" && (line.thickness ?? 0) > RULE_MAX_THICKNESS_PT && across(line.xMin, line.xMax)
+        ? [line]
+        : [],
+    )
+    .sort((a, b) => a.y - b.y);
+  /** Is the band between two boundaries an empty padding strip: a sliver beside a rule, no letter in it, and a fill that
+   *  spans it exactly, read as an edge at each of its boundaries whose thickness is the band's height? */
+  const isPaddingBand = (low: number, high: number): boolean =>
+    high - low <= SHADING_SLIVER_MAX_PT &&
+    !itemsBetween(words, low - LETTER_SHARE * tallest, high, (fragment) => fragment.y).some(
+      (fragment) => fragment.y < high && fragment.y + LETTER_SHARE * fragment.height > low,
+    ) &&
+    [low, high].every((edge) =>
+      itemsBetween(strips, edge - ON_RULE_PT, edge + ON_RULE_PT, (strip) => strip.y).some(
+        (strip) => Math.abs((strip.thickness ?? 0) - (high - low)) <= ON_RULE_PT,
+      ),
+    );
+  const isPaddingStripEdge = (boundary: number, at: number): boolean =>
+    [rows[at - 1], rows[at + 1]].some(
+      (neighbour) =>
+        neighbour !== undefined &&
+        onRule(neighbour) &&
+        isPaddingBand(Math.min(boundary, neighbour), Math.max(boundary, neighbour)),
+    );
   const kept = rows.filter(
-    (boundary, at) => at === 0 || at === rows.length - 1 || onRule(boundary) || !crossed(boundary),
+    (boundary, at) =>
+      at === 0 ||
+      at === rows.length - 1 ||
+      onRule(boundary) ||
+      (!crossed(boundary) && !isPaddingStripEdge(boundary, at)),
   );
   return kept.length === rows.length ? grid : { ...grid, rowBoundaries: kept };
 }

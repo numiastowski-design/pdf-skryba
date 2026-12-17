@@ -388,6 +388,11 @@ export function findVectorFigures<R extends FigureRun>(
 ): VectorFigure<R>[] {
   const inked = runs.filter((run) => run.text.trim() !== "");
   const pageBox = { xMin: 0, xMax: page.width, yMin: 0, yMax: page.height };
+  // WRITTEN LIMIT (17/12/2026, 11-Brochure-Deux-Colonnes p1): a bar chart with no closed frame whose every label is
+  // turned (years at 90°, the axis title at 90°) seeds no figure, since only upright labels seed one; its bars are lost
+  // and its labels stay loose paragraphs. Seeding from turned labels would not save it: its y axis (380 to 600) rises
+  // through a paragraph (baseline 586), whose centre lies in the axes' box, and that paragraph refuses the figure
+  // (« content »). Drawing it needs a figure box that leaves a crossing paragraph out: not done.
   const declared = inked.filter(
     (run) =>
       run.isLabel && !run.isRotated && run.y > MARGIN_SHARE * page.height && run.y < (1 - MARGIN_SHARE) * page.height,

@@ -82,6 +82,17 @@ describe("glyphRuns — where a run closes", () => {
     expect(runs).toEqual(["18th May"]);
   });
 
+  it("a change of stroking (fake bold, mode 2) closes the run: its weight is read on its first glyph (10-lpc p38-p39, 17/12/2026)", () => {
+    // « Note: » stroked, then the rest of the line filled only, same font, glued: one run made the whole line bold.
+    // FAILS WITH (17/12/2026): expected [ 'Note: We' ] to deeply equal [ 'Note:', ' ', 'We' ]
+    const mode = (value: number): NamedOperator => ({ operator: "setTextRenderingMode", operands: [value] });
+    expect(textsOf([font("f1"), at(100, 700), mode(2), show("Note:"), mode(0), show(" We")])).toEqual([
+      "Note:",
+      " ",
+      "We",
+    ]);
+  });
+
   it("a marked-content boundary closes the run, and each run carries its own marked content", () => {
     const runs = readRunsFromOperators([
       BT,

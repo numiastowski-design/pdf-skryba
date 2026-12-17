@@ -191,6 +191,68 @@ describe("detectMergedCells — la fusion verticale se lit dans les traits", () 
   });
 });
 
+describe("detectMergedCells: a text highlight's edge is no row boundary (282-dsfa p5, 17/12/2026)", () => {
+  // The « Begründung » cell spans three rows; its first text line carries a highlight whose lower edge lies on the row
+  // boundary over 94 % of the column. The other columns draw that boundary with thin rules.
+  const DSFA_COLS = [56.9, 159.6, 262.5, 538.4];
+  const DSFA_ROWS = [749.9, 735.9, 722.1, 708.2, 681.7];
+  const dsfa: TableGrid = { rowBoundaries: DSFA_ROWS, colBoundaries: DSFA_COLS };
+  const rule = (y: number, xMin: number, xMax: number): ClassifiedLine => ({
+    orientation: "horizontal",
+    y,
+    xMin,
+    xMax,
+    thickness: 0.5,
+  });
+  const fillEdge = (y: number, xMin: number, xMax: number): ClassifiedLine => ({
+    orientation: "horizontal",
+    y,
+    xMin,
+    xMax,
+    thickness: 13.4,
+  });
+  const verticals = DSFA_COLS.map((x) => separator(x, DSFA_ROWS[0]!, DSFA_ROWS[DSFA_ROWS.length - 1]!));
+  const ruledFirstColumns = (y: number) => [rule(y, 56.9, 159.6), rule(y, 159.9, 262.2)];
+  const outer = [rule(749.9, 56.9, 538.4), rule(735.9, 56.9, 538.4), rule(681.7, 56.9, 538.4)];
+  const spanOfBegruendung = (lines: ClassifiedLine[]) =>
+    detectMergedCells(lines, dsfa).cells.find((cell) => cell.row === 1 && cell.col === 2)?.rowspan;
+
+  it("an edge set in from both rules of its column, on a ruled boundary, merges the cell down", () => {
+    const lines = [
+      ...verticals,
+      ...outer,
+      ...ruledFirstColumns(722.1),
+      fillEdge(722.3, 268, 526.2),
+      ...ruledFirstColumns(708.2),
+      fillEdge(708.8, 268, 349.3),
+    ];
+    // FAILS WITH (17/12/2026): expected 1 to be 3 // Object.is equality
+    expect(spanOfBegruendung(lines)).toBe(3);
+  });
+
+  it("a shading edge that reaches both rules of its column stays a boundary", () => {
+    const lines = [
+      ...verticals,
+      ...outer,
+      ...ruledFirstColumns(722.1),
+      fillEdge(722.3, 262.7, 538.2),
+      ...ruledFirstColumns(708.2),
+    ];
+    expect(spanOfBegruendung(lines)).toBe(1);
+  });
+
+  it("a boundary drawn by fills alone keeps reading its fill edges", () => {
+    const lines = [
+      ...verticals,
+      ...outer,
+      fillEdge(722.1, 62, 154),
+      fillEdge(722.1, 165, 257),
+      fillEdge(722.1, 268, 526),
+    ];
+    expect(spanOfBegruendung(lines)).toBe(1);
+  });
+});
+
 describe("headerRowCount — la hauteur de l'en-tête se LIT dans la fusion", () => {
   it("une cellule de la première ligne qui enjambe la suivante décrit un en-tête à DEUX niveaux", () => {
     const map = buildMergeMap(
