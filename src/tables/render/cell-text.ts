@@ -14,6 +14,7 @@ import { computeMinimum } from "../../util";
 import { measureFirstWordWidth } from "../../layout";
 import { groupByBaseline } from "../../layout";
 import { readMarker, reseatListMarkers } from "../../lists";
+import { endsSentence } from "../../sentences";
 import { reseatSuperscripts } from "../../superscript";
 import type { Fragment } from "doc-ir/internal";
 import { clusterPositions } from "../detect/position-clusters";
@@ -383,7 +384,7 @@ const nextWordDidNotFit = (
     line.size > 0 &&
     Math.abs(previous.fontSize - line.size) <= WRAP_SIZE_SPREAD_PT &&
     gap / line.size <= PARAGRAPH_BREAK_GAP_RATIO &&
-    (gap - cell.pitch) / line.size <= WRAP_PITCH_SPREAD_EM &&
+    sitsAtThePitch(previous, line, cell.pitch) &&
     readMarker(lower) === undefined &&
     !isNumberAlone(upper) &&
     !isNumberAlone(lower) &&
@@ -391,6 +392,20 @@ const nextWordDidNotFit = (
     !wordWouldHaveFitted(previous.right, line.firstWordWidth, cell.usefulRight, previous.fontSize)
   );
 };
+
+/** The lower line sits at most `WRAP_PITCH_SPREAD_EM` further below the upper one than the cell's own line pitch: a wrap
+ *  does, a paragraph Word sets a space after does not. The room's reading asks it always (`nextWordDidNotFit`).
+ *  The FILL's reading asks it only when the upper line ends a sentence (`endsSentence`): a filled line ending its
+ *  paragraph (10-lpc p37, « …2029 and beyond. » at 85.5 % of a framed box, then « We will commission… » 0.68 em further
+ *  below than the box's pitch, 17/12/2026) was joined by the fill alone. Two readings, because the pitch alone is no
+ *  measure in every cell: it is the SMALLEST step between visual lines, and a subscript or a raised call makes it a few
+ *  points (48-Programme p5, « N2 »): asked alone, it broke wraps in mid-sentence (« l'atmosphère » / « primitive »).
+ *  A line of no measurable size says nothing against a wrap. Accepted cost: in a cell whose pitch a subscript shrank, a
+ *  filled line ending a sentence in mid-paragraph is followed by a line break (visible, no word moves). */
+const sitsAtThePitch = (previous: BuildingLine, line: VisualLine, pitch: number): boolean =>
+  line.size <= 0 || (previous.endMiddle - line.middle - pitch) / line.size <= WRAP_PITCH_SPREAD_EM;
+const fillWrapHolds = (previous: BuildingLine, line: VisualLine, pitch: number): boolean =>
+  !endsSentence(previous.lastVisualText) || sitsAtThePitch(previous, line, pitch);
 
 /** The smallest step between two consecutive visual lines that both carry a measurable size; `Infinity` when none. */
 const linePitchOf = (lines: readonly VisualLine[]): number => {
@@ -518,7 +533,7 @@ export function recomposeCellText(
       previous !== undefined &&
       line.text.trim().length > 0 &&
       !BULLET.test(line.text) &&
-      (previous.pendingWrap || nextWordDidNotFit(previous, line, room));
+      ((previous.pendingWrap && fillWrapHolds(previous, line, room.pitch)) || nextWordDidNotFit(previous, line, room));
     if (previous !== undefined && (isWrap || isCut)) {
       joinWrappedLine(previous, line, opensWrap(line), isCut ? "" : wrapSeparator(previous.lastVisualText, line.text));
       continue;

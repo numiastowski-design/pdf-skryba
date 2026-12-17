@@ -44,6 +44,7 @@ const MODULE_DOORS: Readonly<Record<string, readonly string[]>> = {
     "file:links/index.ts",
     "file:lists/index.ts",
     "file:model/index.ts",
+    "file:sentences/index.ts",
     "file:superscript/index.ts",
     "file:util/index.ts",
     "type-only:extractor/extraction-cost.ts",

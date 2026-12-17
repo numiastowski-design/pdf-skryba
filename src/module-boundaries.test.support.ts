@@ -289,6 +289,9 @@ const TABLES_SHARED_LOW_LEVEL: readonly string[] = [
   "images/index.ts",
   "lists/index.ts",
   "superscript/index.ts",
+  // 17/12/2026: the one sentence end, read by a cell's wrap (`render/cell-text.ts#sitsAtThePitch`) as it is by the
+  // paragraphs: a filled line that ends a sentence, a paragraph's space above the next, is no wrap.
+  "sentences/index.ts",
 ];
 
 /** Every module of the reader. A folder of `src/` with an `index.ts` and a `rules.ts` is a module and must be here. */

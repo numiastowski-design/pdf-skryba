@@ -106,4 +106,29 @@ describe("a cell's wrapped lines join like body text, its real breaks stay", () 
     expect(header).toContain("Mark awarded");
     expect(header).toContain("Maximum mark available (100)");
   }, 60_000);
+
+  it("10-lpc p36, p37, p41: a filled line ending its paragraph is no wrap of the line a paragraph's space below (17/12/2026)", async () => {
+    // FAILS WITH (17/12/2026, before `sitsAtThePitch` joined the fill's reading): AssertionError: beyond. We will:
+    // expected true to be false — « …2029 and beyond. We will commission… », one sentence.
+    const { pages } = await extractPdf(
+      new Uint8Array(readFileSync(join(reel, "../docx-reel/10-lpc-invitation-to-tender-Word.pdf"))),
+      "en",
+      { firstPages: 41 },
+    );
+    const texts: string[] = [];
+    for (const page of [36, 37, 41])
+      walkBlocks(pages[page - 1] ?? [], (block) => {
+        if (block.kind === "paragraph") texts.push(block.inlines.map((inline) => inline.text).join(""));
+      });
+    for (const glued of ["beyond. We will", "research. We are aware", "tenderer/s. An indicative"])
+      expect(
+        texts.some((text) => text.includes(glued)),
+        glued,
+      ).toBe(false);
+    for (const opening of ["We will commission", "We are aware", "An indicative timeline"])
+      expect(
+        texts.some((text) => text.startsWith(opening) || text.includes(`\n${opening}`)),
+        opening,
+      ).toBe(true);
+  }, 60_000);
 });
