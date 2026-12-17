@@ -17,6 +17,8 @@ import { mergeDoubledBoundaries } from "./straddled-boundaries";
 import { withPartialSeparators } from "./partial-separators";
 import { splitRuledBlanks, withRuledFields } from "./ruled-fields";
 import { SAME_LINE_PT } from "../rules";
+import { withoutThinEmptyRows } from "./thin-rows";
+import { withFootRowPastFrame } from "./foot-row";
 
 /** Two column boundaries of a vector grid at most this far apart (pt, inclusive), with no fragment centre between them,
  *  are the doubled edge of ONE thick rail and merge (`./straddled-boundaries.ts`). Starting value to calibrate,
@@ -133,5 +135,9 @@ export function refineGrids(
   // read on each part.
   const flatFragments = fragmentsByLine.flat();
   const split = built.flatMap((grid) => splitRuledBlanks(grid, lines, flatFragments));
-  return withBandedTables(withMergedDoubledRails(split, fragmentsByLine, lines), fills, fragmentsByLine);
+  // Last, two case families: a strip read as a row of its own goes into its neighbour (`./thin-rows.ts`), then a last
+  // row drawn under some columns only joins the grid (`./foot-row.ts`).
+  return withBandedTables(withMergedDoubledRails(split, fragmentsByLine, lines), fills, fragmentsByLine).map((grid) =>
+    withFootRowPastFrame(withoutThinEmptyRows(grid, flatFragments, lines), flatFragments, lines),
+  );
 }

@@ -13,6 +13,10 @@ import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
 import { ALIGNED_GRID_FAMILIES, CASE_FAMILIES } from "./index";
 import { RULES_CUT_AT_CELLS } from "./rules-cut-at-cells";
+import { CELL_SHADING_STROKE } from "./cell-shading-stroke";
+import { THIN_EMPTY_ROWS } from "./thin-empty-rows";
+import { FOOT_ROW_PAST_FRAME } from "./foot-row-past-frame";
+import { ROWS_LOWER_THAN_TEXT } from "./rows-lower-than-text";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -114,6 +118,41 @@ describe("rules cut at the cells: each specimen publishes its table, its header 
         specimen.firstColumn.map(() => specimen.columns),
       );
       expect(found!.rows[0]!.cells.every((cell) => cell.header === true)).toBe(true);
+    }, 120_000);
+});
+
+/** The specimens of the families that change a grid's geometry only: each page publishes its table, every row as wide
+ *  as the grid, no row added or invented. */
+const geometrySpecimens = [
+  ...CELL_SHADING_STROKE.specimens.map((specimen) => ({ family: CELL_SHADING_STROKE.name, specimen })),
+  ...THIN_EMPTY_ROWS.specimens.map((specimen) => ({ family: THIN_EMPTY_ROWS.name, specimen })),
+  ...ROWS_LOWER_THAN_TEXT.specimens.map((specimen) => ({ family: ROWS_LOWER_THAN_TEXT.name, specimen })),
+  ...FOOT_ROW_PAST_FRAME.specimens.map((specimen) => ({ family: FOOT_ROW_PAST_FRAME.name, specimen })),
+];
+
+describe("families of the grid's geometry: each specimen publishes its table, every row as wide as the grid", () => {
+  // FAILS WITH (17/12/2026), thin empty rows: « first columns: [["Facture type","","Part de la collectivité",…]]:
+  // expected undefined to be defined » (49 p12, an invented empty row before each section); [["Respondent","2017/18",
+  // "Correctional Service Canada",""]] (55 p12); [["# Anglophone","","# Francophone",""]] (07-gba p9).
+  // Rows lower than their text, 55 p16: « first columns: []: expected undefined to be defined » — the grey table refused.
+  // Last row past the frame, 55 p28: « first columns: [["19(1)(d)","19(1)(e)","19(1)(f)","20","21"],…]: expected
+  // undefined to be defined » — « 22.4 | 0 » left out of the table.
+  for (const { family, specimen } of geometrySpecimens)
+    it(`${family}: ${specimen.file} page ${specimen.page} publishes a ${specimen.firstColumn.length} × ${specimen.columns} table`, async () => {
+      // FAILS WITH (17/12/2026, main before fix/simple-tables), 47 p10 and p32: « first columns: []: expected undefined
+      // to be defined » — the false columns at the centre lines of the shading strokes had the table refused.
+      const { pages } = await extractPdf(new Uint8Array(readFileSync(join(fixtures, specimen.file))));
+      const tables = tablesOf(pages[specimen.page - 1] ?? []);
+      const found = tables.find(
+        (table) => table.rows.map((_, row) => cellText(table, row, 0)).join("|") === specimen.firstColumn.join("|"),
+      );
+      expect(
+        found,
+        `first columns: ${JSON.stringify(tables.map((t) => t.rows.map((_, r) => cellText(t, r, 0))))}`,
+      ).toBeDefined();
+      expect(found!.rows.map((row) => row.cells.reduce((sum, cell) => sum + (cell.colspan ?? 1), 0))).toStrictEqual(
+        specimen.firstColumn.map(() => specimen.columns),
+      );
     }, 120_000);
 });
 

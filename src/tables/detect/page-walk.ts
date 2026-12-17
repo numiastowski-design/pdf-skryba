@@ -29,7 +29,8 @@ import {
   type Matrix2D,
 } from "doc-ir/internal";
 import { pictureWindow } from "./picture-crop";
-import { strokeAreaEdges } from "./stroke-areas";
+import { withCellShadingStrokes } from "./stroke-areas";
+import { MAX_SEPARATOR_THICKNESS } from "./vector-grid";
 import { findHiddenRepaintFills, type PaintedBox } from "./hidden-repaints";
 import {
   imageMark,
@@ -195,6 +196,9 @@ interface PageWalker extends MarkCollector {
   /** For each pure fill (no stroke), the range of `segments` its four edges produced, so the edges of a hidden repaint can be
    *  dropped at the end of the page, once every fill is known. */
   fillEdges: { fill: FilledRect; from: number; to: number }[];
+  /** The strokes wider than a rule, each with the clip in force when it was painted: a case family may read one as the
+   *  area it paints, once every rule of the page is known (`./stroke-areas.ts`). */
+  wideStrokes: Map<LineSegment, (edge: LineSegment) => LineSegment | undefined>;
   imageBoxes: PlacedImage[];
   visibleTextOps: number;
   invisibleTextOps: number;
@@ -401,11 +405,13 @@ function recordPath(walker: PageWalker, args: unknown): void {
   const whole = boundingBox(subpaths, state.matrix);
   // A loop, not a spread: a spread of a huge path overflows the argument limit.
   if (strokes || !isPageBackground(whole, walker))
-    for (const painted of subpathsToSegments(subpaths, state.matrix, pathThickness(strokes, subpaths, state)))
-      for (const segment of strokes ? strokeAreaEdges(painted) : [painted]) {
-        const shown = segmentInClip(segment, clip);
-        if (shown !== undefined) walker.segments.push(shown);
-      }
+    for (const segment of subpathsToSegments(subpaths, state.matrix, pathThickness(strokes, subpaths, state))) {
+      const shown = segmentInClip(segment, clip);
+      if (shown === undefined) continue;
+      walker.segments.push(shown);
+      if (strokes && (shown.thickness ?? 0) > MAX_SEPARATOR_THICKNESS)
+        walker.wideStrokes.set(shown, (edge) => segmentInClip(edge, clip));
+    }
 
   // THE FLAT FILL ITSELF, kept in addition to its edges. A flat fill carries a datum that the text does not carry — the
   // bars of a chart table, the legend dots — and its colour survives nowhere else. A fill at zero opacity is none: a
@@ -487,6 +493,7 @@ export function walkPage(
     segments: [],
     filled: [],
     fillEdges: [],
+    wideStrokes: new Map(),
     imageBoxes: [],
     visible: options.collectVisible === true ? [] : undefined,
     whiteFills: [],
@@ -532,7 +539,7 @@ export function walkPage(
   }
 
   return {
-    segments: withoutHiddenRepaintHorizontals(walker),
+    segments: withCellShadingStrokes(withoutHiddenRepaintHorizontals(walker), walker.wideStrokes),
     filled: walker.filled,
     imageBoxes: walker.imageBoxes,
     ...(walker.visible === undefined ? {} : { visible: walker.visible, whiteFills: walker.whiteFills ?? [] }),
