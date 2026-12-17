@@ -13,7 +13,7 @@
 import { computeMinimum } from "../../util";
 import { measureFirstWordWidth } from "../../layout";
 import { groupByBaseline } from "../../layout";
-import { readMarker, reseatListMarkers } from "../../lists";
+import { readDashItem, readMarker, reseatListMarkers } from "../../lists";
 import { endsSentence } from "../../sentences";
 import { reseatSuperscripts } from "../../superscript";
 import type { Fragment } from "doc-ir/internal";
@@ -418,6 +418,18 @@ const linePitchOf = (lines: readonly VisualLine[]): number => {
   return pitch;
 };
 
+/** A line opening on a dash that an earlier line of the cell opened on, at the same x: the next item of a dashed list,
+ *  never the wrap of the line above (family `lists/dashed-items.ts`, 17/12/2026). 48-Programme p10: a dashed item
+ *  filling its cell, and the next dashed item under it at the dashes' x (73.7 pt), was joined to it as its wrap; p14
+ *  the same. A dash once in the cell is no list yet: a wrap may open on one. */
+const repeatsADashItem = (lines: readonly { text: string; left: number }[], line: VisualLine): boolean => {
+  const dash = readDashItem(line.text)?.dash;
+  return (
+    dash !== undefined &&
+    lines.some((other) => readDashItem(other.text)?.dash === dash && Math.abs(other.left - line.start) <= SAME_LINE_PT)
+  );
+};
+
 /** One visual line of a cell (its glyphs, left to right) with its measures; `width` is the cell's. */
 const visualLineOf = (line: Fragment[], width: number): VisualLine => {
   const firstGlyph = line[0]!;
@@ -533,6 +545,7 @@ export function recomposeCellText(
       previous !== undefined &&
       line.text.trim().length > 0 &&
       !BULLET.test(line.text) &&
+      !repeatsADashItem(logicalLines, line) &&
       ((previous.pendingWrap && fillWrapHolds(previous, line, room.pitch)) || nextWordDidNotFit(previous, line, room));
     if (previous !== undefined && (isWrap || isCut)) {
       joinWrappedLine(previous, line, opensWrap(line), isCut ? "" : wrapSeparator(previous.lastVisualText, line.text));

@@ -35,6 +35,7 @@ import { cutsLeaveGrid, gridPageBlocks, type GridRule } from "../grid-page";
 import { readPageWithImages, type BandLayout } from "../page-plan";
 import { placeImages } from "../images";
 import type { ContainerBox } from "../paragraphs";
+import type { DrawnBulletLine } from "../lists";
 import type { ImageCandidate, Line, PositionedItem } from "../model";
 import type { PagePlanReader } from "../page-plan";
 import { renderPageTables } from "./pdf-page-tables";
@@ -66,7 +67,7 @@ export interface PageLayout extends PageMarkers {
   /** Where this page's columns are cut, if anywhere. */
   cut: ColumnCut | undefined;
   /** A painted bullet stands before the line (`lists/pdf-drawn-bullets.ts`). */
-  drawnBulletBefore: (line: Line) => boolean;
+  drawnBulletBefore: (line: DrawnBulletLine) => boolean;
   /** 🔴 THE PAGE'S PLAN, built once here and asked for every reading of this page
    *  (`page-plan/pdf-page-plan.ts`): it holds the cuts above, and records the slices the page is read in. */
   planner: PagePlanReader;
@@ -220,7 +221,8 @@ const tablePage: PageStage = {
       },
       laid.isDocumentWord,
       laid.bodyTextArea?.right,
-      laid.cellMarkers,
+      // A cell's line opens an item on a painted bullet too (`tables/render/cell-list-leads.ts`, 17/12/2026).
+      { ...laid.cellMarkers, drawnBulletBefore: laid.drawnBulletBefore },
       // A column zone holding a picture is read as on a page without a table (`./pdf-picture-zones.ts`).
       laid.cut?.zones === undefined
         ? undefined

@@ -187,3 +187,49 @@ describe("cellTextBlocks", () => {
     expect(blocks.every((block) => block.kind === "paragraph")).toBe(true);
   });
 });
+
+describe("dashed items and painted bullets in a cell (17/12/2026)", () => {
+  // 48-Programme p5: dashes at 73.7, a space then the text at 82.2, 11 pt lines 13.8 pt apart.
+  const dashed = (y: number, text: string, dash = "-"): Fragment[] => visual(y, [dash, 160], [text, 168.5]);
+
+  it("two dashes at one x, set a space from their words: a list without the dashes", () => {
+    // FAILS WITH (17/12/2026): « expected [ 'paragraph' ] to deeply equal [ 'paragraph', 'list' ] », the dashes kept as
+    // the lines of one paragraph.
+    const blocks = blocksOf([
+      ...visual(222, ["Histoire, enjeux et débats", 151]),
+      ...dashed(208.2, "Les enjeux du climat."),
+      ...dashed(194.4, "Un enjeu mondial."),
+    ]);
+    expect(blocks.map((block) => block.kind)).toEqual(["paragraph", "list"]);
+    expect(itemsOf(blocks[1])).toEqual(["Les enjeux du climat.", "Un enjeu mondial."]);
+  });
+
+  it("a lone dash, or a dash before a number: text", () => {
+    expect(blocksOf([...visual(222, ["Intro", 151]), ...dashed(208.2, "Les enjeux.")]).map((b) => b.kind)).toEqual([
+      "paragraph",
+    ]);
+    const minus = [...dashed(208.2, "5 points."), ...dashed(194.4, "7 points.")];
+    expect(blocksOf(minus).map((block) => block.kind)).toEqual(["paragraph"]);
+  });
+
+  it("a line opening on the dash of an item above, at its x, is the next item, never its wrap (48 p10)", () => {
+    // FAILS WITH (17/12/2026): « expected [] to have a length of 2 but got +0 », the second line joined to the first as
+    // its wrap, leaving one dash: no list.
+    const full = "Les enjeux de l'utilisation de l'énergie nucléaire : de la fission à la fusion contrôlée.";
+    const blocks = blocksOf([...dashed(208.2, full), ...dashed(194.4, "Les accumulateurs dans la société.")]);
+    expect(itemsOf(blocks[0])).toHaveLength(2);
+  });
+
+  it("a painted bullet before two lines: a list, nothing removed from the text (dgf p4)", () => {
+    // FAILS WITH (17/12/2026): « expected [ 'paragraph' ] to deeply equal [ 'paragraph', 'list' ] ».
+    const lines = [
+      ...visual(222, ["Une variante compte si :", 151]),
+      ...visual(208.2, ["elle existe", 196.4]),
+      ...visual(194.4, ["elle n'appartient pas", 196.4]),
+    ];
+    const painted = (line: { y: number; left: number }): boolean => line.y < 215 && Math.abs(line.left - 196.4) < 1;
+    const { blocks } = cellTextBlocks(recomposeCellText(lines, SPAN, 12), plain, painted);
+    expect(blocks.map((block) => block.kind)).toEqual(["paragraph", "list"]);
+    expect(itemsOf(blocks[1])).toEqual(["elle existe", "elle n'appartient pas"]);
+  });
+});

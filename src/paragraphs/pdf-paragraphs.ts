@@ -27,7 +27,7 @@ import { computeMaximum, computeMinimum } from "../util";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
 import { isAddressCutAcrossLines, isCutAcrossLines, markCutWord } from "../cut-words";
 import { findMode } from "../util";
-import { induceMarkers, opensOnTabbedBullet, readLeadingMarkerToken } from "../lists";
+import { induceMarkers, opensOnTabbedBullet, outdentsUnderTabbedItem, readLeadingMarkerToken } from "../lists";
 import {
   readBlockLayout,
   findBulletRuns,
@@ -336,6 +336,7 @@ const junctionOf = (
     // A bullet of its own set a tab from its text opens an item, wherever it stands (02-jvmalin p15: the first « • »
     // glued to « … peut impacter : »; 19-pmogo p9, 25-13-nsi p1: two « o » / « − » items glued), 16/12/2026.
     opensOnTabbedBullet(line) ||
+    outdentsUnderTabbedItem(previous, line) ||
     line.opensWithDropCap === true ||
     opensWithNoteNumber(line)
   )

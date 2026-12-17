@@ -18,6 +18,11 @@
  *    lone number stays text.
  *  - Wrapped lines back under the bullet: family `../families/flush-cell-bullets.ts` (10-lpc p26).
  *
+ * WRITTEN LIMIT (17/12/2026): a list split over several ROWS of the grid is read row by row, and a wrapped line in a row
+ * of its own is no item's: 38-SOP-Video-Appraisals p3, a framed box whose grid cuts one row per text line (detection,
+ * `../detect`), publishes « • New members … or the State », then « Pathologist's Department, Northern Ireland. » as a
+ * paragraph, then « • Members who… » as a second list. Only the grid can tell; no word is lost.
+ *
  * NOT here: the logical lines (`./cell-text.ts`), the paragraphs and line breaks between them
  * (`./pdf-cell-paragraphs.ts#cellParagraphs`), the inlines and images (`./pdf-table-render.ts`). Pure.
  * Called by: `./pdf-table-render.ts`.
@@ -25,6 +30,7 @@
 import type { Inline, IRBlock } from "doc-ir";
 
 import type { CellLine } from "./cell-text";
+import type { DrawnBulletLine } from "../../lists";
 import { type CellLead, readLead } from "./cell-list-leads";
 import { FLUSH_CELL_BULLETS } from "../families/flush-cell-bullets";
 import { SAME_LINE_PT } from "../rules";
@@ -78,9 +84,11 @@ class CellListReader {
   private levels: Level[] = [];
   private blankSeen = false;
 
+  constructor(private readonly drawn: ((line: DrawnBulletLine) => boolean) | undefined) {}
+
   /** `false` when the line sits where no reading holds. */
   read(line: CellLine): boolean {
-    const lead = readLead(line);
+    const lead = readLead(line, this.drawn);
     if (lead === "unreadable") return false;
     if (line.text.trim() === "") {
       if (this.levels.length > 0) this.blankSeen = true;
@@ -190,9 +198,11 @@ const leadsOf = (list: ListNode): CellLead[] =>
     ...parts.flatMap((part) => (part.kind === "list" ? leadsOf(part.list) : [])),
   ]);
 
-/** A one-item list stands when its bullet is a tab from its text; a lone number never. */
+/** A one-item list stands when its bullet is a tab from its text; a lone number or a lone dash never
+ *  (`lists/dashed-items.ts`: two dashes at one x at least). */
 const stands = (list: ListNode): boolean =>
-  list.items.length > 1 || (list.leads[0]!.value === undefined && list.leads[0]!.tabbed);
+  list.items.length > 1 ||
+  (list.leads[0]!.value === undefined && list.leads[0]!.tabbed && list.leads[0]!.dash !== true);
 
 /** A list that does not stand, given back as the lines it was read from. */
 const flatLines = (list: ListNode): CellLine[] =>
@@ -204,8 +214,11 @@ const flatLines = (list: ListNode): CellLine[] =>
   );
 
 /** The cell's lines cut into prose and lists, or `undefined` when the cell holds no list it can read. */
-function piecesOf(lines: readonly CellLine[]): Piece[] | undefined {
-  const reader = new CellListReader();
+function piecesOf(
+  lines: readonly CellLine[],
+  drawn: ((line: DrawnBulletLine) => boolean) | undefined,
+): Piece[] | undefined {
+  const reader = new CellListReader(drawn);
   if (!lines.every((line) => reader.read(line))) return undefined;
   const pieces: Piece[] = [];
   for (const piece of reader.pieces) {
@@ -231,6 +244,8 @@ function piecesOf(lines: readonly CellLine[]): Piece[] | undefined {
 export function cellTextBlocks(
   lines: readonly CellLine[],
   inlinesOf: (paragraph: CellParagraph) => Inline[],
+  /** A bullet the page paints before a line (`lists/pdf-drawn-bullets.ts`); absent, none. */
+  drawn?: (line: DrawnBulletLine) => boolean,
 ): { blocks: IRBlock[]; boxes: CellBlockBox[] } {
   const paragraph = (text: CellParagraph): IRBlock => ({ kind: "paragraph", inlines: inlinesOf(text) });
   const blocks: IRBlock[] = [];
@@ -252,7 +267,7 @@ export function cellTextBlocks(
       ...(first !== undefined && first !== 1 ? { start: first } : {}),
     };
   };
-  for (const piece of piecesOf(lines) ?? [{ kind: "text", lines: [...lines] }]) {
+  for (const piece of piecesOf(lines, drawn) ?? [{ kind: "text", lines: [...lines] }]) {
     if (piece.kind === "text") {
       const texts = cellParagraphs(piece.lines);
       blocks.push(...texts.map(paragraph));

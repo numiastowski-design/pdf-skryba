@@ -33,8 +33,9 @@ import { SAME_LINE_PT } from "./rules";
 /** The bullet characters the list reader knows, once. « → » since 10/12/2026: Word's arrow bullet, glossary 04 p28
  *  (an opening of the simple run too since 15/12/2026, `./bullet-runs.ts#BULLET_LEAD_CHARS`).
  *  « ◼ » since 12/12/2026: Word's square bullet painted in Wingdings, now read as what it draws (47-GrandSoissons p4).
- *  « ➢ » since 16/12/2026: Word's arrow-head bullet (11-pmogo-cra p19-p30). */
-const BULLET_CHARS = "•▪◦‣·●⁃→◼➢";
+ *  « ➢ » since 16/12/2026: Word's arrow-head bullet (11-pmogo-cra p19-p30). « ⮚ » since 17/12/2026: Wingdings' arrow-head
+ *  as the N4384 table reads it (49-GrandSoissons-RPQS p12). */
+const BULLET_CHARS = "•▪◦‣·●⁃→◼➢⮚";
 /** A line opening on a bullet. Its behaviour, with the four other marker patterns below, is frozen as a matrix in
  *  `./list.markers.test.ts`: one line per example, one column per rule, so a drift shows as a cell. */
 export const BULLET = new RegExp(`^\\s*[${BULLET_CHARS}]\\s*`, "u");
@@ -265,6 +266,9 @@ export function findItemTextLeft(readings: {
  *  are block indices, a numbered block first. */
 export type OrderedPiece = { kind: "paragraph"; index: number } | { kind: "list"; first: number; items: number[][] };
 
+/** A lone numbered item, held until the list after it says whether it opens a list of its own (`echoesNextList`). */
+type HeldPiece = OrderedPiece | { kind: "lone"; first: number; items: number[][] };
+
 /**
  * AN ORDERED RUN PUBLISHES THE DOCUMENT'S OWN NUMBERS.
  *
@@ -283,7 +287,7 @@ export type OrderedPiece = { kind: "paragraph"; index: number } | { kind: "list"
  * the run are candidates.
  */
 export function collectOrderedPieces(candidates: readonly ListCandidate[], start: number, end: number): OrderedPiece[] {
-  const pieces: OrderedPiece[] = [];
+  const pieces: HeldPiece[] = [];
   let items: number[][] = [];
   let numbers: number[] = [];
   let openingItem: ListCandidate | undefined;
@@ -291,6 +295,7 @@ export function collectOrderedPieces(candidates: readonly ListCandidate[], start
   const closeList = (): void => {
     const isExactSequence = numbers.every((number, index) => number === numbers[0]! + index);
     if (items.length >= MIN_ITEMS && isExactSequence) pieces.push({ kind: "list", first: numbers[0]!, items });
+    else if (items.length === 1) pieces.push({ kind: "lone", first: numbers[0]!, items });
     else for (const index of items.flat()) pieces.push({ kind: "paragraph", index });
     items = [];
     numbers = [];
@@ -312,8 +317,42 @@ export function collectOrderedPieces(candidates: readonly ListCandidate[], start
     }
   }
   closeList();
-  return pieces;
+  // From the last piece up, so that a lone number before a lone number that became a list follows it (08-tbs p9: « 1. »,
+  // letters, « 2. », letters, then 3 to 5).
+  for (let k = pieces.length - 1; k >= 0; k--) {
+    const piece = pieces[k]!;
+    if (piece.kind === "lone" && echoesNextList(candidates, piece, pieces.slice(k + 1)))
+      pieces[k] = { kind: "list", first: piece.first, items: piece.items };
+  }
+  return pieces.flatMap((piece): OrderedPiece[] =>
+    piece.kind === "lone" ? piece.items.flat().map((index) => ({ kind: "paragraph", index })) : [piece],
+  );
 }
+
+/**
+ * FAMILY « LONE NUMBER BEFORE ITS LIST » (17/12/2026). A list cut by the page and by a sub-heading leaves one numbered
+ * item alone: 38-SOP-Video-Appraisals p6 opens on « 7. The appraiser should… » (5 and 6 on p5), then « After the
+ * meeting », then 8 to 11. One number counts nothing, so « 7. » stayed a paragraph keeping its number as text.
+ * CONDITION, two readings that must agree: the NUMBERS (the next list of the run starts at the lone number + 1) and the
+ * GEOMETRY (the lone item hangs its text right of its number, and its number x and text x are the first item's of that
+ * list, `ITEM_ALIGN_TOLERANCE_PT`).
+ * DECISION: the lone item is an ordered list of one item, starting at its own number. The sub-heading between stays
+ * outside: one list from 7 to 11 would swallow it.
+ */
+const echoesNextList = (
+  candidates: readonly ListCandidate[],
+  lone: { first: number; items: number[][] },
+  after: readonly HeldPiece[],
+): boolean => {
+  const next = after.find((piece) => piece.kind === "list");
+  if (next?.kind !== "list" || next.first !== lone.first + 1) return false;
+  const [one, two] = [candidates[lone.items[0]![0]!]!, candidates[next.items[0]![0]!]!];
+  const isAligned = (a: number | undefined, b: number | undefined): boolean =>
+    a !== undefined && b !== undefined && Math.abs(a - b) <= ITEM_ALIGN_TOLERANCE_PT;
+  const hangs =
+    one.left !== undefined && one.textLeft !== undefined && one.textLeft - one.left > ITEM_ALIGN_TOLERANCE_PT;
+  return hangs && isAligned(one.left, two.left) && isAligned(one.textLeft, two.textLeft);
+};
 
 /** Whether `block` is the next paragraph of `item`: aligned on the item's text, which starts right of its marker. */
 const continuesItem = (item: ListCandidate, block: ListCandidate): boolean =>
