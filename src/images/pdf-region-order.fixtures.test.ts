@@ -8,15 +8,20 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import type { IRBlock } from "doc-ir";
+import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../extractor/pdf";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const textsOf = async (name: string, page: number): Promise<string[]> => {
   const bytes = new Uint8Array(readFileSync(join(here, "../../fixtures", name)));
   const { pages } = await extractPdf(bytes, "en", { firstPages: page });
-  return (pages[page - 1] ?? []).map((block: IRBlock) =>
-    "inlines" in block ? block.inlines.map((inline) => inline.text).join("") : "",
-  );
+  // Every block, a cell's or a column's too (17/12/2026: on a page with a table, the icon and its sentence became two
+  // columns, `extractor/pdf-picture-zones.ts`).
+  const texts: string[] = [];
+  walkBlocks(pages[page - 1] ?? [], (block: IRBlock) => {
+    texts.push("inlines" in block ? block.inlines.map((inline) => inline.text).join("") : "");
+  });
+  return texts;
 };
 
 describe("a column beside a picture, read in one go", () => {

@@ -4,9 +4,6 @@
  *  detector gives them: no growth, no correction).
  *  Written limit: the page starts at x = 0 (`PdfSourcePage` carries no left edge), so a CropBox shifted in x cuts the
  *  content on the right and the rule abstains there.
- *  Written limit (17/12/2026, 282-dsfa p1): a one-row box of two bordered cells (« DSFA [Thema/System] | Version 1.0 »)
- *  under a logo and a right-aligned address is found by no table detector, so no table region stops the cut at 347 pt:
- *  its two cells are published as the ends of the two columns above, not as a table.
  *  NOT here: the column rules (`columns/page-columns.ts`), the reading of a page on its zones (`reading/pdf-bands.ts`), which
  *  `pdf.ts` asks for with the zones made here. */
 

@@ -74,6 +74,14 @@ describe("isBoxesInVoidsRegion on constructed cells", () => {
     expect(isBoxesInVoidsRegion(gridAround(cells.slice(1)), cells)).toBe(true);
   });
 
+  it("a cell that encloses one cell only is the box, the inner one its decoration (282-dsfa p1, a highlight, 17/12/2026)", () => {
+    // The one-row box « DSFA [Thema/System] | Version 1.0 », the highlight under « [Thema/System] » in its left cell.
+    const cells = [box(57, 377, 662.3, 690.2), box(377, 535, 662.3, 690.2), box(188.4, 281.1, 667.1, 680.9)];
+    // FAILS WITH (17/12/2026): AssertionError: expected true to be false // Object.is equality — the left cell left out (it encloses the highlight), the
+    // highlight and the right cell two boxes 96 pt apart, the box dropped to prose.
+    expect(isBoxesInVoidsRegion(gridAround(cells.slice(0, 2)), cells)).toBe(false);
+  });
+
   it("cells outside the grid extent are not the region's cells", () => {
     const cells = [box(0, 100, 0, 50), box(500, 600, 0, 50)];
     expect(isBoxesInVoidsRegion({ colBoundaries: [0, 100], rowBoundaries: [50, 0] }, cells)).toBe(false);
@@ -82,7 +90,8 @@ describe("isBoxesInVoidsRegion on constructed cells", () => {
 
 /**
  * COST OF A BIG REGION (01/10/2026 review, measured): the enclosure filter compared every cell with every other one,
- * 7 ms for 1 000 cells and 334 ms for 8 000, per grid and per page. The oracle below is the pre-fix function, verbatim.
+ * 7 ms for 1 000 cells and 334 ms for 8 000, per grid and per page. The oracle below is the pre-fix function, verbatim,
+ * but for the cell enclosing one cell only, which stands for it (17/12/2026).
  */
 describe("isBoxesInVoidsRegion: indexed, and equal to the pre-fix quadratic version", () => {
   const T = 2;
@@ -107,7 +116,11 @@ describe("isBoxesInVoidsRegion: indexed, and equal to the pre-fix quadratic vers
     const yMin = Math.min(...grid.rowBoundaries) - T;
     const yMax = Math.max(...grid.rowBoundaries) + T;
     const inside = cells.filter((c) => c.xLeft >= xMin && c.xRight <= xMax && c.yBottom >= yMin && c.yTop <= yMax);
-    const boxes = inside.filter((c) => !inside.some((o) => o !== c && referenceEncloses(c, o)));
+    // 17/12/2026: a cell enclosing exactly one cell stands for it.
+    const enclosed = (c: CellRect): CellRect[] => inside.filter((o) => o !== c && referenceEncloses(c, o));
+    const boxes = inside
+      .filter((c) => enclosed(c).length === 0)
+      .map((c) => inside.find((o) => o !== c && referenceEncloses(o, c) && enclosed(o).length === 1) ?? c);
     if (boxes.length < 2) return false;
     return boxes.every((c, i) => boxes.every((o, j) => i === j || !referenceTouches(c, o)));
   };

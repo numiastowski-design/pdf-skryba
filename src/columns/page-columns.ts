@@ -10,9 +10,8 @@
  *  in the table's slice, and its full lines cross every gutter: no column there, the table read as lines (`05-canada`
  *  p11: a 3.9 pt white, the page's median line white 3.9 pt; p16). No discriminant, the white is the lines' own: we
  *  abstain.
- *  Written limit (17/12/2026, 282-dsfa p5): a caption whose second half is highlighted (« Tabelle 2 … für die » +
- *  « [Daten in 3.1. …] », 2.2 pt apart) under a right-aligned running title is cut at 211.7 pt, the highlight's left
- *  edge, and published as two columns with the running title on the right. Not reached in this lot.
+ *  A lone line at the top of one side, a white of more than a line under it, stands above the columns
+ *  (`./column-starts.ts`, 17/12/2026: 282-dsfa p1's running title, read as the first line of the right column).
  *
  *  The rules (set on drawings of twelve real pages, 04/12/2026):
  *  1. Everything VISIBLE counts: text, the visible part of images, stroke sides, fills. A drawn element loses 2 pt on each
@@ -49,6 +48,7 @@ import { withSides, type Obstacle } from "./column-sides";
 import { extended, textWhite, withoutTwins, type Channel, type Slice } from "./column-reach";
 import { OutOfWork, spend, type Budget } from "./column-work";
 import { endAtHorizontals } from "./column-ends";
+import { startUnderLoneTops } from "./column-starts";
 import { boundedWhiteColumns, MIN_WIDTH_EM, withWhites } from "./column-whites";
 import { searchedWithStops, type SeeStretch } from "./column-text-stop";
 import { SAME_ROW_PT } from "./rules";
@@ -496,10 +496,15 @@ function columnsWithin(input: ColumnsInput, budget: Budget): PageColumns {
   // a gutter into (`withWhites`); not the spaces: a white keeps only the lines right of it that start together, which
   // no river of justified spaces does.
   // Each line then ends at the first horizontal white of its columns (`./column-ends.ts`).
-  const all = endAtHorizontals(
-    withWhites(columns, boundedWhiteColumns(visible, corridors, page, emPt, budget), emPt),
+  // A lone line at the top of one side stands above the columns (`./column-starts.ts`).
+  const all = startUnderLoneTops(
+    endAtHorizontals(
+      withWhites(columns, boundedWhiteColumns(visible, corridors, page, emPt, budget), emPt),
+      visible,
+      emPt,
+    ),
     visible,
-    emPt,
+    budget,
   );
   return { corridors, columns: all, work: MAX_COLUMN_WORK - budget.left };
 }
