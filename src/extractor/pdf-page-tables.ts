@@ -138,7 +138,7 @@ export function renderPageTables(
             imageCandidates.flatMap((candidate, candidateIndex) =>
               claimedBy[candidateIndex] === regionIndex ? [candidate] : [],
             ),
-            { removal: recordRemoval, flattened: recordFlattened },
+            { removal: recordRemoval, flattened: recordFlattened, removedMarker: recordRemoval },
             isDocumentWord,
             region.ruling,
             cellMarkers,
@@ -174,6 +174,7 @@ export function renderPageTables(
         movesSideBlocks: false,
         bodyTextRight,
         asidePicture,
+        recordRemoval,
       },
       isClassified,
     );

@@ -6,6 +6,9 @@
  *  (`../raised-call.ts`).
  *  Called by: `../reseat.ts#reseatSuperscripts` (the page flow only, `ReseatRules.noteNumberFamilies`) and
  *  `../raised-call.ts#isRaisedCall`. */
+import { LARGE_NOTE_NUMBER } from "./large-note-number";
+import { MARKED_NOTE } from "./marked-note";
+import { SUPERSCRIPT_MAX_SIZE_RATIO } from "../rules";
 import { NOTE_CALL_TOUCHING_LINE_END } from "./note-call-touching-line-end";
 import { WORD_SPACED_NOTE_NUMBER } from "./word-spaced-note-number";
 
@@ -16,6 +19,10 @@ export interface NoteNumberFacts {
   readonly text: string;
   /** The white between the item's right edge and the host line's left edge, in em of the host's size. */
   readonly gapEm: number;
+  /** The item's size over its host's. */
+  readonly sizeRatio: number;
+  /** How far the item's baseline stands above its host's, in em of the host's size. */
+  readonly riseEm: number;
 }
 
 /** A page where the family was seen: its note number must open the block of its note. */
@@ -35,14 +42,22 @@ export interface NoteNumberSpecimen {
 export interface NoteNumberFamily {
   readonly name: string;
   readonly applies: (facts: NoteNumberFacts) => boolean;
+  /** The largest size, over its host's, the family takes. Absent, the general rule's (`../rules.ts`). */
+  readonly maxSizeRatio?: number;
   readonly specimens: readonly NoteNumberSpecimen[];
 }
 
-export const NOTE_NUMBER_FAMILIES: readonly NoteNumberFamily[] = [WORD_SPACED_NOTE_NUMBER];
+export const NOTE_NUMBER_FAMILIES: readonly NoteNumberFamily[] = [
+  WORD_SPACED_NOTE_NUMBER,
+  MARKED_NOTE,
+  LARGE_NOTE_NUMBER,
+];
 
 /** Whether a family holds this raised item as the number that opens its note. */
 export const isFamilyNoteNumber = (facts: NoteNumberFacts): boolean =>
-  NOTE_NUMBER_FAMILIES.some((family) => family.applies(facts));
+  NOTE_NUMBER_FAMILIES.some(
+    (family) => facts.sizeRatio <= (family.maxSizeRatio ?? SUPERSCRIPT_MAX_SIZE_RATIO) && family.applies(facts),
+  );
 
 /** What is measured of a raised item that starts at or past its host line's right edge, nothing more. */
 export interface TrailingCallFacts {

@@ -31,7 +31,7 @@ import { createExtractionCost, count, type ExtractionCost } from "./extraction-c
 import { openEmbeddedImages, type EmbeddedImageReader } from "./pdf-embedded-images";
 import { positionKey } from "../layout";
 
-import type { PdfExtractResult, PositionedItem, TextSourceRun } from "../model";
+import type { PdfExtractResult, PositionedItem } from "../model";
 import { openPdfSource, createGlyphReader } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
@@ -44,6 +44,7 @@ import type { PdfSource, PdfTextRun } from "./pdf-source";
 import type { GlyphFragment } from "./glyph-positions";
 import type { PdfPageSignals } from "../tables";
 import { dropOutsideTrim, withTrimRemovals } from "../furniture";
+import { textSourceRunsOf } from "./pdf-text-source";
 import {
   createCentredContainerReader,
   createFirstWordWidthReader,
@@ -353,16 +354,6 @@ const letterReference = (
     : {}),
 });
 
-/** A text run reduced to its text and geometry, for the text source. */
-const toTextSourceRun = (run: PdfTextRun): TextSourceRun => ({
-  text: run.text,
-  x: run.x,
-  y: run.y,
-  width: run.width,
-  fontSize: run.fontSize,
-  hasEOL: run.hasEOL,
-});
-
 /** Per page, why its text is unread. A page whose whole text is unread keeps its reason; one whose glyphs past the bound
  *  were cut says `limit` (a page holds one reason: the cut, which loses more, wins over a font); one that only lost a
  *  font's words says `font` — but not an OCR layer of a scan, whose text is never published (`pdf-page-stages.ts`), so none of
@@ -433,7 +424,7 @@ const assembleResult = (
   const ocrLayerPageIndices = signals.ocrLayerPages.filter((pageIndex) => !scannedSet.has(pageIndex));
 
   const publishedImages = images.store.images();
-  const textRuns = textItems.map((pageRuns) => pageRuns.map(toTextSourceRun));
+  const textRuns = textSourceRunsOf(textItems);
   // Tabs cut a table at the page, as printed: nothing is joined, nothing is dropped between pages.
   // The hyphens of words the paper cut are resolved against the whole document's vocabulary and the hyphenation table of
   // the DOCUMENT's language (`cut-words/cut-word.ts`). A word cut between two published paragraphs joins them first

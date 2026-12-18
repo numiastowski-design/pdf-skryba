@@ -92,6 +92,8 @@ export const CELL_RESEAT = {
   ordinalTouchEm: 0,
   // The note-number families are the page flow's (`superscript/families/`): a cell keeps the general rule.
   noteNumberFamilies: false,
+  // A cell's items are glyphs: a call « (2) » moves whole (`superscript/whole-runs.ts`). The reader's word gap.
+  wholeRunGapEm: WORD_GAP_EM,
 } as const;
 
 /** The cells' reseating of a lone list marker onto its item (`lists/list-marker-reseat.ts#MarkerReseatRules`): copied,

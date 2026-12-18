@@ -69,6 +69,14 @@ const NEVER_ALONE: ReadonlySet<string> = new Set([...ITEM_DASHES, "·"]);
 /** A lone number with its separator, as a run of its own: the marker of an ordered simple run. */
 const ORDERED_LEAD = /^(\d{1,2})[.)]$/u;
 
+/**
+ * A MARKER A LETTER CHECK COUNTS: Word's « o » is a letter of the page, and the list that takes its item removes it
+ * (06-sshrcs p76, 18/12/2026: three « o » items, three letters called lost). Such a removal is DECLARED
+ * (`model/pdf-conservation-source.ts#deliberateRemovals`); a bullet, a dash or « · » holds no letter, so no check looks for
+ * it. A number is not declared: the ordered list writes it back.
+ */
+export const isLetterMarker = (marker: string): boolean => /\p{L}/u.test(marker);
+
 /** A text that is one simple-run marker and nothing else: a bullet of `BULLET_LEAD_CHARS` or a lone number. */
 export const isSimpleRunMarker = (text: string): boolean => BULLET_LEAD_CHARS.has(text) || ORDERED_LEAD.test(text);
 

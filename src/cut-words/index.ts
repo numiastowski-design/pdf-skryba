@@ -7,6 +7,7 @@
 export {
   isCutAcrossLines,
   joinCutParagraphs,
+  joinsWithoutSpace,
   markCutWord,
   resolveCutHyphens,
   selectHyphenationLanguage,

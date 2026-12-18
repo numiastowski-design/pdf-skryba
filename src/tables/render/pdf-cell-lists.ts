@@ -30,8 +30,8 @@
 import type { Inline, IRBlock } from "doc-ir";
 
 import type { CellLine } from "./cell-text";
-import type { DrawnBulletLine } from "../../lists";
-import { type CellLead, readLead } from "./cell-list-leads";
+import { isLetterMarker, type DrawnBulletLine } from "../../lists";
+import { type CellLead, PAINTED_MARKER, readLead } from "./cell-list-leads";
 import { FLUSH_CELL_BULLETS } from "../families/flush-cell-bullets";
 import { SAME_LINE_PT } from "../rules";
 import { type CellParagraph, cellParagraphs } from "./pdf-cell-paragraphs";
@@ -240,18 +240,23 @@ function piecesOf(
   return lists.some((list) => leadsOf(list).some(refused)) ? undefined : pieces;
 }
 
-/** The blocks of a cell's text, one box per block: its paragraphs, and its lists when it holds readable ones. */
+/** The blocks of a cell's text, one box per block: its paragraphs, and its lists when it holds readable ones; and the
+ *  markers those lists removed that a letter check counts (`lists/bullet-runs.ts#isLetterMarker`). */
 export function cellTextBlocks(
   lines: readonly CellLine[],
   inlinesOf: (paragraph: CellParagraph) => Inline[],
   /** A bullet the page paints before a line (`lists/pdf-drawn-bullets.ts`); absent, none. */
   drawn?: (line: DrawnBulletLine) => boolean,
-): { blocks: IRBlock[]; boxes: CellBlockBox[] } {
+): { blocks: IRBlock[]; boxes: CellBlockBox[]; removedMarkers: string[] } {
   const paragraph = (text: CellParagraph): IRBlock => ({ kind: "paragraph", inlines: inlinesOf(text) });
   const blocks: IRBlock[] = [];
   const boxes: CellBlockBox[] = [];
+  const removedMarkers: string[] = [];
   const listBlock = (list: ListNode, seen: CellParagraph[]): IRBlock => {
     const first = list.leads[0]!.value;
+    // « painted » is no text of the page (`./cell-list-leads.ts`): nothing was removed.
+    for (const { glyph } of list.leads)
+      if (glyph !== PAINTED_MARKER && isLetterMarker(glyph)) removedMarkers.push(glyph);
     const items = list.items.map(({ parts }) =>
       parts.flatMap((part): IRBlock[] => {
         if (part.kind === "list") return [listBlock(part.list, seen)];
@@ -279,5 +284,5 @@ export function cellTextBlocks(
     const [first, last] = [seen[0]!, seen[seen.length - 1]!];
     boxes.push({ middle: first.middle, top: first.top, bottom: last.bottom });
   }
-  return { blocks, boxes };
+  return { blocks, boxes, removedMarkers };
 }

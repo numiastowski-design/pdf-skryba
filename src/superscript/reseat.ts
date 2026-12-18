@@ -14,6 +14,7 @@ import {
   SUPERSCRIPT_MAX_SIZE_RATIO,
 } from "./rules";
 import { isFamilyNoteNumber, isFamilyTrailingCall } from "./families";
+import { wholeRunsOf } from "./whole-runs";
 
 /** The thresholds a reseating reads. A caller with its own reading (the table cells, `tables/render/rules.ts`) passes its own
  *  copies, so tuning one never moves the other; the page flow takes `PAGE_FLOW_RESEAT` (this module's `./rules.ts`). */
@@ -29,6 +30,10 @@ export interface ReseatRules {
   readonly ordinalTouchEm: number;
   /** Whether the note-number families (`./families/index.ts`) may also take a number before the line: the page flow's. */
   readonly noteNumberFamilies: boolean;
+  /** The white, in em of the item's own size, under which two items of one size are one run and move together
+   *  (`./whole-runs.ts`): a caller whose items are single glyphs. Absent, each item is judged alone: the page flow's
+   *  items are runs already. */
+  readonly wholeRunGapEm?: number;
 }
 
 /** The page flow's reseating: this module's own thresholds, no trailing reach. */
@@ -78,7 +83,7 @@ const lastTextOf = <T extends SuperscriptReading>(host: readonly T[]): string =>
  *  of the host that overlap the candidate horizontally decide; a call that opens its line, before the first item,
  *  takes the nearest item's size. */
 const findSizeUnder = <T extends SuperscriptReading>(
-  item: T,
+  item: SuperscriptReading,
   host: readonly T[],
   sizeOf: (item: T) => number,
 ): number => {
@@ -121,7 +126,7 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
   // An ordinal suffix just past a host that ends with a digit (`./rules.ts#ORDINAL_SUFFIX`).
   // A note call touching the end of a line that ends with a word is a family's (`./families/note-call-touching-line-end.ts`).
   const endsWithDigit = groups.map((host) => /\d\s*$/u.test(lastTextOf(host)));
-  const followsNumber = (item: T, hostIndex: number, hostSize: number): boolean => {
+  const followsNumber = (item: SuperscriptReading, hostIndex: number, hostSize: number): boolean => {
     const { right } = extents[hostIndex]!;
     return (
       endsWithDigit[hostIndex] === true &&
@@ -130,23 +135,33 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
       item.x - right <= rules.ordinalTouchEm * hostSize
     );
   };
-  const touchesLineEnd = (item: T, hostIndex: number, hostSize: number): boolean =>
+  const touchesLineEnd = (item: SuperscriptReading, hostIndex: number, hostSize: number): boolean =>
     rules.noteNumberFamilies &&
     isFamilyTrailingCall({
       text: (item.text ?? "").trim(),
       gapEm: (item.x - extents[hostIndex]!.right) / hostSize,
       hostEndsWithDigit: endsWithDigit[hostIndex] === true,
     });
-  const isOverHost = (item: T, hostIndex: number, gap: number, hostSize: number): boolean => {
+  // A number a family reads before its note (its size and its rise are the family's own, `./families/index.ts`).
+  const isFamilyNumber = (item: SuperscriptReading, size: number, hostIndex: number, hostSize: number): boolean => {
+    const { left, baseline } = extents[hostIndex]!;
+    return (
+      rules.noteNumberFamilies &&
+      isFamilyNoteNumber({
+        text: (item.text ?? "").trim(),
+        gapEm: (left - (item.x + item.width)) / hostSize,
+        sizeRatio: size / hostSize,
+        riseEm: (item.y - baseline) / hostSize,
+      })
+    );
+  };
+  const isOverHost = (item: SuperscriptReading, hostIndex: number, gap: number, hostSize: number): boolean => {
     const { left, right } = extents[hostIndex]!;
     // A number that opens its note ends just before the line's left edge (`LEADING_CALL_GAP_EM`); a call that
     // follows it starts inside, or just past its right edge for a cell (`trailingGapEm`).
     const itemRight = item.x + item.width;
     const gapEm = (left - itemRight) / hostSize;
-    const isNoteNumber =
-      itemRight <= left &&
-      (gapEm <= rules.leadingCallGapEm ||
-        (rules.noteNumberFamilies && isFamilyNoteNumber({ text: (item.text ?? "").trim(), gapEm })));
+    const isNoteNumber = itemRight <= left && gapEm <= rules.leadingCallGapEm;
     return isNoteNumber || (item.x > left && item.x < right + gap * hostSize);
   };
   // COST: the cheap height test comes first, and the walk stops once no further line can host the item: with the lines
@@ -155,14 +170,15 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
   let tallest = 0;
   for (const group of groups) for (const item of group) tallest = Math.max(tallest, sizeOf(item));
   const isTopToBottom = extents.every((extent, i) => i === 0 || extent.baseline <= extents[i - 1]!.baseline);
-  const findHostBelow = (groupIndex: number, item: T): number | undefined => {
+  const findHostBelow = (groupIndex: number, item: SuperscriptReading, size: number): number | undefined => {
     for (let hostIndex = groupIndex + 1; hostIndex < groups.length; hostIndex++) {
       const { baseline } = extents[hostIndex]!;
       if (isTopToBottom && item.y - baseline > rules.superscriptMaxRiseEm * tallest) break;
       if (!(item.y > baseline)) continue;
       const hostSize = findSizeUnder(item, groups[hostIndex]!, sizeOf);
       if (!(item.y - baseline <= rules.superscriptMaxRiseEm * hostSize)) continue;
-      if (!(sizeOf(item) <= rules.superscriptMaxSizeRatio * hostSize)) continue;
+      if (isFamilyNumber(item, size, hostIndex, hostSize)) return hostIndex;
+      if (!(size <= rules.superscriptMaxSizeRatio * hostSize)) continue;
       if (
         isOverHost(item, hostIndex, trailingGapEm, hostSize) ||
         followsNumber(item, hostIndex, hostSize) ||
@@ -172,35 +188,39 @@ export const reseatSuperscripts = <T extends SuperscriptReading>(
     }
     return undefined;
   };
-  const findHostAbove = (groupIndex: number, item: T): number | undefined => {
+  const findHostAbove = (groupIndex: number, item: SuperscriptReading, size: number): number | undefined => {
     for (let hostIndex = groupIndex - 1; hostIndex >= 0; hostIndex--) {
       const { baseline } = extents[hostIndex]!;
       if (isTopToBottom && baseline - item.y > rules.subscriptMaxDropEm * tallest) break;
       if (!(item.y < baseline)) continue;
       const hostSize = findSizeUnder(item, groups[hostIndex]!, sizeOf);
       if (!(baseline - item.y <= rules.subscriptMaxDropEm * hostSize)) continue;
-      if (!(sizeOf(item) <= rules.subscriptMaxSizeRatio * hostSize)) continue;
+      if (!(size <= rules.subscriptMaxSizeRatio * hostSize)) continue;
       if (isOverHost(item, hostIndex, trailingGapEm, hostSize)) return hostIndex;
     }
     return undefined;
   };
 
   const moves: Move<T>[] = [];
+  // Decided on the run, applied to each of its items: a run of one item is that item.
+  const runs = groups.map((group) => wholeRunsOf(group, sizeOf, rules.wholeRunGapEm));
   const claimed = new Set<T>();
-  for (const [groupIndex, group] of groups.entries()) {
-    for (const item of group) {
-      const to = findHostBelow(groupIndex, item);
+  for (const [groupIndex, groupRuns] of runs.entries()) {
+    for (const { box, size, items } of groupRuns) {
+      const to = findHostBelow(groupIndex, box, size);
       if (to === undefined) continue;
-      moves.push({ from: groupIndex, to, item });
-      claimed.add(item);
+      for (const item of items) {
+        moves.push({ from: groupIndex, to, item });
+        claimed.add(item);
+      }
     }
   }
-  for (const [groupIndex, group] of groups.entries()) {
-    for (const item of group) {
-      if (claimed.has(item) || isBlankText(item.text)) continue;
-      const to = findHostAbove(groupIndex, item);
+  for (const [groupIndex, groupRuns] of runs.entries()) {
+    for (const { box, size, items } of groupRuns) {
+      if (claimed.has(items[0]!) || isBlankText(box.text)) continue;
+      const to = findHostAbove(groupIndex, box, size);
       if (to === undefined) continue;
-      moves.push({ from: groupIndex, to, item });
+      for (const item of items) moves.push({ from: groupIndex, to, item });
     }
   }
   return applyMoves(groups, moves);

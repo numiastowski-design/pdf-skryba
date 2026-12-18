@@ -32,8 +32,11 @@ export interface ReferenceTextRun {
  *  geometry-based shape because it declares no reading order of its own. */
 export interface PdfConservationSource {
   /** Each page's runs, their spaces as the reader repaired them (a letter-spaced « p e ut » reads « peut », since
-   *  4.10.3): the check never puts back a space the reader took out. Their letters are the drawn ones. */
+   *  4.10.3): the check never puts back a space the reader took out. Their letters are the drawn ones.
+   *  A raised run inside a word (« m³/an ») stands on its word's baseline (`superscript/text-source.ts`). */
   runs: readonly (readonly ConservationRun[])[];
+  /** What the reader dropped on purpose: the repaintings of one mark, the text outside the trim, a table withheld, and the
+   *  « o » a list takes out of its item (`lists/bullet-runs.ts#isLetterMarker`). */
   deliberateRemovals: readonly string[];
   /** 0-based pages whose text is not document text the check can trust: scanned pages, invisible OCR layers. */
   excludedPages: ReadonlySet<number>;

@@ -233,3 +233,21 @@ describe("dashed items and painted bullets in a cell (17/12/2026)", () => {
     expect(itemsOf(blocks[1])).toEqual(["elle existe", "elle n'appartient pas"]);
   });
 });
+
+describe("the « o » bullets a cell's list removes", () => {
+  const removedOf = (...items: [string, string][]): string[] => {
+    const glyphs = items.flatMap(([marker, text], k) => visual(200 - 15 * k, [marker, 173.7], [text, 196.4]));
+    return cellTextBlocks(recomposeCellText(glyphs, SPAN, 12), plain).removedMarkers;
+  };
+
+  it("declares each « o », a letter of the page, and no « • »", () => {
+    // Failure value: [] (a letter check calls each « o » lost).
+    expect(removedOf(["o", "Specified here"], ["o", "Deduced there"])).toEqual(["o", "o"]);
+    expect(removedOf(["•", "Specified here"], ["•", "Deduced there"])).toEqual([]);
+  });
+
+  it("declares nothing when the « o » stays in the text", () => {
+    const glyphs = visual(200, ["o senhor", 173.7]);
+    expect(cellTextBlocks(recomposeCellText(glyphs, SPAN, 12), plain).removedMarkers).toEqual([]);
+  });
+});

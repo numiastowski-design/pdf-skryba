@@ -40,8 +40,11 @@ describe("note-number families: each specimen's number opens the block of its no
         const texts = blockTexts(pages[specimen.page - 1] ?? []);
         // FAILS WITH (14/12/2026, before the family): « 58 » a block of its own, then « Dans 149 de ces 798
         // incidents… »; on 06-sshrcs p8, « 4 » then « Defined as members from international institutions. ».
-        expect(texts, `blocks of the page: ${JSON.stringify(texts)}`).not.toContain(specimen.number);
-        const note = texts.find((text) => text.includes(specimen.noteStart));
+        // (18/12/2026, before theirs): « (1) », « (2) », « * » (49-GrandSoissons p11, p4) and « 1 » (40-School p1), each
+        // the block right before its note. Not « nowhere on the page »: page 1 also ends on its page number, « 1 ».
+        const at = texts.findIndex((text) => text.includes(specimen.noteStart));
+        expect(texts[at - 1], `blocks of the page: ${JSON.stringify(texts)}`).not.toBe(specimen.number);
+        const note = texts[at];
         expect(note?.startsWith(specimen.number), `the note's block: ${String(note)}`).toBe(true);
       });
     }

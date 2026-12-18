@@ -4,7 +4,7 @@
  *  NOT here: which blocks form the run (`lists/bullet-runs.ts`), the other lists (`./pdf-paragraphs.ts#groupLists`). */
 import type { Inline, IRBlock } from "doc-ir";
 
-import type { ListCandidate } from "../lists";
+import { isLetterMarker, type ListCandidate } from "../lists";
 
 /** Removes the first `length` characters of a block's text — the marker. A piece that is emptied disappears; the
  *  others, and a badge's image, do not move. */
@@ -28,11 +28,16 @@ const textOf = (block: Extract<IRBlock, { inlines: Inline[] }>): string =>
   block.inlines.map((inline) => inline.text).join("");
 
 /** The marked block without its glyph and the blanks around it, read on the block's own text. */
-const withoutGlyph = (block: IRBlock, glyph: string | undefined): IRBlock => {
+const withoutGlyph = (
+  block: IRBlock,
+  glyph: string | undefined,
+  recordRemoval: ((text: string) => void) | undefined,
+): IRBlock => {
   if (glyph === undefined || !("inlines" in block)) return block;
   const text = textOf(block);
   const opened = text.trimStart();
   if (!opened.startsWith(glyph)) return block;
+  if (isLetterMarker(glyph)) recordRemoval?.(glyph);
   const after = opened.slice(glyph.length);
   return stripMarker(block, text.length - after.trimStart().length);
 };
@@ -56,10 +61,15 @@ const joined = (first: Extract<IRBlock, { inlines: Inline[] }>, next: Extract<IR
 };
 
 /** An item's blocks: its marked block without the marker, then the blocks that go on with it. */
-const itemBlocks = (blocks: readonly IRBlock[], candidates: readonly ListCandidate[], indices: readonly number[]) => {
+const itemBlocks = (
+  blocks: readonly IRBlock[],
+  candidates: readonly ListCandidate[],
+  indices: readonly number[],
+  recordRemoval: ((text: string) => void) | undefined,
+) => {
   const [opener, ...rest] = indices;
   const out: IRBlock[] = [];
-  let current = withoutGlyph(blocks[opener!]!, candidates[opener!]?.bullet?.glyph);
+  let current = withoutGlyph(blocks[opener!]!, candidates[opener!]?.bullet?.glyph, recordRemoval);
   for (const index of rest) {
     const next = blocks[index]!;
     if ("inlines" in current && "inlines" in next && !opensOnCapital(next)) current = joined(current, next);
@@ -77,6 +87,8 @@ export const simpleBulletList = (
   blocks: readonly IRBlock[],
   candidates: readonly ListCandidate[],
   run: { items: readonly number[][]; depths?: readonly number[] },
+  /** Receives each marker removed that a letter check counts (`lists/bullet-runs.ts#isLetterMarker`). */
+  recordRemoval?: (text: string) => void,
 ): IRBlock => {
   const root: IRBlock[][] = [];
   const open: { items: IRBlock[][]; depth: number }[] = [{ items: root, depth: 0 }];
@@ -91,7 +103,7 @@ export const simpleBulletList = (
       level = { items, depth };
       open.push(level);
     }
-    level.items.push(itemBlocks(blocks, candidates, indices));
+    level.items.push(itemBlocks(blocks, candidates, indices, recordRemoval));
   });
   return { kind: "list", ordered: false, items: root };
 };

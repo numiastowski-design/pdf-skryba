@@ -38,6 +38,9 @@ const ORDERED_LEAD = /^(\d{1,2})[.)]$/u;
  *  rises, a lowered one drops at most 0.2 em (`./rules.ts#SUBSCRIPT_MAX_DROP_EM`), a new line drops a full line pitch. */
 const NEW_LINE_DROP_EM = 0.5;
 
+/** The glyph name of a marker the page paints: no text of the page. */
+export const PAINTED_MARKER = "painted";
+
 export interface CellLead {
   /** The line without its marker. */
   item: CellLine;
@@ -110,7 +113,7 @@ function paintedLead(
   if (wrappedLefts(ink).some((left) => !near(left, first.x))) return undefined;
   return {
     item: line,
-    glyph: "painted",
+    glyph: PAINTED_MARKER,
     markerLeft: first.x - line.fontSize,
     textLeft: first.x,
     flush: false,

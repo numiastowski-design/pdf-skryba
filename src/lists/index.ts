@@ -7,6 +7,7 @@ export { isItemDash, readDashItem } from "./dashed-items";
 export { findItemMarker } from "./item-marker";
 export {
   findBulletRuns,
+  isLetterMarker,
   isSimpleRunMarker,
   opensOnTabbedBullet,
   outdentsUnderTabbedItem,

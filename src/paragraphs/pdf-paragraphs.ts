@@ -25,7 +25,7 @@ import { formsHeadingBlock, type HeadingLevel } from "../headings";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../util";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
-import { isAddressCutAcrossLines, isCutAcrossLines, markCutWord } from "../cut-words";
+import { isAddressCutAcrossLines, isCutAcrossLines, joinsWithoutSpace, markCutWord } from "../cut-words";
 import { findMode } from "../util";
 import { induceMarkers, opensOnTabbedBullet, outdentsUnderTabbedItem, readLeadingMarkerToken } from "../lists";
 import {
@@ -54,6 +54,7 @@ import {
   endsWithPageLeader,
   endsWithShortPageLeader,
   isWideForItsPitch,
+  opensWithNoteNumber,
   startsNewItem,
   stopsShortAfterMarker,
 } from "./pdf-line-breaks";
@@ -253,9 +254,9 @@ const isSameStyle = (first: TextRun, second: TextRun): boolean =>
  *  🔴 A WORD THE PAPER CUT TAKES NO JUNCTION SPACE: « data manage- ment » with the hyphen AND the space leaves neither
  *  « management » nor « manage-ment » findable, and a word must stay findable. The rule is `cut-words/cut-word.ts`, NARROW
  *  on purpose: a digit after the hyphen keeps its space, because gluing « Total - » to « 12,00 » fabricates a figure the
- *  document never held. */
+ *  document never held. A date or a range cut at its own hyphen (a digit on both sides) takes none either. */
 const junctionWritesSpace = (previous: TextRun | undefined, next: TextRun | undefined, separator: boolean): boolean =>
-  separator && previous !== undefined && !isCutAcrossLines(previous.text, next?.text ?? "");
+  separator && previous !== undefined && !joinsWithoutSpace(previous.text, next?.text ?? "");
 
 /** A piece copied into the paragraph being gathered, with its marks and nothing undefined. */
 const copyOfRun = (run: TextRun): TextRun => ({
@@ -300,14 +301,6 @@ const appendLineBreak = (current: TextRun[]): void => {
   const last = current[current.length - 1];
   if (last !== undefined && last.marker === undefined && last.href === undefined) last.text += "\n";
   else current.push({ text: "\n", isBold: last?.isBold ?? false });
-};
-
-/** The line's first ink run is a raised note NUMBER (`pdf-lines.ts#isRaisedCall`, leading digits): the line opens a
- *  note, whatever the line above it looked like — a note that fills its line to the margin would otherwise swallow the
- *  next one. A call INSIDE a line decides nothing. */
-const opensWithNoteNumber = (line: Line): boolean => {
-  const first = line.runs.find((run) => run.text.trim() !== "");
-  return first?.isSuperscript === true && /^\d+$/.test(first.text.trim());
 };
 
 /** Does `line` open a new paragraph after `previous`? A font-size change, a large vertical gap, a new list item, a note
@@ -372,6 +365,8 @@ export const paragraphsFromLines = (
   alignmentContainer?: (lines: readonly Line[]) => HorizontalSpan | undefined,
   /** The right edge of the document's body text area (`./body-text-area.ts`). Absent, no break family reads it. */
   bodyTextRight?: number,
+  /** Receives each marker a list removes that a letter check counts (`SegmentReading.recordRemoval`). */
+  recordRemoval?: (text: string) => void,
 ): IRBlock[] => {
   const lines = movesSideBlocks ? sideBlocksBelowTheirNeighbours(givenLines) : givenLines;
   const measures = measureSegment(lines, containerRight);
@@ -414,7 +409,7 @@ export const paragraphsFromLines = (
   }
   flushParagraph(pending, lines, measures, policy, blocks, candidates, induced);
   const stepped = nestContentsByDepth(blocks, candidates);
-  return groupLists(stepped.blocks, stepped.candidates);
+  return groupLists(stepped.blocks, stepped.candidates, recordRemoval);
 };
 
 /**
@@ -435,7 +430,11 @@ export const paragraphsFromLines = (
  * the blocks that go on with an item included: they sit at the item's text, so they are that item's next paragraphs.
  * A bulleted simple run is built by `./bullet-run-blocks.ts`.
  */
-const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandidate[]): IRBlock[] => {
+const groupLists = (
+  blocks: readonly IRBlock[],
+  candidates: readonly ListCandidate[],
+  recordRemoval?: (text: string) => void,
+): IRBlock[] => {
   const none: ListCandidate = { isIndented: false, marker: undefined };
   const listCandidates = blocks.map((block, index) =>
     block.kind === "paragraph" ? (candidates[index] ?? none) : none,
@@ -460,7 +459,7 @@ const groupLists = (blocks: readonly IRBlock[], candidates: readonly ListCandida
   let index = 0;
   for (const run of sequence) {
     while (index < run.start) out.push(blocks[index++]!);
-    if (run.simple !== undefined) out.push(simpleBulletList(blocks, candidates, run.simple));
+    if (run.simple !== undefined) out.push(simpleBulletList(blocks, candidates, run.simple, recordRemoval));
     else if (run.isOrdered) out.push(...orderedRunBlocks(blocks, candidates, listCandidates, run));
     else out.push(bulletList(blocks, candidates, run.start, run.end));
     index = run.end + 1;
@@ -560,6 +559,9 @@ export interface SegmentReading {
   alignmentContainer?: ((lines: readonly Line[]) => HorizontalSpan | undefined) | undefined;
   /** The right edge of the document's body text area (`./body-text-area.ts`). Absent, no break family reads it. */
   bodyTextRight?: number | undefined;
+  /** Receives each marker a list removes that a letter check counts (an « o » item), for the page's deliberate removals.
+   *  Called as the segment is read: a caller that may throw the blocks away keeps the record apart. */
+  recordRemoval?: ((text: string) => void) | undefined;
   /** Every line is a paragraph of its own: a block of short lines set beside another (two addresses, two contacts; the
    *  owner, 17/12/2026: « one line per line »), as the caller judges it. Absent, the lines join as the rules say. */
   keepsLines?: boolean | undefined;
@@ -593,6 +595,7 @@ export const paragraphsFromSegment = (
       reading.containerRight,
       container,
       reading.bodyTextRight,
+      reading.recordRemoval,
     );
   if (reading.keepsLines !== true) return read(lines, alignmentContainer);
   // One paragraph per line: each takes the alignment of the BLOCK its lines make, never its own. A line measured alone

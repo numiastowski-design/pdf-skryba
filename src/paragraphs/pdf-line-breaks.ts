@@ -482,3 +482,11 @@ export const endsWithPageNumber = (text: string): boolean => ENDS_IN_PAGE_NUMBER
  *  and a number reads so too: only a judgement that costs little when wrong may use it. */
 export const endsWithShortPageLeader = (text: string): boolean =>
   SHORT_LEADER_THEN_PAGE.test(text.slice(-LEADER_TAIL_CHARS));
+
+/** The line's first ink run is a raised note NUMBER or mark (« 1 », « (1) », « * »: `superscript/`): the line opens a
+ *  note, whatever the line above it looked like — a note that fills its line to the margin would otherwise swallow the
+ *  next one. A call INSIDE a line decides nothing. */
+export const opensWithNoteNumber = (line: Line): boolean => {
+  const first = line.runs.find((run) => run.text.trim() !== "");
+  return first?.isSuperscript === true && /^(?:\d+|\(\d{1,2}\)|\*{1,3})$/u.test(first.text.trim());
+};

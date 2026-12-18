@@ -175,11 +175,24 @@ interface VisualLine {
 
 const isInk = (glyph: Fragment): boolean => glyph.text.trim().length > 0 && glyph.height > 0;
 
+/** A note call and nothing else: digits, bare or in brackets, or stars. */
+const NOTE_CALL = /^(?:\d{1,2}|\(\d{1,2}\)|\*{1,3})$/u;
+
+/** A CALL ALONE ON ITS LINE, before blanks of the body's size (49-GrandSoissons-RPQS p6, header « Débits nominaux » then
+ *  « (1) » under it, 18/12/2026): with no other ink, the call was its own host and lost its rise. The blank glyph the
+ *  producer drew after it says the line's baseline and size; the text must also be a call, a small word is none. */
+const blankHostOf = (line: readonly Fragment[], inkGlyphs: readonly Fragment[]): Fragment | undefined =>
+  NOTE_CALL.test(inkGlyphs.map((glyph) => glyph.text).join(""))
+    ? line.find((glyph) => !isInk(glyph) && glyph.height > 0)
+    : undefined;
+
 /** The raised calls of one visual line: smaller glyphs after the host (the first ink glyph of the line's DOMINANT size, a tie
  *  going to the larger: the page flow's own reading, `findDominantSizeByCharacters`) whose baseline rises by the superscript interval. */
 const raisedCallsOf = (line: readonly Fragment[]): ReadonlySet<Fragment> => {
   const raised = new Set<Fragment>();
   const inkGlyphs = line.filter(isInk);
+  const blankHost = blankHostOf(line, inkGlyphs);
+  if (blankHost !== undefined && inkGlyphs.every((glyph) => isRaisedOver(glyph, blankHost))) return new Set(inkGlyphs);
   const hostSize = findDominantSizeByCharacters(
     inkGlyphs,
     (glyph) => glyph.text,
@@ -187,12 +200,18 @@ const raisedCallsOf = (line: readonly Fragment[]): ReadonlySet<Fragment> => {
   );
   const host = inkGlyphs.find((glyph) => glyph.height === hostSize);
   if (host === undefined) return raised;
-  for (const glyph of inkGlyphs) {
-    if (!(glyph.x > host.x) || !(glyph.height <= SUPERSCRIPT_MAX_SIZE_RATIO * hostSize)) continue;
-    const rise = glyph.y - host.y;
-    if (rise > SUPERSCRIPT_MIN_RISE_EM * hostSize && rise <= SUPERSCRIPT_MAX_RISE_EM * hostSize) raised.add(glyph);
-  }
+  for (const glyph of inkGlyphs) if (glyph.x > host.x && isRaisedOver(glyph, host)) raised.add(glyph);
   return raised;
+};
+
+/** Smaller than the host, its baseline up by the superscript interval. */
+const isRaisedOver = (glyph: Fragment, host: Fragment): boolean => {
+  const rise = glyph.y - host.y;
+  return (
+    glyph.height <= SUPERSCRIPT_MAX_SIZE_RATIO * host.height &&
+    rise > SUPERSCRIPT_MIN_RISE_EM * host.height &&
+    rise <= SUPERSCRIPT_MAX_RISE_EM * host.height
+  );
 };
 
 /** A logical line under construction: the output, plus the junction state. */

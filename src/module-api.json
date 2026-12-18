@@ -24,6 +24,7 @@
     "function isAddressCutAcrossLines",
     "function isCutAcrossLines",
     "function joinCutParagraphs",
+    "function joinsWithoutSpace",
     "function markCutWord",
     "function resolveCutHyphens",
     "function selectHyphenationLanguage"
@@ -145,6 +146,7 @@
     "function findTypedMarkerRuns",
     "function induceMarkers",
     "function isItemDash",
+    "function isLetterMarker",
     "function isSimpleRunMarker",
     "function opensOnTabbedBullet",
     "function outdentsUnderTabbedItem",
@@ -232,6 +234,7 @@
     "function isRaisedCall",
     "function reseatPageSuperscripts",
     "function reseatSuperscripts",
+    "function withRaisedRunsOnTheirLine",
     "type CallReading",
     "type ReseatRules",
     "type SuperscriptReading"

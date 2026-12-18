@@ -28,13 +28,12 @@ export interface CallReading {
  * « 18 th », a letter-spaced ordinal the document does not have.
  */
 export const isRaisedCall = <T extends CallReading>(item: T, host: T | undefined, size: number): boolean => {
-  if (
-    host === undefined ||
-    item === host ||
-    item.text.trim() === "" ||
-    !(item.x > host.x || opensAsNoteNumber(item, host, size))
-  )
-    return false;
+  if (host === undefined || item === host || item.text.trim() === "") return false;
+  if (!(item.x > host.x)) return opensAsNoteNumber(item, host, size);
+  return isSmallAndRaised(item, host, size);
+};
+
+const isSmallAndRaised = (item: CallReading, host: CallReading, size: number): boolean => {
   const rise = item.y - host.y;
   return (
     item.fontSize <= SUPERSCRIPT_MAX_SIZE_RATIO * size &&
@@ -49,14 +48,15 @@ export const isRaisedCall = <T extends CallReading>(item: T, host: T | undefined
  * published as a plain number that no paragraph rule could tell from a first word. A leading DIGIT run that ends within
  * that same gap before the host is the note's number, and is marked like a call. So is ONE lowercase letter (10/12/2026:
  * the table notes « a », « b », « e » of the SSHRC report read « aAwards data… »); a raised word or capital still
- * follows nothing (`lines/pdf-lines.sup.test.ts`).
+ * follows nothing (`lines/pdf-lines.sup.test.ts`). Past that gap, or past the call's own size, a family decides
+ * (`./families/index.ts`: « 58 », « (1) », « * »).
  */
 const opensAsNoteNumber = (item: CallReading, host: CallReading, size: number): boolean => {
   const text = item.text.trim();
   const gapEm = (host.x - (item.x + item.width)) / size;
-  return (
-    /^(?:\d+|\p{Ll})$/u.test(text) &&
-    item.x + item.width <= host.x &&
-    (gapEm <= LEADING_CALL_GAP_EM || isFamilyNoteNumber({ text, gapEm }))
-  );
+  if (gapEm < 0) return false;
+  const isGeneral =
+    /^(?:\d+|\p{Ll})$/u.test(text) && gapEm <= LEADING_CALL_GAP_EM && isSmallAndRaised(item, host, size);
+  const facts = { text, gapEm, sizeRatio: item.fontSize / size, riseEm: (item.y - host.y) / size };
+  return isGeneral || isFamilyNoteNumber(facts);
 };

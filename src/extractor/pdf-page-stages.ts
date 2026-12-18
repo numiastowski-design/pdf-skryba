@@ -130,7 +130,8 @@ export interface PageOutcome {
   /** Nothing readable was extracted: the caller may read this page another way. */
   isScanned?: boolean;
   /** The texts this page's rendered tables removed ON PURPOSE (collapsed
-   *  paintings of one mark), for the text-conservation check. In memory only:
+   *  paintings of one mark), and the markers its lists removed that are a
+   *  letter (an « o » item), for the text-conservation check. In memory only:
    *  it is the document's own text. */
   deliberateRemovals?: string[];
   /** Set by `tablePage` ONLY, when it answers: the top/bottom (y up) of the tables it RENDERED, the bands its
@@ -197,6 +198,7 @@ const tablePage: PageStage = {
     const laid = page.layout();
     const boundedCut = boundedCutOf(laid.cut);
     const deliberateRemovals: string[] = [];
+    const recordRemoval = (text: string): void => void deliberateRemovals.push(text);
     let tableBands: { top: number; bottom: number }[] = [];
     let flattenedGrid = false;
     const rendered = renderPageTables(
@@ -210,7 +212,7 @@ const tablePage: PageStage = {
       page.headingLevelOf,
       laid.imageCandidates,
       laid.centredContainer,
-      (text) => deliberateRemovals.push(text),
+      recordRemoval,
       bands,
       (bands) => {
         tableBands = bands;
@@ -229,7 +231,7 @@ const tablePage: PageStage = {
         : {
             zones: laid.cut.zones,
             read: (items, anchors, zone) => {
-              const toBlocks = flowingBlocks(page, laid);
+              const toBlocks = flowingBlocks(page, laid, recordRemoval);
               // A zone of blocks side by side keeps one paragraph per line in its cells (`rows/families/side-by-side-blocks.ts`).
               const cellBlocks: typeof toBlocks =
                 zone.blocks === true
@@ -267,7 +269,11 @@ const bandReading = (page: PageContext, laid: PageLayout): Parameters<typeof rea
 
 /** The paragraphs of a segment of a page read with its pictures (`flowingPage`, and a picture's zone on a table page). */
 const flowingBlocks =
-  (page: PageContext, laid: PageLayout): Parameters<typeof readPageWithImages>[4] =>
+  (
+    page: PageContext,
+    laid: PageLayout,
+    recordRemoval: (text: string) => void,
+  ): Parameters<typeof readPageWithImages>[4] =>
   (segment, reading) =>
     paragraphsFromSegment(segment, {
       isBold: page.isBold,
@@ -283,6 +289,7 @@ const flowingBlocks =
       // A page with column cuts is read in columns: no small block moves below its neighbours there.
       movesSideBlocks: (reading?.movesSideBlocks ?? true) && laid.planner.cuts.length === 0,
       keepsLines: reading?.keepsLines,
+      recordRemoval,
     });
 
 /**
@@ -301,7 +308,9 @@ const flowingPage: PageStage = {
     const laid = page.layout();
     const imageAnchors = placeImages(laid.imageCandidates);
     laid.placeDocumentImages(imageAnchors.flatMap((anchor) => anchor.blocks));
+    const deliberateRemovals: string[] = [];
     return {
+      deliberateRemovals,
       // A table the plan made of the page's prose, and a list, keep no alignment (`paragraphs/alignment-scope.ts`).
       blocks: withoutAlignmentInTablesAndLists(
         readPageWithImages(
@@ -310,7 +319,7 @@ const flowingPage: PageStage = {
           // The plan carries every cut of the document, not the dominant one alone: a four-column page has three.
           laid.planner,
           bandReading(page, laid),
-          flowingBlocks(page, laid),
+          flowingBlocks(page, laid, (text) => deliberateRemovals.push(text)),
           page.declaredRank,
         ),
       ),
@@ -336,6 +345,7 @@ const gridPage: PageStage = {
       laid.frames.length > 0
     )
       return undefined;
+    const deliberateRemovals: string[] = [];
     const blocks = gridPageBlocks(
       page.items,
       (segment, containerRight) =>
@@ -351,10 +361,11 @@ const gridPage: PageStage = {
           bodyTextRight: laid.bodyTextArea?.right,
           drawnBulletBefore: laid.drawnBulletBefore,
           movesSideBlocks: false,
+          recordRemoval: (text) => deliberateRemovals.push(text),
         }),
       laid.rules,
     );
-    return blocks === undefined ? undefined : { blocks: withoutAlignmentInTablesAndLists(blocks) };
+    return blocks === undefined ? undefined : { blocks: withoutAlignmentInTablesAndLists(blocks), deliberateRemovals };
   },
 };
 

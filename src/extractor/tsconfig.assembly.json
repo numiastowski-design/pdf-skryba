@@ -125,6 +125,9 @@
       "path": "../rows/tsconfig.json"
     },
     {
+      "path": "../superscript/tsconfig.json"
+    },
+    {
       "path": "../tables/tsconfig.json"
     },
     {

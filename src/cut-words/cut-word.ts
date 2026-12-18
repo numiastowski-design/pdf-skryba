@@ -15,7 +15,7 @@
  * « Chapitre 1 - » + « Introduction », « Total - » + « 12,00 ». Measured against two other readers: the 57 cut words of
  * 13 corpus documents all pass it (« sous-utilisés », « Net-Zero », « CLARENCE-ROCKLAND », « Gender-Based »,
  * « mots-clés. »). Abstained on, deliberately: a lower line starting with a DIGIT (« AG- » + « 002. » is a real cut
- * word on paper). No discriminant separates it from a fabricated number, so the word stays cut rather than risk the
+ * word on paper; a DIGIT before the hyphen is another case, `isCutNumberAcrossLines`). No discriminant separates it from a fabricated number, so the word stays cut rather than risk the
  * figure.
  *
  * THE HYPHEN OF A CUT WORD goes when a SECOND reading concords with the junction (`resolveCutHyphens`): the document
@@ -68,6 +68,20 @@ const CUT_WORD_START = /^\p{L}/u;
 /** Whether `previous` ends on a word the layout cut and `line` goes on with it (see the header for why it is narrow). */
 export const isCutAcrossLines = (previous: string, line: string): boolean =>
   previous === previous.trimEnd() && CUT_WORD_END.test(previous) && CUT_WORD_START.test(line);
+
+/**
+ * A NUMBER THE PAPER CUT AT ITS OWN HYPHEN: a date or a range (« 2021-02- » + « 23 », 55-PA p7; « 2021- » + « 2022 », p10,
+ * 18/12/2026). The two lines join with no separator and the hyphen STAYS: it is the number's, never a hyphenation.
+ * Both sides of the hyphen are digits, glued to it: « Total - » + « 12,00 » and « AG- » + « 002. » stay apart, as the header
+ * says, and no figure is fabricated (the hyphen still parts the two numbers, as the paper writes them).
+ * WRITTEN LIMIT: a source that writes « 2021- 2022 » with a blank and breaks there loses that blank: the line reader drops
+ * a line's last blank.
+ */
+const isCutNumberAcrossLines = (previous: string, line: string): boolean => /\d-$/u.test(previous) && /^\d/u.test(line);
+
+/** Two lines of the page flow that join with nothing between them: a cut word, or a number cut at its own hyphen. */
+export const joinsWithoutSpace = (previous: string, line: string): boolean =>
+  isCutAcrossLines(previous, line) || isCutNumberAcrossLines(previous, line);
 
 /** The character a page-flow join writes IN PLACE of the hyphen of a cut word, until the document is read whole
  *  (`resolveCutHyphens`). U+00AD, the soft hyphen, is what Unicode calls a hyphen at a layout break; no mark survives

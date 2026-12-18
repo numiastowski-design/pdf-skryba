@@ -243,8 +243,13 @@ export function renderTableRegion(
    *  than the PDF paints it — see `recordCollapsedPaintings`; called only once the table is sure to render.
    *  `flattened` is called once when this region is published FLAT by the one-column rule (`flatOneColumnRegion`) — the
    *  caller lists the page in `PdfExtractResult.flattenedGridPages`, to tell a DECIDED flattening from a missed table —
-   *  and never when a table block comes out (the comb included). */
-  report: { removal?: ((text: string) => void) | undefined; flattened?: (() => void) | undefined } = {},
+   *  and never when a table block comes out (the comb included).
+   *  `removedMarker` receives each marker a PUBLISHED list took out of its item that a letter check counts (« o »). */
+  report: {
+    removal?: ((text: string) => void) | undefined;
+    flattened?: (() => void) | undefined;
+    removedMarker?: ((text: string) => void) | undefined;
+  } = {},
   /** Is this token written whole in the document? With the table's padding, joins a word a cell cut without a hyphen
    *  (`./cell-text.ts#isCutWord`). Absent, no such word is joined. */
   isDocumentWord?: (token: string) => boolean,
@@ -342,6 +347,11 @@ export function renderTableRegion(
     sources.set(inlines, paragraph);
     return inlines;
   };
+  // The markers the cells' lists removed, reported only where these cells are what comes out.
+  const removedMarkers: string[] = [];
+  const reportMarkers = (markersRemoved: readonly string[]): void => {
+    for (const marker of markersRemoved) report.removedMarker?.(marker);
+  };
   const built = cells.map((_, rowIndex) =>
     collectRowCells(cells, rowIndex, merge).map(({ fragments: cellFragments, cell }) => {
       // A LOGICAL LINE IS NEVER MERGED WITH ITS NEIGHBOUR HERE. `recomposeCellText` tells a wrap (it joins) from a real
@@ -356,7 +366,9 @@ export function renderTableRegion(
       const lines = JOIN_CELL_LINES && contentColumnCount === 1 ? joinCellLines(recomposed, span.right) : recomposed;
       recordCollapsedPaintings(cellFragments, span, bodyTextSize, report.removal ?? (() => {}));
       // Its paragraphs, and its bulleted lists when it holds readable ones (`./pdf-cell-lists.ts`).
-      const { blocks: textBlocks, boxes } = cellTextBlocks(lines, recordedInlines, markers?.drawnBulletBefore);
+      const cellText = cellTextBlocks(lines, recordedInlines, markers?.drawnBulletBefore);
+      const { blocks: textBlocks, boxes } = cellText;
+      removedMarkers.push(...cellText.removedMarkers);
       const firstInk = recomposed[0]?.fragments?.find((glyph) => glyph.text.trim().length > 0);
       const blocks = placeCellMarkers(textBlocks, firstInk, grid, cell, markers);
       // Written limit: a cell of a TABLE carries no bold. A `CellLine` carries no emphasis, and a cell paragraph is one
@@ -397,13 +409,14 @@ export function renderTableRegion(
       glyphs,
       undefined,
       images,
-      {},
+      { removedMarker: report.removedMarker },
       isDocumentWord,
       undefined,
       markers,
       undefined,
       boldOnly,
     );
+    if (blocks === undefined) reportMarkers(removedMarkers);
     return [{ kind: "table", framed: true, rows: [{ cells: [{ blocks: blocks ?? flatOneColumnRegion(built) }] }] }];
   }
   if (family === undefined && contentColumnCount === 1 && images.length === 0) {
@@ -412,15 +425,18 @@ export function renderTableRegion(
     // boundary and no cell picture, the column is read as ONE cell: its own lines decide its paragraphs.
     const asOneCell = ruling?.ruledBoundaries === 0 && !hasCellMarkers(markers, grid);
     const span = { left: grid.colBoundaries[0]!, right: grid.colBoundaries.at(-1)! };
-    const oneCell = (): IRBlock[] =>
+    const oneCell = (): ReturnType<typeof cellTextBlocks> =>
       cellTextBlocks(
         joinCellLines(recomposeCellText(cells.flat(2), span, bodyTextSize, cutWords), span.right),
         recordedInlines,
         markers?.drawnBulletBefore,
-      ).blocks;
-    const flat = flatReported(asOneCell ? [[{ blocks: oneCell() }]] : built, report);
+      );
+    const joined = asOneCell ? oneCell() : undefined;
+    reportMarkers(joined?.removedMarkers ?? removedMarkers);
+    const flat = flatReported(joined === undefined ? built : [[{ blocks: joined.blocks }]], report);
     return prose === undefined ? flat : withFlatProse(flat, sources, prose, hrefOf);
   }
+  reportMarkers(removedMarkers);
   const fieldColumns = fieldColumnsOf(columnWidths, contentColumns, builtCells);
   const keep = family === "table" ? new Set([...contentColumns, ...fieldColumns]) : contentColumns;
   const headerRowsOfForm = family === "table" ? formHeaderRows(fieldColumns, builtCells) : built.length;
