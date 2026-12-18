@@ -12,7 +12,7 @@ import { ReaderError } from "doc-ir";
 import type { PdfTextUnreadReason, PictureRefusal } from "doc-ir";
 import { findPictureRefusal } from "./pdf-image-refusal";
 import { decodeStencilImageObject } from "./pdf-stencil-images";
-import { readImagePart, readOptionalPart, PdfObjectsRefusal, IS_BOUND_REFUSAL } from "./pdf-objects/refusal";
+import { readImagePart, readOptionalPart, PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { count, type ExtractionCost } from "./extraction-cost";
 import type { FontWeight } from "./font-weight";
 import { readImageObject, readImageRef, type PdfImageData } from "./pdf-images";
@@ -22,17 +22,12 @@ import { resolveDocumentCache } from "./document-cache";
 import { decodeFlateImageObject } from "./pdf-flate-images";
 import { decodeJpegImageObject } from "./pdf-jpeg-images";
 import { GLYPHS_CUT_OPERATOR, readPageOperators, UNREADABLE_XOBJECT_OPERATOR } from "./pdf-ops-ours";
-import {
-  filterGlyphs,
-  GlyphBuilderAbstention,
-  readGlyphs,
-  isUnreadFontKept,
-  type GlyphFragment,
-  type HidePolicy,
-} from "./glyph-positions";
+import { filterGlyphs, readGlyphs, isUnreadFontKept, type GlyphFragment, type HidePolicy } from "./glyph-positions";
 import { groupGlyphsIntoRuns, type RunCutRules } from "./glyph-runs";
 import { scanHiddenCandidates, shouldDropModeHidden } from "./pdf-hidden-text";
 import { hasReadableRuns } from "./readable-text";
+import { classifyTextUnreadReason } from "./text-unread-reason";
+import { lostTextCentres } from "./glyph-grounds";
 import { openGlyphSource, type GlyphMemo } from "./pdf-glyph-source";
 import { readPageFontFacts } from "./pdf-symbol-page";
 import type { FontFacts } from "./pdf-symbol-verdict";
@@ -122,6 +117,9 @@ export interface PdfSourcePage {
   /** The y of the view's bottom edge in user space (`view[1]`, the CropBox may start above 0): runs and bands are in user space. */
   bottom?: number;
   runs: PdfTextRun[];
+  /** Where the page writes text nobody sees, in the colour of the rectangle under it (`./glyph-grounds.ts`): never
+   *  published, it still proves that the rectangle is a cell and no drawing. Absent when none. */
+  lostTexts?: readonly { x: number; y: number }[];
   /** Whether `runs` hold one printable character (`./readable-text.ts#hasReadableRuns`), read once per page. */
   hasText: boolean;
   /** The page's operations, named. Empty when `shouldKeepOperators` did not keep the page: a cost choice the caller makes. */
@@ -353,6 +351,7 @@ interface PageText {
   fonts: ReadonlyMap<string, FontFacts>;
   /** Set when the page holds hidden text: how its glyphs are filtered (table cells read them too). */
   hide?: HidePolicy;
+  lostTexts?: PdfSourcePage["lostTexts"];
   /** The page's glyphs. Released after the second pass unless the caller asked for them. */
   glyphs: GlyphFragment[];
   /** Why building the glyphs failed, when it did (`PdfSourcePage.glyphsUnavailableReason`). */
@@ -602,7 +601,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
   const pageObjectId = pageObjectIdOf(entry);
   const [x0 = 0, y0 = 0, x1 = 0, y1 = 0] = displayFrameOf(entry).view;
 
-  const { glyphs, hide, fontUnread, glyphsUnavailable } = readPageGlyphs(ops, ctx, pageFontReaders(fonts));
+  const { glyphs, hide, fontUnread, glyphsUnavailable, lostTexts } = readPageGlyphs(ops, ctx, pageFontReaders(fonts));
   // The operator reader closes a cut page with its marker: the operators past the cut already carry no glyph.
   const cut = glyphsUnavailable === undefined && ops.at(-1)?.operator === GLYPHS_CUT_OPERATOR;
   const sameFont = createSameFontTest(fonts);
@@ -628,6 +627,7 @@ export function readPageText(ctx: ReadContext, pageIndex: number): PageText {
     ops: ctx.keepOps ? ops : [],
     fonts,
     ...(hide !== undefined ? { hide } : {}),
+    ...(lostTexts.length > 0 ? { lostTexts } : {}),
     glyphs: ctx.keepGlyphs ? glyphs : [],
     ...(glyphsUnavailable !== undefined ? { glyphsUnavailable } : {}),
     ...(fontUnread ? { fontUnread: true as const } : {}),
@@ -649,6 +649,7 @@ function readPageGlyphs(
   glyphs: GlyphFragment[];
   hide: HidePolicy | undefined;
   fontUnread: boolean;
+  lostTexts: { x: number; y: number }[];
   glyphsUnavailable: PdfTextUnreadReason | undefined;
 } {
   try {
@@ -660,6 +661,7 @@ function readPageGlyphs(
       glyphs: [],
       hide: undefined,
       fontUnread: false,
+      lostTexts: [],
       glyphsUnavailable: classifyTextUnreadReason(error),
     };
   }
@@ -677,33 +679,21 @@ function createSameFontTest(
   };
 }
 
-/** Why a page's glyphs could not be built, CLASSIFIED from the error by its class, code or closed tag — never by its
- *  message, which is dropped. An abstention of the glyph builder is `unsupported`; a bound of ours that bit is `limit`
- *  (`FILE_UNSAFE`, or a bound of the object reader); any other refusal of ours is `damaged`; anything else `unexpected`. */
-export function classifyTextUnreadReason(error: unknown): PdfTextUnreadReason {
-  if (error instanceof GlyphBuilderAbstention) return "unsupported";
-  if (error instanceof PdfObjectsRefusal) return IS_BOUND_REFUSAL[error.reason] ? "limit" : "damaged";
-  if (error instanceof ReaderError) {
-    if (error.code === "FILE_UNSAFE") return "limit";
-    if (error.code === "EXTRACT_FAILED") return "damaged";
-  }
-  return "unexpected";
-}
-
 /** The glyphs of a page's operators, and the hide policy when the page holds hidden-text candidates. The operators are walked ONCE: the policy is
  *  decided from the glyphs read, then the same glyphs are filtered by it (a second walk doubled the cost of every page of an OCR'd scan). */
 function buildPageGlyphs(
   ops: PdfOperator[],
   ctx: ReadContext,
   readers: PageFontReaders,
-): { glyphs: GlyphFragment[]; hide: HidePolicy | undefined; fontUnread: boolean } {
+): Omit<ReturnType<typeof readPageGlyphs>, "glyphsUnavailable"> {
   const { candidate, namesLayer } = scanHiddenCandidates(ops);
   const isLayerVisible = candidate ? createLayerVisibility(ctx, namesLayer) : undefined;
   const { fontScaleOf, symbolFontOf, fontTopOf } = readers;
   const all = readGlyphs(ops, isLayerVisible, fontScaleOf, symbolFontOf, fontTopOf, imageOpacityOf(ctx.ourDoc));
   const hide: HidePolicy | undefined =
     isLayerVisible === undefined ? undefined : { isLayerVisible, shouldDropModeHidden: shouldDropModeHidden(all) };
-  return { glyphs: filterGlyphs(all, hide), hide, fontUnread: isUnreadFontKept(all, hide) };
+  const glyphs = filterGlyphs(all, hide);
+  return { glyphs, hide, fontUnread: isUnreadFontKept(all, hide), lostTexts: lostTextCentres(all) };
 }
 
 /** The pictures of a page the caller asked for: those we decode, and the names painted (an unpainted name is not a failure). */
@@ -780,6 +770,7 @@ export function readPageSource(text: PageText, pageIndex: number, wants: PageWan
     ...shownPageBox(entry),
     runs,
     hasText: hasReadableRuns(runs),
+    ...(text.lostTexts !== undefined ? { lostTexts: text.lostTexts } : {}),
     operators: wantsOps ? ops : [],
     ...(hide !== undefined ? { isLayerVisible: hide.isLayerVisible } : {}),
     readImage: (name: string) => readImageObject(store, name, IMAGE_KIND),

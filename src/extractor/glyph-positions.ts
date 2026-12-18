@@ -80,6 +80,9 @@ import { dropDoubledWords } from "./glyph-doubled-words";
 import { collapseOverpaint } from "./glyph-overpaint";
 import { composeAccents } from "./glyph-accents";
 import { createShelterList, isOnBarePage, rememberPainting, type ShelterList } from "./glyph-shelters";
+import { CLIP_MARK, GROUND_MARK, NO_MARK, readHiddenMark, SIZE_MARK, type HiddenMark } from "./glyph-marks";
+export { NOT_PAINTED_MODES } from "./glyph-marks";
+import { createGroundList, isLostInGround, rememberGround, type GroundList } from "./glyph-grounds";
 import { applyFillColourOperator, glyphColourOf, isFilledWhite } from "./glyph-colours";
 import {
   coveredGlyphs,
@@ -99,7 +102,7 @@ export { GRAPHICS_STATE_MAX_DEPTH };
 export type NamedOperator = PdfOperator;
 
 /** What the glyph builder REFUSES to guess, as a closed tag set where it throws: the caller classifies the abstention by
- *  its class and tag (`pdf-source.ts#classifyTextUnreadReason`), never by reading its message, which it drops. */
+ *  its class and tag (`text-unread-reason.ts#classifyTextUnreadReason`), never by reading its message, which it drops. */
 export type GlyphAbstentionTag = "vertical-writing" | "text-operator";
 
 export class GlyphBuilderAbstention extends ReaderError {
@@ -171,13 +174,13 @@ export interface GlyphFragment {
    * `"mode"` for text rendering mode 3 (neither fill nor stroke; ISO 32000-1 §9.3.6, Table 106), `"layer"` for
    * optional content whose group is OFF (§8.11), `"paint"` for a glyph filled WHITE on the bare page — a typesetter's
    * marks drawn after `1 g`, for instance. A white glyph over a non-white box painted before it on the page is shown.
-   * Written limit: only white is the page's colour here; a text painted in the colour of a coloured box is not caught.
    * `"cover"` a glyph wholly under a solid opaque rectangle filled after it (`./glyph-covers.ts`, ISO 32000-2 §8.2).
    * `"size"` marks a glyph under `MIN_VISIBLE_HEIGHT`; `"clip"` a glyph wholly outside the window in force (its forms'
-   * `/BBox`, ISO 32000-1 §8.10.1, and its clipping paths, §8.5.4) or a mode 7 glyph through which nothing was painted.
+   * `/BBox`, ISO 32000-1 §8.10.1, and its clipping paths, §8.5.4) or a mode 7 glyph through which nothing was painted;
+   * `"ground"` a glyph painted in the colour of the solid rectangle it lies on (`./glyph-grounds.ts`).
    * The rule is "nothing invisible is published".
    */
-  hiddenReason?: "mode" | "layer" | "paint" | "size" | "clip" | "cover";
+  hiddenReason?: "mode" | "layer" | "paint" | "size" | "clip" | "cover" | "ground";
   /** Set ONLY by `readGlyphs`, on a glyph in a `NOT_PAINTED_MODES` mode that is NOT hidden (mode 7): published, but
    *  not counted as visible text of the page. */
   isUnpainted?: true;
@@ -325,22 +328,11 @@ const IGNORED_TEXT_OPERATORS = new Set(["setTextRenderingMode", "beginText", "en
  */
 export const MIN_VISIBLE_HEIGHT = 0.25;
 
-/** Text rendering modes that paint NOTHING themselves: 3 (neither fill nor stroke) and 7 (add to the clip only) - ISO
- *  32000-1 §9.3.6, Table 106. ONE set for "does this page have visible text": the scan/OCR-layer verdict
- *  (`images/pdf-page-images.ts#isOcrLayerPage`, on the counts of `tables/detect/page-walk.ts`) and the filter of `pdf-hidden-text.ts` both count only glyphs outside it, so they cannot
- *  disagree on a page (a scan with an OCR layer and some mode 7 text is an OCR page for both). */
-export const NOT_PAINTED_MODES: ReadonlySet<number> = new Set([3, 7]);
-
 /** Mode 7: the text only adds its outline to the clip (ISO 32000-1 §9.3.6, Table 106). The operator paints nothing
  *  itself; what follows in the same `q` may be painted through the letters. */
 const CLIP_ONLY_MODE = 7;
 /** Modes 4 to 7 add the text to the clip (Table 106): what is filled after it, until the `Q`, shows only inside it. */
 const FIRST_CLIP_MODE = 4;
-
-/** The modes whose text is HIDDEN by the rule "Nothing invisible" (what is dropped): only 3. Mode 7 is published
- *  (a gradient title exported from a slide program is visible through its clip). Bias, chosen: an
- *  unpainted stencil is published. */
-export const INVISIBLE_TEXT_MODES: ReadonlySet<number> = new Set([3]);
 
 /** Is a glyph a viewer does not show left out? A hidden layer always; a mode 3 glyph only when `shouldDropModeHidden`. */
 export const isGlyphDropped = (hidden: GlyphFragment["hiddenReason"], shouldDropModeHidden: boolean): boolean =>
@@ -414,16 +406,16 @@ const hasVisibleText = (all: readonly GlyphFragment[]): boolean =>
       glyph.hiddenReason === undefined && glyph.isUnpainted === undefined && !glyph.isSpace && glyph.text.trim() !== "",
   );
 
-/** Is a glyph with this mark left out of the published text? `size` and `clip` hold without a hiding policy:
- *  neither a size nor an empty clip shows in an operator, so no pre-scan can announce them. */
+/** The marks that hold without a hiding policy: none of them shows in an operator, so no pre-scan can announce them. */
+const MARKS_WITHOUT_POLICY: ReadonlySet<GlyphFragment["hiddenReason"]> = new Set(["size", "clip", "ground"]);
+
+/** Is a glyph with this mark left out of the published text? */
 const isFilteredOut = (
   hidden: GlyphFragment["hiddenReason"],
   readable: boolean,
   hide: HidePolicy | undefined,
 ): boolean =>
-  hidden === "size" || hidden === "clip"
-    ? readable
-    : hide !== undefined && isGlyphDropped(hidden, hide.shouldDropModeHidden);
+  MARKS_WITHOUT_POLICY.has(hidden) ? readable : hide !== undefined && isGlyphDropped(hidden, hide.shouldDropModeHidden);
 
 /** What the walk over one page's operators carries from one operator to the next. */
 interface GlyphWalk {
@@ -442,6 +434,8 @@ interface GlyphWalk {
   readonly shelters: ShelterList;
   /** The opaque rectangles filled so far, over the glyphs painted before them (`./glyph-covers.ts`). */
   readonly covers: CoverList;
+  /** What the page painted so far, where a glyph of the same colour is lost (`./glyph-grounds.ts`). */
+  readonly grounds: GroundList;
   readonly fontScaleOf: FontScaleOf | undefined;
   /** `fontScaleOf` answers, by font name. */
   readonly fontScales: Map<string, number | undefined>;
@@ -518,6 +512,7 @@ function applyShelterOperator(op: string, args: unknown, walk: GlyphWalk): boole
   const isOpaquePicture = op === "paintImageXObject" && walk.isImageOpaque?.(args) === true;
   const context = { glyphsBefore: walk.glyphs.length, isLayerHidden: walk.layers.isHidden, isOpaquePicture };
   rememberCover(walk.covers, op, args, walk.stack.current, context);
+  rememberGround(walk.grounds, op, args, walk.stack.current, context);
   const painted = rememberPainting(walk.shelters, op, args, walk.stack.current);
   if (painted === undefined) return false;
   if (painted) walk.paintsSoFar += 1;
@@ -688,16 +683,7 @@ function applyOperator(
 const isUnsupportedTextOperator = (op: string): boolean =>
   UNSUPPORTED_MOVING_OPERATORS.has(op) || (looksLikeTextOperator(op) && !IGNORED_TEXT_OPERATORS.has(op));
 
-/** The marks a glyph carries when the caller asked to know what a viewer does not show (`GlyphFragment.hiddenReason`). */
-const NO_MARK = {};
-const LAYER_MARK = { hiddenReason: "layer" as const };
-const MODE_MARK = { hiddenReason: "mode" as const };
-const PAINT_MARK = { hiddenReason: "paint" as const };
-const SIZE_MARK = { hiddenReason: "size" as const };
-const CLIP_MARK = { hiddenReason: "clip" as const };
-const UNPAINTED_MARK = { isUnpainted: true as const };
 const UNREAD_FONT_MARK = { isFontUnread: true as const };
-type HiddenMark = Pick<GlyphFragment, "hiddenReason" | "isUnpainted">;
 /** A glyph's mark, in the order of the verdicts: its size first and its form window (both hold without a hiding
  *  policy: neither shows in an operator a pre-scan could announce), then its layer,
  *  its mode, and white on white. `isWhiteOnBarePageAt` costs a search, so it is evaluated in its branch only. */
@@ -714,13 +700,6 @@ function readGlyphMark(
   if (isLayerVisible === undefined) return NO_MARK;
   const white = isWhiteOnBarePageAt(walk, glyph.em);
   return readHiddenMark(walk.layers.isHidden, textRenderMode, white);
-}
-
-function readHiddenMark(layerHidden: boolean, textRenderMode: number, whiteOnPage: boolean): HiddenMark {
-  if (layerHidden) return LAYER_MARK;
-  if (INVISIBLE_TEXT_MODES.has(textRenderMode)) return MODE_MARK;
-  if (NOT_PAINTED_MODES.has(textRenderMode)) return UNPAINTED_MARK;
-  return whiteOnPage ? PAINT_MARK : NO_MARK;
 }
 
 /** What the caller answers of a font, asked once per font name per walk; `undefined` when the caller asks nothing. */
@@ -818,6 +797,23 @@ function showGlyphs(
     if (placed !== undefined) {
       const riseShift = measureRiseShift(rise, textSpaceParameters, composeMatrix(walk.textMatrix, ctm), origin);
       const height = Math.hypot(textRenderingMatrix.c, textRenderingMatrix.d);
+      const mark = readGlyphMark(walk, isLayerVisible, textRenderMode, {
+        height,
+        em: glyphBox(origin, nextOrigin, textRenderingMatrix),
+        ink: glyphBox(
+          origin,
+          nextOrigin,
+          inkMatrix(textRenderingMatrix, askOncePerFont(walk.fontTops, walk.fontTopOf, fontName)),
+        ),
+      });
+      const isLost = (): boolean =>
+        fontScale === undefined &&
+        isLostInGround(
+          walk.grounds,
+          { ...origin, width, matrix: textRenderingMatrix },
+          walk.stack.current,
+          walk.glyphs,
+        );
       walk.glyphs.push({
         ...placed,
         x: origin.x,
@@ -835,15 +831,7 @@ function showGlyphs(
         ...(mcid === undefined ? {} : { mcid }),
         isArtifact,
         ...glyphColourOf(walk.stack.current),
-        ...readGlyphMark(walk, isLayerVisible, textRenderMode, {
-          height,
-          em: glyphBox(origin, nextOrigin, textRenderingMatrix),
-          ink: glyphBox(
-            origin,
-            nextOrigin,
-            inkMatrix(textRenderingMatrix, askOncePerFont(walk.fontTops, walk.fontTopOf, fontName)),
-          ),
-        }),
+        ...(mark === NO_MARK && isLost() ? GROUND_MARK : mark),
       });
       // Its verdict waits for what gets painted: `settleClipGlyphs` gives it at the `Q` that closes its clip.
       if (textRenderMode === CLIP_ONLY_MODE)
@@ -916,6 +904,7 @@ function createGlyphWalk(
     markedContent: new MarkedContentStack(),
     shelters: createShelterList(),
     covers: createCoverList(),
+    grounds: createGroundList(),
     depth: 0,
     paintsSoFar: 0,
     clipGlyphs: [],

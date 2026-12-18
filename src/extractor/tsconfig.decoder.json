@@ -23,6 +23,8 @@
     "glyph-covers.ts",
     "glyph-double-draw.ts",
     "glyph-doubled-words.ts",
+    "glyph-grounds.ts",
+    "glyph-marks.ts",
     "glyph-overpaint.ts",
     "glyph-positions.ts",
     "glyph-runs.ts",
@@ -67,6 +69,7 @@
     "pdf-visible-marks.ts",
     "picture-covers.ts",
     "readable-text.ts",
+    "text-unread-reason.ts",
     "text-writing-direction.ts"
   ],
   "exclude": ["**/*.test.ts", "**/*.test.support.ts"],

@@ -56,6 +56,8 @@ export const DECODER_STAGE: readonly string[] = [
   "extractor/glyph-covers.ts",
   "extractor/glyph-double-draw.ts",
   "extractor/glyph-doubled-words.ts",
+  "extractor/glyph-grounds.ts",
+  "extractor/glyph-marks.ts",
   "extractor/glyph-overpaint.ts",
   "extractor/glyph-positions.ts",
   "extractor/glyph-runs.ts",
@@ -100,6 +102,7 @@ export const DECODER_STAGE: readonly string[] = [
   "extractor/pdf-visible-marks.ts",
   "extractor/picture-covers.ts",
   "extractor/readable-text.ts",
+  "extractor/text-unread-reason.ts",
   "extractor/text-writing-direction.ts",
 ];
 

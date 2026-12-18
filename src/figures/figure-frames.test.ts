@@ -76,3 +76,25 @@ describe("chartInkOver: a shaded cell of a detected table is never a bar (11/12/
     expect(chartInkOver([headerCell], [grid], [label])(table, 7.6)).toBe(false);
   });
 });
+
+describe("chartInkOver: a blacked-out cell and the rules of one row (55-PA p31, 18/12/2026)", () => {
+  // The line the detector draws at 229.05 stands 1.00 pt off the header row's rule, a fill 0.48 pt wide and 56 pt tall;
+  // the black cell of « 31 days or greater » is 20.8 pt high for a text of 6.5 pt.
+  const grid = { colBoundaries: [30.8, 177.3, 229.05, 581.1], rowBoundaries: [715, 658, 626, 604.8] };
+  const table = { xMin: 30, xMax: 582, yMin: 604, yMax: 716 };
+  const box = (xMin: number, xMax: number, yMin: number, yMax: number) => ({ kind: "fill", xMin, xMax, yMin, yMax });
+
+  it("a rule 1 pt off its table's line is the table's; further off, or as thick as a bar, it is not", () => {
+    // FAILS WITH: true (the rule read as a bar, and the table came out as a picture).
+    expect(chartInkOver([box(228.05, 228.53, 658.3, 714.7)], [grid])(table, 6.5)).toBe(false);
+    expect(chartInkOver([box(220, 220.5, 658.3, 714.7)], [grid])(table, 6.5)).toBe(true);
+    expect(chartInkOver([box(227.5, 231, 658.3, 714.7)], [grid])(table, 6.5)).toBe(true);
+  });
+
+  it("a fill holding a text written in its own colour is a cell; without that text it is a bar", () => {
+    const black = box(177.4, 228.3, 605, 625.8);
+    expect(chartInkOver([black], [grid])(table, 6.5)).toBe(true);
+    // FAILS WITH: true.
+    expect(chartInkOver([black], [grid], [], [{ x: 202.8, y: 616.7 }])(table, 6.5)).toBe(false);
+  });
+});

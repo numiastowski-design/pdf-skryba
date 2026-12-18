@@ -187,7 +187,7 @@ export interface PdfExtractResult {
   /** Per page, the placed images no reader could obtain, by cause: `composePdfReading` leaves out the pages whose
    *  text another reading replaced and composes the notice again (`pdfImageUnreadNotices`). */
   imageLossByPage: ReadonlyMap<number, { slow: number; unreadable: number; places: readonly LostPlace[] }>;
-  /** 0-based page -> why its glyphs could not be built (`pdf-source.ts#classifyTextUnreadReason`): the page is published
+  /** 0-based page -> why its glyphs could not be built (`text-unread-reason.ts#classifyTextUnreadReason`): the page is published
    *  WITHOUT its text; or `font`, a page that shows glyphs of a font we could not read and lost those words only.
    *  `composePdfReading` leaves out the pages another reading replaced and composes the notice again
    *  (`pdfTextUnreadNotices`). Empty when every page was read. */

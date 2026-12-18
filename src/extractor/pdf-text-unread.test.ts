@@ -55,7 +55,7 @@ import { GlyphBuilderAbstention, readGlyphs } from "./glyph-positions";
 import { PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { extractPdf } from "./pdf";
 import { pdfTextUnreadNotices } from "./pdf-notices";
-import { classifyTextUnreadReason } from "./pdf-source";
+import { classifyTextUnreadReason } from "./text-unread-reason";
 import { extractPdfReplacingPages } from "./replaced-pages.test.support";
 import { pdfWithUnreadPages, pdfWithVerticalPages } from "./pdf-vertical-page.test.support";
 

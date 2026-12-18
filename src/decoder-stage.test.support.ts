@@ -263,19 +263,30 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   },
   {
     file: "extractor/glyph-positions.ts",
-    reason: "text render modes, ISO 32000-1 §9.3.6 table 106 (3 invisible, 7 clip only, 4 to 7 clip, 1/2/5/6 stroke)",
-    items: [
-      "NOT_PAINTED_MODES",
-      "CLIP_ONLY_MODE",
-      "FIRST_CLIP_MODE",
-      "INVISIBLE_TEXT_MODES",
-      "STROKED_TEXT_MODES",
-      "3",
-      "7",
-      "4",
-      "2",
-      "6",
-    ],
+    reason: "text render modes, ISO 32000-1 §9.3.6 table 106 (7 clip only, 4 to 7 clip, 2/6 fill and stroke)",
+    items: ["CLIP_ONLY_MODE", "FIRST_CLIP_MODE", "STROKED_TEXT_MODES", "7", "4", "2", "6"],
+  },
+  {
+    file: "extractor/glyph-marks.ts",
+    reason: "text render modes, ISO 32000-1 §9.3.6 table 106 (3 invisible, 7 clip only: neither paints)",
+    items: ["NOT_PAINTED_MODES", "INVISIBLE_TEXT_MODES", "3", "7"],
+  },
+  {
+    file: "extractor/glyph-grounds.ts",
+    reason:
+      "glyph visibility, which glyphs a viewer shows: text in the colour of the opaque rectangle under it (ISO 32000-2 §8.2), the gap between two colours the eye takes for one, the sides of a rectangle that can hold text",
+    items: ["MAX_CHANNEL_GAP", "4", "MIN_GROUND_SIDE_PT", "3"],
+  },
+  {
+    file: "extractor/glyph-grounds.ts",
+    reason: "caps against hostile input: the paintings kept per page, and the tests its glyphs spend",
+    items: ["MAX_GROUND_PAINTS_PER_PAGE", "20000", "MAX_GROUND_TESTS_PER_PAGE", "2000000"],
+  },
+  {
+    file: "extractor/glyph-grounds.ts",
+    reason:
+      "the operands as our reader writes them: the name of a stroking paint, a colour `#rrggbb` cut into its three channels; the middle of a glyph's box",
+    items: ["STROKE_PAINT", "a regular expression", "16", "8", "255", "2"],
   },
   {
     file: "extractor/glyph-colours.ts",
