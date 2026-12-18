@@ -1,5 +1,5 @@
 /** `coveredPictures`: a picture painted, then wholly hidden by a solid opaque rectangle filled after it, is not published
- *  (decision of Mikolaj, 18/12/2026). Specimen: 06-homes-england p1, the skyline strip under the cover's teal. */
+ *  (decision of the owner, 18/12/2026). Specimen: 06-homes-england p1, the skyline strip under the cover's teal. */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";

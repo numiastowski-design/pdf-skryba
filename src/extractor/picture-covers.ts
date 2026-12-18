@@ -1,5 +1,5 @@
 /** WHICH PICTURE IS HIDDEN BY A FILL: a picture painted, then under a solid opaque rectangle filled after it on
- *  the same page. No reader sees it (save a sliver, `MIN_HIDDEN_SHARE`), so it is not published (decision of Mikolaj, 18/12/2026). Specimen:
+ *  the same page. No reader sees it (save a sliver, `MIN_HIDDEN_SHARE`), so it is not published (decision of the owner, 18/12/2026). Specimen:
  *  06-homes-england p1 paints the footer's skyline strip, then the cover's teal rectangle over the sheet, then a larger
  *  skyline: the strip came out beside it.
  *  Decides: which painting of a picture is covered, by the index of its operator (the same picture painted again over the

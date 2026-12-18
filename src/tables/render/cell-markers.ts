@@ -1,7 +1,7 @@
 /** THE SMALL PICTURES OF A TABLE CELL: a character-sized picture (a pictogram before a label, `06-sshrcs` p22, 16/12/2026)
  *  standing before the cell's first word opens that cell's first paragraph, as an inline image; any other one inside the
  *  cell is counted as lost. Before this date a cell was built from glyphs alone and its pictures were dropped unseen.
- *  A picture lying ON the one that opens the cell is no loss (Mikolaj, 18/12/2026): its place shows on the page. Seen:
+ *  A picture lying ON the one that opens the cell is no loss (the owner, 18/12/2026): its place shows on the page. Seen:
  *  06-sshrcs p28, Word paints the calendar of « Duration: », then the same one squeezed to 6 pt over it; the page was
  *  whole and the publisher was told « Some parts could not be converted ». Written limit: a different small drawing laid
  *  on the icon (a badge) is dropped unsaid too; none in `fixtures/`.
