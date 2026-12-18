@@ -3,6 +3,7 @@
  *  them. Held by `../module-boundaries.test.ts`. */
 export { cutAlongInkedEdges, detectColumnGutter, paperAreaOf, readProseColumns } from "./column-discriminant";
 export { documentColumnCuts, type ColumnEvidence } from "./document-cuts";
+export { diagonalWatermarkOf } from "./families/diagonal-watermark";
 export { findDocumentColumnCuts } from "./gutter";
 export type { ColumnLine, ColumnText } from "./page-columns";
 export { isArticleDocument, isProseColumn } from "./pdf-article-verdict";

@@ -4,6 +4,7 @@
     "function cutAt",
     "function declaredZones",
     "function detectColumnGutter",
+    "function diagonalWatermarkOf",
     "function documentColumnCuts",
     "function findDocumentColumnCuts",
     "function isArticleDocument",

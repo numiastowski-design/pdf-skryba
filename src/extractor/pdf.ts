@@ -58,6 +58,7 @@ import { layoutPage, type PageLayout } from "./pdf-page-stages";
 import { enrichRuns } from "./pdf-run-enrichment";
 import { withFractionsInLine } from "./pdf-stacked-fractions";
 import { letterReference, toTextSourceRun } from "./pdf-text-source";
+import { withWatermarkWords } from "./pdf-watermark-word";
 
 /** The PDF path is read from `./pdf`: tests and neighbours already import these
  *  names from it, and each now lives in the file of the stage that decides it. */
@@ -520,5 +521,6 @@ export const extractPdf = async (
   const laidOut = layoutPages(doc, opts?.onPagePlan !== undefined);
   const laid: LaidOutPages = withTrimRemovals(laidOut, trimmedByPage);
   reportPagePlans(laid.pagePlans, opts?.onPagePlan);
-  return assembleResult(doc, laid, inLine.respaced, opts?.limits, pageLanguage);
+  const result = assembleResult(doc, laid, inLine.respaced, opts?.limits, pageLanguage);
+  return withWatermarkWords(result, detected.watermarkByPage);
 };
