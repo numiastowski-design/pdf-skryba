@@ -10,14 +10,24 @@ import { SAME_LINE_PT, SAME_POSITION_PT } from "../rules";
 
 type HorizontalLine = Extract<ClassifiedLine, { orientation: "horizontal" }>;
 
+/** Bounds against a hostile page, where the grid is left as it is: the rows times the fills and the rules they are asked
+ *  of, and the words read under the fills of one page. The fixture PDFs spend under 100 000 of each. */
+const MAX_ROW_TESTS = 3_000_000;
+const MAX_WORD_TESTS = 3_000_000;
+
 const isNear = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_PT;
 
 /** Does `fill` start and end where the text it covers does? `byHeight` holds the page's words, lowest centre first. */
-function hugsItsText(fill: PaintedBox, byHeight: readonly { word: Fragment; centre: number }[]): boolean {
+function hugsItsText(
+  fill: PaintedBox,
+  byHeight: readonly { word: Fragment; centre: number }[],
+  tests: { left: number },
+): boolean {
   let left = Infinity;
   let right = -Infinity;
   const first = lowerBound(byHeight.length, (index) => byHeight[index]!.centre > fill.yMin);
   for (let index = first; index < byHeight.length && byHeight[index]!.centre < fill.yMax; index++) {
+    if (tests.left-- <= 0) return false;
     const { word } = byHeight[index]!;
     const centre = word.x + word.width / 2;
     if (centre < fill.xMin || centre > fill.xMax) continue;
@@ -45,14 +55,16 @@ export function withoutHighlightRows(
     .filter((fragment) => fragment.text.trim().length > 0)
     .map((word) => ({ word, centre: word.y + word.height / 2 }))
     .sort((a, b) => a.centre - b.centre);
+  const tests = { left: MAX_WORD_TESTS };
   const hugging = new Map<PaintedBox, boolean>();
   const isHugging = (fill: PaintedBox): boolean => {
-    const known = hugging.get(fill) ?? hugsItsText(fill, byHeight);
+    const known = hugging.get(fill) ?? hugsItsText(fill, byHeight, tests);
     hugging.set(fill, known);
     return known;
   };
   return grids.map((grid) => {
     const rows = grid.rowBoundaries;
+    if (rows.length * (rules.length + bands.length) > MAX_ROW_TESTS) return grid;
     const left = grid.colBoundaries[0]!;
     const right = grid.colBoundaries[grid.colBoundaries.length - 1]!;
     const isInside = (low: number, high: number): boolean => low < right && high > left;

@@ -46,10 +46,12 @@ const GLYPHS: Record<string, { contours: Contour[]; advance: number }> = {
 const CODES: Record<string, string> = { ...Object.fromEntries(Object.keys(GLYPHS).map((key) => [key, key])), Τ: "T" };
 const fontOf = (codes: Record<string, string> = CODES) => {
   const names = Object.keys(GLYPHS);
-  return outlineFontOf({ unitsPerEm: 2048, outlineOf: (glyph) => GLYPHS[names[glyph - 1]!] }, (code) => {
+  const cmap = (code: number): number | undefined => {
     const name = codes[String.fromCodePoint(code)];
     return name === undefined ? undefined : names.indexOf(name) + 1;
-  });
+  };
+  const outlines = { unitsPerEm: 2048, outlineOf: (glyph: number) => GLYPHS[names[glyph - 1]!] };
+  return outlineFontOf(outlines, cmap, createOutlineBudget())!;
 };
 
 /** The word drawn at 45 degrees, 0.05 pt per font unit, from (100, 100). */
@@ -113,7 +115,14 @@ describe("readOutlinedWord", () => {
       expect(read(drawn("IIIIII"))).toBeUndefined();
     });
     it("a hostile file: the work is bounded for the document", () => {
-      expect(readOutlinedWord(drawn("LIFTTIL"), [fontOf()], { left: 100 })).toBeUndefined();
+      expect(readOutlinedWord(drawn("LIFTTIL"), [fontOf()], { left: 100, points: 100 })).toBeUndefined();
+    });
+    it("a hostile font: one glyph named by every code is read once, and a font past the points is not read", () => {
+      let reads = 0;
+      const outlines = { unitsPerEm: 2048, outlineOf: () => ((reads += 1), GLYPHS["L"]) };
+      expect(outlineFontOf(outlines, () => 1, createOutlineBudget())!.scripts[0]!.length).toBeGreaterThan(400);
+      expect(reads).toBe(1);
+      expect(outlineFontOf(outlines, (code) => code, { left: 100, points: 100 })).toBeUndefined();
     });
   });
 });

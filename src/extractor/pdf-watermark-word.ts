@@ -14,7 +14,14 @@ import type { IRBlock } from "doc-ir";
 
 import { diagonalWatermarkOf } from "../columns";
 import type { PdfExtractResult } from "../model";
-import { createOutlineBudget, outlineFontOf, readOutlinedWord, type OutlineFont, type Shape } from "./outlined-word";
+import {
+  createOutlineBudget,
+  outlineFontOf,
+  readOutlinedWord,
+  type OutlineBudget,
+  type OutlineFont,
+  type Shape,
+} from "./outlined-word";
 import { readTrueTypeCmap } from "./pdf-fonts/truetype-cmap";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import type { PdfDictionary, PdfStream } from "./pdf-objects/objects";
@@ -54,12 +61,13 @@ function unlessRefused<T>(read: () => T): T | undefined {
   }
 }
 
-function outlineFontsOf(document: PdfObjectsDocument): OutlineFont[] {
+function outlineFontsOf(document: PdfObjectsDocument, budget: OutlineBudget): OutlineFont[] {
   return (unlessRefused(() => trueTypePrograms(document)) ?? []).flatMap((program) => {
     const bytes = unlessRefused(() => document.readStreamBytes(program));
     const outlines = bytes === undefined ? undefined : readTrueTypeOutlines(bytes);
     const cmap = bytes === undefined ? undefined : readTrueTypeCmap(bytes);
-    return outlines === undefined || cmap === undefined ? [] : [outlineFontOf(outlines, cmap)];
+    const font = outlines === undefined || cmap === undefined ? undefined : outlineFontOf(outlines, cmap, budget);
+    return font === undefined ? [] : [font];
   });
 }
 
@@ -95,7 +103,7 @@ export function watermarkWordReader(
     if (shapes === undefined) return undefined;
     const key = drawingKey(shapes);
     if (!known.has(key)) {
-      fonts ??= outlineFontsOf(document);
+      fonts ??= outlineFontsOf(document, budget);
       known.set(key, readOutlinedWord(shapes, fonts, budget));
     }
     return known.get(key);

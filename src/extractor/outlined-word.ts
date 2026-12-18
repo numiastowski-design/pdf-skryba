@@ -21,10 +21,13 @@ export type Shape = readonly (readonly Point[])[];
 /** The work left for a whole document, in point comparisons (a bound against a hostile file). */
 export interface OutlineBudget {
   left: number;
+  /** The outline points its fonts may still hold in memory (a 5 KB program whose every code names one heavy glyph held
+   *  390 MB, 18/12/2026). */
+  points: number;
 }
 /** One reading of 38-SOP's nine letters against its five fonts spends 3.4 million; a word drawn again is not read again
  *  (`./pdf-watermark-word.ts`). */
-export const createOutlineBudget = (): OutlineBudget => ({ left: 60_000_000 });
+export const createOutlineBudget = (): OutlineBudget => ({ left: 15_000_000, points: 1_000_000 });
 
 /** Starting values to calibrate (38-SOP, 18/12/2026), the first as a share of the letter's box: its nine letters lie within
  *  0.0011 of their own glyph, the nearest other letter is at 0.087 (« w » for « W »), then 0.11 (« N » for « H »). */
@@ -131,20 +134,39 @@ export interface OutlineFont {
   readonly scripts: readonly (readonly Glyph[])[];
 }
 
-export const outlineFontOf = (outlines: TrueTypeOutlines, cmap: CmapLookup): OutlineFont => ({
-  unitsPerEm: outlines.unitsPerEm,
-  scripts: SCRIPTS.map((script) => glyphsOf(outlines, cmap, script)),
-});
+/** The font's letters, or `undefined` once the budget's points are spent: a font half read could name a letter wrong. */
+export function outlineFontOf(
+  outlines: TrueTypeOutlines,
+  cmap: CmapLookup,
+  budget: OutlineBudget,
+): OutlineFont | undefined {
+  // A glyph several codes name is read, and held, once.
+  const drawn = new Map<number, Pick<Glyph, "outline" | "normal"> | undefined>();
+  const drawnOf = (glyph: number): Pick<Glyph, "outline" | "normal"> | undefined => {
+    if (drawn.has(glyph) || budget.points <= 0) return drawn.get(glyph);
+    const outline = outlines.outlineOf(glyph);
+    const normal = outline === undefined ? undefined : normalise(outline.contours);
+    const read = outline === undefined || normal === undefined ? undefined : { outline, normal };
+    budget.points -= normal?.points ?? 0;
+    drawn.set(glyph, read);
+    return read;
+  };
+  const scripts = SCRIPTS.map((script) => glyphsOf(drawnOf, cmap, script));
+  return budget.points <= 0 ? undefined : { unitsPerEm: outlines.unitsPerEm, scripts };
+}
 
-function glyphsOf(outlines: TrueTypeOutlines, cmap: CmapLookup, script: readonly [number, number]): Glyph[] {
+function glyphsOf(
+  drawnOf: (glyph: number) => Pick<Glyph, "outline" | "normal"> | undefined,
+  cmap: CmapLookup,
+  script: readonly [number, number],
+): Glyph[] {
   const glyphs: Glyph[] = [];
   for (const [from, to] of [SHARED, script])
     for (let code = from; code <= to; code += 1) {
       const character = String.fromCodePoint(code);
       const glyph = WRITTEN.test(character) ? cmap(code) : undefined;
-      const outline = glyph === undefined ? undefined : outlines.outlineOf(glyph);
-      const normal = outline === undefined ? undefined : normalise(outline.contours);
-      if (outline !== undefined && normal !== undefined) glyphs.push({ character, outline, normal });
+      const read = glyph === undefined ? undefined : drawnOf(glyph);
+      if (read !== undefined) glyphs.push({ character, ...read });
     }
   return glyphs;
 }
@@ -260,7 +282,10 @@ export function readOutlinedWord(
         if (candidates.length < row.length) continue;
         // The line is set by the letter that leaves the least choice.
         const surest = candidates.reduce((a, b) => (b.length < a.length ? b : a));
+        const choices = candidates.reduce((sum, each) => sum + each.length, 0);
         for (const anchor of surest) {
+          budget.left -= choices;
+          if (budget.left < 0) return undefined;
           const word = wordOn(anchor, candidates, font.unitsPerEm);
           if (word !== undefined) words.add(word);
         }

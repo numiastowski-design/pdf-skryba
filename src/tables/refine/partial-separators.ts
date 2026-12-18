@@ -22,9 +22,36 @@
  */
 import type { ClassifiedLine, Fragment, TableGrid } from "doc-ir/internal";
 import { MAX_SEPARATOR_THICKNESS, mergeCollinear, type MergedLine } from "../detect/vector-grid";
+import { lowerBound } from "../detect/intervals";
 import { SAME_LINE_PT, SAME_POSITION_PT } from "../rules";
 
 const isNear = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITION_PT;
+
+/** What the separators of one grid ask again and again, read once (18/12/2026: asked per separator, 200 of them over 200
+ *  rows and 5 000 words took 16 s). */
+interface GridText {
+  /** The inked words of each row, top down. */
+  readonly words: readonly (readonly Fragment[])[];
+  /** The horizontal rules at each row boundary. */
+  readonly rules: readonly (readonly MergedLine[])[];
+}
+
+function readGridText(
+  rowBoundaries: readonly number[],
+  fragments: readonly Fragment[],
+  horizontals: readonly MergedLine[],
+): GridText {
+  const words: Fragment[][] = rowBoundaries.slice(1).map(() => []);
+  for (const fragment of fragments) {
+    if (fragment.text.trim().length === 0) continue;
+    const centre = fragment.y + fragment.height / 2;
+    const below = lowerBound(rowBoundaries.length, (index) => rowBoundaries[index]! <= centre);
+    // On a boundary, or outside the grid: in no row.
+    if (below === 0 || below === rowBoundaries.length || rowBoundaries[below] === centre) continue;
+    words[below - 1]!.push(fragment);
+  }
+  return { words, rules: rowBoundaries.map((y) => horizontals.filter((horizontal) => isNear(horizontal.at, y))) };
+}
 
 /** The index of the row boundary within `SAME_POSITION_PT` of `y`, or -1. */
 const boundaryAt = (rowBoundaries: readonly number[], y: number): number =>
@@ -36,37 +63,24 @@ interface Side {
   readonly high: number;
 }
 
-/** Does a horizontal rule at `y` run over `side`, beyond a touch at its ends? */
-const isRuledOver = (side: Side, y: number, horizontals: readonly MergedLine[]): boolean =>
-  horizontals.some(
-    (horizontal) =>
-      isNear(horizontal.at, y) &&
-      Math.min(horizontal.high, side.high) - Math.max(horizontal.low, side.low) > SAME_POSITION_PT,
-  );
+/** Does one of a boundary's `rules` run over `side`, beyond a touch at its ends? */
+const isRuledOver = (side: Side, rules: readonly MergedLine[]): boolean =>
+  rules.some((rule) => Math.min(rule.high, side.high) - Math.max(rule.low, side.low) > SAME_POSITION_PT);
 
 /** Does each cell of `side` hold a word, from row `topRow` to `bottomRow`? Rows are one cell where the rule between them
- *  runs over the `other` side only. `rowWords` gives each row's words, the first for `topRow`. */
-function everyCellHasWord(
-  side: Side,
-  other: Side,
-  topRow: number,
-  rowBoundaries: readonly number[],
-  rowWords: readonly (readonly Fragment[])[],
-  horizontals: readonly MergedLine[],
-): boolean {
+ *  runs over the `other` side only. */
+function everyCellHasWord(side: Side, other: Side, topRow: number, bottomRow: number, text: GridText): boolean {
   let isFilled = false;
-  return rowWords.every((words, index) => {
-    isFilled ||= words.some(
+  for (let row = topRow; row < bottomRow; row++) {
+    isFilled ||= text.words[row]!.some(
       (word) => word.x >= side.low - SAME_LINE_PT && word.x + word.width <= side.high + SAME_LINE_PT,
     );
-    const below = rowBoundaries[topRow + index + 1]!;
-    const isLast = index === rowWords.length - 1;
-    const goesOn = !isLast && !isRuledOver(side, below, horizontals) && isRuledOver(other, below, horizontals);
-    if (goesOn) return true;
-    const held = isFilled;
+    const below = text.rules[row + 1]!;
+    if (row < bottomRow - 1 && !isRuledOver(side, below) && isRuledOver(other, below)) continue;
+    if (!isFilled) return false;
     isFilled = false;
-    return held;
-  });
+  }
+  return true;
 }
 
 /** Does the rule at `x` hold a word on each side, in each cell from `topRow` to `bottomRow` (boundary indices, top down),
@@ -75,27 +89,18 @@ function textAgrees(
   x: number,
   topRow: number,
   bottomRow: number,
-  grid: TableGrid,
-  fragments: readonly Fragment[],
-  horizontals: readonly MergedLine[],
+  colBoundaries: readonly number[],
+  text: GridText,
 ): boolean {
-  const { rowBoundaries, colBoundaries } = grid;
   const left = { low: colBoundaries.filter((boundary) => boundary < x).at(-1)!, high: x };
   const right = { low: x, high: colBoundaries.find((boundary) => boundary > x)! };
-  const rowWords = rowBoundaries.slice(topRow, bottomRow).map((above, index) => {
-    const below = rowBoundaries[topRow + index + 1]!;
-    return fragments.filter((fragment) => {
-      const centre = fragment.y + fragment.height / 2;
-      return fragment.text.trim().length > 0 && centre < above && centre > below;
-    });
-  });
-  const isAcross = rowWords.some((words) =>
-    words.some((word) => word.x + SAME_LINE_PT < x && word.x + word.width - SAME_LINE_PT > x),
-  );
+  const isAcross = text.words
+    .slice(topRow, bottomRow)
+    .some((words) => words.some((word) => word.x + SAME_LINE_PT < x && word.x + word.width - SAME_LINE_PT > x));
   return (
     !isAcross &&
-    everyCellHasWord(left, right, topRow, rowBoundaries, rowWords, horizontals) &&
-    everyCellHasWord(right, left, topRow, rowBoundaries, rowWords, horizontals)
+    everyCellHasWord(left, right, topRow, bottomRow, text) &&
+    everyCellHasWord(right, left, topRow, bottomRow, text)
   );
 }
 
@@ -137,6 +142,7 @@ export function withPartialSeparators(
         horizontal.low <= left + SAME_POSITION_PT &&
         horizontal.high >= right - SAME_POSITION_PT,
     );
+  let text: GridText | undefined;
   const added = verticals
     .filter((rule) => rule.at > left + SAME_POSITION_PT && rule.at < right - SAME_POSITION_PT)
     .filter((rule) => rule.high > bottom && rule.low < top)
@@ -149,7 +155,13 @@ export function withPartialSeparators(
         bottomRow > topRow &&
         crossesGrid(rule.high) &&
         crossesGrid(rule.low) &&
-        textAgrees(rule.at, topRow, bottomRow, grid, fragments, horizontals)
+        textAgrees(
+          rule.at,
+          topRow,
+          bottomRow,
+          colBoundaries,
+          (text ??= readGridText(rowBoundaries, fragments, horizontals)),
+        )
       );
     })
     .map((rule) => rule.at);

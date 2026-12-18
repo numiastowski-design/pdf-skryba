@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "./pdf";
 import { groupItemsIntoLines } from "../lines";
 
@@ -48,9 +49,15 @@ describe("the rule abstains unless BOTH readings agree", () => {
 
 describe("a subscript is published inside its own word (fixture 48, issue defaut-file n° 33, 13/10/2026)", () => {
   it("fixture 48 page 5 reads « CO2 », « N2 » and « H2O », and publishes no « 222 » of subscripts gathered elsewhere", async () => {
-    const page5 = (
-      await extractPdf(bytesOf("48-Programme-Terminale-Spe-Word2010.pdf"), "fr", { pageLimit: Infinity })
-    ).pages[4]!.map((b) => JSON.stringify(b)).join("\n"); // a two-column table: its text is in the cells
+    const { pages } = await extractPdf(bytesOf("48-Programme-Terminale-Spe-Word2010.pdf"), "fr", {
+      pageLimit: Infinity,
+    });
+    // A two-column table: its text is in the cells, each lowered digit an inline of its own.
+    const texts: string[] = [];
+    walkBlocks(pages[4]!, (block) => {
+      if ("inlines" in block) texts.push(block.inlines.map((inline) => inline.text).join(""));
+    });
+    const page5 = texts.join("\n");
     expect(page5).toContain("CO2");
     expect(page5).toContain("N2");
     expect(page5).toContain("H2O");

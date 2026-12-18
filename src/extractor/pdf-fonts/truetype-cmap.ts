@@ -18,6 +18,10 @@ interface Subtable {
  *  may list 65 535 records, all pointing at one large table, and each lookup walked it once per record; real fonts
  *  carry two to four Unicode subtables). Records pointing at a subtable already kept are skipped. */
 const MAX_CMAP_SUBTABLES = 8;
+/** The segments and groups one program's lookups may walk in all (18/12/2026, a bound against a hostile program: 50 000
+ *  groups walked for each of 2 000 code points took 26 s); past it, a code point has no glyph. A real text face holds a
+ *  few hundred segments. */
+const MAX_CMAP_STEPS = 10_000_000;
 
 /** The `cmap` lookup of an sfnt program, or `undefined` when it has no readable Unicode subtable. Each code point is
  *  looked up once: the answer is kept for the next glyph that paints it. */
@@ -43,12 +47,15 @@ export function readTrueTypeCmap(bytes: Uint8Array): CmapLookup | undefined {
   }
   if (subtables.length === 0) return undefined;
   const known = new Map<number, number | undefined>();
+  const steps = { left: MAX_CMAP_STEPS };
   return (codePoint) => {
     if (known.has(codePoint)) return known.get(codePoint);
     let found: number | undefined;
     for (const table of subtables) {
       const glyph =
-        table.format === 4 ? lookupFormat4(table.at, codePoint, u16) : lookupFormat12(table.at, codePoint, u32);
+        table.format === 4
+          ? lookupFormat4(table.at, codePoint, u16, steps)
+          : lookupFormat12(table.at, codePoint, u32, steps);
       if (glyph !== undefined && glyph !== 0) {
         found = glyph;
         break;
@@ -77,14 +84,19 @@ function findTable(
 }
 
 /** Format 4: segments of BMP code points, each with `idDelta` and `idRangeOffset`. */
-function lookupFormat4(at: number, codePoint: number, u16: (at: number) => number | undefined): number | undefined {
+function lookupFormat4(
+  at: number,
+  codePoint: number,
+  u16: (at: number) => number | undefined,
+  steps: { left: number },
+): number | undefined {
   if (codePoint > 0xffff) return undefined;
   const segments = (u16(at + 6) ?? 0) / 2;
   const ends = at + 14;
   const starts = ends + 2 * segments + 2;
   const deltas = starts + 2 * segments;
   const rangeOffsets = deltas + 2 * segments;
-  for (let i = 0; i < segments; i++) {
+  for (let i = 0; i < segments && steps.left-- > 0; i++) {
     const end = u16(ends + 2 * i);
     if (end === undefined) return undefined;
     if (codePoint > end) continue;
@@ -100,9 +112,14 @@ function lookupFormat4(at: number, codePoint: number, u16: (at: number) => numbe
 }
 
 /** Format 12: groups of code points mapped to consecutive glyphs. */
-function lookupFormat12(at: number, codePoint: number, u32: (at: number) => number | undefined): number | undefined {
+function lookupFormat12(
+  at: number,
+  codePoint: number,
+  u32: (at: number) => number | undefined,
+  steps: { left: number },
+): number | undefined {
   const groups = u32(at + 12) ?? 0;
-  for (let i = 0; i < groups; i++) {
+  for (let i = 0; i < groups && steps.left-- > 0; i++) {
     const group = at + 16 + 12 * i;
     const start = u32(group);
     const end = u32(group + 4);

@@ -58,7 +58,8 @@ describe("a raised call of a cell moves whole", () => {
     const cells = inlinesOf(pages[8]!).filter((inlines) => textOf(inlines).includes("Service de"));
     // FAILS WITH: [")\nService de (2", ")\nService de (2"]
     expect(cells.map((inlines) => textOf(inlines).trim())).toEqual(["Service de (2)", "Service de (2)"]);
-    expect(cells.map(raisedOf)).toEqual([["(2)"], ["(2)"]]);
+    // The first is drawn half bold: two inlines, both raised.
+    expect(cells.map((inlines) => raisedOf(inlines).join(""))).toEqual(["(2)", "(2)"]);
   });
 
   it("49 p11: « Abonnement (1) », then its second line", async () => {
