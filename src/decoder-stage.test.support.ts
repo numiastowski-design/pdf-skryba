@@ -584,8 +584,8 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
   {
     file: "extractor/pdf-fonts/truetype-cmap.ts",
     reason:
-      "cap against hostile input, a cost bound on reading the font program: at most 8 distinct Unicode subtables tried (a cmap may list 65 535 records at one large table; real fonts carry two to four)",
-    items: ["MAX_CMAP_SUBTABLES"],
+      "cap against hostile input, a cost bound on reading the font program: at most 8 distinct Unicode subtables tried (a cmap may list 65 535 records at one large table; real fonts carry two to four), and at most 10 000 000 segments and groups walked by its lookups",
+    items: ["MAX_CMAP_SUBTABLES", "MAX_CMAP_STEPS", "10000000"],
   },
   {
     file: "extractor/pdf-fonts/double-struck.ts",

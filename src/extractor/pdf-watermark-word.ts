@@ -32,6 +32,10 @@ import { readTrueTypeOutlines } from "./truetype-outlines";
 /** Bounds against a hostile file: the font programs read, and the pages whose fonts are looked at. */
 const MAX_PROGRAMS = 16;
 const MAX_FONT_PAGES = 50;
+/** The bytes of font programs read for this purpose, once decoded: they are paid out of the document's own budget, and a
+ *  watermark must never cost the document its reading (18/12/2026: four programs of 50 MB had it refused as too large).
+ *  38-SOP's five fonts hold under 1 MB. */
+const MAX_PROGRAM_BYTES = 20_000_000;
 
 /** The TrueType programs the pages' fonts embed (a composite font's is its descendant's, §9.7.4), each once. */
 function trueTypePrograms(document: PdfObjectsDocument): PdfStream[] {
@@ -62,8 +66,11 @@ function unlessRefused<T>(read: () => T): T | undefined {
 }
 
 function outlineFontsOf(document: PdfObjectsDocument, budget: OutlineBudget): OutlineFont[] {
+  let read = 0;
   return (unlessRefused(() => trueTypePrograms(document)) ?? []).flatMap((program) => {
+    if (read + program.length > MAX_PROGRAM_BYTES) return [];
     const bytes = unlessRefused(() => document.readStreamBytes(program));
+    read += bytes?.length ?? 0;
     const outlines = bytes === undefined ? undefined : readTrueTypeOutlines(bytes);
     const cmap = bytes === undefined ? undefined : readTrueTypeCmap(bytes);
     const font = outlines === undefined || cmap === undefined ? undefined : outlineFontOf(outlines, cmap, budget);

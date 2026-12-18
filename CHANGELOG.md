@@ -11,6 +11,37 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [4.26.0] - 2026-12-18
+
+### Added
+
+- Bold text keeps its mark in table cells.
+- A lowered, smaller character is published with the `sub` mark: « CO₂ », « H₂O », in a paragraph and in a cell.
+- A stacked fraction stays in its sentence, written on one line: « (c − a)/(b − a) ».
+- A diagonal watermark drawn as letter shapes opens its page in bold when the shapes are the outlines of a TrueType font
+  the document embeds; no word otherwise.
+
+### Changed
+
+- The running foot of a page is read apart, its pieces side by side as drawn, on every page that carries it.
+
+### Fixed
+
+- Text painted in the colour of the cell under it is no longer published.
+- A raised call drawn glyph by glyph in a table cell moves whole; a note's number is joined to its note; a date or a
+  range cut at its hyphen is joined without a space.
+- A column that splits under a label two rows high is kept; rules of neighbouring tables no longer move a grid's own; a
+  text highlight no longer cuts its cell; a block under a full-width title is a table like its neighbours.
+- A subtitle under a list item is a paragraph; aligned « label: number » lines, an open bracket and a line of code keep
+  their line ends; a running header whose size the document does not rank is never a heading.
+- Typed « o » bullets removed by a list are declared as deliberate removals, and an exponent no longer gives the
+  conservation source a space (« m³/an »).
+
+### Security
+
+- The character map of an embedded font, the outlines compared with a watermark, text highlights and partial column
+  separators are read within fixed work bounds; past them, the page is published without the refinement.
+
 ## [4.25.1] - 2026-12-18
 
 ### Fixed
