@@ -53,6 +53,7 @@ import {
   changesSize,
   endsWithPageLeader,
   endsWithShortPageLeader,
+  isSubHeadingUnderBullet,
   isWideForItsPitch,
   startsNewItem,
   stopsShortAfterMarker,
@@ -337,6 +338,7 @@ const junctionOf = (
     // glued to « … peut impacter : »; 19-pmogo p9, 25-13-nsi p1: two « o » / « − » items glued), 16/12/2026.
     opensOnTabbedBullet(line) ||
     outdentsUnderTabbedItem(previous, line) ||
+    isSubHeadingUnderBullet(previous, line, context.marginRight, context.pitchAround(index)) ||
     line.opensWithDropCap === true ||
     opensWithNoteNumber(line)
   )

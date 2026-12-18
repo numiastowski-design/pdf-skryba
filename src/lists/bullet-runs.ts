@@ -101,6 +101,16 @@ export const opensOnTabbedBullet = (line: BlockLine): boolean => {
 export const outdentsUnderTabbedItem = (previous: BlockLine, line: BlockLine): boolean =>
   opensOnTabbedBullet(previous) && line.left < previous.left - BULLET_RUN_MAX_DRIFT_PT;
 
+/** Does `line` stand BETWEEN the bullet `previous` opens on, set a tab from its text, and that text: at neither? (18/12/2026,
+ *  51-Programme p6: « Contenus » at 85.3 and 82.2 pt, the bullet at 70.8, its text at 88.8.) Not enough on its own: a
+ *  loose hanging indent stands there too (40-School-Improvement, 3.8 pt before the text, `LOOSE_INDENT_MAX_EM`), so the
+ *  line reader asks for a second reading (`paragraphs/pdf-line-breaks.ts#isSubHeadingUnderBullet`). */
+export const standsBetweenTabbedBulletAndText = (previous: BlockLine, line: BlockLine): boolean =>
+  opensOnTabbedBullet(previous) &&
+  previous.lead !== undefined &&
+  line.left > previous.left + BULLET_RUN_MAX_DRIFT_PT &&
+  line.left < previous.lead.nextLeft - BULLET_RUN_MAX_DRIFT_PT;
+
 /**
  * A TAB AFTER THE MARKER: the marker's left to its text's left, in font sizes. Starting value to calibrate: 1, the measure
  * `paragraphs/pdf-line-breaks.ts#isSubBulletUnder` already reads a tab with. Measured 16/12/2026 on the review's pages:

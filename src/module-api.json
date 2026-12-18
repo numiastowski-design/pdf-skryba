@@ -156,6 +156,7 @@
     "function readTypedLead",
     "function reseatListMarkers",
     "function reseatPageListMarkers",
+    "function standsBetweenTabbedBulletAndText",
     "type DrawnBulletLine",
     "type ListCandidate",
     "type Marker",

@@ -11,6 +11,7 @@ export {
   opensOnTabbedBullet,
   outdentsUnderTabbedItem,
   readBlockLayout,
+  standsBetweenTabbedBulletAndText,
 } from "./bullet-runs";
 export {
   collectOrderedPieces,

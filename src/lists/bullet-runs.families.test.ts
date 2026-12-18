@@ -2,7 +2,13 @@
  *  bullets and a flush line between two items, « ⮚ » and « · », a dash inside an item, a line left of a tabbed bullet. */
 import { describe, expect, it } from "vitest";
 
-import { findBulletRuns, outdentsUnderTabbedItem, readBlockLayout, type BlockLine } from "./bullet-runs";
+import {
+  findBulletRuns,
+  outdentsUnderTabbedItem,
+  readBlockLayout,
+  standsBetweenTabbedBulletAndText,
+  type BlockLine,
+} from "./bullet-runs";
 import { readMarker, type ListCandidate } from "./list";
 
 /** One bullet block at 12 pt: bullet run at `marker`, text at `text`, wrapped lines at `wrap`; y goes down the page. */
@@ -118,5 +124,29 @@ describe("a line left of a tabbed bullet is never its wrap", () => {
     expect(outdentsUnderTabbedItem(item, { text: "Démonstrations", left: 82.2, y: 199, fontSize: 11 })).toBe(true);
     expect(outdentsUnderTabbedItem(item, { text: "passage", left: 106.5, y: 199, fontSize: 11 })).toBe(false);
     expect(outdentsUnderTabbedItem(item, { text: "back", left: 88.7, y: 199, fontSize: 11 })).toBe(false);
+  });
+});
+
+describe("a line between a tabbed bullet and its text is a candidate sub-heading", () => {
+  const item: BlockLine = {
+    text: "• Nombres complexes",
+    left: 70.8,
+    y: 594.1,
+    lead: { text: "•", nextLeft: 88.8 },
+    fontSize: 11,
+  };
+  const at = (left: number): BlockLine => ({ text: "Contenus", left, y: 575.4, fontSize: 11 });
+
+  it("51-Programme p6: « Contenus » at 85.3 and at 82.2 under « • » at 70.8, its text at 88.8", () => {
+    // FAILS WITH (18/12/2026): « standsBetweenTabbedBulletAndText is not a function ».
+    expect(standsBetweenTabbedBulletAndText(item, at(85.3))).toBe(true);
+    expect(standsBetweenTabbedBulletAndText(item, at(82.2))).toBe(true);
+  });
+
+  it("at the item's text, back at its bullet, left of it, or under a plain line: no", () => {
+    for (const left of [88.8, 88, 70.8, 60]) expect(standsBetweenTabbedBulletAndText(item, at(left))).toBe(false);
+    expect(standsBetweenTabbedBulletAndText({ text: "Nombres", left: 70.8, y: 594.1, fontSize: 11 }, at(82.2))).toBe(
+      false,
+    );
   });
 });

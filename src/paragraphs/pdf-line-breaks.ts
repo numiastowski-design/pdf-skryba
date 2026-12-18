@@ -8,7 +8,7 @@ import { endsSentence } from "../sentences";
 import { measureFirstWordWidth } from "../layout";
 import { measureFirstGroupWidth } from "./no-break-group";
 import { itemsBetween } from "../util";
-import { readMarker } from "../lists";
+import { readMarker, standsBetweenTabbedBulletAndText } from "../lists";
 import type { Line } from "../model";
 import { SAME_LINE_PT } from "./rules";
 
@@ -434,6 +434,17 @@ const leavesRoomForTheWholeLine = (line: Line, next: Line, marginRight: number, 
   pitch !== undefined &&
   line.y - next.y - pitch > SAME_LINE_PT &&
   marginRight - line.right - (next.right - next.left) >= DELIBERATE_BREAK_SPARE_EM * line.fontSize;
+
+/**
+ * A SUB-HEADING UNDER A BULLETED HEADING is a paragraph of its own, not a line of the item (18/12/2026). 51-Programme p6
+ * and p7: « • Nombres complexes : point de vue algébrique », then « Contenus », « Capacités attendues », « Démonstrations »,
+ * all of one rank, each over its dashed items. « Contenus » alone stood inside the bullet, its items a level deeper than
+ * the others'. Two readings that must agree: the PLACE (neither at the bullet nor at its text) and the AUTHOR'S BREAK
+ * (the whole line would have fitted above, and it sits further below than the pitch). At the item's text x, the line
+ * stays in the item (`stopsShortAfterMarker`, toolkit 03 p7 « 1. Leaders »).
+ */
+export const isSubHeadingUnderBullet = (line: Line, next: Line, marginRight: number, pitch?: number): boolean =>
+  standsBetweenTabbedBulletAndText(line, next) && leavesRoomForTheWholeLine(line, next, marginRight, pitch);
 
 /** `next` is a one-character bullet indented past the item's text, which starts where the marker line's `lead` ends.
  *  An item whose marker is glued to its text in ONE run has no `lead` (« - que l’Emprunteur produise … : », 47-GrandSoissons
