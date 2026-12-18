@@ -123,6 +123,7 @@
     "function gatherRotatedLines",
     "function groupItemsIntoLines",
     "function inkOfLine",
+    "function inlineStackedFractions",
     "function isCapSizeOver",
     "function isDropCap",
     "function isOverhungBy",

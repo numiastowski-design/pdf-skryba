@@ -26,12 +26,11 @@ import { foldLayeredHeaders } from "../tables";
 import type { IRBlock, PageLanguage, PdfTextUnreadReason, ReaderLimits } from "doc-ir";
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import { unpublishedPartNotices, withholdOversizedTables } from "doc-ir/internal";
-import { computeGridBand } from "../layout";
 import { createExtractionCost, count, type ExtractionCost } from "./extraction-cost";
 import { openEmbeddedImages, type EmbeddedImageReader } from "./pdf-embedded-images";
-import { positionKey } from "../layout";
+import { positionKey, type GridBand } from "../layout";
 
-import type { PdfExtractResult, PositionedItem, TextSourceRun } from "../model";
+import type { PdfExtractResult, PositionedItem } from "../model";
 import { openPdfSource, createGlyphReader } from "./pdf-open";
 import { describePdf } from "./pdf-facts";
 import { decideDocumentScale, type ColumnEvidence, type DocumentScale } from "./pdf-document-scale";
@@ -57,6 +56,8 @@ import { pageColumnCut, type ColumnCut } from "../columns";
 import { drawnBulletReader } from "../lists";
 import { layoutPage, type PageLayout } from "./pdf-page-stages";
 import { enrichRuns } from "./pdf-run-enrichment";
+import { withFractionsInLine } from "./pdf-stacked-fractions";
+import { letterReference, toTextSourceRun } from "./pdf-text-source";
 
 /** The PDF path is read from `./pdf`: tests and neighbours already import these
  *  names from it, and each now lives in the file of the stage that decides it. */
@@ -70,7 +71,7 @@ export { PAGE_STAGES, layoutPage } from "./pdf-page-stages";
 import { imageLossOf, withCellLosses, type ImageLoss } from "./pdf-image-loss";
 import { pdfImageUnreadNotices, pdfPartUnreadNotices, pdfTextUnreadNotices } from "./pdf-notices";
 import { withoutFigureRuns } from "../figures";
-import { boxesOfPage, readSignals, type DocumentSignals } from "./pdf-document-signals";
+import { boxesOfPage, gridBandsOf, readSignals, type DocumentSignals } from "./pdf-document-signals";
 
 /** The pictures of the document: the large ones of each page, the furniture among them, the store the kept ones go
  *  into, and which pages placed each kept one. */
@@ -142,7 +143,7 @@ interface DocumentRead {
   readonly sourceRun: <R extends PositionedItem>(run: R) => R | PdfTextRun;
   readonly detected: DocumentSignals;
   /** The vertical reach of the detected grids, per page. */
-  readonly bandsByPage: ReturnType<typeof computeGridBand>[][];
+  readonly bandsByPage: GridBand[][];
   readonly scale: DocumentScale;
   readonly images: DocumentImages;
   /** The boxed blocks of a column, as the caller asked; absent, the page plan applies its default
@@ -173,9 +174,11 @@ const boldTestOf = (
   const strokedAt = new Set(
     glyphs.filter((glyph) => glyph.isStroked).map((glyph) => positionKey(glyph.x, glyph.y, "")),
   );
-  return (item) =>
-    (boldKeys !== undefined && boldKeys.has(positionKey(item.x, item.y, sourceRun(item).text))) ||
-    strokedAt.has(positionKey(item.x, item.y, ""));
+  // Asked at the reader's own run: a copy may stand elsewhere (a fraction written in its line).
+  return (item) => {
+    const { x, y, text } = sourceRun(item);
+    return boldKeys?.has(positionKey(x, y, text)) === true || strokedAt.has(positionKey(x, y, ""));
+  };
 };
 
 /**
@@ -336,33 +339,6 @@ const layoutPages = (doc: DocumentRead, keepPlans: boolean): LaidOutPages => {
 const withBandsFallen = (pages: readonly (readonly IRBlock[])[]): IRBlock[][] =>
   pages.map((blocks) => withShortLeaders(foldLayeredHeaders(blocks)));
 
-/** The text cycles of every page for a letters control, and the pages the table stage laid out, with the bands of their
- *  rendered tables. A page laid by the table stage keeps its own interleaving: the control judges the order of its prose
- *  outside the bands. No structure-tree order (trial of 09/12/2026): the control judges the geometry's, as the layout. */
-const letterReference = (
-  source: PdfSource,
-  tableBandsByPage: ReadonlyMap<number, readonly { top: number; bottom: number }[]>,
-): PdfExtractResult["textSource"]["reference"] => ({
-  pages: source.pages.map((page) => page.reference ?? []),
-  ...(tableBandsByPage.size > 0
-    ? {
-        tableBandsByPage: new Map(
-          [...tableBandsByPage].map(([page, bands]) => [page, bands.map((band) => ({ ...band }))]),
-        ),
-      }
-    : {}),
-});
-
-/** A text run reduced to its text and geometry, for the text source. */
-const toTextSourceRun = (run: PdfTextRun): TextSourceRun => ({
-  text: run.text,
-  x: run.x,
-  y: run.y,
-  width: run.width,
-  fontSize: run.fontSize,
-  hasEOL: run.hasEOL,
-});
-
 /** Per page, why its text is unread. A page whose whole text is unread keeps its reason; one whose glyphs past the bound
  *  were cut says `limit` (a page holds one reason: the cut, which loses more, wins over a font); one that only lost a
  *  font's words says `font` — but not an OCR layer of a scan, whose text is never published (`pdf-page-stages.ts`), so none of
@@ -514,15 +490,11 @@ export const extractPdf = async (
   // One encoding budget for the document: the pictures its figures draw and the pictures it publishes.
   const encodeBudget = createEncodeBudget();
   const detected = await readSignals(source, cost, encodeBudget);
+  const bandsByPage = gridBandsOf(detected, readItems.length);
+  const inLine = withFractionsInLine(enriched, detected.rulesByPage, bandsByPage);
   // Text wholly outside the finished page its crop marks draw is dropped before the layout reads it (`furniture/pdf-trim-marks.ts`).
-  const { items, removedByPage: trimmedByPage } = dropOutsideTrim(enriched.items, detected.trimByPage);
+  const { items, removedByPage: trimmedByPage } = dropOutsideTrim(inLine.items, detected.trimByPage);
 
-  // THE VERTICAL REACH OF THE DETECTED GRIDS, measured once: the furniture detection uses it never to take a table header
-  // for a page footer, the heading detection to exclude the sizes of a table, and the rendering of a page to know what is
-  // not prose.
-  const bandsByPage = items.map((_, pageIndex) =>
-    (detected.gridByPage.get(pageIndex)?.regions ?? []).map((region) => computeGridBand(region.grid)),
-  );
   const scale = decideDocumentScale(
     items,
     bandsByPage,
@@ -548,5 +520,5 @@ export const extractPdf = async (
   const laidOut = layoutPages(doc, opts?.onPagePlan !== undefined);
   const laid: LaidOutPages = withTrimRemovals(laidOut, trimmedByPage);
   reportPagePlans(laid.pagePlans, opts?.onPagePlan);
-  return assembleResult(doc, laid, enriched.respaced, opts?.limits, pageLanguage);
+  return assembleResult(doc, laid, inLine.respaced, opts?.limits, pageLanguage);
 };

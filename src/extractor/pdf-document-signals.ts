@@ -1,7 +1,7 @@
 /** The document's second reading (`../tables#readPageSignals`), indexed by page, and what is drawn from its visible marks
  *  before they are dropped: the vector figures, the painted bullets, the trim box, the thin horizontal rules.
  *  Decides: nothing. Called by: `./pdf.ts`. */
-import type { PdfTableDetection } from "../layout";
+import { computeGridBand, type GridBand, type PdfTableDetection } from "../layout";
 import type { ExtractionCost } from "./extraction-cost";
 import { readPageSignals } from "./pdf-open";
 import type { EncodeBudget } from "../images";
@@ -89,6 +89,14 @@ export const readSignals = async (
     framesByPage,
   };
 };
+
+/** The vertical reach of the grids detected on each page, measured once: the furniture detection uses it never to take a
+ *  table header for a page footer, the heading detection to leave out the sizes of a table, the fractions to leave a cell
+ *  alone, and the rendering of a page to know what is not prose. */
+export const gridBandsOf = (signals: DocumentSignals, pageCount: number): GridBand[][] =>
+  Array.from({ length: pageCount }, (_, pageIndex) =>
+    (signals.gridByPage.get(pageIndex)?.regions ?? []).map((region) => computeGridBand(region.grid)),
+  );
 
 /** The closed rectangles drawn on a page, as the centred-pair rule and the framed blocks read them, each with what is
  *  drawn on it (`page-plan/pdf-drawn-frames.ts#paintBoxes`). */
