@@ -102,4 +102,34 @@ describe("withPartialSeparators (18 p16, table 3.5)", () => {
     );
     expect(refined.rowBoundaries).toEqual([454.4, 434.0, 413.7, 400.0, 385.6, 365.7]);
   });
+
+  // 49-GrandSoissons p24: a label beside two ruled cells. The rule at 255.4 runs right of the separator only.
+  const spanning = {
+    grid: { rowBoundaries: [294.9, 275.0, 255.4, 235.7], colBoundaries: [42.6, 326.0, 552.2] },
+    lines: [
+      v(42.6, 235.7, 294.9),
+      v(326.0, 235.7, 294.9),
+      v(552.2, 235.7, 294.9),
+      v(226.8, 235.7, 274.9),
+      ...[294.9, 275.0, 235.7].map((y) => h(y, 42.6, 552.2)),
+      h(255.4, 226.9, 552.2),
+    ],
+    words: [
+      word("Encours de la dette", 45.2, 255.1, 281.7, 10),
+      word("Montant remboursé", 45.2, 167.8, 252.2, 10),
+      word("en capital", 229.6, 38.5, 262.0, 10),
+      word("en intérêts", 229.6, 41.3, 242.4, 10),
+    ],
+  };
+
+  it("🔴 a label spanning the rows its side leaves unruled counts for them all", () => {
+    // FAILS WITH (18/12/2026): expected [ 42.6, 326, 552.2 ] to deeply equal [ 42.6, 226.8, 326, 552.2 ]
+    const refined = withPartialSeparators(spanning.grid, spanning.lines, spanning.words);
+    expect(refined.colBoundaries).toEqual([42.6, 226.8, 326.0, 552.2]);
+  });
+
+  it("the same label beside two rows ruled on BOTH sides leaves one of them empty: no column", () => {
+    const refined = withPartialSeparators(spanning.grid, [...spanning.lines, h(255.4, 42.6, 226.7)], spanning.words);
+    expect(refined.colBoundaries).toEqual([42.6, 326.0, 552.2]);
+  });
 });

@@ -7,6 +7,7 @@ import { ALIGNED_GRID_FAMILIES, CASE_FAMILIES } from "../../src/tables/families/
 import { CELL_SHADING_STROKE } from "../../src/tables/families/cell-shading-stroke";
 import { FLUSH_CELL_BULLETS } from "../../src/tables/families/flush-cell-bullets";
 import { FOOT_ROW_PAST_FRAME } from "../../src/tables/families/foot-row-past-frame";
+import { HIGHLIGHTED_LINES } from "../../src/tables/families/highlighted-lines";
 import { ROWS_LOWER_THAN_TEXT } from "../../src/tables/families/rows-lower-than-text";
 import { RULES_CUT_AT_CELLS } from "../../src/tables/families/rules-cut-at-cells";
 import { STAT_CARDS } from "../../src/tables/families/stat-cards";
@@ -100,6 +101,7 @@ export const STORED_FAMILIES: readonly StoredFamily[] = [
     RULES_CUT_AT_CELLS,
     CELL_SHADING_STROKE,
     THIN_EMPTY_ROWS,
+    HIGHLIGHTED_LINES,
     FOOT_ROW_PAST_FRAME,
     ROWS_LOWER_THAN_TEXT,
     FLUSH_CELL_BULLETS,

@@ -10,7 +10,9 @@
  * - THE INK: a rule (`MAX_SEPARATOR_THICKNESS`), inside the grid's columns, whose two ends each fall on a row boundary
  *   (`SAME_POSITION_PT`);
  * - THE TEXT: in every row it runs, a word on each side of it, between it and the neighbouring column boundaries, and no
- *   word across it.
+ *   word across it. A label spanning several of these rows is ONE cell: where a rule draws the boundary between two rows
+ *   on the other side only, the side it leaves open needs one word for the two (49-GrandSoissons p24, 18/12/2026:
+ *   « Montant remboursé… » beside « en capital » over « en intérêts »; its word lies in one of the two rows).
  *
  * The rows it does not run get a merged cell across it: the merges read the missing stroke (`../detect/merged-cells.ts`).
  * Anything else abstains, the grid unchanged. No new threshold.
@@ -28,7 +30,46 @@ const isNear = (a: number, b: number): boolean => Math.abs(a - b) <= SAME_POSITI
 const boundaryAt = (rowBoundaries: readonly number[], y: number): number =>
   rowBoundaries.findIndex((boundary) => isNear(boundary, y));
 
-/** Does the rule at `x` hold a word on each side, in each row from `topRow` to `bottomRow` (boundary indices, top down),
+/** One side of a separator, between it and the neighbouring column boundary. */
+interface Side {
+  readonly low: number;
+  readonly high: number;
+}
+
+/** Does a horizontal rule at `y` run over `side`, beyond a touch at its ends? */
+const isRuledOver = (side: Side, y: number, horizontals: readonly MergedLine[]): boolean =>
+  horizontals.some(
+    (horizontal) =>
+      isNear(horizontal.at, y) &&
+      Math.min(horizontal.high, side.high) - Math.max(horizontal.low, side.low) > SAME_POSITION_PT,
+  );
+
+/** Does each cell of `side` hold a word, from row `topRow` to `bottomRow`? Rows are one cell where the rule between them
+ *  runs over the `other` side only. `rowWords` gives each row's words, the first for `topRow`. */
+function everyCellHasWord(
+  side: Side,
+  other: Side,
+  topRow: number,
+  rowBoundaries: readonly number[],
+  rowWords: readonly (readonly Fragment[])[],
+  horizontals: readonly MergedLine[],
+): boolean {
+  let isFilled = false;
+  return rowWords.every((words, index) => {
+    isFilled ||= words.some(
+      (word) => word.x >= side.low - SAME_LINE_PT && word.x + word.width <= side.high + SAME_LINE_PT,
+    );
+    const below = rowBoundaries[topRow + index + 1]!;
+    const isLast = index === rowWords.length - 1;
+    const goesOn = !isLast && !isRuledOver(side, below, horizontals) && isRuledOver(other, below, horizontals);
+    if (goesOn) return true;
+    const held = isFilled;
+    isFilled = false;
+    return held;
+  });
+}
+
+/** Does the rule at `x` hold a word on each side, in each cell from `topRow` to `bottomRow` (boundary indices, top down),
  *  and none across it? */
 function textAgrees(
   x: number,
@@ -36,29 +77,26 @@ function textAgrees(
   bottomRow: number,
   grid: TableGrid,
   fragments: readonly Fragment[],
+  horizontals: readonly MergedLine[],
 ): boolean {
   const { rowBoundaries, colBoundaries } = grid;
-  const leftEdge = colBoundaries.filter((boundary) => boundary < x).at(-1)!;
-  const rightEdge = colBoundaries.find((boundary) => boundary > x)!;
-  for (let row = topRow; row < bottomRow; row++) {
-    const above = rowBoundaries[row]!;
-    const below = rowBoundaries[row + 1]!;
-    const inRow = fragments.filter((fragment) => {
+  const left = { low: colBoundaries.filter((boundary) => boundary < x).at(-1)!, high: x };
+  const right = { low: x, high: colBoundaries.find((boundary) => boundary > x)! };
+  const rowWords = rowBoundaries.slice(topRow, bottomRow).map((above, index) => {
+    const below = rowBoundaries[topRow + index + 1]!;
+    return fragments.filter((fragment) => {
       const centre = fragment.y + fragment.height / 2;
       return fragment.text.trim().length > 0 && centre < above && centre > below;
     });
-    const isAcross = inRow.some(
-      (fragment) => fragment.x + SAME_LINE_PT < x && fragment.x + fragment.width - SAME_LINE_PT > x,
-    );
-    const hasLeft = inRow.some(
-      (fragment) => fragment.x >= leftEdge - SAME_LINE_PT && fragment.x + fragment.width <= x + SAME_LINE_PT,
-    );
-    const hasRight = inRow.some(
-      (fragment) => fragment.x >= x - SAME_LINE_PT && fragment.x + fragment.width <= rightEdge + SAME_LINE_PT,
-    );
-    if (isAcross || !hasLeft || !hasRight) return false;
-  }
-  return true;
+  });
+  const isAcross = rowWords.some((words) =>
+    words.some((word) => word.x + SAME_LINE_PT < x && word.x + word.width - SAME_LINE_PT > x),
+  );
+  return (
+    !isAcross &&
+    everyCellHasWord(left, right, topRow, rowBoundaries, rowWords, horizontals) &&
+    everyCellHasWord(right, left, topRow, rowBoundaries, rowWords, horizontals)
+  );
 }
 
 /** The grid with the column separators that run under part of it only, when ink and text agree; else unchanged. */
@@ -111,7 +149,7 @@ export function withPartialSeparators(
         bottomRow > topRow &&
         crossesGrid(rule.high) &&
         crossesGrid(rule.low) &&
-        textAgrees(rule.at, topRow, bottomRow, grid, fragments)
+        textAgrees(rule.at, topRow, bottomRow, grid, fragments, horizontals)
       );
     })
     .map((rule) => rule.at);

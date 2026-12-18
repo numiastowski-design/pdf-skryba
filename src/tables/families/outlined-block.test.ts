@@ -17,6 +17,7 @@ const BOX: GridFacts = {
   mostLinesInARow: 2,
   outlined: true,
   textLines: 6,
+  titleRowFilled: false,
 };
 
 describe("family « outlined block »", () => {

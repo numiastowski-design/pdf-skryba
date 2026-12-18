@@ -7,7 +7,7 @@ import type { PaintedBox } from "./hidden-repaints";
 
 /** A row's fill: the colour covering at least `ROW_FILL_MIN_SHARE` of it, white and no fill alike read as `none`. */
 export type RowFill = string;
-const NO_FILL: RowFill = "none";
+export const NO_FILL: RowFill = "none";
 /** Starting value to calibrate (16/12/2026): a row is « filled » when one colour (white aside) covers at least half of
  *  it. Measured on every grid row of the 193 fixture PDFs: 643 rows covered at 90 % or more (shaded rows), 4 746 under
  *  10 %; between them a trough, 24, 27, 12 and 12 rows per tenth from 40 to 80 %. */

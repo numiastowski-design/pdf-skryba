@@ -62,6 +62,7 @@ export const TOOL_EXCEPTIONS: readonly string[] = [
   "tools/specimens/families.ts -> tables/families/cell-shading-stroke.ts",
   "tools/specimens/families.ts -> tables/families/flush-cell-bullets.ts",
   "tools/specimens/families.ts -> tables/families/foot-row-past-frame.ts",
+  "tools/specimens/families.ts -> tables/families/highlighted-lines.ts",
   "tools/specimens/families.ts -> tables/families/index.ts",
   "tools/specimens/families.ts -> tables/families/rows-lower-than-text.ts",
   "tools/specimens/families.ts -> tables/families/rules-cut-at-cells.ts",

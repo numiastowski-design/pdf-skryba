@@ -406,7 +406,12 @@ export interface MergedLine {
  *  the union: no measurement asked for the cut. WRITTEN LIMIT: a page frame crosses every gap, so beside one the union
  *  stays.
  *
- *  The defect is accepted: it loses a frame, never text. */
+ *  The defect is accepted: it loses a frame, never text.
+ *
+ *  A CUT RUN FAR FROM ITS GROUP'S CENTRE STANDS WHERE IT IS PAINTED. The group chains over the page's whole height, so
+ *  two tables one above the other lend their separators to one centre: 55-PA p27 (18/12/2026), 214.4 under 216.7 under
+ *  218.7, centre 217.1, out of reach of the strokes at 214.1 and 214.6 (`SAME_POSITION_PT`) when the merges look for
+ *  them (`./merged-cells.ts`): two columns read as one cell, « 0 22(1)(a)(i) ». Within that reach the centre stays. */
 export function mergeCollinear(segments: readonly MergedLine[], shouldCutUncrossedGaps = false): MergedLine[] {
   // The members of each abscissa are the chained group's own (never a window around its centre); one sort, no rescans
   // (each abscissa scanning the whole page cost seconds on 20 000 pieces).
@@ -428,15 +433,32 @@ const uniteGroup = ({ center: at, members }: PositionGroup<MergedLine>): MergedL
   return union;
 };
 
+/** A run of one abscissa, and the positions of its own segments: their sum and count. */
+interface PaintedRun extends MergedLine {
+  positionSum: number;
+  segmentCount: number;
+}
+
+/** The run as a line: at its group's centre, or at its own segments' when that centre is out of their reach. */
+const placeRun = ({ at, low, high, thickness, positionSum, segmentCount }: PaintedRun): MergedLine => {
+  const painted = positionSum / segmentCount;
+  return { at: Math.abs(painted - at) > SAME_POSITION_PT ? painted : at, low, high, thickness };
+};
+
 /** The runs of one abscissa: its segments chained while they touch (within `CLUSTER_TOLERANCE`), sorted by start. */
-const chainTouchingSegments = ({ center: at, members }: PositionGroup<MergedLine>): MergedLine[] => {
-  const runs: MergedLine[] = [];
+const chainTouchingSegments = ({ center: at, members }: PositionGroup<MergedLine>): PaintedRun[] => {
+  const runs: PaintedRun[] = [];
   for (const member of [...members].sort((a, b) => a.low - b.low || a.high - b.high)) {
     const lastRun = runs[runs.length - 1];
     if (lastRun !== undefined && member.low <= lastRun.high + CLUSTER_TOLERANCE) {
       lastRun.high = Math.max(lastRun.high, member.high);
       lastRun.thickness = Math.min(lastRun.thickness, member.thickness);
-    } else runs.push({ at, low: member.low, high: member.high, thickness: member.thickness });
+      lastRun.positionSum += member.at;
+      lastRun.segmentCount++;
+    } else {
+      const { low, high, thickness } = member;
+      runs.push({ at, low, high, thickness, positionSum: member.at, segmentCount: 1 });
+    }
   }
   return runs;
 };
@@ -483,16 +505,18 @@ const buildGapCrossingTest = (runsByPosition: readonly (readonly MergedLine[])[]
 };
 
 /** The runs of the abscissa at index `group`, copies joined across every gap another abscissa crosses. */
-const joinCrossedRuns = (runs: readonly MergedLine[], group: number, isGapCrossed: GapCrossingTest): MergedLine[] => {
-  const joinedRuns: MergedLine[] = [];
+const joinCrossedRuns = (runs: readonly PaintedRun[], group: number, isGapCrossed: GapCrossingTest): MergedLine[] => {
+  const joinedRuns: PaintedRun[] = [];
   for (const run of runs) {
     const lastRun = joinedRuns[joinedRuns.length - 1];
     if (lastRun !== undefined && isGapCrossed(lastRun, group, run)) {
       lastRun.high = Math.max(lastRun.high, run.high);
       lastRun.thickness = Math.min(lastRun.thickness, run.thickness);
+      lastRun.positionSum += run.positionSum;
+      lastRun.segmentCount += run.segmentCount;
     } else joinedRuns.push({ ...run });
   }
-  return joinedRuns;
+  return joinedRuns.map(placeRun);
 };
 
 /** A painted line no thicker than a rule (`MAX_SEPARATOR_THICKNESS`). */
