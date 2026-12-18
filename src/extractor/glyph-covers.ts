@@ -25,6 +25,7 @@
  *  Written limit: a fill whose curves pass `pdf-ops.ts#MAX_OUTLINE_POINTS`, even cut by their flatness, keeps no outline
  *  (`pdf-paths-ours.ts`) and its subpaths stop at the first curve, so a rectangle followed by such a curve reads as a
  *  rectangle.
+ *  The pictures a fill hides follow the same definition of a cover (`./picture-covers.ts`).
  *  NOT here: the walk (`./glyph-positions.ts#readGlyphs`, which calls these functions), the filter (`isGlyphDropped`). */
 import { applyMatrix, type Matrix2D } from "doc-ir/internal";
 import type { PageBox } from "./pdf-form-window";
@@ -73,7 +74,7 @@ export interface CoverState {
 
 const FILL_PAINTS = new Set(["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
 /** The unit square an image is drawn in (§8.9.4). */
-const UNIT_SQUARE = [
+export const UNIT_SQUARE: readonly { x: number; y: number }[] = [
   { x: 0, y: 0 },
   { x: 1, y: 0 },
   { x: 1, y: 1 },
@@ -88,6 +89,14 @@ interface PathLike {
 
 /** Neither turned nor sheared: a rectangle stays a box on the page. */
 export const isUnturned = (ctm: Matrix2D): boolean => (ctm.b === 0 && ctm.c === 0) || (ctm.a === 0 && ctm.d === 0);
+
+/** The box, on the page, of points seen through a matrix. */
+export function boxThrough(points: readonly { x: number; y: number }[], ctm: Matrix2D): PageBox {
+  const placed = points.map((point) => applyMatrix(ctm, point.x, point.y));
+  const xs = placed.map((point) => point.x);
+  const ys = placed.map((point) => point.y);
+  return { xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys) };
+}
 
 /** The four corners of a path that is exactly one axis-aligned rectangle with sides; `undefined` otherwise. */
 function rectangleCorners(path: PathLike): { x: number; y: number }[] | undefined {
@@ -136,16 +145,7 @@ export function rememberCover(
     list.isFull = true;
     return;
   }
-  const placed = corners.map((point) => applyMatrix(ctm, point.x, point.y));
-  const box = cutToClip(
-    {
-      xMin: Math.min(...placed.map((point) => point.x)),
-      xMax: Math.max(...placed.map((point) => point.x)),
-      yMin: Math.min(...placed.map((point) => point.y)),
-      yMax: Math.max(...placed.map((point) => point.y)),
-    },
-    window,
-  );
+  const box = cutToClip(boxThrough(corners, ctm), window);
   if (box !== undefined)
     list.covers.push({ box, glyphsBefore: context.glyphsBefore, ...(isPicture ? { isPicture } : {}) });
 }

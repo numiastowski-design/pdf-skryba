@@ -98,6 +98,7 @@ export const DECODER_STAGE: readonly string[] = [
   "extractor/pdf-symbol-verdict.ts",
   "extractor/pdf-text-string.ts",
   "extractor/pdf-visible-marks.ts",
+  "extractor/picture-covers.ts",
   "extractor/readable-text.ts",
   "extractor/text-writing-direction.ts",
 ];

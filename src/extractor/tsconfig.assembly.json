@@ -68,6 +68,7 @@
     "pdf-symbol-verdict.ts",
     "pdf-text-string.ts",
     "pdf-visible-marks.ts",
+    "picture-covers.ts",
     "readable-text.ts",
     "text-writing-direction.ts"
   ],

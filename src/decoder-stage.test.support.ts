@@ -321,6 +321,16 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["4", "2", "UNIT_SQUARE"],
   },
   {
+    file: "extractor/picture-covers.ts",
+    reason: "picture visibility, which pictures a later opaque rectangle hides (ISO 32000-2 §8.2): the share hidden",
+    items: ["MIN_HIDDEN_SHARE", "0.99"],
+  },
+  {
+    file: "extractor/picture-covers.ts",
+    reason: "ISO 32000-1 §9.3.6, Table 106: the text rendering modes 4 to 7 join the clip",
+    items: ["FIRST_CLIP_MODE", "4"],
+  },
+  {
     file: "extractor/glyph-overpaint.ts",
     reason:
       "the identity of a glyph: one mark painted twice, its position read to a hundredth of a point (float noise)",

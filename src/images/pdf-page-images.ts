@@ -6,10 +6,7 @@
  *  pages ascending, pictures in the order of the walk, so the encoding budget is spent as before.
  *  NOT here: the walk over the operators (`tables/detect/page-walk.ts#walkPage`), the page's body size (the
  *  detector's measure), where a picture goes on the page (`./tagged-images.ts`, `page-plan/`).
- *  Written limit (16/12/2026): a picture painted, then hidden by an opaque fill painted over it, is published. 06-homes-
- *  england p1 paints its skyline strip (Image9, 92 pt high), then the cover's teal rectangle over the whole page, then
- *  the skyline again (Image17): the strip shows twice. The walk does not compare a picture with the fills painted after
- *  it (`extractor/glyph-covers.ts` does so for glyphs only). */
+ *  A picture hidden by an opaque fill painted over it never reaches here (`extractor/picture-covers.ts`, 18/12/2026). */
 import type { PictureRefusal } from "doc-ir";
 import { encodePng } from "doc-ir/internal";
 

@@ -38,6 +38,7 @@ import { readPageFontFacts } from "./pdf-symbol-page";
 import type { FontFacts } from "./pdf-symbol-verdict";
 import { pageFontReaders, type PageFontReaders } from "./pdf-page-font-readers";
 import { imageOpacityOf } from "./pdf-image-opacity";
+import { withoutCoveredPictures } from "./picture-covers";
 import { readOutline, type PdfOutlineEntry } from "./pdf-outline";
 import { readDocumentInfo } from "./pdf-document-info";
 import { readPageLinkAnnotations } from "./pdf-links-ours";
@@ -730,7 +731,8 @@ function readPagePictures(
   refusals: ReadonlyMap<string, PictureRefusal>;
 } {
   if (!wantsOps) return { ops: [], decoded: new Map(), painted: new Set(), refusals: new Map() };
-  const ops = splitStencilsByColour(text.ops);
+  // A picture a later fill hides is not seen: neither decoded, nor published, nor lost (`./picture-covers.ts`).
+  const ops = withoutCoveredPictures(splitStencilsByColour(text.ops), text.hide?.isLayerVisible);
   // A stencil (`paintImageMaskXObject`) counts as painted: a picture that leaves the page must be able to SAY why
   // (`findImageRefusal`).
   const painted = new Set(
@@ -748,10 +750,9 @@ function readPageStructure(
   entry: PdfPageEntry,
 ): { declaredOrder: string[]; noteIds: Set<string>; reference: PdfReferenceTextRun[] } {
   const declared = readDeclaredStructure(ctx.ourDoc, entry);
-  const declaredOrder: string[] = [...(declared?.declaredOrder ?? [])];
   const noteIds = new Set<string>(declared?.noteIds ?? []);
   const reference = noteIds.size === 0 ? text.reference : text.reference.map((cycle) => markNoteCycle(cycle, noteIds));
-  return { declaredOrder, noteIds, reference };
+  return { declaredOrder: [...(declared?.declaredOrder ?? [])], noteIds, reference };
 }
 
 const markNoteCycle = (cycle: PdfReferenceTextRun, noteIds: ReadonlySet<string>): PdfReferenceTextRun =>

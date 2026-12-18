@@ -11,6 +11,13 @@ The package was named `skryba` from 0.1.0 to 0.6.2; `skryba` stays frozen at 0.6
 with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was published as
 `@miksumia/reader`, which the registry no longer serves; those versions are not reconstructed here.
 
+## [Unreleased]
+
+### Fixed
+
+- A picture hidden by a solid opaque rectangle filled over it (at least 99 % of its area) is no longer published: a
+  cover page painted over the footer picture of the other pages showed both.
+
 ## [4.25.0] - 2026-12-18
 
 ### Added
