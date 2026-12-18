@@ -14,6 +14,8 @@ import { EMPTY_LEADING_COLUMNS } from "./empty-leading-columns";
 import { HANGING_INDENT_LIST } from "./hanging-indent-list";
 import { RULED_LIST } from "./ruled-list";
 import { OUTLINED_BLOCK } from "./outlined-block";
+import { TITLED_BLOCK } from "./titled-block";
+import { NO_FILL, type HeaderFacts } from "../detect/header-row";
 import type { RowRuling } from "../detect/row-ruling";
 import { groupFragmentsIntoVisualLines } from "../detect/fragment-cells";
 import type { Fragment } from "doc-ir/internal";
@@ -45,6 +47,8 @@ export interface GridFacts {
   readonly outlined: boolean;
   /** The text lines of the whole grid, row by row. */
   readonly textLines: number;
+  /** A colour fills the first row and none fills a row below (`../detect/header-row.ts`); false without fills read. */
+  readonly titleRowFilled: boolean;
 }
 
 /** What a family publishes: `table` keeps the grid as a table, its empty columns included (they are the blanks to fill);
@@ -71,12 +75,21 @@ export interface CaseFamily {
   readonly specimens: readonly FamilySpecimen[];
 }
 
-export const CASE_FAMILIES: readonly CaseFamily[] = [FILL_IN_FORM, RULED_LIST, EMPTY_LEADING_COLUMNS, OUTLINED_BLOCK];
+export const CASE_FAMILIES: readonly CaseFamily[] = [
+  FILL_IN_FORM,
+  RULED_LIST,
+  EMPTY_LEADING_COLUMNS,
+  OUTLINED_BLOCK,
+  TITLED_BLOCK,
+];
 
 /** The decision of the first family whose condition holds, or `undefined`: the general rules then decide. */
 export function familyDecision(facts: GridFacts): FamilyDecision | undefined {
   return CASE_FAMILIES.find((family) => family.applies(facts))?.decision;
 }
+
+const isOnlyFirstFilled = (fills: HeaderFacts["fills"]): boolean =>
+  fills.length > 1 && fills[0] !== NO_FILL && fills.slice(1).every((fill) => fill === NO_FILL);
 
 /** The facts a case family is written in (`../families/index.ts#GridFacts`), from what the render already measured. */
 export function gridFactsOf(
@@ -88,6 +101,7 @@ export function gridFactsOf(
   ruling: RowRuling | undefined,
   /** The cells as the render built them, merges applied, row by row. */
   built: readonly (readonly BuiltCell[])[],
+  header?: HeaderFacts,
 ): GridFacts {
   const linesPerRow = cells.map(
     (row) => groupFragmentsIntoVisualLines(row.flat().filter((glyph) => glyph.text.trim().length > 0)).length,
@@ -107,6 +121,7 @@ export function gridFactsOf(
     mostLinesInARow: Math.max(0, ...linesPerRow),
     outlined: ruling?.outlined ?? false,
     textLines: linesPerRow.reduce((sum, lines) => sum + lines, 0),
+    titleRowFilled: header !== undefined && isOnlyFirstFilled(header.fills),
   };
 }
 

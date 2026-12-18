@@ -17,6 +17,7 @@ import { mergeDoubledBoundaries } from "./straddled-boundaries";
 import { withPartialSeparators } from "./partial-separators";
 import { splitRuledBlanks, withRuledFields } from "./ruled-fields";
 import { SAME_LINE_PT } from "../rules";
+import { withoutHighlightRows } from "./highlight-rows";
 import { withoutThinEmptyRows } from "./thin-rows";
 import { withFootRowPastFrame } from "./foot-row";
 
@@ -134,7 +135,9 @@ export function refineGrids(
   // A frame whose foot is a ruled answer column splits there first (`./ruled-fields.ts`): the rails and rows below are
   // read on each part.
   const flatFragments = fragmentsByLine.flat();
-  const split = built.flatMap((grid) => splitRuledBlanks(grid, lines, flatFragments));
+  const whole = built.flatMap((grid) => splitRuledBlanks(grid, lines, flatFragments));
+  // Then a case family: a row boundary only a text highlight draws goes (`./highlight-rows.ts`).
+  const split = withoutHighlightRows(whole, fills, flatFragments, lines);
   // Last, two case families: a strip read as a row of its own goes into its neighbour (`./thin-rows.ts`), then a last
   // row drawn under some columns only joins the grid (`./foot-row.ts`).
   return withBandedTables(withMergedDoubledRails(split, fragmentsByLine, lines), fills, fragmentsByLine).map((grid) =>

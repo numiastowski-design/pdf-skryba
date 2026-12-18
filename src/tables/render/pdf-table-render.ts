@@ -385,7 +385,9 @@ export function renderTableRegion(
   // A CASE FAMILY DECIDES FIRST (`../families/index.ts`): a form keeps its blank columns, the fields, to the page, and
   // only its leading rows with no blank to fill are its header.
   const builtCells = built.map((row) => row.map(({ cell, blocks }) => ({ ...cell, filled: blocks.length > 0 })));
-  const family = familyDecision(gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling, builtCells));
+  const family = familyDecision(
+    gridFactsOf(columnWidths, contentColumns, cells, images.length, ruling, builtCells, header),
+  );
   // ONE BOX DRAWN AROUND THE REGION (`../families/outlined-block.ts`): the grid read again as ONE cell, its rows joined
   // (a bullet's wrapped line stays in its item), published as a one-cell table marked `framed`. Its words keep their bold
   // (38-SOP p3, 17/12/2026), the page's own weight reading (`./flat-region-prose.ts`); a cell takes no heading level.

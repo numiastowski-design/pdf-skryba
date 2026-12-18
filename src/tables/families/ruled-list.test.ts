@@ -17,6 +17,7 @@ const LIST: GridFacts = {
   mostLinesInARow: 1,
   outlined: false,
   textLines: 39,
+  titleRowFilled: false,
 };
 
 describe("family « ruled list »", () => {
