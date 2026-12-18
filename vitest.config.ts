@@ -19,9 +19,11 @@ export default defineConfig(({ mode }) => ({
     // Half the cores: with more workers the files that read whole documents contend, and their deadlines fire on the
     // load, not on the code.
     maxWorkers: "50%",
-    // 30 s, not vitest's 5 s: some tests read real documents end to end, and a loaded machine doubles their time. A
-    // deadline that fires on load tells nothing about the code.
-    testTimeout: 30_000,
+    // 120 s, not vitest's 5 s: some tests read real documents end to end, and a deadline that fires on load tells
+    // nothing about the code. 30 s until 18/12/2026: the 134 pages of 06-sshrcs take 6 to 7.5 s alone, the same as in
+    // 4.25.0, and passed 30 s with five other files reading beside them, machine free otherwise (1 to 8 false reds a
+    // run). What must be FAST has its own test and its own number.
+    testTimeout: 120_000,
     setupFiles: ["./scripts/no-native-canvas-setup.ts"],
   },
 }));

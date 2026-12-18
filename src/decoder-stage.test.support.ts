@@ -692,6 +692,11 @@ export const DECODER_DECISIONS: readonly DecoderDecision[] = [
     items: ["2"],
   },
   {
+    file: "extractor/pdf-layers.ts",
+    reason: "cap against hostile input: the members of one optional-content membership dictionary",
+    items: ["MAX_LAYER_MEMBERS", "1000"],
+  },
+  {
     file: "extractor/pdf-links-ours.ts",
     reason:
       "annotation flags, ISO 32000-1 table 165 (Invisible 1, Hidden 2, NoView 32), a four-number /Rect, a byte's range, the scheme-less URI pattern",
