@@ -51,12 +51,18 @@ describe("running headers and footers stay their own paragraph", () => {
     expect(listTexts(blocks).some((text) => text.startsWith("b. Cela aide aussi"))).toBe(true);
   }, 120_000);
 
-  it("23-inca page 1: the running footer is a top-level paragraph, not the table of contents' last item", async () => {
+  it("23-inca page 1: the running footer closes the page in its two pieces, not the table of contents' last item", async () => {
     const blocks = await pageOf("docx-heading-reel/23-inca-methodologie-donnees-cancerologie-10.2025-Word.pdf", 1);
     // FAILS WITH (16/12/2026): expected [ Array(1) ] to strictly equal [] — the footer was the contents' last item.
     expect(listTexts(blocks).filter((text) => text.startsWith("Data.gouv"))).toStrictEqual([]);
-    expect(blocks.filter((block) => block.kind === "paragraph").map(textOf)).toContain(
-      "Data.gouv – Données sur l’activité en lien avec le cancer dans les établissements de soins 1 / 17",
-    );
+    // Two pieces side by side since 18/12/2026 (`./pdf-page-foot.ts`), as the page shows them: the page's last block.
+    const foot: string[] = [];
+    walkBlocks(blocks.slice(-1), (block) => {
+      if (block.kind === "paragraph") foot.push(textOf(block));
+    });
+    expect(foot).toStrictEqual([
+      "Data.gouv – Données sur l’activité en lien avec le cancer dans les établissements de soins",
+      "1 / 17",
+    ]);
   }, 120_000);
 });

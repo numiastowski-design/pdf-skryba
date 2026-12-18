@@ -44,6 +44,8 @@ describe("families of a line break: each specimen's paragraphs are the owner's",
         // Primary Key(s): EVENT_ID",…]: expected [] to have a length of 1 but got +0.
         // FAILS WITH (17/12/2026, 10-lpc p14, p16, p18, before « numbered clauses »): expected [] to have a length of 1
         // but got +0 — « (b) … information; (c) that fails… » and « …remedy the COI. 4.29 In the event… », one paragraph each.
+        // FAILS WITH (18/12/2026, 06-sshrcs p117, before « labelled figures »): expected 'Confirmed committee members: 1,030
+        // Co…' to be 'Confirmed committee members: 1,030\nC…' — the three facts, one paragraph.
         for (const pattern of specimen.blocks)
           expect(
             texts.filter((text) => pattern.test(text)),

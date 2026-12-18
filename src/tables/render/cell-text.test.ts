@@ -54,6 +54,18 @@ describe("recomposeCellText — retour à la ligne contre vrai saut", () => {
     expect(recomposeCellText(cell, WIDE)).toHaveLength(1);
   });
 
+  it("🔴 the first of two dashed items is no wrap of the filled line above it; a lone dash is", () => {
+    // Failure value (before 18/12/2026, 48-Programme p12): two lines, « …suivantes : - un » and « - deux ».
+    const above = filled("sous les contraintes suivantes :", 700, WIDE, 0.96);
+    const items = [...line("- un", 210, 690), ...line("- deux", 210, 680)];
+    expect(recomposeCellText([...above, ...items], WIDE).map((l) => l.text)).toEqual([
+      "sous les contraintes suivantes :",
+      "- un",
+      "- deux",
+    ]);
+    expect(recomposeCellText([...above, ...line("- un", 210, 690)], WIDE)).toHaveLength(1);
+  });
+
   it("enchaîne trois lignes d'un même paragraphe", () => {
     const cell = [
       ...filled("premiere ligne pleine", 700, WIDE, 0.95),

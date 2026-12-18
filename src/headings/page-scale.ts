@@ -11,6 +11,9 @@ import { DEFAULT_HEADING_SIZE_RATIO, findBodySize, MAX_LEVEL, type HeadingLevel 
 
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 
+/** The heading level of a size on a page; `isRunning`, see `PageScale.headingLevelOf`. */
+export type HeadingLevelReader = (size: number, isRunning?: boolean) => HeadingLevel | undefined;
+
 /** What the page scale reads of the document's decisions (`extractor/pdf-document-scale.ts#DocumentScale`). */
 export interface DocumentSizes {
   headingLevelOf: (size: number) => HeadingLevel | undefined;
@@ -46,7 +49,11 @@ export const MIN_RANK_LETTERS = 3;
 
 /** The scale of one page: its heading levels, its body band and its small text. */
 export interface PageScale {
-  headingLevelOf: (size: number) => HeadingLevel | undefined;
+  /** `isRunning`: the line is a running header or footer, read on the DOCUMENT's scale first: a size the document does not
+   *  rank is no heading there, however small the page's own body. 55-PA p31 and p32 (18/12/2026): the running head in
+   *  8.52 pt over pages of 7 pt tables came out as a heading, on these two pages of the 41 it stands on. A running line
+   *  the document ranks (a title repeated on each page) keeps the page's level. */
+  headingLevelOf: HeadingLevelReader;
   isBodySize: (size: number) => boolean;
   /** Smaller than the page's body by at least the heading ratio: « Small text ». */
   isSmallSize: (size: number) => boolean;
@@ -147,7 +154,8 @@ export const scaleOfPage = (items: readonly PdfTextRun[], scale: DocumentSizes):
     .sort((a, b) => b - a);
   const levels = rankedLevels(titles, scale.headingLevelOf, ratio);
   return {
-    headingLevelOf: (size) => levels.get(roundToStep(size, SIZE_STEP_PT)),
+    headingLevelOf: (size, isRunning = false) =>
+      isRunning && scale.headingLevelOf(size) === undefined ? undefined : levels.get(roundToStep(size, SIZE_STEP_PT)),
     isBodySize: (size) => {
       const quarter = roundToStep(size, SIZE_STEP_PT);
       return quarter < body * ratio && quarter * ratio > body;

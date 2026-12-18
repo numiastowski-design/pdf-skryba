@@ -349,3 +349,78 @@ describe("family « stacked facts »: labels of one shape, a colon closing them"
     for (const pair of [long, shapes]) expect(familyDecidingBreak(pair)?.name).not.toBe("stacked facts");
   });
 });
+
+describe("the families of 18/12/2026", () => {
+  it("« stacked facts » leaves a line ending on a comma: its sentence goes on (55-PA p19)", () => {
+    // FAILS WITH: the family named « stacked facts » — « 4,383 in 2017-2018; … requests, » then « 24,038 in total, … ».
+    const pair = facts(
+      line(72, 510.5, "4,383 in 2017-2018; 4,168 in 2018-2019. Most of these requests,", 11.04),
+      line(72, 434.2, "24,038 in total, were beyond the legislated timelines", 11.04, 33.8),
+    );
+    expect(familyDecidingBreak(pair)?.name).not.toBe("stacked facts");
+  });
+
+  it("« labelled figures »: two lines ending on a colon and a figure, at one left or at one right", () => {
+    // Failure value: undefined.
+    const left = facts(
+      line(61.7, 171.4, "Date de télétransmission : 29/09/2022", 6, 12.7),
+      line(61.7, 172.8, "Date de réception préfecture : 29/09/2022", 6, 12.7),
+      { marginRight: 172.8 },
+    );
+    const right = facts(
+      line(351, 525, "Confirmed committee members: 1,030"),
+      line(307, 525, "Completed self-identification questionnaires: 592"),
+      { marginRight: 525 },
+    );
+    for (const pair of [left, right]) expect(familyDecidingBreak(pair)?.name).toBe("labelled figures");
+  });
+
+  it("« labelled figures » leaves a sentence that ends on words, and lines that share no edge", () => {
+    // Failure value: 'labelled figures'.
+    const words = facts(line(72, 530, "The total is as follows: 592"), line(72, 400, "members: 12 of them new"));
+    const edges = facts(line(72, 530, "Members: 1,030"), line(90, 400, "Rate: 57.5%"));
+    for (const pair of [words, edges]) expect(familyDecidingBreak(pair)?.name).not.toBe("labelled figures");
+  });
+
+  it("« open bracket »: the bracket closes on the next line, which opens on a small letter", () => {
+    // Failure value: undefined, and the general rule cuts (26.9 pt for « every », 75 pt of room).
+    const verdict = familyDecidingBreak(
+      facts(
+        line(50, 297, "(Green only because this is the top-level card AND", 11),
+        line(50, 262.8, "every signature in the document is verified.)", 11, 26.9),
+        { marginRight: 372 },
+      ),
+    );
+    expect(verdict?.name).toBe("open bracket");
+    expect(verdict?.breaks).toBe(false);
+  });
+
+  it("« open bracket » leaves a bracket already closed, one the next line does not close, and a capital", () => {
+    // Failure value: 'open bracket'.
+    const closed = facts(line(50, 297, "(see the annex)"), line(50, 262, "every signature)"));
+    const never = facts(line(50, 297, "(see the annex"), line(50, 262, "every signature (all)"));
+    const capital = facts(line(50, 297, "(see the annex"), line(50, 262, "Every signature)"));
+    for (const pair of [closed, never, capital]) expect(familyDecidingBreak(pair)?.name).not.toBe("open bracket");
+  });
+
+  it("« code line »: a reference alone on its line, under a line that stops short of the body's edge", () => {
+    // Failure value: undefined, and the general rule joins (109.7 pt of code, 19.7 pt of room).
+    const stamp = line(61.7, 153.1, "Accusé de réception en préfecture", 6);
+    const code = line(61.7, 171.4, "002-240200477-20220922-22_02823-DE", 6, 109.7);
+    const verdict = familyDecidingBreak(facts(stamp, code, { marginRight: 172.8, bodyTextRight: 553.9 }));
+    expect(verdict?.name).toBe("code line");
+  });
+
+  it("« code line » leaves a code under a full line, a year, and a code followed by words", () => {
+    // Failure value: 'code line'.
+    const known = { marginRight: 540, bodyTextRight: 540 };
+    const full = facts(
+      line(72, 520, "the request was filed under the number"),
+      line(72, 180, "002-2402-DE", 10, 108),
+      known,
+    );
+    const year = facts(line(72, 150, "Rapport annuel"), line(72, 92, "2022", 10, 20), known);
+    const words = facts(line(72, 150, "Filed under"), line(72, 300, "002-2402-DE and archived", 10, 60), known);
+    for (const pair of [full, year, words]) expect(familyDecidingBreak(pair)?.name).not.toBe("code line");
+  });
+});

@@ -10,6 +10,10 @@
  *
  *  The groups read, from the no-break spaces of French and English typesetting:
  *   - a NUMBER keeps the word after it (unit, month, thousands: « 45 services », « 40 000 employés », « 6 décembre »);
+ *   - a PERCENTAGE keeps the word after it when that word opens on a small letter (« 4% decrease », 55-PA p14, 18/12/2026:
+ *     « an approximate » / « 4% decrease », 15.9 pt for the figure in 46 pt of room, cut the sentence). Before a capital
+ *     it opens a fact of a list, which the line above does not hold (06-sshrcs p8: « 16% Racialized people… » then
+ *     « 6.8% Prefer not to answer », « 39% Associate Professor » then « 28.6% Full Professor »);
  *   - an OPENING mark set alone keeps its word (« « impliqué »);
  *   - a single-letter ABBREVIATION or initial keeps its word (« (p. ex., », « M. Dupont »);
  *   - a word keeps the CLOSING mark set after it (« A » »);
@@ -33,6 +37,9 @@ const NO_BREAK_GAP_EM = 1;
 const OPENING = '«“‘"(\\[';
 /** A number, maybe after opening marks, maybe an ordinal: « 45 », « (1,9 », « 40 », « 000 », « 1er ». */
 const NUMBER = new RegExp(`^[${OPENING}]*\\d+(?:[.,]\\d+)*(?:er|re|e|st|nd|rd|th)?$`, "u");
+/** A percentage, maybe after opening marks: « 4% ». */
+const PERCENTAGE = new RegExp(`^[${OPENING}]*\\d+(?:[.,]\\d+)*%$`, "u");
+const OPENS_LOWERCASE = /^\p{Ll}/u;
 /** Opening marks alone: « « ». */
 const OPENING_ALONE = new RegExp(`^[${OPENING}]+$`, "u");
 /** One letter and its stop, maybe after opening marks: « p. », « (p. », « M. ». */
@@ -87,6 +94,7 @@ const closesADate = (word: Word, before: Word | undefined): boolean =>
 const keepsNext = (word: Word, next: Word, before: Word | undefined): boolean =>
   next.left - word.right <= NO_BREAK_GAP_EM * Math.max(word.height, next.height) &&
   ((NUMBER.test(word.text) && !closesADate(word, before)) ||
+    (PERCENTAGE.test(word.text) && OPENS_LOWERCASE.test(next.text)) ||
     OPENING_ALONE.test(word.text) ||
     INITIAL.test(word.text) ||
     CLOSING_ALONE.test(next.text) ||

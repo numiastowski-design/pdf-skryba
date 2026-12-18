@@ -21,7 +21,7 @@
  * neither signal separates them, and a weight change alone also falls inside a bold lead-in that wraps. No word lost.
  */
 
-import { formsHeadingBlock, type HeadingLevel } from "../headings";
+import { formsHeadingBlock, type HeadingLevel, type HeadingLevelReader } from "../headings";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../util";
 import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
@@ -93,7 +93,7 @@ interface SegmentMeasures {
 
 /** What the caller decides about headings (see the parameters of `paragraphsFromLines`). */
 interface HeadingPolicy {
-  readonly headingLevelOf: ((size: number) => HeadingLevel | undefined) | undefined;
+  readonly headingLevelOf: HeadingLevelReader | undefined;
   /** Smaller than the body of the page (`headings/page-scale.ts#scaleOfPage`): the paragraph comes out as « Small text ». */
   readonly isSmallSize: ((size: number) => boolean) | undefined;
   /** The alignment of a block among the lines of its segment (`./alignment.ts`); absent, no block is aligned. */
@@ -176,6 +176,9 @@ const inducedMarkerOf = (text: string, induced: readonly string[]): Marker | und
   return found !== undefined && induced.includes(found.token) ? { kind: "bullet", length: found.length } : undefined;
 };
 
+/** Every line of the block is a running header or footer. */
+const isRunningBlock = (lines: readonly Line[]): boolean => lines.every((line) => line.isFurniture === true);
+
 /** What a block brings to the list decision: its indent against the body, its
  *  marker, its left edge, and for a numbered block where its text starts —
  *  read after the marker and on the second line (`findItemTextLeft`). */
@@ -183,8 +186,7 @@ const candidateOf = (blockLines: readonly Line[], bodyIndent: number, induced: r
   const first = blockLines[0];
   // A running header or footer is never an item: at the page's margin, it reads « indented » against a page that is
   // mostly a list (16-assistant-virtuel p10), and its block closes the run (16/12/2026).
-  if (first === undefined || blockLines.every((line) => line.isFurniture === true))
-    return { isIndented: false, marker: undefined };
+  if (first === undefined || isRunningBlock(blockLines)) return { isIndented: false, marker: undefined };
   const marker = readMarker(first.text) ?? inducedMarkerOf(first.text, induced);
   const afterMarker =
     marker !== undefined &&
@@ -208,9 +210,10 @@ const candidateOf = (blockLines: readonly Line[], bodyIndent: number, induced: r
   };
 };
 
-/** The heading level of the gathered paragraph: its SIZE names one, or nothing does. */
-const headingOf = (pending: PendingParagraph, policy: HeadingPolicy): HeadingLevel | undefined =>
-  pending.size === undefined ? undefined : policy.headingLevelOf?.(pending.size);
+/** The heading level of the gathered paragraph: its SIZE names one, or nothing does. A running header or footer is asked
+ *  as one (`headings/page-scale.ts#PageScale`). */
+const headingOf = (size: number | undefined, isRunning: boolean, policy: HeadingPolicy): HeadingLevel | undefined =>
+  size === undefined ? undefined : policy.headingLevelOf?.(size, isRunning);
 
 /** Emits the paragraph being gathered — as a HEADING when its size names one. */
 const flushParagraph = (
@@ -225,9 +228,9 @@ const flushParagraph = (
   induced: readonly string[],
 ): void => {
   if (pending.runs.length === 0) return;
-  const level = headingOf(pending, policy);
   const inlines = inlinesFromRuns(pending.runs);
   const blockLines = lines.slice(pending.first, pending.first + pending.count);
+  const level = headingOf(pending.size, isRunningBlock(blockLines), policy);
   const candidate = candidateOf(blockLines, measures.bodyIndent, induced);
   candidates.push(candidate);
   // A block opening with a marker is not measured; the other blocks of a list are stripped (`./alignment-scope.ts`).
@@ -353,7 +356,7 @@ export const paragraphsFromLines = (
   givenLines: Line[],
   /** The heading level of a font size, or nothing. Absent, the function returns exactly what it returned before
    *  headings were detected. */
-  headingLevelOf?: (size: number) => HeadingLevel | undefined,
+  headingLevelOf?: HeadingLevelReader,
   /** The width of the container two lines share — see `pdf-line-breaks.ts#createCentredContainerReader`. Absent, every
    *  centred pair splits. */
   centredContainerWidth?: (line: Line, next: Line, segment: readonly Line[]) => number | undefined,
@@ -542,7 +545,7 @@ export interface SegmentReading {
   isBold: (item: PositionedItem) => boolean;
   wordWidthAt: (y: number, left?: number, unit?: "group") => number;
   markerBefore: ((item: PositionedItem) => ImageRef | undefined) | undefined;
-  headingLevelOf: ((size: number) => HeadingLevel | undefined) | undefined;
+  headingLevelOf: HeadingLevelReader | undefined;
   /** Smaller than the page's body (`headings/page-scale.ts#scaleOfPage`): « Small text ». Absent, no paragraph is small. */
   isSmallSize?: ((size: number) => boolean) | undefined;
   centredContainer: ((line: Line, next: Line, segment: readonly Line[]) => number | undefined) | undefined;

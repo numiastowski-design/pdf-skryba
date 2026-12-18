@@ -26,7 +26,7 @@
 
 import type { IRBlock } from "doc-ir";
 import type { MergeMap, TableGrid } from "../layout";
-import type { HeadingLevel } from "../headings";
+import type { HeadingLevelReader } from "../headings";
 import type { GlyphFragment } from "./glyph-positions";
 import type { ColumnCut } from "../columns";
 import type { GridBand } from "./pdf-document-scale";
@@ -37,6 +37,7 @@ import { placeImages } from "../images";
 import type { DrawnBulletLine } from "../lists";
 import type { ImageCandidate, Line, PositionedItem } from "../model";
 import type { FrameBox, PagePlanReader } from "../page-plan";
+import { aboveFoot, footOnGrid, withoutNumberBesideBlock } from "./pdf-page-foot";
 import { renderPageTables } from "./pdf-page-tables";
 import { withoutFigureGrids } from "../figures";
 import type { PageMarkers } from "./pdf-page-markers";
@@ -108,7 +109,7 @@ export interface PageContext {
   /** The tabular regions detected on this page, if any. */
   regions: readonly { grid: TableGrid; merge?: MergeMap }[] | undefined;
   /** The heading level of a size, decided for this PAGE on its own sizes (`headings/page-scale.ts#scaleOfPage`). */
-  headingLevelOf: (size: number) => HeadingLevel | undefined;
+  headingLevelOf: HeadingLevelReader;
   /** Smaller than the page's body: the paragraph is « Small text ». */
   isSmallSize: (size: number) => boolean;
   /** The rank the DOCUMENT ITSELF gives a text cycle in its reading order,
@@ -121,6 +122,9 @@ export interface PageContext {
   /** ⚠️ MEMOISED BY THE CALLER, and that is not an optimisation: building it
    *  twice would open the page's images twice and count them twice. */
   layout: () => PageLayout;
+  /** The running foot read on its own (`./pdf-page-foot.ts#footOnGrid`): its runs stay in `items` and in the margins they
+   *  measure, and out of the blocks. Absent, the foot is read with the page. */
+  foot?: ReadonlySet<PdfTextRun>;
 }
 
 /** What a stage saw. The two flags are the page's SIDE outputs — the caller
@@ -148,6 +152,55 @@ interface PageStage {
   name: string;
   run: (page: PageContext) => PageOutcome | undefined;
 }
+
+/** Items of a page read on its 5 mm grid (`grid-page/pdf-grid-page.ts`), or nothing when none stand side by side: the
+ *  whole page (`gridPage`), or its running foot (`withFootApart`). */
+const gridBlocks = (page: PageContext, laid: PageLayout, items: readonly PdfTextRun[]): IRBlock[] | undefined =>
+  gridPageBlocks(
+    items,
+    (segment, right) => proseOnGrid(page, laid, segment, alignmentContainerOf(laid), right),
+    laid.rules,
+  );
+
+/** The paragraphs of a segment read on the grid, against `containerRight`. */
+const proseOnGrid = (
+  page: PageContext,
+  laid: PageLayout,
+  segment: PdfTextRun[][],
+  alignmentContainer: ReturnType<typeof createAlignmentContainerReader>,
+  containerRight?: number,
+): IRBlock[] =>
+  paragraphsFromSegment(segment, {
+    containerRight,
+    isBold: page.isBold,
+    wordWidthAt: laid.wordWidthAt,
+    markerBefore: laid.markerBefore,
+    headingLevelOf: page.headingLevelOf,
+    isSmallSize: page.isSmallSize,
+    centredContainer: laid.centredContainer,
+    alignmentContainer,
+    bodyTextRight: laid.bodyTextArea?.right,
+    drawnBulletBefore: laid.drawnBulletBefore,
+    movesSideBlocks: false,
+  });
+
+/** The paragraphs of the page's foot: it runs under every column, so the page's cuts do not bound its alignment. */
+const footProse = (page: PageContext, laid: PageLayout, segment: PdfTextRun[][], right?: number): IRBlock[] =>
+  proseOnGrid(page, laid, segment, createAlignmentContainerReader([], undefined, laid.bodyTextArea), right);
+
+/** A stage that reads the page without its running foot when the foot stands in pieces side by side: the grid reads the
+ *  foot, under the rest (`./pdf-page-foot.ts`). */
+const withFootApart =
+  (run: PageStage["run"]): PageStage["run"] =>
+  (page) => {
+    const laid = page.layout();
+    const foot = footOnGrid(page.items, [...page.bands, ...laid.imageCandidates, ...laid.frames], (items) =>
+      gridPageBlocks(items, (segment, right) => footProse(page, laid, segment, right), laid.rules),
+    );
+    if (foot === undefined) return run(page);
+    const outcome = run({ ...page, foot: foot.runs });
+    return outcome && { ...outcome, blocks: [...outcome.blocks, ...withoutAlignmentInTablesAndLists(foot.blocks)] };
+  };
 
 /** A page with no extractable text at all. Its index is reported, so the caller can read it another way. Its PICTURES are
  *  published (a cover or a diagram in a document with text is no scan and is published as it is): the same figures as on
@@ -187,70 +240,72 @@ const boundedCutOf = (cut: ColumnCut | undefined): { cut: number; above: number 
  */
 const tablePage: PageStage = {
   name: "table-page",
-  run: (page) => {
-    // A grid whose every word a figure draws is that figure's own lines: its words are in the figure's picture.
-    const regions = withoutFigureGrids(page.regions, page.rawItems, page.items);
-    if (regions === undefined || regions.length === 0) return undefined;
-    // `bands` holds one band per detected region, in their order: the regions left out take theirs with them.
-    const bands =
-      regions === page.regions ? page.bands : page.bands.filter((_, i) => regions.includes(page.regions![i]!));
-    const laid = page.layout();
-    const boundedCut = boundedCutOf(laid.cut);
-    const deliberateRemovals: string[] = [];
-    let tableBands: { top: number; bottom: number }[] = [];
-    let flattenedGrid = false;
-    const rendered = renderPageTables(
-      page.items,
-      regions,
-      page.glyphs,
-      page.isBold,
-      laid.wordWidthAt,
-      boundedCut,
-      laid.markerBefore,
-      page.headingLevelOf,
-      laid.imageCandidates,
-      laid.centredContainer,
-      (text) => deliberateRemovals.push(text),
-      bands,
-      (bands) => {
-        tableBands = bands;
-      },
-      page.declaredRank,
-      () => {
-        flattenedGrid = true;
-      },
-      laid.isDocumentWord,
-      laid.bodyTextArea?.right,
-      // A cell's line opens an item on a painted bullet too (`tables/render/cell-list-leads.ts`, 17/12/2026).
-      { ...laid.cellMarkers, drawnBulletBefore: laid.drawnBulletBefore },
-      // A column zone holding a picture is read as on a page without a table (`./pdf-picture-zones.ts`).
-      laid.cut?.zones === undefined
-        ? undefined
-        : {
-            zones: laid.cut.zones,
-            read: (items, anchors, zone) => {
-              const toBlocks = flowingBlocks(page, laid);
-              // A zone of blocks side by side keeps one paragraph per line in its cells (`rows/families/side-by-side-blocks.ts`).
-              const cellBlocks: typeof toBlocks =
-                zone.blocks === true
-                  ? (segment, reading) => toBlocks(segment, { ...reading, keepsLines: true })
-                  : toBlocks;
-              return withoutAlignmentInTablesAndLists(
-                readPageWithImages(items, anchors, laid.planner, bandReading(page, laid), cellBlocks),
-              );
-            },
+  run: (page) => ((page.regions ?? []).length === 0 ? undefined : withFootApart(renderedTables)(page)),
+};
+const renderedTables: PageStage["run"] = (page) => {
+  // A grid whose every word a figure draws is that figure's own lines: its words are in the figure's picture.
+  const regions = withoutFigureGrids(page.regions, page.rawItems, page.items);
+  if (regions === undefined || regions.length === 0) return undefined;
+  // `bands` holds one band per detected region, in their order: the regions left out take theirs with them.
+  const bands =
+    regions === page.regions ? page.bands : page.bands.filter((_, i) => regions.includes(page.regions![i]!));
+  const laid = page.layout();
+  const boundedCut = boundedCutOf(laid.cut);
+  const deliberateRemovals: string[] = [];
+  let tableBands: { top: number; bottom: number }[] = [];
+  let flattenedGrid = false;
+  const rendered = renderPageTables(
+    page.items,
+    regions,
+    page.glyphs,
+    page.isBold,
+    laid.wordWidthAt,
+    boundedCut,
+    laid.markerBefore,
+    page.headingLevelOf,
+    laid.imageCandidates,
+    laid.centredContainer,
+    (text) => deliberateRemovals.push(text),
+    bands,
+    (bands) => {
+      tableBands = bands;
+    },
+    page.declaredRank,
+    () => {
+      flattenedGrid = true;
+    },
+    laid.isDocumentWord,
+    laid.bodyTextArea?.right,
+    page.foot,
+    // A cell's line opens an item on a painted bullet too (`tables/render/cell-list-leads.ts`, 17/12/2026).
+    { ...laid.cellMarkers, drawnBulletBefore: laid.drawnBulletBefore },
+    // A column zone holding a picture is read as on a page without a table (`./pdf-picture-zones.ts`).
+    laid.cut?.zones === undefined
+      ? undefined
+      : {
+          zones: laid.cut.zones,
+          read: (items, anchors, zone) => {
+            const toBlocks = flowingBlocks(page, laid);
+            // A zone of blocks side by side keeps one paragraph per line in its cells (`rows/families/side-by-side-blocks.ts`).
+            const cellBlocks: typeof toBlocks =
+              zone.blocks === true
+                ? (segment, reading) => toBlocks(segment, { ...reading, keepsLines: true })
+                : toBlocks;
+            return withoutAlignmentInTablesAndLists(
+              readPageWithImages(items, anchors, laid.planner, bandReading(page, laid), cellBlocks),
+            );
           },
-    );
-    if (!rendered) return undefined;
-    laid.placeDocumentImages(rendered);
-    return {
-      // A picture in a table cell keeps no alignment (`paragraphs/alignment-scope.ts`); its prose measured none.
-      blocks: withoutAlignmentInTablesAndLists(rendered),
-      tableBands,
-      ...(flattenedGrid ? { hasFlattenedGrid: true } : {}),
-      ...(deliberateRemovals.length > 0 ? { deliberateRemovals } : {}),
-    };
-  },
+        },
+  );
+  if (!rendered) return undefined;
+  laid.placeDocumentImages(rendered);
+  return {
+    // A picture in a table cell keeps no alignment (`paragraphs/alignment-scope.ts`); its prose measured none.
+    blocks: withoutAlignmentInTablesAndLists(rendered),
+    tableBands,
+    ...(flattenedGrid ? { hasFlattenedGrid: true } : {}),
+    ...(deliberateRemovals.length > 0 ? { deliberateRemovals } : {}),
+  };
 };
 
 /** The container a block's alignment is measured in on this page: its column between the page's cuts, else the body
@@ -268,8 +323,10 @@ const bandReading = (page: PageContext, laid: PageLayout): Parameters<typeof rea
 /** The paragraphs of a segment of a page read with its pictures (`flowingPage`, and a picture's zone on a table page). */
 const flowingBlocks =
   (page: PageContext, laid: PageLayout): Parameters<typeof readPageWithImages>[4] =>
-  (segment, reading) =>
-    paragraphsFromSegment(segment, {
+  (segment, reading) => {
+    const { lines, containerRight } = aboveFoot(segment, page.foot);
+    return paragraphsFromSegment(lines, {
+      containerRight,
       isBold: page.isBold,
       wordWidthAt: laid.wordWidthAt,
       markerBefore: laid.markerBefore,
@@ -284,6 +341,7 @@ const flowingBlocks =
       movesSideBlocks: (reading?.movesSideBlocks ?? true) && laid.planner.cuts.length === 0,
       keepsLines: reading?.keepsLines,
     });
+  };
 
 /**
  * THE STAGE THAT CLOSES THE LIST: whatever no stage above claimed is read as flowing text — images first, then the band
@@ -297,7 +355,7 @@ const flowingBlocks =
  */
 const flowingPage: PageStage = {
   name: "flowing-page",
-  run: (page) => {
+  run: withFootApart((page) => {
     const laid = page.layout();
     const imageAnchors = placeImages(laid.imageCandidates);
     laid.placeDocumentImages(imageAnchors.flatMap((anchor) => anchor.blocks));
@@ -315,7 +373,7 @@ const flowingPage: PageStage = {
         ),
       ),
     };
-  },
+  }),
 };
 
 /**
@@ -336,24 +394,7 @@ const gridPage: PageStage = {
       laid.frames.length > 0
     )
       return undefined;
-    const blocks = gridPageBlocks(
-      page.items,
-      (segment, containerRight) =>
-        paragraphsFromSegment(segment, {
-          containerRight,
-          isBold: page.isBold,
-          wordWidthAt: laid.wordWidthAt,
-          markerBefore: laid.markerBefore,
-          headingLevelOf: page.headingLevelOf,
-          isSmallSize: page.isSmallSize,
-          centredContainer: laid.centredContainer,
-          alignmentContainer: alignmentContainerOf(laid),
-          bodyTextRight: laid.bodyTextArea?.right,
-          drawnBulletBefore: laid.drawnBulletBefore,
-          movesSideBlocks: false,
-        }),
-      laid.rules,
-    );
+    const blocks = gridBlocks(page, laid, page.items);
     return blocks === undefined ? undefined : { blocks: withoutAlignmentInTablesAndLists(blocks) };
   },
 };
@@ -363,7 +404,7 @@ const gridPage: PageStage = {
 export const PAGE_STAGES: readonly PageStage[] = [scannedPage, tablePage, gridPage, flowingPage];
 
 /**
- * Runs a page down the list and returns the first answer.
+ * Runs a page down the list (`runStages`) and returns the first answer.
  *
  * The trailing call is NOT a second run of `flowingPage`: as long as it
  * closes `PAGE_STAGES` the loop returns before reaching it. It is there so
@@ -371,6 +412,14 @@ export const PAGE_STAGES: readonly PageStage[] = [scannedPage, tablePage, gridPa
  * its content without a sound.
  */
 export const layoutPage = (page: PageContext): PageOutcome => {
+  // A page number set beside the last block of the page is read after it, whichever stage lays the page out.
+  const apart = withoutNumberBesideBlock(page.items, page.pageIndex + 1);
+  if (apart === undefined) return runStages(page);
+  const outcome = runStages({ ...page, items: apart.items });
+  return { ...outcome, blocks: [...outcome.blocks, ...footProse(page, page.layout(), [[apart.number]])] };
+};
+
+const runStages = (page: PageContext): PageOutcome => {
   for (const stage of PAGE_STAGES) {
     const outcome = stage.run(page);
     if (outcome !== undefined) return outcome;

@@ -10,13 +10,14 @@
 import type { ImageRef, IRBlock } from "doc-ir";
 import type { Fragment } from "doc-ir/internal";
 import { computeGridBand, type GridBand } from "../layout";
-import type { HeadingLevel } from "../headings";
+import type { HeadingLevelReader } from "../headings";
 import type { GlyphFragment } from "./glyph-positions";
 import { bandedSplit } from "../reading";
 import { createImageRegion, placeImages } from "../images";
 import { groupItemsIntoLines } from "../lines";
 import type { ImageCandidate, Line, PositionedItem } from "../model";
 import { asidePictureReader, paragraphsFromSegment } from "../paragraphs";
+import { aboveFoot } from "./pdf-page-foot";
 import { interleaveRegions } from "../images";
 import { segmentsInDeclaredOrder } from "../reading";
 import type { PdfTextRun } from "./pdf-source";
@@ -54,7 +55,7 @@ export function renderPageTables(
    *  where a legend lives. */
   markerBefore?: (item: PositionedItem) => ImageRef | undefined,
   /** The heading level of a size, decided on the whole document, hence passed by the caller. */
-  headingLevelOf?: (size: number) => HeadingLevel | undefined,
+  headingLevelOf?: HeadingLevelReader,
   /** The page's large images, not read yet — see `placeImages`. */
   imageCandidates: readonly ImageCandidate[] = [],
   /** The container two lines share — see `paragraphs/pdf-line-breaks.ts#createCentredContainerReader`. */
@@ -78,6 +79,8 @@ export function renderPageTables(
   isDocumentWord?: (token: string) => boolean,
   /** The right edge of the document's body text area, for the prose around the tables (`paragraphs/body-text-area.ts`). */
   bodyTextRight?: number,
+  /** The running foot, read apart by the caller (`./pdf-page-foot.ts`): out of the prose, kept in its margins. */
+  foot?: ReadonlySet<PdfTextRun>,
   /** The page's character-sized pictures, for the cells (`tables/render/cell-markers.ts`). */
   cellMarkers?: CellMarkers,
   /** The page's declared column zones and how one holding a picture is read (`./pdf-picture-zones.ts`). */
@@ -161,11 +164,13 @@ export function renderPageTables(
   // A text column beside a picture is measured against its own lines, as on a page without a grid (07-gba p7, 15/12/2026:
   // the lines beside a screenshot came out one paragraph each, measured against the page's margin).
   const asidePicture = asidePictureReader(imageCandidates);
-  const asBlocks = (segment: PdfTextRun[][], isClassified = true): IRBlock[] =>
-    paragraphsFromSegment(
-      segment,
+  const asBlocks = (segment: PdfTextRun[][], isClassified = true): IRBlock[] => {
+    const { lines, containerRight } = aboveFoot(segment, foot);
+    return paragraphsFromSegment(
+      lines,
       // A page with a table is read as a table: no small block moves below its neighbours (`paragraphs/pdf-side-blocks.ts`).
       {
+        containerRight,
         isBold,
         wordWidthAt,
         markerBefore,
@@ -177,6 +182,7 @@ export function renderPageTables(
       },
       isClassified,
     );
+  };
   const prose = (items: readonly PdfTextRun[]): IRBlock[] => {
     const split = bandedSplit(items, cut?.cut, cut?.above);
     if (split === undefined) {

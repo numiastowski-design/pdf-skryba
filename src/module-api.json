@@ -41,6 +41,8 @@
     "function detectRepeatedHeadBlocks",
     "function dropOutsideTrim",
     "function findTrimBox",
+    "function pageNumberBesideBlock",
+    "function runningFootOf",
     "function withTrimRemovals",
     "type PageLine",
     "type TableBand"
@@ -55,6 +57,7 @@
     "function withoutPageNumberHeadings",
     "type DocumentSizes",
     "type HeadingLevel",
+    "type HeadingLevelReader",
     "type PageScale",
     "value DEFAULT_HEADING_SIZE_RATIO"
   ],

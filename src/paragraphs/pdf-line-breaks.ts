@@ -428,12 +428,16 @@ export const stopsShortAfterMarker = (line: Line, next: Line, marginRight: numbe
  *  text. Not the room alone either: 55-PA p16 « ▪ … information obtained in » (482.2) then « confidence; » (56.4 pt)
  *  left 90 pt against a margin of 572.8 set wider than the list's own measure. The pitch tells them apart (starting
  *  value to calibrate, 17/12/2026): the wrapped item's line sits at the pitch (12.7 pt for 12.8), the sub-headings 4.2 to
- *  4.3 pt below it (Word's space before a paragraph); beyond the coordinate noise (`SAME_LINE_PT`) is not a wrap. */
+ *  4.3 pt below it (Word's space before a paragraph); beyond the coordinate noise (`SAME_LINE_PT`) is not a wrap.
+ *  AT THE PITCH, A COLON says it too (18/12/2026, 31-Guide p1: « • si vous avez déjà un compte sur … : » then « cliquez sur
+ *  « J’ai déjà un compte » », 168.7 pt in 185 pt of room): the marker line announces, and all of the next line would
+ *  have fitted after it. */
 const leavesRoomForTheWholeLine = (line: Line, next: Line, marginRight: number, pitch: number | undefined): boolean =>
   next.firstWordWidth > 0 &&
-  pitch !== undefined &&
-  line.y - next.y - pitch > SAME_LINE_PT &&
+  (ENDS_ON_A_COLON.test(line.text) || (pitch !== undefined && line.y - next.y - pitch > SAME_LINE_PT)) &&
   marginRight - line.right - (next.right - next.left) >= DELIBERATE_BREAK_SPARE_EM * line.fontSize;
+
+const ENDS_ON_A_COLON = /:\s?$/u;
 
 /** `next` is a one-character bullet indented past the item's text, which starts where the marker line's `lead` ends.
  *  An item whose marker is glued to its text in ONE run has no `lead` (« - que l’Emprunteur produise … : », 47-GrandSoissons

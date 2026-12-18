@@ -7,6 +7,9 @@
  *  « French: » read « Aa: »), a shape that carries a digit or ends with a colon. Prose wraps on words, whose shapes are
  *  letters alone (« a », « Aa »): a sentence going on never starts its next line with the shape of its first one's
  *  figure or label but by chance, and a family vetoes the join only when both do.
+ *  A line ending on a COMMA is no finished fact: its sentence goes on, and the family leaves the pair to the general rule
+ *  (55-PA p19, 18/12/2026: « 4,383 in 2017-2018; … Most of these requests, » then « 24,038 in total, were beyond… », two
+ *  first words of one shape, cut in mid-sentence).
  *  Decides: the condition of this family. Called by: `./index.ts`. */
 import { SAME_LINE_PT } from "../rules";
 import type { BreakFamily } from "./index";
@@ -24,6 +27,7 @@ const shapeOf = (text: string): string =>
     .replace(/\p{Lu}/gu, "A")
     .replace(/\p{Ll}+/gu, "a")
     .replace(/\p{Nd}+/gu, "9");
+const ENDS_ON_A_COMMA = /,\s?$/u;
 /** A shape that is a figure or a label: it carries a digit, or ends with a colon. */
 const isFactShape = (shape: string): boolean => shape.includes("9") || shape.endsWith(":");
 
@@ -31,7 +35,7 @@ export const STACKED_FACTS: BreakFamily = {
   name: "stacked facts",
   breaks: true,
   applies: ({ previous, line }) => {
-    if (Math.abs(previous.left - line.left) > SAME_LINE_PT) return false;
+    if (Math.abs(previous.left - line.left) > SAME_LINE_PT || ENDS_ON_A_COMMA.test(previous.text)) return false;
     const shape = shapeOf(line.text);
     return isFactShape(shape) && shapeOf(previous.text) === shape;
   },

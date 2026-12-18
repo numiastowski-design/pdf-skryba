@@ -710,6 +710,21 @@ describe("a short marker line ends with a line break inside its item (toolkit 03
     expect(JSON.stringify(paragraphsFromLines(lines))).toContain("algébrique\\nContenus");
   });
 
+  it("🔴 at the pitch, a marker line ending on a colon is followed by a line break when all of the next line would have fitted; two steps are two lines (31-Guide p1, 18/12/2026)", () => {
+    // Failure value: « … : cliquez sur « J’ai déjà un compte » saisissez votre e-mail… », spaces at both junctions.
+    const bulleted = (item: Line): Line => ({ ...item, lead: { text: "•", nextLeft: 78.6 } });
+    const lines = [
+      bulleted(at(353.2, "• si vous avez déjà un compte sur demarches-simplifiees.fr :", 60.6, 364.1, 11.8)),
+      at(340.6, "cliquez sur « J’ai déjà un compte »", 78.1, 246.8, 34.2),
+      at(327.9, "saisissez votre e-mail et votre mot de passe", 78.1, 292, 44.6),
+      bulleted(at(315.3, "• si vous vous connectez pour la 1ère fois et que vous n’avez pas de", 60.6, 547.1, 11.8)),
+      at(302.6, "compte France Connect : cliquez sur le bouton", 78.6, 522.8, 40),
+    ];
+    const json = JSON.stringify(paragraphsFromLines(lines));
+    expect(json).toContain("demarches-simplifiees.fr :\\ncliquez sur « J’ai déjà un compte »\\n");
+    expect(json).toContain("pas de compte France Connect");
+  });
+
   it("a marker line's wrap at the segment's pitch stays a space, however much room the margin leaves (55-PA p16, 17/12/2026)", () => {
     // « ▪ … information obtained in » ends at 482.2, the segment's margin 572.8 is set wider than the list's own measure;
     // « confidence; » (56.4 pt) sits at the pitch, 12.7 pt below. Failure value: 'in\nconfidence;'.
