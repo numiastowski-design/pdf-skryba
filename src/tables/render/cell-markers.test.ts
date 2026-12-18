@@ -85,6 +85,21 @@ describe("a small picture before a cell's first word", () => {
     expect(markers.lost).toEqual([stray]);
   });
 
+  it("a picture lying on the one that opens the cell is no loss; one that only touches it is", () => {
+    // 06-sshrcs p28, the two boxes of the page: Word paints the calendar, then the same one squeezed to 6 pt over it.
+    const calendar = { xMin: 104, xMax: 125.9, yMin: 663.3, yMax: 685.2 };
+    const squeezed = { xMin: 104.15, xMax: 110.15, yMin: 663, yMax: 684.9 };
+    const over = markersOf([calendar, squeezed]);
+    const table = renderTableRegion(grid, text, undefined, [], {}, undefined, undefined, over)![0] as TableBlock;
+    expect(firstInlinesOf(table, 0, 0)[0]!.image!.sha256).toBe("sha-104-663.3");
+    // FAILS WITH (18/12/2026): expected [ { xMin: 104.15, xMax: 110.15, …(2) } ] to deeply equal []
+    expect(over.lost).toEqual([]);
+    const beside = { ...squeezed, xMin: 122, xMax: 134 };
+    const touching = markersOf([calendar, beside]);
+    renderTableRegion(grid, text, undefined, [], {}, undefined, undefined, touching);
+    expect(touching.lost).toEqual([beside]);
+  });
+
   it("a picture across a column boundary is no cell's: neither placed nor counted (a band under a heading)", () => {
     const band = { xMin: 100, xMax: 400, yMin: 640, yMax: 645 };
     const markers = markersOf([band]);

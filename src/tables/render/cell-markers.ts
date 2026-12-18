@@ -1,7 +1,11 @@
 /** THE SMALL PICTURES OF A TABLE CELL: a character-sized picture (a pictogram before a label, `06-sshrcs` p22, 16/12/2026)
  *  standing before the cell's first word opens that cell's first paragraph, as an inline image; any other one inside the
  *  cell is counted as lost. Before this date a cell was built from glyphs alone and its pictures were dropped unseen.
- *  NO THRESHOLD OF ITS OWN: what is small is the page's marker size (`images/pdf-page-images.ts#classifyImages`), what
+ *  A picture lying ON the one that opens the cell is no loss (Mikolaj, 18/12/2026): its place shows on the page. Seen:
+ *  06-sshrcs p28, Word paints the calendar of « Duration: », then the same one squeezed to 6 pt over it; the page was
+ *  whole and the publisher was told « Some parts could not be converted ». Written limit: a different small drawing laid
+ *  on the icon (a badge) is dropped unsaid too; none in `fixtures/`.
+ *  ONE THRESHOLD OF ITS OWN, `MIN_SHARE_ON_OPENER`: what is small is the page's marker size (`images/pdf-page-images.ts#classifyImages`), what
  *  stands before a word is the page's marker rule (`extractor/pdf-page-markers.ts`), handed in as `placedBefore`.
  *  A cell's picture: its centre in the cell's box (as a large image's, `./pdf-table-render.ts#imagesPerCell`), and its
  *  box crossing none of the grid's inner column boundaries. One that crosses them (a coloured band drawn across the table
@@ -40,6 +44,19 @@ export interface CellMarkers {
 
 /** The space after a marker, the page flow's (`lines/pdf-lines.ts#leadingSeparator`). */
 const AFTER_MARKER = " ";
+
+/** The share of a picture's area lying on the one that opens its cell, from which it is no loss. Starting value to
+ *  calibrate: one case in every PDF of `fixtures/` (18/12/2026), 0.986; no other population to set it against. */
+const MIN_SHARE_ON_OPENER = 0.9;
+
+/** Whether `box` lies on `opener`, save a margin (`MIN_SHARE_ON_OPENER`). */
+const isOnOpener = (box: MarkerBox, opener: MarkerBox | undefined): boolean => {
+  if (opener === undefined) return false;
+  const width = Math.min(box.xMax, opener.xMax) - Math.max(box.xMin, opener.xMin);
+  const height = Math.min(box.yMax, opener.yMax) - Math.max(box.yMin, opener.yMin);
+  const area = (box.xMax - box.xMin) * (box.yMax - box.yMin);
+  return width > 0 && height > 0 && width * height >= MIN_SHARE_ON_OPENER * area;
+};
 
 /** Whether the box's centre lies between `left` and `right`, `bottom` and `top`. */
 const isInside = (box: MarkerBox, left: number, right: number, top: number, bottom: number): boolean => {
@@ -93,7 +110,7 @@ const openedBy = (image: ImageRef, inlines: readonly Inline[]): Inline[] => [
 
 /**
  * The cell's blocks, its first paragraph opened by the picture that stands before the cell's first word; every other
- * picture of the cell is counted as lost (`markers.lose`). Called only once the table is sure to render: a refused table
+ * picture of the cell is counted as lost (`markers.lose`), save one lying on it. Called only once the table is sure to render: a refused table
  * goes back to the page flow, whose marker rule places the same pictures.
  */
 export function placeCellMarkers(
@@ -110,7 +127,7 @@ export function placeCellMarkers(
   const placed = word === undefined ? undefined : markers.placedBefore(word);
   const first = blocks[0];
   const opens = placed !== undefined && own.includes(placed) && first?.kind === "paragraph" ? placed : undefined;
-  for (const box of own) if (box !== opens) markers.lose(box);
+  for (const box of own) if (box !== opens && !isOnOpener(box, opens)) markers.lose(box);
   if (opens === undefined || first?.kind !== "paragraph") return blocks;
   return [{ ...first, inlines: openedBy(markers.imageOf(opens), first.inlines) }, ...blocks.slice(1)];
 }

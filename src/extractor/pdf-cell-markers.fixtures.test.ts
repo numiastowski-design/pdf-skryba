@@ -50,5 +50,8 @@ describe("06-sshrcs p22: the pictograms of the first column open their cells", (
     // Witness: the other rows keep their label alone, and the page loses no picture.
     expect(cells[2]).toEqual([{ text: "Application deadline:" }]);
     expect(result.imageLossByPage.get(21)?.places ?? []).toEqual([]);
+    // p28, its calendar painted twice, the second squeezed over the first: the document has no loss to announce.
+    // FAILS WITH (18/12/2026): expected [ { kind: 'pdf-image-unread', …(4) } ] to deeply equal []
+    expect(result.notices?.filter((notice) => notice.kind === "pdf-image-unread") ?? []).toEqual([]);
   }, 120_000);
 });

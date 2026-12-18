@@ -17,6 +17,8 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 - A picture hidden by a solid opaque rectangle filled over it (at least 99 % of its area) is no longer published: a
   cover page painted over the footer picture of the other pages showed both.
+- A small picture lying on the one that opens its table cell is no longer reported as unread: a calendar painted twice,
+  the second squeezed over the first, gave a `pdf-image-unread` notice on a whole page.
 
 ## [4.25.0] - 2026-12-18
 
