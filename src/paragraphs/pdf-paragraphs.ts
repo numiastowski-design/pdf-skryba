@@ -52,7 +52,8 @@ import { simpleBulletList, stripMarker } from "./bullet-run-blocks";
 import {
   changesSize,
   endsWithPageLeader,
-  endsWithShortPageLeader,
+  endsContentsEntry,
+  isSubHeadingUnderBullet,
   isWideForItsPitch,
   opensWithNoteNumber,
   startsNewItem,
@@ -320,10 +321,7 @@ const junctionOf = (
 ): "paragraph" | "space" | "lineBreak" => {
   if (
     previous === undefined ||
-    endsWithPageLeader(previous.text) ||
-    // A leader Word shortened to two or three dots (`endsWithShortPageLeader`, the looser reading) ends an entry when
-    // the next line is a full contents line: two readings agree (10-lpc p3, « … (TUPE) ... 19 » glued « SECTION 5 »).
-    (endsWithShortPageLeader(previous.text) && endsWithPageLeader(line.text)) ||
+    endsContentsEntry(previous, line) ||
     changesSize(previous, line) ||
     (previous.y - line.y) / line.fontSize > PARAGRAPH_BREAK_GAP_RATIO ||
     isWideForItsPitch(previous, line, context.pitchAround(index)) ||
@@ -333,6 +331,7 @@ const junctionOf = (
     // glued to « … peut impacter : »; 19-pmogo p9, 25-13-nsi p1: two « o » / « − » items glued), 16/12/2026.
     opensOnTabbedBullet(line) ||
     outdentsUnderTabbedItem(previous, line) ||
+    isSubHeadingUnderBullet(previous, line, context.marginRight, context.pitchAround(index)) ||
     line.opensWithDropCap === true ||
     opensWithNoteNumber(line)
   )

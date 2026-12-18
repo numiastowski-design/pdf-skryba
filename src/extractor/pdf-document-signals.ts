@@ -1,11 +1,12 @@
 /** The document's second reading (`../tables#readPageSignals`), indexed by page, and what is drawn from its visible marks
  *  before they are dropped: the vector figures, the painted bullets, the trim box, the thin horizontal rules.
  *  Decides: nothing. Called by: `./pdf.ts`. */
-import type { PdfTableDetection } from "../layout";
+import { computeGridBand, type GridBand, type PdfTableDetection } from "../layout";
 import type { ExtractionCost } from "./extraction-cost";
 import { readPageSignals } from "./pdf-open";
 import type { EncodeBudget } from "../images";
 import type { PdfSource } from "./pdf-source";
+import { watermarkWordReader } from "./pdf-watermark-word";
 import { withCardGrids, type PageTableGrid, type PdfPageSignals } from "../tables";
 import type { MarkBox, VisibleMark } from "./pdf-visible-marks";
 import { findTrimBox } from "../furniture";
@@ -38,6 +39,9 @@ export interface DocumentSignals {
   /** The closed rectangles of each page, each with what its visible marks draw on it (`page-plan/pdf-drawn-frames.ts`),
    *  measured before the marks are dropped: the drawn frames of the flow are read on them. */
   readonly framesByPage: Map<number, FrameBox[]>;
+  /** The word each page's diagonal watermark spells, where the document's own fonts name its letters
+   *  (`./pdf-watermark-word.ts`). */
+  readonly watermarkByPage: Map<number, string>;
 }
 
 /** The document's second reading, indexed by page. */
@@ -57,6 +61,8 @@ export const readSignals = async (
   const figuresByPage = new Map<number, PageVectorFigure[]>();
   const rulesByPage = new Map<number, GridRule[]>();
   const framesByPage = new Map<number, FrameBox[]>();
+  const watermarkByPage = new Map<number, string>();
+  const readWatermark = watermarkWordReader(source.document);
   source.pages.forEach((page, pageIndex) => {
     const marks = signals.visibleByPage.get(pageIndex) ?? [];
     const tables = tableBoxesOf(gridByPage.get(pageIndex));
@@ -70,6 +76,8 @@ export const readSignals = async (
     if (trim !== undefined) trimByPage.set(pageIndex, trim);
     const rules = gridRulesOf(marks);
     if (rules.length > 0) rulesByPage.set(pageIndex, rules);
+    const watermark = readWatermark(marks);
+    if (watermark !== undefined) watermarkByPage.set(pageIndex, watermark);
     const boxes = closedBoxesOf(signals, pageIndex);
     if (boxes.length > 0) framesByPage.set(pageIndex, paintBoxes(boxes, marks));
   });
@@ -87,8 +95,17 @@ export const readSignals = async (
     figuresByPage,
     rulesByPage,
     framesByPage,
+    watermarkByPage,
   };
 };
+
+/** The vertical reach of the grids detected on each page, measured once: the furniture detection uses it never to take a
+ *  table header for a page footer, the heading detection to leave out the sizes of a table, the fractions to leave a cell
+ *  alone, and the rendering of a page to know what is not prose. */
+export const gridBandsOf = (signals: DocumentSignals, pageCount: number): GridBand[][] =>
+  Array.from({ length: pageCount }, (_, pageIndex) =>
+    (signals.gridByPage.get(pageIndex)?.regions ?? []).map((region) => computeGridBand(region.grid)),
+  );
 
 /** The closed rectangles drawn on a page, as the centred-pair rule and the framed blocks read them, each with what is
  *  drawn on it (`page-plan/pdf-drawn-frames.ts#paintBoxes`). */

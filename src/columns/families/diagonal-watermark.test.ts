@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { withoutDiagonalWatermark } from "./diagonal-watermark";
+import { diagonalWatermarkOf, withoutDiagonalWatermark } from "./diagonal-watermark";
 
 /** A letter of a diagonal word: a square fill of `size` pt at (x, y), in one colour. */
 const letter = (x: number, y: number, size = 80, color = "#c0c0c0") => ({
@@ -48,5 +48,20 @@ describe("diagonal watermark: a staircase of big letters in one colour is no wal
     const colours = ["#111111", "#222222", "#333333", "#444444", "#555555", "#666666"];
     const steps = colours.map((color, index) => letter(60 + index * 50, 200 + index * 50, 80, color));
     expect(withoutDiagonalWatermark(steps)).toEqual(steps);
+  });
+});
+
+describe("diagonalWatermarkOf: the letters handed to whoever reads the word", () => {
+  const word = [0, 1, 2, 3, 4, 5, 6].map((index) => letter(60 + index * 50, 200 + index * 50));
+
+  it("gives every letter of the one watermark of the page", () => {
+    expect(new Set(diagonalWatermarkOf(word))).toEqual(new Set(word));
+  });
+
+  it("gives none when its colour paints another big shape (a letter left out of the staircase), or with two words", () => {
+    expect(diagonalWatermarkOf([...word, letter(500, 60)])).toBeUndefined();
+    const other = word.map((mark) => ({ ...mark, yMin: mark.yMin - 150, yMax: mark.yMax - 150, color: "#ff0000" }));
+    expect(diagonalWatermarkOf([...word, ...other])).toBeUndefined();
+    expect(diagonalWatermarkOf([])).toBeUndefined();
   });
 });

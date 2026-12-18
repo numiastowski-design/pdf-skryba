@@ -119,9 +119,12 @@ const SPECIMENS: readonly Specimen[] = [
     file: "pdf/51-Programme-Terminale-Maths-Word2010.pdf",
     page: 7,
     items: [
-      [/^Nombres complexes et trigonométrie/u, 1],
-      [/^Formules d’addition et de duplication/u, 2],
-      [/^Formules d'Euler/u, 2],
+      [/^Nombres complexes et trigonométrie$/u, 1],
+      [/^Contenus$/u, 0, 2],
+      [/^Capacités attendues$/u, 0, 2],
+      [/^Formules d’addition et de duplication/u, 1],
+      [/^Formules d'Euler/u, 1],
+      [/^Formule de Moivre/u, 1],
     ],
     why: "a minus sign inside an item (« eiθ − e-iθ ») read as a second bullet threw the run back to paragraphs",
   },
@@ -131,6 +134,12 @@ const SPECIMENS: readonly Specimen[] = [
     items: [
       [/^Représenter un nombre complexe par un point\. Déterminer l’affixe d'un point\.$/u, 1],
       [/^Démonstrations$/u, 0, 2],
+      // FAILS WITH (18/12/2026): AssertionError: ^Contenus$ at depth 0 […] expected length 2, got 0
+      // (« Nombres complexes : point de vue algébrique Contenus » at depth 1, its items at depth 2).
+      [/^Contenus$/u, 0, 2],
+      [/^Capacités attendues$/u, 0, 2],
+      [/^Conjugaison\. Propriétés algébriques\.$/u, 1],
+      [/^Forme trigonométrique\.$/u, 1],
     ],
     why: "the sub-heading « Démonstrations », left of the item's dash, glued to the item above as its wrap",
   },

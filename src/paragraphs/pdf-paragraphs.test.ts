@@ -725,6 +725,30 @@ describe("a short marker line ends with a line break inside its item (toolkit 03
     expect(json).toContain("pas de compte France Connect");
   });
 
+  it("🔴 the same short line under a bullet set a tab from its text, at neither, is a paragraph (51-Programme p6, 18/12/2026)", () => {
+    const under = (left: number, y = 575.4): IRBlock[] =>
+      paragraphsFromLines([
+        {
+          ...at(594.1, "• Nombres complexes : point de vue algébrique", 70.8, 329.7, 5),
+          lead: { text: "•", nextLeft: 88.8 },
+        },
+        at(y, "Contenus", left, left + 50.8, 50.9),
+        at(
+          y - 14.5,
+          "Ensemble des nombres complexes. Partie réelle et partie imaginaire. Opérations.",
+          88.7,
+          524.5,
+          50,
+        ),
+        at(y - 29, "Conjugaison. Propriétés algébriques des nombres complexes, et leurs opérations.", 88.7, 524.5, 50),
+      ]);
+    // FAILS WITH (18/12/2026): AssertionError: expected '{"kind":"paragraph","inlines":[{"text…' to contain '"Contenus"'
+    expect(JSON.stringify(under(85.3)[1])).toContain('"Contenus"');
+    // At the item's text: a line of the item. At the pitch: its wrap (a loose hanging indent, 40-School-Improvement).
+    expect(JSON.stringify(under(88.8))).toContain("algébrique\\nContenus");
+    expect(JSON.stringify(under(85.3, 579.6))).toContain("algébrique Contenus");
+  });
+
   it("a marker line's wrap at the segment's pitch stays a space, however much room the margin leaves (55-PA p16, 17/12/2026)", () => {
     // « ▪ … information obtained in » ends at 482.2, the segment's margin 572.8 is set wider than the list's own measure;
     // « confidence; » (56.4 pt) sits at the pitch, 12.7 pt below. Failure value: 'in\nconfidence;'.

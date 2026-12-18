@@ -139,6 +139,14 @@ function underscoresOf(piece: readonly PositionedItem[]): number {
   return /^_+$/u.test(text) ? text.length : 0;
 }
 
+/** Where the value of a row « label: value » starts: the written item after the first one that ends on a colon. */
+function labelledOf(line: readonly PositionedItem[]): { valueLeft: number } | undefined {
+  const written = line.filter((item) => !isBlank(item));
+  const label = written.findIndex((item) => item.text.trimEnd().endsWith(":"));
+  const value = label < 0 ? undefined : written[label + 1];
+  return value === undefined ? undefined : { valueLeft: value.x };
+}
+
 /** What the grid families measure on a row (`./families/index.ts#GridRowFacts`). The width of the first word is the
  *  first written item's width, prorated by characters: an item carries no glyph widths. */
 function rowFacts(row: {
@@ -147,11 +155,13 @@ function rowFacts(row: {
 }): GridRowFacts {
   const first = row.line.find((item) => !isBlank(item));
   const word = first?.text.trim().split(/\s/u)[0] ?? "";
+  const labelled = labelledOf(row.line);
   return {
     pieces: row.pieces.map((piece) => ({ ...extentOf(piece), underscores: underscoresOf(piece) })),
     y: row.line[0]!.y,
     size: computeMaximum(row.line, (item) => item.fontSize),
     firstWordWidth: first === undefined ? 0 : (first.width * word.length) / Math.max(1, first.text.length),
+    ...(labelled === undefined ? {} : { labelled }),
   };
 }
 

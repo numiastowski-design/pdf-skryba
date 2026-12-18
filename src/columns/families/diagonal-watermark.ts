@@ -4,7 +4,8 @@
  *  the general search found no column there; the two blocks were read across, line by line. The owner, 17/12/2026: two
  *  blocks side by side, each whole.
  *  Decides: which marks of a page are such a word; they are no wall of the columns (they are drawn under the text and
- *  separate nothing). NOT here: the column rules (`../page-columns.ts`), the caller (`../pdf-page-columns.ts#pageColumnsOf`).
+ *  separate nothing). NOT here: the column rules (`../page-columns.ts`), the caller (`../pdf-page-columns.ts#pageColumnsOf`),
+ *  and what the letters spell, published at the top of the page since 18/12/2026 (`extractor/pdf-watermark-word.ts`).
  *  Specimens (17/12/2026, `DIAGONAL_WATERMARK.specimens`): `pdf/38-SOP-Video-Appraisals-Word365.pdf` p1 to p9, nine
  *  letters #c0c0c0, 59 to 99 pt.
  *  Measured on the fixture PDFs the same day: the longest such staircase outside 38-SOP holds four fills
@@ -37,7 +38,7 @@ const isStep = (last: Mark, next: Mark, rising: boolean): boolean =>
   (rising ? next.yMin > last.yMin && next.yMin < last.yMax : next.yMax < last.yMax && next.yMax > last.yMin);
 
 /** The longest staircase starting at `letters[from]`, greedy to the right. */
-function staircase(letters: readonly Mark[], from: number, rising: boolean): Mark[] {
+function staircase<M extends Mark>(letters: readonly M[], from: number, rising: boolean): M[] {
   const chain = [letters[from]!];
   for (let index = from + 1; index < letters.length; index += 1)
     if (isStep(chain[chain.length - 1]!, letters[index]!, rising)) chain.push(letters[index]!);
@@ -83,10 +84,10 @@ export const DIAGONAL_WATERMARK = {
   })) as readonly WatermarkSpecimen[],
 };
 
-/** The page's marks without the letters of a diagonal watermark. Bounded: quadratic in the big fills of one colour,
- *  at most `MAX_LETTERS` of them. */
-export function withoutDiagonalWatermark<M extends Mark>(marks: readonly M[]): M[] {
-  const byColour = new Map<string, Mark[]>();
+/** The staircases of letters a page holds, by colour: those the family applies to, and whether they are every big fill
+ *  of their colour. Bounded: quadratic in the big fills of one colour, at most `MAX_LETTERS` of them. */
+function staircasesOf<M extends Mark>(marks: readonly M[]): { letters: Set<M>; isWhole: boolean }[] {
+  const byColour = new Map<string, M[]>();
   for (const mark of marks) {
     if (mark.kind !== "fill" || mark.color === undefined) continue;
     if (Math.min(mark.xMax - mark.xMin, mark.yMax - mark.yMin) < MIN_LETTER_PT) continue;
@@ -94,17 +95,34 @@ export function withoutDiagonalWatermark<M extends Mark>(marks: readonly M[]): M
     if (same === undefined) byColour.set(mark.color, [mark]);
     else same.push(mark);
   }
-  const dropped = new Set<Mark>();
-  for (const letters of byColour.values()) {
+  const found: { letters: Set<M>; isWhole: boolean }[] = [];
+  for (const fills of byColour.values()) {
     // Fewer letters than a word holds: no staircase can be one, none is measured.
-    if (letters.length < MIN_LETTERS || letters.length > MAX_LETTERS) continue;
-    letters.sort((a, b) => a.xMin - b.xMin);
+    if (fills.length < MIN_LETTERS || fills.length > MAX_LETTERS) continue;
+    fills.sort((a, b) => a.xMin - b.xMin);
+    const letters = new Set<M>();
     for (const rising of [true, false])
-      for (let from = 0; from < letters.length; from += 1) {
-        const chain = staircase(letters, from, rising);
-        if (DIAGONAL_WATERMARK.applies({ letters: letters.length, steps: chain.length, rising }))
-          for (const letter of chain) dropped.add(letter);
+      for (let from = 0; from < fills.length; from += 1) {
+        const chain = staircase(fills, from, rising);
+        if (DIAGONAL_WATERMARK.applies({ letters: fills.length, steps: chain.length, rising }))
+          for (const letter of chain) letters.add(letter);
       }
+    if (letters.size > 0) found.push({ letters, isWhole: letters.size === fills.length });
   }
-  return dropped.size === 0 ? [...marks] : marks.filter((mark) => !dropped.has(mark));
+  return found;
+}
+
+/** The page's marks without the letters of a diagonal watermark. */
+export function withoutDiagonalWatermark<M extends Mark>(marks: readonly M[]): M[] {
+  const staircases = staircasesOf(marks);
+  return staircases.length === 0
+    ? [...marks]
+    : marks.filter((mark) => !staircases.some(({ letters }) => letters.has(mark)));
+}
+
+/** The letters of the page's diagonal watermark, for whoever reads the word they spell: `undefined` without one, with
+ *  two, or when its colour paints other big shapes (a part of the word could be taken for the whole). */
+export function diagonalWatermarkOf<M extends Mark>(marks: readonly M[]): M[] | undefined {
+  const staircases = staircasesOf(marks);
+  return staircases.length === 1 && staircases[0]!.isWhole ? [...staircases[0]!.letters] : undefined;
 }

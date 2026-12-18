@@ -6,17 +6,20 @@
  *  (`tableBlocksOf`).
  *  NOT here: the pieces of a row, the sections (`../pdf-grid-rows.ts`).
  *  Called by: `../pdf-grid-rows.ts#gridSections`, before it opens any section. */
+import { LABEL_SPACES_VALUE } from "./label-spaces-value";
 import { SIGNATURE_BLOCK } from "./signature-block";
 import { TERM_TAB_DEFINITION } from "./term-tab-definition";
 
 /** What a family measures on one row: its pieces left to right (their x extents, and how many underscores a piece
  *  written in underscores alone holds, 0 for any other), its baseline, its font size, and the estimated width of its
- *  first word. */
+ *  first word; on a row opening on a label that ends on a colon, where its value starts. */
 export interface GridRowFacts {
   readonly pieces: readonly { readonly left: number; readonly right: number; readonly underscores: number }[];
   readonly y: number;
   readonly size: number;
   readonly firstWordWidth: number;
+  /** The row's first item ending on a colon has written items after it: the left edge of the next one. */
+  readonly labelled?: { readonly valueLeft: number };
 }
 
 /** A thin horizontal rule drawn on the page (`../pdf-grid-rules.ts`): its height and its x extent. */
@@ -54,7 +57,7 @@ export interface GridFamily {
   readonly specimens: readonly GridFamilySpecimen[];
 }
 
-export const GRID_FAMILIES: readonly GridFamily[] = [TERM_TAB_DEFINITION];
+export const GRID_FAMILIES: readonly GridFamily[] = [TERM_TAB_DEFINITION, LABEL_SPACES_VALUE];
 
 /** The rows some family reads whole. */
 export const wholeRowsOf = (facts: GridFacts): ReadonlySet<number> =>

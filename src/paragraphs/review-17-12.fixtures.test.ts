@@ -31,10 +31,12 @@ describe("review of 17/12/2026, paragraphs: the specimen pages keep the owner's 
     expect(blocks.some((text) => /1\.6\.3\.\s+Achats d’eaux traitées/u.test(text))).toBe(true);
   }, 120_000);
 
-  it("🔴 51-Programme-Terminale-Maths p6: « Contenus » stands on its own line under the bullet", async () => {
+  it("🔴 51-Programme-Terminale-Maths p6: « Contenus » is a paragraph of its own under the bullet", async () => {
     // FAILS WITH (17/12/2026): AssertionError: expected false to be true — « … point de vue algébrique Contenus », the sub-heading glued to the item by a space.
+    // Since 18/12/2026 a paragraph, no longer a line break inside the item: it has the rank of « Capacités attendues ».
     const blocks = await pageBlocks("51-Programme-Terminale-Maths-Word2010.pdf", 6, "fr");
-    expect(blocks.some((text) => text.includes("algébrique\nContenus"))).toBe(true);
+    expect(blocks).toContain("paragraph: Nombres complexes : point de vue algébrique");
+    expect(blocks.filter((text) => text === "paragraph: Contenus")).toHaveLength(2);
   }, 120_000);
 
   it("🔴 55-PA p20: the heading « 4.10 Disclosures … Paragraph » / « 8(2)(e) of the Privacy Act » is one block", async () => {
