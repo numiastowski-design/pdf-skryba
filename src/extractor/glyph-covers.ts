@@ -141,6 +141,24 @@ function coverCorners(op: string, args: unknown, fillColour: string | undefined,
   return rectangleCorners(path);
 }
 
+/** The box on the page, cut to the clip in force, of what `op` paints when it is a solid opaque rectangle or an opaque
+ *  picture that a viewer shows; `undefined` for anything else, and on every doubt the header lists. Read by the covers and
+ *  by the grounds (`./glyph-grounds.ts`). */
+export function coverBox(
+  op: string,
+  args: unknown,
+  state: CoverState,
+  context: { isLayerHidden: boolean; isOpaquePicture?: boolean },
+): PageBox | undefined {
+  if (context.isLayerHidden || state.isInLayeredForm === true) return undefined;
+  if (state.hasGraphicsStateDictionary || state.hasTextClip || !state.isClipRectangular || state.fillAlpha !== 1)
+    return;
+  // A turned or sheared rectangle is no box on the page.
+  if (!isUnturned(state.ctm)) return undefined;
+  const corners = coverCorners(op, args, state.fillColour, context.isOpaquePicture === true);
+  return corners === undefined ? undefined : cutToClip(boxThrough(corners, state.ctm), state.window);
+}
+
 /** A path painting (`constructPath`) that fills a solid opaque rectangle, or an opaque picture, joins the page's covers,
  *  with the count of the glyphs painted before it. Anything else is ignored. */
 export function rememberCover(
@@ -150,23 +168,15 @@ export function rememberCover(
   state: CoverState,
   context: { glyphsBefore: number; isLayerHidden: boolean; isOpaquePicture?: boolean },
 ): void {
-  if (list.isFull || context.isLayerHidden || context.glyphsBefore === 0) return;
-  const { ctm, fillAlpha, window } = state;
-  if (state.isInLayeredForm === true) return;
-  if (state.hasGraphicsStateDictionary || state.hasTextClip || !state.isClipRectangular || fillAlpha !== 1) return;
-  // A turned or sheared rectangle is no box on the page.
-  const isPicture = op === "paintImageXObject";
-  const corners = isUnturned(ctm)
-    ? coverCorners(op, args, state.fillColour, context.isOpaquePicture === true)
-    : undefined;
-  if (corners === undefined) return;
+  if (list.isFull || context.glyphsBefore === 0) return;
+  const box = coverBox(op, args, state, context);
+  if (box === undefined) return;
   if (list.covers.length >= MAX_COVER_RECTANGLES_PER_PAGE) {
     list.isFull = true;
     return;
   }
-  const box = cutToClip(boxThrough(corners, ctm), window);
-  if (box !== undefined)
-    list.covers.push({ box, glyphsBefore: context.glyphsBefore, ...(isPicture ? { isPicture } : {}) });
+  const isPicture = op === "paintImageXObject";
+  list.covers.push({ box, glyphsBefore: context.glyphsBefore, ...(isPicture ? { isPicture } : {}) });
 }
 
 /** Is a clipping path (`W`/`W*`) exactly its box on the page: one rectangle through an unturned matrix? */
@@ -186,7 +196,7 @@ export interface CoverableGlyph {
 
 /** The box of a glyph from its origin, its advance and its rendering matrix: `DESCENT_EM` below the baseline to
  *  `ASCENT_EM` above it, along the text's own directions. */
-function glyphReach(glyph: CoverableGlyph): PageBox {
+export function glyphReach(glyph: CoverableGlyph): PageBox {
   const { a, b, c, d } = glyph.matrix;
   const along = Math.hypot(a, b);
   const dx = along === 0 ? 0 : (a / along) * glyph.width;
@@ -201,7 +211,7 @@ function glyphReach(glyph: CoverableGlyph): PageBox {
   return { xMin: Math.min(...xs), xMax: Math.max(...xs), yMin: Math.min(...ys), yMax: Math.max(...ys) };
 }
 
-const isInside = (inner: PageBox, outer: PageBox): boolean =>
+export const isInside = (inner: PageBox, outer: PageBox): boolean =>
   inner.xMin >= outer.xMin && inner.xMax <= outer.xMax && inner.yMin >= outer.yMin && inner.yMax <= outer.yMax;
 
 /** At the end of the walk: the indices of the glyphs not hidden yet that lie wholly inside a cover filled after them,

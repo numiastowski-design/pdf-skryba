@@ -15,11 +15,14 @@
  *  Deputy Ministers » under the cover's navy background: `glyph-covers.ts`, which says what opacity it reads and when it
  *  abstains). Text under a later opaque PICTURE is not published since 16/12/2026 (11-pmogo p1 « xxxx » under the
  *  cover's JPEG), unless the page would then show no text at all: an OCR layer lies under its scan (`glyph-covers.ts`).
+ *  Text painted in the colour of the solid rectangle it lies on is not published since 18/12/2026 (55-PA p31, the zeros
+ *  of the blacked-out cells: `glyph-grounds.ts`).
  *  Accepted limit: text under any other shape or under a graphics state dictionary is published. Text cut by its box's clip is not published since
  *  15/12/2026 (05-libya p3 « Theory »: `glyph-positions.ts#inkMatrix`). */
 
 import { setsWhiteFill } from "./glyph-colours";
-import { INVISIBLE_TEXT_MODES, type GlyphFragment } from "./glyph-positions";
+import { INVISIBLE_TEXT_MODES } from "./glyph-marks";
+import type { GlyphFragment } from "./glyph-positions";
 import type { PdfOperator } from "./pdf-ops";
 
 /** The most glyphs of a page that are read: past it, the page keeps the text of its first `MAX_FILTERED_GLYPHS` glyphs in

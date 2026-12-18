@@ -390,12 +390,14 @@ const pieceFrames = (curved: readonly CurvedGroup[]): Box[] =>
   curved.flatMap(({ group, family }) => (family?.readsByPiece === true ? group : []));
 
 /** The vector figures of one page, in no order. Every run whose centre lies in a figure is drawn by it. `grids`: the
- *  lines of the page's detected tables, whose shaded cells are never a chart's ink (`./figure-frames.ts`). */
+ *  lines of the page's detected tables, whose shaded cells are never a chart's ink (`./figure-frames.ts`). `lostTexts`:
+ *  where a filled rectangle holds a text nobody sees (`./pdf-vector-figures.ts#pageVectorFigures`). */
 export function findVectorFigures<R extends FigureRun>(
   runs: readonly R[],
   marks: readonly FigureMark[],
   page: { width: number; height: number },
   grids: readonly CellGrid[] = [],
+  lostTexts: readonly { x: number; y: number }[] = [],
 ): VectorFigure<R>[] {
   const inked = runs.filter((run) => run.text.trim() !== "");
   const pageBox = { xMin: 0, xMax: page.width, yMin: 0, yMax: page.height };
@@ -420,8 +422,8 @@ export function findVectorFigures<R extends FigureRun>(
     const long = inside.filter((run) => run.prose === "long");
     return linesOf(inside) >= FRAME_PARAGRAPH_LINES || linesOf(long) >= FRAME_LONG_LINES;
   };
-  const centres = inked.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize }));
-  const hasChartInk = chartInkOver(marks, grids, centres);
+  const centres = [...inked.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize })), ...lostTexts];
+  const hasChartInk = chartInkOver(marks, grids, centres, lostTexts);
   let pairs = 0;
   for (const group of groupsOf(declared, runBox, ART_GAP_PT)) {
     const text = union(group.map(runBox));

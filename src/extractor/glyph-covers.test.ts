@@ -49,7 +49,9 @@ describe("readGlyphs - text under a later opaque fill (ISO 32000-2 §8.2, §11.3
   });
 
   it("a fill painted BEFORE the text is its background, not its cover", () => {
-    const ops = readGlyphs([header[0]!, header[1]!, navy, cover, ...header.slice(2)], visible);
+    // White text: in the ground's own colour it would be lost in it (`./glyph-grounds.ts`).
+    const white: NamedOperator = { operator: "setFillRGBColor", operands: ["#ffffff"] };
+    const ops = readGlyphs([header[0]!, header[1]!, navy, cover, white, ...header.slice(2)], visible);
     expect(ops[0]?.hiddenReason).toBeUndefined();
   });
 

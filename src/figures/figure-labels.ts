@@ -161,19 +161,21 @@ export function proseRuns<R extends LabelRun>(runs: readonly R[]): Map<R, ProseK
 }
 
 /** The runs of a page that read as a figure's labels. `tables`: the outer boxes of the tables the page's detector built;
- *  `grids`: their lines, whose shaded cells are never a chart's ink (`./figure-frames.ts`). */
+ *  `grids`: their lines, whose shaded cells are never a chart's ink (`./figure-frames.ts`); `lostTexts`, as in
+ *  `./vector-figures.ts`. */
 export function figureLabels<R extends LabelRun>(
   runs: readonly R[],
   marks: readonly FigureMark[],
   tables: readonly Box[],
   page: { width: number; height: number },
   grids: readonly CellGrid[] = [],
+  lostTexts: readonly { x: number; y: number }[] = [],
 ): Set<R> {
   // Each run looks at its neighbours only: the prose lines and the cells sorted by height (review of 10/12/2026).
   const fills = fillBoxesOf(marks, page);
   const proseOf = proseReading(runs);
   const centres = runs.map((run) => ({ x: run.x + run.width / 2, y: run.y + 0.28 * run.fontSize }));
-  const hasChartInk = chartInkOver(marks, grids, centres);
+  const hasChartInk = chartInkOver(marks, grids, centres, lostTexts);
   const labels = new Set<R>();
   for (const run of runs) {
     if (run.isRotated || run.text.trim() === "" || proseOf(run) !== undefined) continue;

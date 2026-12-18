@@ -50,17 +50,22 @@ function directionOf(matrix: { a: number; b: number }): { x: number; y: number }
 
 /** The figures of one page; none when the page has no visible marks kept. `imageHref`: the pixels of the page's
  *  pictures a figure draws again (`./figure-svg.ts`). `tables`: the tables the page's detector
- *  built, their outer boxes for the label rule and their lines for the shaded cells (`figures/figure-frames.ts`). */
+ *  built, their outer boxes for the label rule and their lines for the shaded cells (`figures/figure-frames.ts`).
+ *  `lostTexts`: the text nobody sees on its own ground (`extractor/pdf-source.ts#PdfSourcePage.lostTexts`): its black
+ *  rectangle is a cell, not a bar (55-PA p31, 18/12/2026: its table came out as a picture once its hidden zeros went). */
 export function pageVectorFigures(
   runs: readonly PdfTextRun[],
   marks: readonly VisibleMark[],
   page: { width: number; height: number },
   tables: readonly (Box & CellGrid)[] = [],
   imageHref?: ImageHref,
-  { whiteFills = [] }: { whiteFills?: readonly VisibleMark[] } = {},
+  {
+    whiteFills = [],
+    lostTexts = [],
+  }: { whiteFills?: readonly VisibleMark[]; lostTexts?: readonly { x: number; y: number }[] } = {},
 ): PageVectorFigure[] {
   if (marks.length === 0) return [];
-  const labels = figureLabels(runs, marks, tables, page, tables);
+  const labels = figureLabels(runs, marks, tables, page, tables, lostTexts);
   const prose = proseRuns(runs);
   const figureRuns = runs.map((run) => ({
     text: run.text,
@@ -76,7 +81,7 @@ export function pageVectorFigures(
     color: run.color,
     paintedAt: run.paintedAt,
   }));
-  const byLabels = findVectorFigures(figureRuns, marks, page, tables);
+  const byLabels = findVectorFigures(figureRuns, marks, page, tables, lostTexts);
   // The reading by shapes adds the figures whose shapes carry pictures, where the reading by labels found none.
   const byShapes = findShapeFigures(figureRuns, marks, page).filter(
     (figure) => !byLabels.some((other) => overlap(other.box, figure.box) > 0),

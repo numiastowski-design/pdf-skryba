@@ -62,6 +62,7 @@ export const readSignals = async (
     const tables = tableBoxesOf(gridByPage.get(pageIndex));
     const figures = pageVectorFigures(page.runs, marks, page, tables, figurePictures(page, encodeBudget), {
       whiteFills: signals.whiteFillsByPage.get(pageIndex) ?? [],
+      lostTexts: page.lostTexts ?? [],
     });
     if (figures.length > 0) figuresByPage.set(pageIndex, figures);
     const bullets = drawnBulletCandidates(signals.visibleByPage.get(pageIndex) ?? []);

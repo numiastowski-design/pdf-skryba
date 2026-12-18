@@ -131,16 +131,16 @@ export interface TextCentre {
 /** A fill's edge this close to a table line lies on it. Starting value to calibrate: the shaded header cell of
  *  dgf-0ae56b31d68a p4 lies 0.5 pt inside its lines. */
 const ON_LINE_PT = 1;
-/** Whether a line stands within `ON_LINE_PT` of the value. The detector sorts its lines (columns rising, rows falling,
+/** Whether a line stands within `reach` of the value. The detector sorts its lines (columns rising, rows falling,
  *  `layout/geometry.ts`): a binary search in either order, so a page's fills each cost the logarithm of its lines. */
-function onLine(value: number, lines: readonly number[]): boolean {
+function onLine(value: number, lines: readonly number[], reach: number): boolean {
   const rising = lines.length < 2 || lines[0]! <= lines.at(-1)!;
   let low = 0;
   let high = lines.length - 1;
   while (low <= high) {
     const middle = (low + high) >> 1;
     const line = lines[middle]!;
-    if (Math.abs(line - value) <= ON_LINE_PT) return true;
+    if (Math.abs(line - value) <= reach) return true;
     if (line < value === rising) low = middle + 1;
     else high = middle - 1;
   }
@@ -150,6 +150,14 @@ function onLine(value: number, lines: readonly number[]): boolean {
  *  (`tables/detect/vector-grid.ts#MAX_SEPARATOR_THICKNESS`, rules 0.1 to 0.5 pt, fills 6.5 pt and more), copied. */
 const RULE_THICKNESS_PT = 2;
 
+const holdsText = (fill: Box, texts: readonly TextCentre[]): boolean =>
+  texts.some((text) => text.x >= fill.xMin && text.x <= fill.xMax && text.y >= fill.yMin && text.y <= fill.yMax);
+
+/** How far a RULE may lie off its table's line: the detector draws one line through the rules of every row, so the rules
+ *  of one row lie off it. Starting value to calibrate: 1.00 and 1.19 pt on 55-PA p31 (18/12/2026), whose table came out
+ *  as a picture once the hidden zeros of its black cells were read as hidden. */
+const RULE_OFF_LINE_PT = 2;
+
 /** A fill whose four edges lie on the lines of one detected table is the TABLE'S OWN INK, however tall, when it is a
  *  rule drawn as a fill (at most `RULE_THICKNESS_PT` across) or a SHADED CELL that holds a text (11/12/2026: a grey
  *  header cell of two lines, 27.7 pt for a text of 7.6 pt, and the 0.7 pt borders around it read as bars, and the table
@@ -157,16 +165,18 @@ const RULE_THICKNESS_PT = 2;
  *  needed for a wide fill because the detector lets the sides of filled rectangles vote table lines: a chart's bars can
  *  make a « table » whose lines frame each bar, and a bar holds no text (review of 11/12/2026). Not seen, would read as
  *  the table's: a bar with its value printed inside, or a bar 2 pt wide or less, on such a « table ». */
-const isTableInk = (fill: Box, grids: readonly CellGrid[], texts: readonly TextCentre[]): boolean =>
-  grids.some(
+function isTableInk(fill: Box, grids: readonly CellGrid[], texts: readonly TextCentre[]): boolean {
+  const isRule = Math.min(fill.xMax - fill.xMin, fill.yMax - fill.yMin) <= RULE_THICKNESS_PT;
+  const reach = isRule ? RULE_OFF_LINE_PT : ON_LINE_PT;
+  const isOnLines = grids.some(
     (grid) =>
-      onLine(fill.xMin, grid.colBoundaries) &&
-      onLine(fill.xMax, grid.colBoundaries) &&
-      onLine(fill.yMin, grid.rowBoundaries) &&
-      onLine(fill.yMax, grid.rowBoundaries),
-  ) &&
-  (Math.min(fill.xMax - fill.xMin, fill.yMax - fill.yMin) <= RULE_THICKNESS_PT ||
-    texts.some((text) => text.x >= fill.xMin && text.x <= fill.xMax && text.y >= fill.yMin && text.y <= fill.yMax));
+      onLine(fill.xMin, grid.colBoundaries, reach) &&
+      onLine(fill.xMax, grid.colBoundaries, reach) &&
+      onLine(fill.yMin, grid.rowBoundaries, reach) &&
+      onLine(fill.yMax, grid.rowBoundaries, reach),
+  );
+  return isOnLines && (isRule || holdsText(fill, texts));
+}
 
 /** The verdict of the families of bars on each fill, per set of text centres: `chartInkOver` asks about the same fills
  *  for every box and text size of a page. */
@@ -186,13 +196,16 @@ export function isBars(mark: FrameMark, texts: readonly TextCentre[]): boolean {
 
 /** Does the box hold a chart's ink: an oblique stroke (a line chart), a filled shape taller than a cell of text of
  *  this size (a bar), or a fill a family of bars holds (`./families/bars-on-an-axis.ts`, 16/12/2026: bars laid down, as
- *  low as cells)? Gridlines and shaded cells alone make a table, not a chart. `grids`: the page's detected tables. */
+ *  low as cells)? Gridlines and shaded cells alone make a table, not a chart. `grids`: the page's detected tables.
+ *  `lostTexts`: text written in the colour of the fill under it (`./pdf-vector-figures.ts`): such a fill is a blacked-out
+ *  cell, never a bar (55-PA p31, 18/12/2026: its black cells, 20.8 pt high for a text of 6.5 pt). */
 export function holdsChartInk(
   box: Box,
   marks: readonly FrameMark[],
   textSize: number,
   grids: readonly CellGrid[] = [],
   texts: readonly TextCentre[] = [],
+  lostTexts: readonly TextCentre[] = [],
 ): boolean {
   return marks.some((mark) => {
     if (mark.kind === "stroke")
@@ -205,7 +218,10 @@ export function holdsChartInk(
     if (mark.kind !== "fill") return false;
     const isTall = subpathBoxes(mark).some(
       (fill) =>
-        fill.yMax - fill.yMin > CELL_HEIGHT_EM * textSize && inside(fill, box) && !isTableInk(fill, grids, texts),
+        fill.yMax - fill.yMin > CELL_HEIGHT_EM * textSize &&
+        inside(fill, box) &&
+        !isTableInk(fill, grids, texts) &&
+        !holdsText(fill, lostTexts),
     );
     return isTall || (inside(mark, box) && isBars(mark, texts));
   });
@@ -217,6 +233,7 @@ export function chartInkOver(
   marks: readonly FrameMark[],
   grids: readonly CellGrid[] = [],
   texts: readonly TextCentre[] = [],
+  lostTexts: readonly TextCentre[] = [],
 ): (box: Box, textSize: number) => boolean {
   const answers = new Map<Box, Map<number, boolean>>();
   return (box, textSize) => {
@@ -224,7 +241,7 @@ export function chartInkOver(
     answers.set(box, bySize);
     const known = bySize.get(textSize);
     if (known !== undefined) return known;
-    const answer = holdsChartInk(box, marks, textSize, grids, texts);
+    const answer = holdsChartInk(box, marks, textSize, grids, texts, lostTexts);
     bySize.set(textSize, answer);
     return answer;
   };
