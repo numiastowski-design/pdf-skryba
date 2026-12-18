@@ -42,6 +42,30 @@ export const TOOL_EXCEPTIONS: readonly string[] = [
   // Builds the grid of the merged rules with the tables' own vector grid: the entry no longer hands it out, no
   // production outside the tables calls it (counter-review of 11/12/2026, every handed-out value has a reader).
   "tools/pdf-geometry-probe.ts -> tables/detect/vector-grid.ts",
+  // The specimen store (owner, 17/12/2026) reads every case family where it lives: its specimens, and the object of its
+  // condition, on which it listens while the reader runs. The families are read by their module's rules only; no
+  // entry hands them out, and none should for a development tool.
+  "tools/specimens/families.ts -> columns/families/index.ts",
+  "tools/specimens/families.ts -> figures/families/index.ts",
+  "tools/specimens/families.ts -> grid-page/families/index.ts",
+  "tools/specimens/families.ts -> headings/families/index.ts",
+  "tools/specimens/families.ts -> images/families/index.ts",
+  "tools/specimens/families.ts -> page-plan/families/framed-block.ts",
+  "tools/specimens/families.ts -> page-plan/families/index.ts",
+  "tools/specimens/families.ts -> page-plan/families/pictogram-note.ts",
+  "tools/specimens/families.ts -> page-plan/families/short-line-cell.ts",
+  "tools/specimens/families.ts -> paragraphs/alignment-families/index.ts",
+  "tools/specimens/families.ts -> paragraphs/break-families/index.ts",
+  "tools/specimens/families.ts -> rows/families/side-by-side-blocks.ts",
+  "tools/specimens/families.ts -> superscript/families/index.ts",
+  "tools/specimens/families.ts -> tables/families/cell-shading-stroke.ts",
+  "tools/specimens/families.ts -> tables/families/flush-cell-bullets.ts",
+  "tools/specimens/families.ts -> tables/families/foot-row-past-frame.ts",
+  "tools/specimens/families.ts -> tables/families/index.ts",
+  "tools/specimens/families.ts -> tables/families/rows-lower-than-text.ts",
+  "tools/specimens/families.ts -> tables/families/rules-cut-at-cells.ts",
+  "tools/specimens/families.ts -> tables/families/stat-cards.ts",
+  "tools/specimens/families.ts -> tables/families/thin-empty-rows.ts",
 ];
 
 /** Every file under a folder, relative to it, with `/` between folders. */
