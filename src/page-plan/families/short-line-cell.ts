@@ -36,19 +36,35 @@ export interface ShortLineSpecimen {
   readonly why: string;
 }
 
-export const SHORT_LINE_CELL_SPECIMENS: readonly ShortLineSpecimen[] = [
-  {
-    file: "pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf",
-    page: 23,
-    lines: ["à CAISSE DES DEPOTS ET CONSIGNATIONS", "DIRECTION REGIONALE HAUTS-DE-FRANCE", "60 rue de la Vallée"],
-    date: "2026-12-17",
-    why: "the owner: the right-hand address glued into one paragraph, one line per line",
-  },
-];
+/** What is measured on a block set beside another, nothing more: the family is written in these facts only. */
+export interface ShortLineFacts {
+  /** Its lines (baselines within `SAME_LINE_PT`), turned and blank runs left out. */
+  readonly lines: number;
+  /** Every line but the first opens on a capital or a figure. */
+  readonly laterLinesOnCapital: boolean;
+  /** Its median line fills its width as prose does (`columns/pdf-page-columns.ts#isProse`). */
+  readonly prose: boolean;
+}
 
-/** Whether a block set beside another keeps one paragraph per line: two to `MAX_LINES` lines, no prose, every line but
- *  the first opening on a capital or a figure. */
-export function keepsItsLines(block: readonly (readonly PdfTextRun[])[]): boolean {
+export const SHORT_LINE_CELL = {
+  name: "block of short lines beside another",
+  /** What the family decides when it applies: each line of the block is a paragraph of its own. */
+  decision: "one paragraph per line",
+  applies: (facts: ShortLineFacts): boolean =>
+    facts.lines >= 2 && facts.lines <= MAX_LINES && facts.laterLinesOnCapital && !facts.prose,
+  specimens: [
+    {
+      file: "pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf",
+      page: 23,
+      lines: ["à CAISSE DES DEPOTS ET CONSIGNATIONS", "DIRECTION REGIONALE HAUTS-DE-FRANCE", "60 rue de la Vallée"],
+      date: "2026-12-17",
+      why: "the owner: the right-hand address glued into one paragraph, one line per line",
+    },
+  ] as readonly ShortLineSpecimen[],
+};
+
+/** The facts of a block set beside another. */
+export function shortLineFactsOf(block: readonly (readonly PdfTextRun[])[]): ShortLineFacts {
   const runs = block.flat().filter((run) => !run.isRotated && run.text.trim() !== "");
   const openers = new Map<number, PdfTextRun>();
   for (const run of runs) {
@@ -57,5 +73,10 @@ export function keepsItsLines(block: readonly (readonly PdfTextRun[])[]): boolea
     if (opener === undefined || run.x < opener.x) openers.set(key, run);
   }
   const lines = [...openers.entries()].sort(([above], [below]) => below - above).map(([, opener]) => opener.text);
-  return lines.length >= 2 && lines.length <= MAX_LINES && lines.slice(1).every(opensOnCapital) && !isProse(runs);
+  return { lines: lines.length, laterLinesOnCapital: lines.slice(1).every(opensOnCapital), prose: isProse(runs) };
 }
+
+/** Whether a block set beside another keeps one paragraph per line: two to `MAX_LINES` lines, no prose, every line but
+ *  the first opening on a capital or a figure. */
+export const keepsItsLines = (block: readonly (readonly PdfTextRun[])[]): boolean =>
+  SHORT_LINE_CELL.applies(shortLineFactsOf(block));

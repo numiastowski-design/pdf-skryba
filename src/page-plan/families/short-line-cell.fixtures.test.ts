@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { IRBlock } from "doc-ir";
 import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "../../extractor/pdf";
-import { SHORT_LINE_CELL_SPECIMENS } from "./short-line-cell";
+import { SHORT_LINE_CELL } from "./short-line-cell";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "../../../fixtures");
 
@@ -29,7 +29,7 @@ const paragraphTexts = (blocks: readonly IRBlock[]): string[] => {
 };
 
 describe("family « block of short lines beside another »: each specimen keeps one paragraph per line", () => {
-  for (const specimen of SHORT_LINE_CELL_SPECIMENS) {
+  for (const specimen of SHORT_LINE_CELL.specimens) {
     it(`${specimen.file} page ${specimen.page}`, async () => {
       // FAILS WITH (17/12/2026, 47 p23): expected [ …(20) ] to include 'à CAISSE DES DEPOTS ET CONSIGNATIONS' — the
       // right-hand address joined into one paragraph.

@@ -28,20 +28,59 @@ export interface RowFamilySpecimen {
   readonly why: string;
 }
 
-export const SIDE_BY_SIDE_BLOCKS_SPECIMENS: readonly RowFamilySpecimen[] = [
-  {
-    file: "pdf/38-SOP-Video-Appraisals-Word365.pdf",
-    page: 7,
-    date: "2026-12-17",
-    why: "the owner: the two contact blocks as one row of two cells, each whole",
-  },
-  {
-    file: "pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf",
-    page: 29,
-    date: "2026-12-17",
-    why: "the owner: the two framed boxes as one row of two cells, one line per line (also p33, p37)",
-  },
-];
+/** What is measured on a zone of one cut, nothing more, in either form: the family is written in these facts only.
+ *  CROSSED (form 1): the zone's cuts and the coordinate table's, and which of the two lines a text of the zone crosses
+ *  (each read when there is one line only). FRAMED (form 2): the zone's cuts, its texts, the frames on each side of its
+ *  cut, and whether every text stands in a frame on its own side (read up to the first that does not), each side
+ *  holding some. */
+export type SideBySideFacts =
+  | {
+      readonly form: "crossed";
+      readonly zoneCuts: number;
+      readonly tableCuts: number;
+      readonly tableCutCrossed: boolean;
+      readonly zoneCutCrossed: boolean;
+    }
+  | {
+      readonly form: "framed";
+      readonly zoneCuts: number;
+      readonly pieces: number;
+      readonly framesLeft: number;
+      readonly framesRight: number;
+      readonly everyPieceHeld: boolean;
+      readonly leftHeld: boolean;
+      readonly rightHeld: boolean;
+    };
+
+export const SIDE_BY_SIDE_BLOCKS = {
+  name: "blocks side by side",
+  /** What the family decides when it applies: the zone is no table, but one row of cells, each block whole. */
+  decision: "one row of cells",
+  applies: (facts: SideBySideFacts): boolean =>
+    facts.form === "crossed"
+      ? facts.zoneCuts === 1 && facts.tableCuts === 1 && facts.tableCutCrossed && !facts.zoneCutCrossed
+      : facts.zoneCuts === 1 &&
+        facts.pieces > 0 &&
+        facts.framesLeft > 0 &&
+        facts.framesRight > 0 &&
+        facts.everyPieceHeld &&
+        facts.leftHeld &&
+        facts.rightHeld,
+  specimens: [
+    {
+      file: "pdf/38-SOP-Video-Appraisals-Word365.pdf",
+      page: 7,
+      date: "2026-12-17",
+      why: "the owner: the two contact blocks as one row of two cells, each whole",
+    },
+    {
+      file: "pdf/47-GrandSoissons-Deliberations-2022-PDFium.pdf",
+      page: 29,
+      date: "2026-12-17",
+      why: "the owner: the two framed boxes as one row of two cells, one line per line (also p33, p37)",
+    },
+  ] as readonly RowFamilySpecimen[],
+};
 
 /** 2. FRAMED: a zone of one cut whose text stands, on each side, inside one closed rectangle the PDF draws, the two
  *  rectangles apart on either side of the cut. 47-GrandSoissons p29, p33, p37 (once its turned pages read as shown):
@@ -78,27 +117,45 @@ const holds = (frame: Frame, piece: PlacedPiece): boolean =>
   piece.baseline >= frame.yBottom &&
   piece.baseline <= frame.yTop;
 
-/** Whether a zone of one cut is two framed blocks side by side: every text inside a frame and on that frame's side of
- *  the cut, both sides holding some. */
-export function isFramedSideBySide(
+/** The facts of a zone of one cut read in the framed form. */
+function framedFacts(
   zoneCuts: readonly number[],
   frames: readonly Frame[],
   pieces: readonly PlacedPiece[],
-): boolean {
-  if (zoneCuts.length !== 1 || pieces.length === 0) return false;
+): SideBySideFacts {
+  const facts = {
+    form: "framed" as const,
+    zoneCuts: zoneCuts.length,
+    pieces: pieces.length,
+    framesLeft: 0,
+    framesRight: 0,
+    everyPieceHeld: false,
+    leftHeld: false,
+    rightHeld: false,
+  };
+  if (zoneCuts.length !== 1 || pieces.length === 0) return facts;
   const [cut] = zoneCuts as [number];
   const left = frames.filter((frame) => frame.xLeft + frame.xRight < 2 * cut);
   const right = frames.filter((frame) => frame.xLeft + frame.xRight > 2 * cut);
-  if (left.length === 0 || right.length === 0) return false;
+  const sides = { ...facts, framesLeft: left.length, framesRight: right.length };
+  if (left.length === 0 || right.length === 0) return sides;
   // Stops at the first piece outside every frame: a page of many runs reads few of them.
   let [isLeftHeld, isRightHeld] = [false, false];
   for (const piece of pieces) {
     if (piece.xMax <= cut && left.some((frame) => holds(frame, piece))) isLeftHeld = true;
     else if (piece.xMin >= cut && right.some((frame) => holds(frame, piece))) isRightHeld = true;
-    else return false;
+    else return { ...sides, leftHeld: isLeftHeld, rightHeld: isRightHeld };
   }
-  return isLeftHeld && isRightHeld;
+  return { ...sides, everyPieceHeld: true, leftHeld: isLeftHeld, rightHeld: isRightHeld };
 }
+
+/** Whether a zone of one cut is two framed blocks side by side: every text inside a frame and on that frame's side of
+ *  the cut, both sides holding some. */
+export const isFramedSideBySide = (
+  zoneCuts: readonly number[],
+  frames: readonly Frame[],
+  pieces: readonly PlacedPiece[],
+): boolean => SIDE_BY_SIDE_BLOCKS.applies(framedFacts(zoneCuts, frames, pieces));
 
 const crosses = (piece: Piece, x: number): boolean => piece.xMin < x && piece.xMax > x;
 
@@ -109,10 +166,15 @@ export function isSideBySideBlocks(
   tableCuts: readonly number[],
   pieces: readonly Piece[],
 ): boolean {
-  if (zoneCuts.length !== 1 || tableCuts.length !== 1) return false;
-  const [own] = zoneCuts as [number];
-  const [read] = tableCuts as [number];
-  return pieces.some((piece) => crosses(piece, read)) && !pieces.some((piece) => crosses(piece, own));
+  const crossedAt = (cuts: readonly number[]): boolean =>
+    cuts.length === 1 && pieces.some((piece) => crosses(piece, cuts[0]!));
+  return SIDE_BY_SIDE_BLOCKS.applies({
+    form: "crossed",
+    zoneCuts: zoneCuts.length,
+    tableCuts: tableCuts.length,
+    tableCutCrossed: crossedAt(tableCuts),
+    zoneCutCrossed: crossedAt(zoneCuts),
+  });
 }
 
 /** A run of the page, as the zones read it. */

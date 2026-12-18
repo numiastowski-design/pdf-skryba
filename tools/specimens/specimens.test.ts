@@ -1,32 +1,17 @@
-/** The specimen store (`../../specimens/*.jsonl`): every specimen and near miss of every family has its line, and the
- *  files are exactly what `./generate.ts` writes (the reader re-reads each case; a measure is never written by hand).
- *  Reads PDFs with our reader. */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+/** The specimen store (`../../specimens/*.jsonl`), as written: every specimen and near miss of every family has its
+ *  line, and every line is well formed. Fast: reads the files only. That they are what the reader measures today is
+ *  `./specimens.heavy.test.ts` (`npm run test:heavy`). */
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { WRITTEN_CASES } from "./cases";
 import { STORED_FAMILIES } from "./families";
-import { specimenLines } from "./measure";
-import { fileTexts, parseLines, type SpecimenLine } from "./schema";
+import { fileTexts, lineFaults, type SpecimenLine } from "./schema";
+import { storedLines, storedTexts } from "./store";
 
-const STORE = join(import.meta.dirname, "..", "..", "specimens");
-
-/** The files of the store, by decision. */
-const storedTexts = (): Map<string, string> =>
-  new Map(
-    existsSync(STORE)
-      ? readdirSync(STORE)
-          .filter((name) => name.endsWith(".jsonl"))
-          .map((name) => [
-            name.slice(0, -".jsonl".length),
-            readFileSync(join(STORE, name), "utf8").replaceAll("\r\n", "\n"),
-          ])
-      : [],
-  );
-
-const storedLines = (): SpecimenLine[] => [...storedTexts().values()].flatMap(parseLines);
+const FIXTURES = join(import.meta.dirname, "..", "..", "fixtures");
 
 describe("the specimen store", () => {
   it("🔴 every specimen of every family has its line, under its family's decision", () => {
@@ -79,10 +64,43 @@ describe("the specimen store", () => {
     expect(WRITTEN_CASES.filter((written) => !names.has(written.family))).toEqual([]);
   });
 
-  it("🔴 the files are exactly what the reader measures today (`npx tsx tools/specimens/generate.ts` rewrites them)", async () => {
-    // FAILS WITH (18/12/2026): « expected 0 to be greater than 0 »: the generator measured nothing yet.
-    const generated = fileTexts(await specimenLines());
-    expect(generated.size).toBeGreaterThan(0);
-    expect(storedTexts()).toEqual(generated);
-  }, 900_000);
+  it("🔴 a line's faults are named", () => {
+    // FAILS WITH (18/12/2026): « lineFaults is not a function »: no check of the lines yet.
+    const line: SpecimenLine = {
+      pdf: "pdf/x.pdf",
+      page: 0,
+      zone: { x0: 5, y0: 0, x1: 1, y1: 1 },
+      decision: "tables",
+      family: "f",
+      expected: "f",
+      source: "family",
+      date: "18/12/2026",
+      why: "w",
+      instances: -1,
+      measures: { a: Number.NaN },
+    };
+    expect(lineFaults(line, "figures", () => false)).toEqual([
+      "pdf/x.pdf p0 (f): the PDF is not under fixtures/",
+      "pdf/x.pdf p0 (f): page 0 is no page",
+      "pdf/x.pdf p0 (f): the zone is no box",
+      "pdf/x.pdf p0 (f): decision tables in the file of figures",
+      "pdf/x.pdf p0 (f): date 18/12/2026 is not YYYY-MM-DD",
+      "pdf/x.pdf p0 (f): instances -1",
+      "pdf/x.pdf p0 (f): measure a is no number, yes/no or word",
+    ]);
+  });
+
+  it("🔴 every line is well formed, and each file is written as the store writes it (sorted, keys in order)", () => {
+    const texts = storedTexts();
+    const faults = [...texts].flatMap(([decision, text]) =>
+      text
+        .split("\n")
+        .filter((row) => row.trim() !== "")
+        .flatMap((row) =>
+          lineFaults(JSON.parse(row) as SpecimenLine, decision, (pdf) => existsSync(join(FIXTURES, pdf))),
+        ),
+    );
+    expect(faults).toEqual([]);
+    expect(texts).toEqual(fileTexts(storedLines()));
+  });
 });

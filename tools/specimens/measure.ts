@@ -1,134 +1,12 @@
 /** THE MEASURES OF THE SPECIMEN STORE: each case re-read by the reader, the facts its family's condition read on the
- *  case's page written as its measures. Nothing is measured here: the reader runs unchanged, and a listener set on the
- *  family's condition (the functions of its object, `./families.ts#StoredFamily.holder`) writes down what it is asked
- *  and what it answers. The family's own facts, never a second reading of the page.
- *  The page of a call: the reader is run on the first `page` pages, then on the first `page - 1`; the calls of the
- *  page are those of the first run the second does not make (same facts, same verdict). A reading that changes an
- *  earlier page once a later one is read (a document-wide pass) lets that earlier page's calls in: where the facts
- *  name their page (`pageIndex`), the others are dropped; elsewhere the bias is accepted and written here.
+ *  case written as its measures: the family's own facts, heard while the reader runs (`./calls.ts`), never a second
+ *  reading of the page.
  *  Decides: which call measures a case, how facts become measures and a zone. NOT here: the families (`src/**`), the
- *  shape of a line (`./schema.ts`). */
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { extractPdf } from "../../src/extractor/pdf";
+ *  readings (`./calls.ts`), the shape of a line (`./schema.ts`). */
+import { callReader, isNamedBy, listen, type Call, type CallReader, type Locator } from "./calls";
 import { WRITTEN_CASES, type MeasureRange } from "./cases";
 import { STORED_FAMILIES, type CaseIdentity, type StoredFamily } from "./families";
 import { byCodePoint, roundMeasure, type Measure, type SpecimenLine, type Zone } from "./schema";
-
-const FIXTURES = join(import.meta.dirname, "..", "..", "fixtures");
-
-/** One question a family's condition was asked while the reader ran. */
-interface Call {
-  readonly family: string;
-  /** The condition held: `true`, or a non-empty set or list (the families that answer with what they take). */
-  readonly holds: boolean;
-  /** Family, facts and verdict, digested: two calls with the same key are the same call. The facts themselves are not
-   *  kept (they hold the page's lines and blocks: a long document's calls filled 4 GB on 18/12/2026). */
-  readonly key: string;
-  /** The facts as text, kept for a call that holds only: what a specimen's texts are searched in. */
-  readonly text: string | undefined;
-  readonly measures: Readonly<Record<string, Measure>>;
-  readonly zone: Zone | null;
-}
-
-/** Past this depth, the facts are written as « … »: a fact deep in a structure is no measure of the case. */
-const MAX_TEXT_DEPTH = 4;
-
-/** The facts as text, keys in their own order (the reader's order is stable), sets and maps as lists, functions and
- *  cycles as markers. */
-function factsText(value: unknown, depth = 0, seen = new WeakSet<object>()): string {
-  if (typeof value === "function") return '"<fn>"';
-  if (typeof value === "number") return Number.isFinite(value) ? String(value) : `"${String(value)}"`;
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
-  if (seen.has(value)) return '"<cycle>"';
-  if (depth >= MAX_TEXT_DEPTH) return '"…"';
-  seen.add(value);
-  const inner = (item: unknown): string => factsText(item, depth + 1, seen);
-  let text: string;
-  if (value instanceof RegExp) text = JSON.stringify(String(value));
-  else if (Array.isArray(value)) text = `[${value.map(inner).join(",")}]`;
-  else if (value instanceof Set || value instanceof Map) text = `[${[...value].map(inner).join(",")}]`;
-  else
-    text = `{${Object.entries(value)
-      .map(([key, item]) => `${JSON.stringify(key)}:${inner(item)}`)
-      .join(",")}}`;
-  seen.delete(value);
-  return text;
-}
-
-const holds = (answer: unknown): boolean =>
-  answer === true || (answer instanceof Set && answer.size > 0) || (Array.isArray(answer) && answer.length > 0);
-
-/** Sets a listener on every function of every family's object; returns the calls heard and the way back. */
-function listen(families: readonly StoredFamily[]): { calls: Call[]; restore: () => void } {
-  const calls: Call[] = [];
-  const undo: (() => void)[] = [];
-  for (const family of families) {
-    const holder = family.holder as Record<string, unknown> | undefined;
-    if (holder === undefined) continue;
-    for (const [key, original] of Object.entries(holder)) {
-      if (typeof original !== "function") continue;
-      const condition = original as (...args: unknown[]) => unknown;
-      const heard = (...args: unknown[]): unknown => {
-        const answer = condition(...args);
-        const verdict = holds(answer);
-        const text = factsText(args);
-        calls.push({
-          family: family.name,
-          holds: verdict,
-          key: createHash("sha1").update(`${family.name}\u0000${text}\u0000${verdict}`).digest("base64"),
-          text: verdict ? text : undefined,
-          measures: callMeasures(args),
-          zone: zoneOf(args[0]),
-        });
-        return answer;
-      };
-      holder[key] = heard;
-      if (holder[key] !== heard) throw new Error(`${family.name}: its object is frozen, no listener can be set`);
-      undo.push(() => {
-        holder[key] = original;
-      });
-    }
-  }
-  return { calls, restore: () => undo.forEach((step) => step()) };
-}
-
-/** The calls of one page of one file, through two runs of the reader (kept while the cases stay on one file: a file
- *  has several cases, and the next file's cases drop them). */
-function pageReader(calls: Call[]): (file: string, page: number) => Promise<Call[]> {
-  const runs = new Map<string, Call[]>();
-  let lastFile = "";
-  const run = async (file: string, pages: number): Promise<Call[]> => {
-    if (file !== lastFile) runs.clear();
-    lastFile = file;
-    if (pages === 0) return [];
-    const known = runs.get(`${file}#${pages}`);
-    if (known !== undefined) return known;
-    calls.length = 0;
-    await extractPdf(new Uint8Array(readFileSync(join(FIXTURES, file))), "en", {
-      firstPages: pages,
-      pageLimit: 10_000,
-    });
-    const heard = [...calls];
-    runs.set(`${file}#${pages}`, heard);
-    return heard;
-  };
-  return async (file, page) => {
-    const before = new Map<string, number>();
-    for (const call of await run(file, page - 1)) before.set(call.key, (before.get(call.key) ?? 0) + 1);
-    return (await run(file, page)).filter((call) => {
-      const left = before.get(call.key) ?? 0;
-      if (left > 0) {
-        before.set(call.key, left - 1);
-        return false;
-      }
-      const pageIndex = call.measures["pageIndex"];
-      return typeof pageIndex !== "number" || pageIndex === page - 1;
-    });
-  };
-}
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null &&
@@ -210,16 +88,23 @@ export function zoneOf(facts: unknown): Zone | null {
   };
 }
 
-/** The texts a specimen names its case by, beyond its identity: a table's first cell, a chart's alt text, a block's
- *  words. A call whose facts hold one of them is the case's own. */
-function locatorsOf(specimen: CaseIdentity): string[] {
-  const texts: string[] = [];
+/** Shorter texts name nothing: a page number, a digit of a note call. */
+const MIN_LOCATOR_LENGTH = 4;
+
+/** What a specimen names its case by, beyond its identity: a table's first cell, a chart's alt text, a block's words,
+ *  a block's pattern. */
+function locatorsOf(specimen: CaseIdentity): Locator[] {
+  const found: Locator[] = [];
+  const take = (value: unknown): void => {
+    if (value instanceof RegExp) found.push(value);
+    else if (typeof value === "string" && value.trim().length >= MIN_LOCATOR_LENGTH) found.push(value);
+  };
   for (const [key, value] of Object.entries(specimen)) {
     if (key === "file" || key === "date" || key === "why") continue;
-    if (typeof value === "string" && value.trim() !== "") texts.push(value);
-    if (Array.isArray(value) && typeof value[0] === "string" && value[0].trim() !== "") texts.push(value[0]);
+    if (Array.isArray(value)) value.forEach(take);
+    else take(value);
   }
-  return texts.map((text) => JSON.stringify(text).slice(1, -1));
+  return found;
 }
 
 const inRange = (measure: Measure | undefined, wanted: MeasureRange): boolean => {
@@ -231,27 +116,38 @@ const inRange = (measure: Measure | undefined, wanted: MeasureRange): boolean =>
   );
 };
 
-/** The call that measures a case, among the page's calls of its family with its verdict: the first whose measures
- *  fall in `where` (a written case); else the first whose facts hold one of the specimen's texts; else the
- *  `ordinal`-th (the n-th specimen of one family on one page takes the n-th call), the first past the end. */
-function pickCall(
-  calls: readonly Call[],
-  locators: readonly string[],
-  ordinal: number,
-  where: Readonly<Record<string, MeasureRange>> | undefined,
-): Call | undefined {
-  if (where !== undefined)
-    return calls.find((call) => Object.entries(where).every(([name, wanted]) => inRange(call.measures[name], wanted)));
-  const named = calls.find((call) => locators.some((text) => call.text?.includes(text) === true));
-  return named ?? calls[ordinal] ?? calls[0];
-}
-
 interface Case {
   readonly family: StoredFamily;
   readonly identity: CaseIdentity;
   readonly expected: string;
   readonly source: SpecimenLine["source"];
   readonly where?: Readonly<Record<string, MeasureRange>>;
+}
+
+/** The calls that may be the case, all of its family and with its verdict, in the WHOLE reading when the facts tell
+ *  the page: those that name the case's page (`pageIndex`), else those whose texts the specimen names; else those the
+ *  page adds to the pages before it (`./calls.ts`). */
+async function poolOf(reader: CallReader, { family, identity, expected }: Case): Promise<Call[]> {
+  const verdict = expected === family.name;
+  const mine = (call: Call): boolean => call.family === family.name && call.holds === verdict;
+  const whole = (await reader.whole(identity.file)).filter(mine);
+  if (whole.some((call) => call.pageIndex !== undefined))
+    return whole.filter((call) => call.pageIndex === identity.page - 1);
+  const locators = locatorsOf(identity);
+  const named = whole.filter((call) => locators.some((locator) => isNamedBy(call, locator)));
+  if (named.length > 0) return named;
+  return (await reader.page(identity.file, identity.page)).filter(mine);
+}
+
+/** The call that measures a case, in its pool: the first whose measures fall in `where` (a written case); else the
+ *  first whose texts the specimen names; else the `ordinal`-th (the n-th specimen of one family on one page takes the
+ *  n-th call), the first past the end. */
+function pickCall(pool: readonly Call[], { identity, where }: Case, ordinal: number): Call | undefined {
+  if (where !== undefined)
+    return pool.find((call) => Object.entries(where).every(([name, wanted]) => inRange(call.measures[name], wanted)));
+  const locators = locatorsOf(identity);
+  const named = pool.find((call) => locators.some((locator) => isNamedBy(call, locator)));
+  return named ?? pool[ordinal] ?? pool[0];
 }
 
 function casesOf(families: readonly StoredFamily[]): Case[] {
@@ -282,30 +178,33 @@ function casesOf(families: readonly StoredFamily[]): Case[] {
 
 /** Every line of the store: every case of `./families.ts` and `./cases.ts`, re-read by the reader. */
 export async function specimenLines(families: readonly StoredFamily[] = STORED_FAMILIES): Promise<SpecimenLine[]> {
-  const { calls, restore } = listen(families);
+  const calls: Call[] = [];
+  const restore = listen(
+    families,
+    (call) => calls.push(call),
+    (args) => ({
+      measures: callMeasures(args),
+      zone: zoneOf(args[0]),
+    }),
+  );
   try {
-    const callsOfPage = pageReader(calls);
+    const reader = callReader(calls);
     const ordinals = new Map<string, number>();
     const lines: SpecimenLine[] = [];
     // A written case or a near miss the family is never asked about: no line can say what it is.
     const unmeasured: string[] = [];
-    // By file, in a stable order: the reader's runs of one file serve all its cases, then are dropped.
+    // By file, in a stable order: the readings of one file serve all its cases, then are dropped.
     const cases = casesOf(families)
       .map((found, index) => ({ found, index }))
       .sort((a, b) => byCodePoint(a.found.identity.file, b.found.identity.file) || a.index - b.index)
       .map(({ found }) => found);
-    for (const { family, identity, expected, source, where } of cases) {
-      const verdict = expected === family.name;
+    for (const found of cases) {
+      const { family, identity, expected, source } = found;
       const slot = `${family.name}#${identity.file}#${identity.page}#${source}`;
       const ordinal = ordinals.get(slot) ?? 0;
       ordinals.set(slot, ordinal + 1);
-      const heard =
-        family.holder === undefined
-          ? []
-          : (await callsOfPage(identity.file, identity.page)).filter(
-              (call) => call.family === family.name && call.holds === verdict,
-            );
-      const picked = pickCall(heard, locatorsOf(identity), ordinal, where);
+      const pool = await poolOf(reader, found);
+      const picked = pickCall(pool, found, ordinal);
       if (source !== "family" && picked === undefined)
         unmeasured.push(`${family.name}, ${identity.file} p${identity.page}`);
       lines.push({
@@ -318,7 +217,7 @@ export async function specimenLines(families: readonly StoredFamily[] = STORED_F
         source,
         date: identity.date,
         why: identity.why,
-        instances: heard.length,
+        instances: pool.length,
         measures: picked?.measures ?? {},
       });
     }

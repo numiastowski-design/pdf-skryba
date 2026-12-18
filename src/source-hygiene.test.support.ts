@@ -45,6 +45,7 @@ export const TOOL_EXCEPTIONS: readonly string[] = [
   // The specimen store (owner, 17/12/2026) reads every case family where it lives: its specimens, and the object of its
   // condition, on which it listens while the reader runs. The families are read by their module's rules only; no
   // entry hands them out, and none should for a development tool.
+  "tools/specimens/families.ts -> columns/families/diagonal-watermark.ts",
   "tools/specimens/families.ts -> columns/families/index.ts",
   "tools/specimens/families.ts -> figures/families/index.ts",
   "tools/specimens/families.ts -> grid-page/families/index.ts",

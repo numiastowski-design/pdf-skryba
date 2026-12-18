@@ -1,7 +1,7 @@
 /** Every case family of the reader, by kind of decision, as the specimen store reads them: its name, its specimens (the
  *  positive cases), its near misses when it lists some (negative cases), and the object holding its condition, whose
  *  functions `./measure.ts` listens to while the reader runs.
- *  A new family enters here, in the list of its decision; `./specimens.fixtures.test.ts` then asks for its lines.
+ *  A new family enters here, in the list of its decision; `./specimens.test.ts` then asks for its lines.
  *  Decides: which families the store holds and under which decision. NOT here: the families themselves (`src/**`). */
 import { ALIGNED_GRID_FAMILIES, CASE_FAMILIES } from "../../src/tables/families/index";
 import { CELL_SHADING_STROKE } from "../../src/tables/families/cell-shading-stroke";
@@ -22,20 +22,21 @@ import {
   PICTURE_FAMILIES,
 } from "../../src/figures/families/index";
 import { COLUMN_FAMILIES } from "../../src/columns/families/index";
+import { DIAGONAL_WATERMARK } from "../../src/columns/families/diagonal-watermark";
 import { GRID_FAMILIES, GRID_TABLE_FAMILIES } from "../../src/grid-page/families/index";
 import { HEADING_FAMILIES } from "../../src/headings/families/index";
 import { COVER_FAMILIES } from "../../src/images/families/index";
 import { CAPTION_FAMILIES } from "../../src/page-plan/families/index";
 import { FRAMED_BLOCK } from "../../src/page-plan/families/framed-block";
 import { PICTOGRAM_NOTE } from "../../src/page-plan/families/pictogram-note";
-import { SHORT_LINE_CELL_SPECIMENS } from "../../src/page-plan/families/short-line-cell";
+import { SHORT_LINE_CELL } from "../../src/page-plan/families/short-line-cell";
 import {
   ALIGNMENT_FAMILIES,
   type AlignmentFamily,
   type AlignmentFamilySpecimen,
 } from "../../src/paragraphs/alignment-families/index";
 import { BREAK_FAMILIES } from "../../src/paragraphs/break-families/index";
-import { SIDE_BY_SIDE_BLOCKS_SPECIMENS } from "../../src/rows/families/side-by-side-blocks";
+import { SIDE_BY_SIDE_BLOCKS } from "../../src/rows/families/side-by-side-blocks";
 import { NOTE_NUMBER_FAMILIES, TRAILING_CALL_FAMILIES } from "../../src/superscript/families/index";
 import { DOUBLE_STRUCK_LETTER } from "../../src/extractor/pdf-fonts/families/double-struck-letter";
 
@@ -60,9 +61,8 @@ export interface StoredFamily {
    *  An alignment family also keeps the blocks it must leave alone (« a genuine right-set block: it stays right »): a
    *  specimen whose alignment is one the family refuses. */
   readonly appliesTo: (specimen: CaseIdentity) => boolean;
-  /** The object whose functions are the family's condition; `undefined`: the condition is a plain function of its
-   *  module, which no listener can reach, and the family's lines carry no measure. */
-  readonly holder: object | undefined;
+  /** The object whose functions are the family's condition, on facts: `./calls.ts` listens to them. */
+  readonly holder: object;
 }
 
 interface FamilyObject {
@@ -115,29 +115,16 @@ export const STORED_FAMILIES: readonly StoredFamily[] = [
     ...FRAMED_PICTURE_FAMILIES,
     ...CELL_BAR_FAMILIES,
   ]),
-  ...stored("columns", COLUMN_FAMILIES),
+  ...stored("columns", [...COLUMN_FAMILIES, DIAGONAL_WATERMARK]),
   ...stored("grid-page", [...GRID_FAMILIES, ...GRID_TABLE_FAMILIES]),
   ...stored("headings", HEADING_FAMILIES),
   ...stored("images", COVER_FAMILIES),
-  ...stored("page-plan", [...CAPTION_FAMILIES, FRAMED_BLOCK, PICTOGRAM_NOTE]),
-  {
-    decision: "page-plan",
-    name: "block of short lines beside another",
-    specimens: SHORT_LINE_CELL_SPECIMENS,
-    nearMisses: [],
-    appliesTo: always,
-    holder: undefined,
-  },
+  ...stored("page-plan", [...CAPTION_FAMILIES, FRAMED_BLOCK, PICTOGRAM_NOTE, SHORT_LINE_CELL]),
+
   ...stored("alignment", ALIGNMENT_FAMILIES, keepsNoRefusedAlignment),
   ...stored("paragraph-breaks", BREAK_FAMILIES),
-  {
-    decision: "rows",
-    name: "blocks side by side",
-    specimens: SIDE_BY_SIDE_BLOCKS_SPECIMENS,
-    nearMisses: [],
-    appliesTo: always,
-    holder: undefined,
-  },
+  ...stored("rows", [SIDE_BY_SIDE_BLOCKS]),
+
   ...stored("superscript", [...NOTE_NUMBER_FAMILIES, ...TRAILING_CALL_FAMILIES]),
   ...stored("fonts", [DOUBLE_STRUCK_LETTER]),
 ];
