@@ -26,7 +26,8 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
 
 ### Security
 
-- The members of an optional-content group are read once per page, however often the page names it.
+- An optional-content group is read once per document, however many sections and pages name it, and a membership
+  dictionary of more than 1 000 members is shown unread.
 
 ## [4.25.0] - 2026-12-18
 

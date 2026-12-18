@@ -10,7 +10,7 @@
 import type { PdfObjectsDocument } from "./pdf-objects/document";
 import { readName } from "./pdf-image-pixels";
 import { formatReferenceKey, type PdfDictionary, type PdfValue } from "./pdf-objects/objects";
-import { readOptionalPart, readResourcePart } from "./pdf-objects/refusal";
+import { readResourcePart } from "./pdf-objects/refusal";
 
 /** The group, as a `BDC /OC` operand carries it (`pdf-ops-ours.ts`): an OCG (`id`), or a membership dictionary (`ids`, a
  *  `policy`, or an `expression`). `undefined` when the operand could not be read: shown. */
@@ -179,55 +179,86 @@ function evaluateVisibilityExpression(expression: readonly unknown[], visibility
   return operator === "And";
 }
 
-/** What reading a group operand needs: the document, and the membership dictionaries already read, by their dictionary. */
-export interface LayerOperandContext {
-  readonly doc: PdfObjectsDocument;
-  readonly memberships: WeakMap<PdfDictionary, unknown>;
+/** The most members of one membership dictionary that are read; past it the group is shown (`null`). Starting value to
+ *  calibrate: real groups name a handful of layers; the hostile file repeats one by the hundred thousand. */
+const MAX_LAYER_MEMBERS = 1_000;
+
+/** The group operands a document has read: by the group's reference, or by its own value when it is written in place; and
+ *  the members of an array, which many groups may share. A group that does not read is kept too, as `null`. For the whole
+ *  document, each read ONCE: a page may name a group at every section, and every page may name it again (reviews of
+ *  18/12/2026: 2 000 members named 2 000 times held 196 MB; a damaged group of 20 000 read again at each of 1 000
+ *  sections took 29 s). */
+interface LayerOperands {
+  readonly byGroup: Map<string | PdfValue, unknown>;
+  readonly membersOf: WeakMap<readonly PdfValue[], readonly string[]>;
+}
+const OPERANDS = new WeakMap<PdfObjectsDocument, LayerOperands>();
+
+/** The operands already read of a document. */
+function operandsOf(doc: PdfObjectsDocument): LayerOperands {
+  let operands = OPERANDS.get(doc);
+  if (operands === undefined) {
+    operands = { byGroup: new Map(), membersOf: new WeakMap() };
+    OPERANDS.set(doc, operands);
+  }
+  return operands;
 }
 
-/** A group operand, in the shape `buildLayerConfig` reads: an OCG by its key, a membership dictionary by its members. The
- *  key of a group is its reference (`<num>R`, then the generation when it is not 0, `formatReferenceKey`). */
-function readGroupOperand({ doc, memberships }: LayerOperandContext, entry: PdfValue): unknown {
+/** The group a section names (`BDC /OC`), in the shape `buildLayerConfig` reads: an OCG by its key, a membership dictionary
+ *  by its members. The key of a group is its reference (`<num>R`, then the generation when it is not 0). A group that does
+ *  not read is `null`, shown: it costs the page no word. */
+export function readLayerOperand(doc: PdfObjectsDocument, entry: PdfValue): unknown {
+  const { byGroup } = operandsOf(doc);
+  const key = entry.kind === "ref" ? formatReferenceKey(entry) : entry;
+  if (!byGroup.has(key)) byGroup.set(key, readResourcePart(() => readGroupOperand(doc, entry)) ?? null);
+  return byGroup.get(key);
+}
+
+function readGroupOperand(doc: PdfObjectsDocument, entry: PdfValue): unknown {
   const group = doc.resolveDictionary(entry);
-  if (group === undefined) return null;
-  const type = readName(doc.resolve(group.get("Type")));
+  const type = readName(doc.resolve(group?.get("Type")));
   if (type === "OCG") return entry.kind === "ref" ? { type: "OCG", id: formatReferenceKey(entry) } : null;
-  if (type !== "OCMD") return null;
-  // One operand per dictionary, shared: a page may name a group of thousands of members at every section (review of
-  // 18/12/2026: 2 000 members named 2 000 times held 196 MB).
-  let membership = memberships.get(group);
-  if (membership === undefined) {
-    membership = readMembership(doc, group);
-    memberships.set(group, membership);
-  }
-  return membership;
+  return type === "OCMD" && group !== undefined ? readMembership(doc, group) : null;
 }
 
 /** A membership dictionary (§8.11.2.2, Table 99): its members, one group or an array of them, and its policy. `null`,
- *  shown, when it names no group (« no effect »), or carries a visibility expression (`/VE`), which is not read and
- *  outranks the policy: judged by `/OCGs` alone it could get the opposite verdict and hide words a viewer shows. */
+ *  shown, when it names no group (« no effect »), too many (`MAX_LAYER_MEMBERS`), or carries a visibility expression
+ *  (`/VE`), which is not read and outranks the policy: judged by `/OCGs` alone it could get the opposite verdict and hide
+ *  words a viewer shows. */
 function readMembership(doc: PdfObjectsDocument, group: PdfDictionary): unknown {
   if (group.get("VE") !== undefined) return null;
+  const policy = readName(doc.resolve(group.get("P"))) ?? null;
   const declared = group.get("OCGs");
   const members = doc.resolve(declared);
-  const listed = members?.kind === "array" ? members.items : [declared];
-  const ids = new Set(listed.flatMap((item) => (item?.kind === "ref" ? [formatReferenceKey(item)] : [])));
-  if (ids.size === 0) return null;
-  return { type: "OCMD", ids: [...ids], policy: readName(doc.resolve(group.get("P"))) ?? null, expression: null };
+  if (members?.kind !== "array")
+    return declared?.kind === "ref"
+      ? { type: "OCMD", ids: [formatReferenceKey(declared)], policy, expression: null }
+      : null;
+  const ids = readMembers(doc, members.items);
+  return ids.length === 0 ? null : { type: "OCMD", ids, policy, expression: null };
 }
 
-/** The group a section names; one that does not read is `null`, shown: it costs the page no word. */
-export const readLayerOperand = (context: LayerOperandContext, entry: PdfValue): unknown =>
-  readResourcePart(() => readGroupOperand(context, entry)) ?? null;
+/** The keys of an array of groups, each once; none past `MAX_LAYER_MEMBERS`. */
+function readMembers(doc: PdfObjectsDocument, items: readonly PdfValue[]): readonly string[] {
+  const { membersOf } = operandsOf(doc);
+  let ids = membersOf.get(items);
+  if (ids === undefined) {
+    const listed = items.length > MAX_LAYER_MEMBERS ? [] : items;
+    ids = [...new Set(listed.flatMap((item) => (item.kind === "ref" ? [formatReferenceKey(item)] : [])))];
+    membersOf.set(items, ids);
+  }
+  return ids;
+}
 
-/** The document's optional-content configuration, read the first time a page asks for it, then kept. */
+/** The document's optional-content configuration, read the first time a page asks for it, then kept. One that does not
+ *  read shows every layer, on every page alike. */
 export function createLayerConfigReader(document: PdfObjectsDocument): () => LayerConfig | undefined {
   let layerConfig: LayerConfig | undefined;
   let layersRead = false;
   return () => {
     if (!layersRead) {
+      layerConfig = readResourcePart(() => buildLayerConfig(document));
       layersRead = true;
-      layerConfig = readOptionalPart(() => buildLayerConfig(document));
     }
     return layerConfig;
   };

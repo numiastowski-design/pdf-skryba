@@ -19,7 +19,7 @@
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { HEAP_BYTES_PER_NODE, MAX_CONTENT_OPERATORS } from "./pdf-objects/bounds";
 import { readContentOperators, type ContentOperator } from "./pdf-objects/content";
-import { type LayerOperandContext, readLayerOperand } from "./pdf-layers";
+import { readLayerOperand } from "./pdf-layers";
 import { readResourcePart, PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { pageContentOf } from "./pdf-page-content";
 import {
@@ -106,7 +106,6 @@ const resourceKeyOf = (scope: string, name: string): string => `${scope}${SCOPE_
  *  to do nothing — apart for the streams nested at `MAX_FORM_DEPTH`, where a form does nothing either. */
 interface PageContext {
   readonly doc: PdfObjectsDocument;
-  readonly memberships: LayerOperandContext["memberships"];
   readonly memo: GlyphMemo;
   readonly budget: GlyphBudget;
   readonly silent: { readonly shallow: SilentCalls; readonly deep: SilentCalls };
@@ -159,7 +158,6 @@ export function readPageOperators(
   const out: PdfOperator[] = [];
   const bytes = pageContentOf(doc, page);
   const context: PageContext = {
-    memberships: new WeakMap(),
     doc,
     memo,
     budget: { painted: 0, cut: false, forms: 0, document: memo.glyphs },
@@ -471,7 +469,7 @@ function emitMarkedContent(
   const entry =
     named === undefined ? undefined : context.doc.resolveDictionary(frame.resources?.get("Properties"))?.get(named);
   if (tag === "OC" && entry !== undefined) {
-    out.push({ operator: "beginMarkedContentProps", operands: ["OC", readLayerOperand(context, entry)] });
+    out.push({ operator: "beginMarkedContentProps", operands: ["OC", readLayerOperand(context.doc, entry)] });
     return;
   }
   // The marked-content id (`/MCID`, ISO 32000-1 §14.7.4.2) is what ties a glyph to the structure tree: it sits in an inline

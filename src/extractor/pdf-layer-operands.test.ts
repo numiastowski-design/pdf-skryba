@@ -57,7 +57,7 @@ describe("the words of a layer", () => {
   });
 
   it("a group named again and again is read once: one operand, shared", () => {
-    const members = "7 0 R ".repeat(2_000);
+    const members = "7 0 R ".repeat(900);
     const doc = openPdfObjects(pdfOf(`<< /Type /OCMD /OCGs [${members}] >>`, { repeats: 3 }));
     const groups = readPageOperators(doc, doc.readPages()[0]!)
       .filter(({ operator }) => operator === "beginMarkedContentProps")
@@ -65,5 +65,25 @@ describe("the words of a layer", () => {
     expect(groups).toHaveLength(3);
     expect(new Set(groups).size).toBe(1);
     expect((groups[0] as { ids: string[] }).ids).toEqual(["7R"]);
+  });
+
+  it("past the cap on members, the group is shown", async () => {
+    const members = "8 0 R ".repeat(1_001);
+    expect(await textOf(pdfOf(`<< /Type /OCMD /OCGs [${members}] >>`))).toContain("Layered words");
+  });
+
+  it("a group that does not read is tried once, not at every section", async () => {
+    // Its /P is object 9, cut short. Before: 250 sections of 20 000 members took 6.9 s (review of 18/12/2026).
+    const group = `<< /Type /OCMD /OCGs [${"7 0 R ".repeat(20_000)}] /P 9 0 R >>`;
+    const start = performance.now();
+    expect(await textOf(pdfOf(group, { configuration: "<< /X [", repeats: 2_000 }))).toContain("Layered words");
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+
+  it("a configuration that trips a bound of the parser shows every layer, on every page alike", async () => {
+    const configuration = `<< /OCGs [8 0 R] /D << /OFF [8 0 R] >> /X ${"9".repeat(200)} >>`;
+    const text = await textOf(pdfOf("<< /Type /OCMD /OCGs [8 0 R] >>", { configuration }));
+    expect(text).toContain("Plain words");
+    expect(text).toContain("Layered words");
   });
 });
