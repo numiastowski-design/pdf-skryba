@@ -4,3 +4,4 @@
  *  code). Held by `../module-boundaries.test.ts`. */
 export { dropOutsideTrim, findTrimBox, withTrimRemovals } from "./pdf-trim-marks";
 export { detectPageFurniture, detectRepeatedHeadBlocks, type PageLine, type TableBand } from "./page-furniture";
+export { pageNumberBesideBlock, runningFootOf } from "./page-foot";

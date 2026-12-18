@@ -57,6 +57,16 @@ describe("measureFirstGroupWidth — the words kept together at a line end", () 
   });
 });
 
+describe("measureFirstGroupWidth — a percentage keeps its word", () => {
+  it("🔴 « 4% decrease » (55-PA p14); « 4%, » ends its group", () => {
+    // FAILS WITH (18/12/2026): AssertionError: expected 12 to be 63 — « 4% » alone.
+    expect(measureFirstGroupWidth(lineOf("4% decrease from"))).toBe(12 + 3 + 48);
+    expect(measureFirstGroupWidth(lineOf("4%, the year"))).toBe(18);
+    // A fact of a list (06-sshrcs p8). Failure value: 24 + 3 + 36.
+    expect(measureFirstGroupWidth(lineOf("6.8% Prefer not"))).toBe(24);
+  });
+});
+
 describe("measureFirstGroupWidth — a date is one group", () => {
   it("🔴 « 6 décembre 2024, » (16-exact p4) and « March 31st, 2020 » (10-pco p5)", () => {
     // FAILS WITH (16/12/2026): AssertionError: expected 57 to be 90 — the group stopped at « 6 décembre » (on the page

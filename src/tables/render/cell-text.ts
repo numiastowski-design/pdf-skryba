@@ -447,16 +447,26 @@ const linePitchOf = (lines: readonly VisualLine[]): number => {
   return pitch;
 };
 
-/** A line opening on a dash that an earlier line of the cell opened on, at the same x: the next item of a dashed list,
+/** The lines opening on a dash that ANOTHER line of the cell opens on, at the same x: the items of a dashed list,
  *  never the wrap of the line above (family `lists/dashed-items.ts`, 17/12/2026). 48-Programme p10: a dashed item
  *  filling its cell, and the next dashed item under it at the dashes' x (73.7 pt), was joined to it as its wrap; p14
- *  the same. A dash once in the cell is no list yet: a wrap may open on one. */
-const repeatsADashItem = (lines: readonly { text: string; left: number }[], line: VisualLine): boolean => {
-  const dash = readDashItem(line.text)?.dash;
-  return (
-    dash !== undefined &&
-    lines.some((other) => readDashItem(other.text)?.dash === dash && Math.abs(other.left - line.start) <= SAME_LINE_PT)
-  );
+ *  the same. The FIRST item too (18/12/2026, p12: « … sous les contraintes suivantes : » then « - l’intensité totale
+ *  sortant… », joined to the sentence while the two items under it made the list). A dash once in the cell is no list: a
+ *  wrap may open on one. */
+const dashItemsOf = (lines: readonly VisualLine[]): ReadonlySet<VisualLine> => {
+  const dashed = lines
+    .flatMap((line) => {
+      const dash = readDashItem(line.text)?.dash;
+      return dash === undefined ? [] : [{ line, dash }];
+    })
+    .sort((a, b) => (a.dash === b.dash ? a.line.start - b.line.start : a.dash < b.dash ? -1 : 1));
+  const items = new Set<VisualLine>();
+  for (let index = 1; index < dashed.length; index++) {
+    const [one, other] = [dashed[index - 1]!, dashed[index]!];
+    if (one.dash !== other.dash || other.line.start - one.line.start > SAME_LINE_PT) continue;
+    items.add(one.line).add(other.line);
+  }
+  return items;
 };
 
 /** One visual line of a cell (its glyphs, left to right) with its measures; `width` is the cell's. */
@@ -560,6 +570,7 @@ export function recomposeCellText(
   // below the line it continues). Infinite with fewer than two such lines: no pitch, no spread to compare.
   const room = { usefulRight: bounds.right - (cutWords?.padding ?? 0), width, pitch: linePitchOf(visualLines) };
 
+  const dashItems = dashItemsOf(visualLines);
   const logicalLines: BuildingLine[] = [];
   for (const line of visualLines) {
     const previous = logicalLines[logicalLines.length - 1];
@@ -574,7 +585,7 @@ export function recomposeCellText(
       previous !== undefined &&
       line.text.trim().length > 0 &&
       !BULLET.test(line.text) &&
-      !repeatsADashItem(logicalLines, line) &&
+      !dashItems.has(line) &&
       ((previous.pendingWrap && fillWrapHolds(previous, line, room.pitch)) || nextWordDidNotFit(previous, line, room));
     if (previous !== undefined && (isWrap || isCut)) {
       joinWrappedLine(previous, line, opensWrap(line), isCut ? "" : wrapSeparator(previous.lastVisualText, line.text));

@@ -187,6 +187,17 @@ describe("scaleOfPage — les styles d'une page, par page, sur ses tailles", () 
     expect(tail.headingLevelOf(20)).toBe(1);
   });
 
+  it("🔴 a running line keeps the document's verdict: a size it does not rank is no heading on a page of small type", () => {
+    // 55-PA p31: the running head in 8.52 pt over a page of 7 pt tables.
+    const tables = scaleOfPage(
+      [...Array.from({ length: 100 }, () => run("cells of seven points, a line", 7)), run("Annual Report", 8.52)],
+      { headingLevelOf: (size) => (size === 18 ? 2 : undefined), isBodySize: () => false, pageBodySizes: new Set([7]) },
+    );
+    expect(tables.headingLevelOf(8.52)).toBe(1);
+    // Failure value (before 18/12/2026): 1.
+    expect(tables.headingLevelOf(8.52, true)).toBeUndefined();
+  });
+
   it("une page sans assez de lettres garde l'échelle du document, et n'a pas de petit texte", () => {
     const cover = scaleOfPage([run("Rapport annuel", 36)], journal);
     expect(cover.headingLevelOf(9)).toBe(6);

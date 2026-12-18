@@ -10,6 +10,8 @@
  *  Tried and dropped the same day: « right only when the left gap is wider than the line ». It took the right-set
  *  running header of 10-lpc (« ITT Reference Number: LPC 2026/03 », 307.8 wide, gap 165.9) and its contact block (an
  *  e-mail line 237 wide, gap 230) to the left.
+ *  That running foot is two blocks since 18/12/2026, its text and the page number (`extractor/pdf-page-foot.ts`), as on the
+ *  document's other pages: no longer a specimen here, its geometry stays in `./families.test.ts`.
  *  Decides: the condition of this family. Called by: `./index.ts`. */
 import { endsWithShortPageLeader } from "../pdf-line-breaks";
 import type { AlignmentFamily } from "./index";
@@ -66,14 +68,6 @@ export const TABLE_OF_CONTENTS_LINE: AlignmentFamily = {
       align: "right",
       date: "2026-12-15",
       why: "a genuine right-set block, without leader dots: it stays right",
-    },
-    {
-      file: "docx-reel/10-lpc-invitation-to-tender-Word.pdf",
-      page: 2,
-      selects: /^ITT Reference Number: LPC 2026\/03 2$/u,
-      align: "right",
-      date: "2026-12-15",
-      why: "the running header, set right and wider than its left gap: it stays right (owner, 15/12/2026)",
     },
     {
       file: "docx-reel/10-lpc-invitation-to-tender-Word.pdf",

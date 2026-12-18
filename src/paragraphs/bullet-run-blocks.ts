@@ -5,6 +5,7 @@
 import type { Inline, IRBlock } from "doc-ir";
 
 import { isLetterMarker, type ListCandidate } from "../lists";
+import { endsSentence } from "../sentences";
 
 /** Removes the first `length` characters of a block's text — the marker. A piece that is emptied disappears; the
  *  others, and a badge's image, do not move. */
@@ -49,14 +50,17 @@ const withoutGlyph = (
  * the item's next paragraph (« Initiative de demandes en ligne … (AIPRP) » then « En avril 2014, l’ARC… », 11-pmogo-cra
  * p31), kept as a paragraph of the item. The bias, a proper noun at the head of a wrapped line: a break inside the item,
  * visible, no word lost.
+ * A block that ENDS its sentence is followed by a line break, not a space: nothing goes on there, the item holds two lines
+ * (31-Guide p1, 18/12/2026: « cliquez sur « J’ai déjà un compte » » then « saisissez votre e-mail… », two steps).
  */
 const opensOnCapital = (block: IRBlock): boolean => "inlines" in block && /^\s*\p{Lu}/u.test(textOf(block));
 
 const joined = (first: Extract<IRBlock, { inlines: Inline[] }>, next: Extract<IRBlock, { inlines: Inline[] }>) => {
   const inlines = first.inlines.map((inline) => ({ ...inline }));
   const end = inlines[inlines.length - 1];
-  if (end?.image === undefined && end !== undefined) end.text += " ";
-  else inlines.push({ text: " " });
+  const junction = endsSentence(textOf(first)) ? "\n" : " ";
+  if (end?.image === undefined && end !== undefined) end.text += junction;
+  else inlines.push({ text: junction });
   return { ...first, inlines: [...inlines, ...next.inlines] };
 };
 

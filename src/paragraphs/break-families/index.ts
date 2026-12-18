@@ -10,10 +10,13 @@
 import type { Line } from "../../model";
 import { CAPITAL_LINES } from "./capital-lines";
 import { CENTRED_WRAP_IN_ITS_CONTAINER } from "./centred-wrap-in-its-container";
+import { CODE_LINE } from "./code-line";
 import { LABEL_VALUE_LINES } from "./label-value-lines";
+import { LABELLED_FIGURES } from "./labelled-figures";
 import { MARGIN_PAST_THE_TEXT_AREA } from "./margin-past-the-text-area";
 import { NUMBERED_CLAUSES } from "./numbered-clauses";
 import { ONE_SENTENCE_PER_LINE } from "./one-sentence-per-line";
+import { OPEN_BRACKET } from "./open-bracket";
 import { PARAGRAPH_NARROWER_THAN_ITS_SEGMENT } from "./paragraph-narrower-than-its-segment";
 import { STACKED_FACTS } from "./stacked-facts";
 
@@ -55,6 +58,8 @@ export interface BreakFamily {
 export const BREAK_FAMILIES: readonly BreakFamily[] = [
   STACKED_FACTS,
   LABEL_VALUE_LINES,
+  LABELLED_FIGURES,
+  OPEN_BRACKET,
   CENTRED_WRAP_IN_ITS_CONTAINER,
   MARGIN_PAST_THE_TEXT_AREA,
   NUMBERED_CLAUSES,
@@ -62,6 +67,7 @@ export const BREAK_FAMILIES: readonly BreakFamily[] = [
   // line in capitals is a line of its own.
   ONE_SENTENCE_PER_LINE,
   CAPITAL_LINES,
+  CODE_LINE,
   PARAGRAPH_NARROWER_THAN_ITS_SEGMENT,
 ];
 
