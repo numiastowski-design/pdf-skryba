@@ -19,6 +19,14 @@ with the message « Renamed to pdf-skryba ». Before 0.1.0 the same reader was p
   cover page painted over the footer picture of the other pages showed both.
 - A small picture lying on the one that opens its table cell is no longer reported as unread: a calendar painted twice,
   the second squeezed over the first, gave a `pdf-image-unread` notice on a whole page.
+- Text in an optional-content group named by a membership dictionary with a single `/OCGs` reference, no group at all, or a
+  `/VE` expression is no longer dropped; a damaged group or `/OCProperties` no longer costs the page or the document.
+- A picture painted in a switched-off layer is no longer published.
+- Words under a fill whose clip has a curved side, or that a form with its own `/OC` paints, are no longer taken as hidden.
+
+### Security
+
+- The members of an optional-content group are read once per page, however often the page names it.
 
 ## [4.25.0] - 2026-12-18
 

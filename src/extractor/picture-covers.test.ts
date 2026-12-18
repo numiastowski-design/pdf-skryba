@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { walkBlocks } from "doc-ir/internal";
 import { extractPdf } from "./pdf";
 import type { PdfOperator } from "./pdf-ops";
-import { coveredPictures } from "./picture-covers";
+import { coveredPictures, withoutCoveredPictures } from "./picture-covers";
 
 const save: PdfOperator = { operator: "save", operands: null };
 const restore: PdfOperator = { operator: "restore", operands: null };
@@ -89,6 +89,97 @@ describe("coveredPictures (ISO 32000-2 §8.2, the painters model)", () => {
     const start = performance.now();
     expect(countOf([...many, colour, ...fills])).toBe(0);
     expect(performance.now() - start).toBeLessThan(2_000);
+  });
+});
+
+/** A one-page PDF (600 x 800) holding a 4 x 4 picture `Im`, a form `Fm` in the switched-off group `Off`, and `content`. */
+function pdfOf(content: string, form = "0 0 600 800 re f"): Uint8Array {
+  const stream = (entries: string, body: string): string =>
+    `<< ${entries} /Length ${String(body.length)} >>\nstream\n${body}\nendstream`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [7 0 R] /D << /OFF [7 0 R] >> >> >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 600 800] >>",
+    "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /XObject << /Im 5 0 R /Fm 6 0 R >> /Font << /F 8 0 R >> /Properties << /Off 7 0 R >> >> >>",
+    stream("", content),
+    stream(
+      "/Type /XObject /Subtype /Image /Width 4 /Height 4 /ColorSpace /DeviceRGB /BitsPerComponent 8",
+      Array.from({ length: 48 }, (_, index) => String.fromCharCode((index * 37 + 11) % 256)).join(""),
+    ),
+    stream("/Type /XObject /Subtype /Form /BBox [0 0 600 800] /OC 7 0 R", form),
+    "<< /Type /OCG /Name (Off) >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let file = "%PDF-1.7\n";
+  let table = `xref\n0 ${String(objects.length + 1)}\n0000000000 65535 f\r\n`;
+  objects.forEach((body, index) => {
+    table += `${String(file.length).padStart(10, "0")} 00000 n\r\n`;
+    file += `${String(index + 1)} 0 obj\n${body}\nendobj\n`;
+  });
+  const trailer = `trailer\n<< /Size ${String(objects.length + 1)} /Root 1 0 R >>\nstartxref\n${String(file.length)}\n%%EOF\n`;
+  return Uint8Array.from(Buffer.from(file + table + trailer, "latin1"));
+}
+/** The pictures published from a page, and its words. */
+async function publishedOf(pdf: Uint8Array): Promise<{ images: number; text: string }> {
+  const { pages } = await extractPdf(pdf);
+  let images = 0;
+  walkBlocks(pages[0] ?? [], (block) => {
+    if (block.kind === "image") images += 1;
+  });
+  return { images, text: JSON.stringify(pages[0] ?? []) };
+}
+const WORDS = "BT /F 20 Tf 50 600 Td (Visible words) Tj ET";
+const PAINTED = "q 90 0 0 90 10 305 cm /Im Do Q 0.2 0.5 0.8 rg ";
+
+describe("what does not hide a picture, through the whole reader (review of 18/12/2026)", () => {
+  it("witness: the picture alone is published, under a plain fill it is not", async () => {
+    expect((await publishedOf(pdfOf(`${PAINTED} ${WORDS}`))).images).toBe(1);
+    expect((await publishedOf(pdfOf(`${PAINTED} 0 0 600 800 re f ${WORDS}`))).images).toBe(0);
+  });
+
+  it("a form that belongs to a layer covers nothing: its /OC is not read (ISO 32000-1 §8.11.3.3)", async () => {
+    // FAILS WITH (18/12/2026): expected +0 to be 1
+    expect((await publishedOf(pdfOf(`${PAINTED} /Fm Do ${WORDS}`))).images).toBe(1);
+  });
+
+  it("the words of such a form, and those after it, are read as before", async () => {
+    const { images, text } = await publishedOf(
+      pdfOf(`${PAINTED} /Fm Do ${WORDS}`, "/Span BMC 0 0 600 800 re f BT /F 20 Tf 50 100 Td (Form words) Tj ET"),
+    );
+    expect(images).toBe(1);
+    expect(text).toContain("Visible words");
+    expect(text).toContain("Form words");
+  });
+
+  it("words under a rectangle of such a form stay", async () => {
+    const after = "0 g BT /F 20 Tf 50 100 Td (Later words) Tj ET";
+    const textOf = async (fill: string) => (await publishedOf(pdfOf(`${WORDS} ${PAINTED} ${fill} ${after}`))).text;
+    expect(await textOf("0 0 600 800 re f")).not.toContain("Visible words");
+    // FAILS WITH (18/12/2026): the words are hidden, as under the plain fill.
+    expect(await textOf("/Fm Do")).toContain("Visible words");
+  });
+
+  it("a picture painted in a switched-off layer is not published", async () => {
+    const hidden = `/OC /Off BDC ${PAINTED} EMC ${WORDS}`;
+    // FAILS WITH (18/12/2026): expected 1 to be +0
+    expect((await publishedOf(pdfOf(hidden))).images).toBe(0);
+  });
+
+  it("a clip with a curved side is no rectangle: the fill under it may leave the picture in view", async () => {
+    // Four straight corners, then a curve that cuts the picture's side away.
+    const clip = "0 200 m 300 200 l 300 500 l 0 500 l 300 500 300 200 0 200 c W n";
+    // FAILS WITH (18/12/2026): expected +0 to be 1
+    expect((await publishedOf(pdfOf(`${PAINTED} q ${clip} 0 0 600 800 re f Q ${WORDS}`))).images).toBe(1);
+  });
+});
+
+describe("withoutCoveredPictures", () => {
+  it("keeps every operator at its place: the marks and the text are dated by it", () => {
+    const ops = [...picture(), colour, rectangle(), ...picture()];
+    const left = withoutCoveredPictures(ops, undefined);
+    // FAILS WITH (18/12/2026): expected 9 to be 10
+    expect(left.length).toBe(ops.length);
+    expect(left[5]).toBe(ops[5]);
+    expect(left.filter(({ operator }) => operator === "paintImageXObject")).toEqual([ops[8]]);
   });
 });
 

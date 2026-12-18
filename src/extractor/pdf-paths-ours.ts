@@ -92,6 +92,7 @@ export class PathBuilder {
   #current = { x: 0, y: 0 };
   #start: { x: number; y: number } | undefined;
   #isClip = false;
+  #hasCurve = false;
 
   feed(operator: string, operands: readonly PdfValue[]): PdfPathOperand | undefined {
     const numbers = operands.map(numberOf);
@@ -113,11 +114,13 @@ export class PathBuilder {
         this.#current = { x: coordinates[0]!, y: coordinates[1]! };
         return undefined;
       case "c":
+        this.#hasCurve = true;
         this.#packed.push(CURVE, ...coordinates.slice(0, 6));
         this.#current = { x: coordinates[4]!, y: coordinates[5]! };
         return undefined;
       case "v":
         // §8.5.2.2: `v` takes the current point as its first control point.
+        this.#hasCurve = true;
         this.#packed.push(
           CURVE,
           this.#current.x,
@@ -131,6 +134,7 @@ export class PathBuilder {
         return undefined;
       case "y":
         // §8.5.2.2: `y` takes its end point as its second control point.
+        this.#hasCurve = true;
         this.#packed.push(
           CURVE,
           coordinates[0]!,
@@ -193,10 +197,12 @@ export class PathBuilder {
       ...(outlines === undefined ? {} : { outlines }),
       ...(minMax === undefined ? {} : { minMax }),
       ...(this.#isClip ? { clip: true as const } : {}),
+      ...(this.#hasCurve ? { hasCurve: true as const } : {}),
     };
     this.#packed = [];
     this.#start = undefined;
     this.#isClip = false;
+    this.#hasCurve = false;
     return painted;
   }
 }

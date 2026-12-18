@@ -69,13 +69,11 @@ import {
   GraphicsStateStack,
   HiddenLayerStack,
   readDecodedMatrix,
-  readFormBBox,
-  readFormMatrix,
   readNumberAt,
   type PdfOperator,
   type PdfPathOperand,
 } from "./pdf-ops";
-import { formWindow, isOutsideWindow, type PageBox } from "./pdf-form-window";
+import { isOutsideWindow, type PageBox } from "./pdf-form-window";
 import { narrowClip, readAlpha } from "./pdf-visible-marks";
 import { dropDoubleDraws } from "./glyph-double-draw";
 import { dropDoubledWords } from "./glyph-doubled-words";
@@ -86,8 +84,8 @@ import { applyFillColourOperator, glyphColourOf, isFilledWhite } from "./glyph-c
 import {
   coveredGlyphs,
   createCoverList,
+  enterForm,
   isBoxClipPath,
-  isUnturned,
   rememberCover,
   type CoverList,
 } from "./glyph-covers";
@@ -295,6 +293,7 @@ interface TextState {
   /** A text in a clipping mode joined the clip, and the clip is exactly `window`: read by `./glyph-covers.ts`. */
   hasTextClip: boolean;
   isClipRectangular: boolean;
+  isInLayeredForm?: boolean;
   /** `TL`. Moves nothing by itself: read by `T*` and set by `TD`. */
   leading: number;
   /** `Tz` / 100 (Th). */
@@ -539,13 +538,7 @@ function applyFormOperator(op: string, args: unknown, walk: GlyphWalk): boolean 
     // to the CTM before its content (ISO 32000-1 8.10.1). Past the depth cap the
     // form is not isolated; its End is paired like a surplus `Q`.
     // Its /BBox clips what it draws (same section), read through the new CTM.
-    const { ctm } = stack.current;
-    const formMatrix = readFormMatrix(args);
-    stack.form((top) => {
-      const next = formMatrix === undefined ? ctm : composeMatrix(formMatrix, ctm);
-      const isClipRectangular = top.isClipRectangular && isUnturned(next);
-      return { ...top, ctm: next, window: formWindow(readFormBBox(args), next, top.window), isClipRectangular };
-    });
+    stack.form((top) => enterForm(top, args));
     walk.section += 1;
   } else if (op === "paintFormXObjectEnd") {
     stack.restore();

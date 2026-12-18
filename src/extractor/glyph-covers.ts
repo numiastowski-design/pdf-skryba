@@ -27,8 +27,9 @@
  *  rectangle.
  *  The pictures a fill hides follow the same definition of a cover (`./picture-covers.ts`).
  *  NOT here: the walk (`./glyph-positions.ts#readGlyphs`, which calls these functions), the filter (`isGlyphDropped`). */
-import { applyMatrix, type Matrix2D } from "doc-ir/internal";
-import type { PageBox } from "./pdf-form-window";
+import { applyMatrix, composeMatrix, type Matrix2D } from "doc-ir/internal";
+import { formWindow, type PageBox } from "./pdf-form-window";
+import { isFormInLayer, readFormBBox, readFormMatrix } from "./pdf-ops";
 import { cutToClip } from "./pdf-visible-marks";
 
 /** HOW MANY COVERS A PAGE KEEPS. Each cover is tested against the glyphs painted before it: past the cap no cover is
@@ -56,6 +57,20 @@ export interface CoverList {
   isFull: boolean;
 }
 
+/** The state of a cover inside a form (§8.10.1): its `/Matrix` joins the CTM, its `/BBox` the clip, and a form that belongs to
+ *  a layer says so. */
+export function enterForm<S extends CoverState>(top: S, args: unknown): S {
+  const matrix = readFormMatrix(args);
+  const ctm = matrix === undefined ? top.ctm : composeMatrix(matrix, top.ctm);
+  return {
+    ...top,
+    ctm,
+    window: formWindow(readFormBBox(args), ctm, top.window),
+    isClipRectangular: top.isClipRectangular && isUnturned(ctm),
+    isInLayeredForm: top.isInLayeredForm === true || isFormInLayer(args),
+  };
+}
+
 export const createCoverList = (): CoverList => ({ covers: [], isFull: false });
 
 /** What a cover reads of the graphics state. */
@@ -70,6 +85,8 @@ export interface CoverState {
   readonly hasTextClip: boolean;
   /** The clip in force is exactly `window`: every clipping path and form window was an unturned rectangle. */
   readonly isClipRectangular: boolean;
+  /** Inside a form that belongs to a layer (`/OC`), not read: what it paints may not show. */
+  readonly isInLayeredForm?: boolean;
 }
 
 const FILL_PAINTS = new Set(["fill", "eoFill", "fillStroke", "eoFillStroke", "closeFillStroke", "closeEOFillStroke"]);
@@ -85,6 +102,7 @@ interface PathLike {
   paint?: string;
   subpaths?: { x: number; y: number }[][];
   outlines?: unknown;
+  hasCurve?: unknown;
 }
 
 /** Neither turned nor sheared: a rectangle stays a box on the page. */
@@ -100,7 +118,7 @@ export function boxThrough(points: readonly { x: number; y: number }[], ctm: Mat
 
 /** The four corners of a path that is exactly one axis-aligned rectangle with sides; `undefined` otherwise. */
 function rectangleCorners(path: PathLike): { x: number; y: number }[] | undefined {
-  if (path.outlines !== undefined || path.subpaths?.length !== 1) return undefined;
+  if (path.outlines !== undefined || path.hasCurve === true || path.subpaths?.length !== 1) return undefined;
   const points = path.subpaths[0]!;
   const first = points[0];
   const last = points[points.length - 1];
@@ -134,6 +152,7 @@ export function rememberCover(
 ): void {
   if (list.isFull || context.isLayerHidden || context.glyphsBefore === 0) return;
   const { ctm, fillAlpha, window } = state;
+  if (state.isInLayeredForm === true) return;
   if (state.hasGraphicsStateDictionary || state.hasTextClip || !state.isClipRectangular || fillAlpha !== 1) return;
   // A turned or sheared rectangle is no box on the page.
   const isPicture = op === "paintImageXObject";

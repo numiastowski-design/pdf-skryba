@@ -19,6 +19,7 @@
 import type { PdfObjectsDocument, PdfPageEntry } from "./pdf-objects/document";
 import { HEAP_BYTES_PER_NODE, MAX_CONTENT_OPERATORS } from "./pdf-objects/bounds";
 import { readContentOperators, type ContentOperator } from "./pdf-objects/content";
+import { type LayerOperandContext, readLayerOperand } from "./pdf-layers";
 import { readResourcePart, PdfObjectsRefusal } from "./pdf-objects/refusal";
 import { pageContentOf } from "./pdf-page-content";
 import {
@@ -31,7 +32,7 @@ import {
   type FormProgram,
   type SilentCalls,
 } from "./pdf-form-program";
-import { formatReferenceKey, type PdfDictionary, type PdfStream, type PdfValue } from "./pdf-objects/objects";
+import { type PdfDictionary, type PdfStream, type PdfValue } from "./pdf-objects/objects";
 import { childScopeOf, SCOPE_SEPARATOR } from "./pdf-font-bridge";
 import {
   createColourSpaces,
@@ -105,6 +106,7 @@ const resourceKeyOf = (scope: string, name: string): string => `${scope}${SCOPE_
  *  to do nothing — apart for the streams nested at `MAX_FORM_DEPTH`, where a form does nothing either. */
 interface PageContext {
   readonly doc: PdfObjectsDocument;
+  readonly memberships: LayerOperandContext["memberships"];
   readonly memo: GlyphMemo;
   readonly budget: GlyphBudget;
   readonly silent: { readonly shallow: SilentCalls; readonly deep: SilentCalls };
@@ -157,6 +159,7 @@ export function readPageOperators(
   const out: PdfOperator[] = [];
   const bytes = pageContentOf(doc, page);
   const context: PageContext = {
+    memberships: new WeakMap(),
     doc,
     memo,
     budget: { painted: 0, cut: false, forms: 0, document: memo.glyphs },
@@ -468,7 +471,7 @@ function emitMarkedContent(
   const entry =
     named === undefined ? undefined : context.doc.resolveDictionary(frame.resources?.get("Properties"))?.get(named);
   if (tag === "OC" && entry !== undefined) {
-    out.push({ operator: "beginMarkedContentProps", operands: ["OC", readGroupOperand(context.doc, entry)] });
+    out.push({ operator: "beginMarkedContentProps", operands: ["OC", readLayerOperand(context, entry)] });
     return;
   }
   // The marked-content id (`/MCID`, ISO 32000-1 §14.7.4.2) is what ties a glyph to the structure tree: it sits in an inline
@@ -476,28 +479,6 @@ function emitMarkedContent(
   const properties = operands[1]?.kind === "dict" ? operands[1].entries : context.doc.resolveDictionary(entry);
   const mcid = context.doc.resolve(properties?.get("MCID"));
   out.push({ operator: "beginMarkedContentProps", operands: [tag, mcid?.kind === "number" ? mcid.value : null] });
-}
-
-/** A group operand, in the shape `buildLayerConfig` reads: an OCG by its key, a membership dictionary by its members. The
- *  key of a group is its reference (`<num>R`, then the generation when it is not 0, `formatReferenceKey`). */
-function readGroupOperand(doc: PdfObjectsDocument, entry: PdfValue): unknown {
-  const group = doc.resolveDictionary(entry);
-  if (group === undefined) return null;
-  const type = readName(doc.resolve(group.get("Type")));
-  if (type === "OCG") return entry.kind === "ref" ? { type: "OCG", id: formatReferenceKey(entry) } : null;
-  if (type === "OCMD") {
-    const policy = readName(doc.resolve(group.get("P")));
-    const members = doc.resolve(group.get("OCGs"));
-    const ids =
-      members?.kind === "array"
-        ? members.items.flatMap((item) => (item.kind === "ref" ? [formatReferenceKey(item)] : []))
-        : [];
-    // Written limit, not a guard: `/VE`, the visibility expression of an OCMD (ISO 32000-1 §8.11.2.3), is not read.
-    // An OCMD that declares `[/Not ocg1]` without `/P` is judged by the default rule (`AnyOn` over `/OCGs`), the
-    // opposite verdict. Reading it needs a bounded recursive reader: the expression is nested and comes from the file.
-    return { type: "OCMD", ids, policy: policy ?? null, expression: null };
-  }
-  return null;
 }
 
 /** The operator that marks a `Do` whose XObject could not be read: it paints nothing. */
@@ -562,14 +543,21 @@ function readFormBBoxValues(doc: PdfObjectsDocument, form: PdfStream): number[] 
   return values.every((value): value is number => value !== undefined) ? values : undefined;
 }
 
-/** One form drawn by `Do`: begin, its own stream inlined, end. */
+/** One form drawn by `Do`: begin, its own stream inlined, end. The begin says when the form belongs to a layer (`/OC`, ISO
+ *  32000-1 §8.11.3.3): what it paints may not show, so it covers nothing (`glyph-covers.ts#rememberCover`).
+ *  TRIED AND SET ASIDE on 18/12/2026: reading that layer and hiding the form with it. No PDF of `fixtures/` has such a
+ *  form, and a group misread there would lose words published until now. */
 function emitForm(context: PageContext, frame: StreamFrame, name: string, form: PdfStream, out: PdfOperator[]): void {
   const childScope = childScopeOf(frame.scope, name);
   const resources = context.doc.resolveDictionary(form.dictionary.get("Resources")) ?? frame.resources;
   chargeFormCall(context.budget);
   out.push({
     operator: "paintFormXObjectBegin",
-    operands: [readFormMatrixValues(context.doc, form), readFormBBoxValues(context.doc, form)],
+    operands: [
+      readFormMatrixValues(context.doc, form),
+      readFormBBoxValues(context.doc, form),
+      ...(form.dictionary.get("OC") === undefined ? [] : [true]),
+    ],
   });
   // A form starts from the text state of the stream that draws it, and leaves the outer one as it was (§8.10.1).
   const child: StreamFrame = {

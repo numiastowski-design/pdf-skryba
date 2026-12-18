@@ -313,8 +313,10 @@ function recordImage(walker: PageWalker, args: unknown): void {
   const area = Math.abs(a * d - b * c);
   if (walker.pageArea > 0) walker.maxImageCoverage = Math.max(walker.maxImageCoverage, area / walker.pageArea);
 
+  // A picture of a switched-off layer shows nowhere: nothing of it is published (18/12/2026).
+  if (walker.layers.isHidden) return;
   const name = (args as unknown[])[0];
-  if (walker.visible !== undefined && !walker.layers.isHidden) {
+  if (walker.visible !== undefined) {
     const mark = imageMark(state);
     // Its resource name and its placement: what a figure needs to draw the picture again (`figures/figure-svg.ts`).
     if (mark !== undefined)

@@ -61,6 +61,9 @@ export interface PdfPathOperand {
   minMax?: number[];
   /** A `W` or `W*` came before the painting operator: the path also CLIPS what follows (§8.5.4). Absent otherwise. */
   clip?: true;
+  /** The path holds a curve, which `subpaths` does not carry: they are not its whole shape (18/12/2026, a clip read as a
+   *  rectangle by its straight corners alone). Absent otherwise. */
+  hasCurve?: true;
 }
 
 /** `n` numbers at indices 0..n-1, whatever the container — `Array`,
@@ -90,6 +93,9 @@ export function readFormMatrix(args: unknown): Matrix2D | undefined {
   if (numbers === undefined || !numbers.every(Number.isFinite)) return undefined;
   return createMatrix(numbers);
 }
+
+/** Whether a form's begin says the form belongs to a layer (`/OC`), third operand of `paintFormXObjectBegin`. */
+export const isFormInLayer = (args: unknown): boolean => Array.isArray(args) && args[2] === true;
 
 /** The form XObject `/BBox` of a `paintFormXObjectBegin` op (`args[1]`: four numbers in the form's own space), or
  *  `undefined` when it is not four finite numbers. */

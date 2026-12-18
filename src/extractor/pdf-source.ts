@@ -43,7 +43,7 @@ import { readOutline, type PdfOutlineEntry } from "./pdf-outline";
 import { readDocumentInfo } from "./pdf-document-info";
 import { readPageLinkAnnotations } from "./pdf-links-ours";
 import { readDeclaredStructure } from "./pdf-structure";
-import { buildLayerConfig, type LayerConfig } from "./pdf-layers";
+import { createLayerConfigReader, type LayerConfig } from "./pdf-layers";
 import { buildReferenceTextRuns } from "./pdf-reference-ours";
 import { displayFrameOf, linksInDisplayFrame, operatorsInDisplayFrame, shownPageBox } from "./page-rotation";
 import { normalizeKeepingDoubleStruck } from "./pdf-fonts/double-struck";
@@ -564,19 +564,6 @@ function decodeCachedPicture(
   );
 }
 
-/** The document's optional-content configuration, read the first time a page asks for it, then kept. */
-function createLayerConfigReader(document: PdfObjectsDocument): () => LayerConfig | undefined {
-  let layerConfig: LayerConfig | undefined;
-  let layersRead = false;
-  return () => {
-    if (!layersRead) {
-      layerConfig = buildLayerConfig(document);
-      layersRead = true;
-    }
-    return layerConfig;
-  };
-}
-
 /** The layers' visibility for a page: every layer shows unless the page names an optional-content section. */
 function createLayerVisibility(ctx: ReadContext, namesLayer: boolean): (group: unknown) => boolean {
   const config = namesLayer ? ctx.readLayerConfig() : undefined;
@@ -732,7 +719,10 @@ function readPagePictures(
 } {
   if (!wantsOps) return { ops: [], decoded: new Map(), painted: new Set(), refusals: new Map() };
   // A picture a later fill hides is not seen: neither decoded, nor published, nor lost (`./picture-covers.ts`).
-  const ops = withoutCoveredPictures(splitStencilsByColour(text.ops), text.hide?.isLayerVisible);
+  // Glyphs unread, the layers' verdict is unknown: every picture is kept.
+  const painting = splitStencilsByColour(text.ops);
+  const ops =
+    text.glyphsUnavailable === undefined ? withoutCoveredPictures(painting, text.hide?.isLayerVisible) : painting;
   // A stencil (`paintImageMaskXObject`) counts as painted: a picture that leaves the page must be able to SAY why
   // (`findImageRefusal`).
   const painted = new Set(

@@ -14,23 +14,16 @@ import { applyFillColourOperator } from "./glyph-colours";
 import {
   boxThrough,
   createCoverList,
+  enterForm,
   isBoxClipPath,
-  isUnturned,
   MAX_COVER_TESTS_PER_PAGE,
   rememberCover,
   UNIT_SQUARE,
   type CoverList,
   type CoverState,
 } from "./glyph-covers";
-import { formWindow, type PageBox } from "./pdf-form-window";
-import {
-  GraphicsStateStack,
-  HiddenLayerStack,
-  readFormBBox,
-  readFormMatrix,
-  type PdfOperator,
-  type PdfPathOperand,
-} from "./pdf-ops";
+import type { PageBox } from "./pdf-form-window";
+import { GraphicsStateStack, HiddenLayerStack, type PdfOperator, type PdfPathOperand } from "./pdf-ops";
 import { cutToClip, narrowClip, readAlpha } from "./pdf-visible-marks";
 
 type State = { -readonly [Key in keyof CoverState]: CoverState[Key] } & { textRenderMode: number };
@@ -94,15 +87,9 @@ function applyStateOperator(op: string, args: unknown, { stack }: Walk): void {
     case "showSpacedText":
       if (state.textRenderMode >= FIRST_CLIP_MODE) state.hasTextClip = true;
       return;
-    case "paintFormXObjectBegin": {
-      const matrix = readFormMatrix(args);
-      stack.form((top) => {
-        const ctm = matrix === undefined ? top.ctm : composeMatrix(matrix, top.ctm);
-        const window = formWindow(readFormBBox(args), ctm, top.window);
-        return { ...top, ctm, window, isClipRectangular: top.isClipRectangular && isUnturned(ctm) };
-      });
+    case "paintFormXObjectBegin":
+      stack.form((top) => enterForm(top, args));
       return;
-    }
     default:
       applyFillColourOperator(op, args, state);
   }
@@ -166,11 +153,15 @@ export function coveredPictures(
   return hiddenPictures(walk);
 }
 
-/** The operators of a page, less those that paint a picture a later fill hides. */
+/** What stands for the painting of a hidden picture: it paints nothing, and no walk knows it. */
+const COVERED_PICTURE: PdfOperator = { operator: "coveredPicture", operands: null };
+
+/** The operators of a page, those that paint a picture a later fill hides made to paint nothing. Every other operator
+ *  keeps its place: a walk dates the marks by it, and the text is dated by the same list, whole (`PdfOperator` index). */
 export function withoutCoveredPictures(
   ops: PdfOperator[],
   isLayerVisible: ((group: unknown) => boolean) | undefined,
 ): PdfOperator[] {
   const covered = coveredPictures(ops, isLayerVisible);
-  return covered.size === 0 ? ops : ops.filter((_, index) => !covered.has(index));
+  return covered.size === 0 ? ops : ops.map((op, index) => (covered.has(index) ? COVERED_PICTURE : op));
 }
