@@ -7,7 +7,7 @@ import type { ImageRef } from "doc-ir";
 import { groupByBaseline } from "../layout";
 import { findDominantSizeByCharacters } from "../layout";
 import { reseatPageListMarkers } from "../lists";
-import { isRaisedCall, reseatPageSuperscripts } from "../superscript";
+import { isLoweredIndex, isRaisedCall, reseatPageSuperscripts } from "../superscript";
 import type { Line, PositionedItem, TextRun } from "../model";
 
 /** Two items of the page are on the same visual line when their baselines are less than this many points apart.
@@ -291,21 +291,41 @@ const continuesRun = (
   bold: boolean,
   italic: boolean,
   href: string | undefined,
-  sup: boolean,
+  shift: Shift,
 ): boolean =>
   last !== undefined &&
   last.marker === undefined &&
   last.isBold === bold &&
   (last.isItalic === true) === italic &&
   last.href === href &&
-  (last.isSuperscript === true) === sup;
+  (last.isSuperscript === true) === (shift.isSuperscript === true) &&
+  (last.isSubscript === true) === (shift.isSubscript === true);
+
+/** Whether a piece is raised over its line or lowered under it, as its run says it; empty on the baseline. */
+type Shift = Pick<TextRun, "isSuperscript" | "isSubscript">;
+const ON_BASELINE: Shift = {};
+
+const shiftOf = (
+  item: PositionedItem,
+  host: PositionedItem | undefined,
+  hostSize: number,
+  previous: PositionedItem | undefined,
+): Shift => {
+  if (isRaisedCall(item, host, hostSize)) return { isSuperscript: true };
+  return isLoweredIndex(item, host, previous) ? { isSubscript: true } : ON_BASELINE;
+};
 
 /** The text a new run opens with: a space after a bitmap marker; nothing for a raised call, or for a link the previous
  *  run does not continue (a word-break space never goes inside a link it does not continue); else the line's
  *  separator. */
-const leadingSeparator = (hasMarker: boolean, sup: boolean, continuesLink: boolean, separator: string): string => {
+const leadingSeparator = (
+  hasMarker: boolean,
+  isShifted: boolean,
+  continuesLink: boolean,
+  separator: string,
+): string => {
   if (hasMarker) return " ";
-  if (sup || !continuesLink) return "";
+  if (isShifted || !continuesLink) return "";
   return separator;
 };
 
@@ -347,7 +367,7 @@ export const linesFromGroups = (
       for (const [index, item] of group.entries()) {
         const bold = isBold(item) || item === leadingCap;
         const italic = item.isItalic === true;
-        const sup = isRaisedCall(item, host, hostSize);
+        const shift = shiftOf(item, host, hostSize, group[index - 1]);
         const separator = separators[index]!;
         // A bitmap MARKER goes before its label, as a piece of its own; it replaces nothing, the next word stays whole.
         // The space between them is the document's; it goes INTO the label's text rather than as a separate piece.
@@ -357,11 +377,11 @@ export const linesFromGroups = (
         const pieces = linkPieces(item);
         const href = pieces[0]!.href;
         const last = runs[runs.length - 1];
-        if (before === undefined && last !== undefined && continuesRun(last, bold, italic, href, sup))
+        if (before === undefined && last !== undefined && continuesRun(last, bold, italic, href, shift))
           last.text += separator + pieces[0]!.text;
         else {
           const continuesLink = href === undefined || last?.href === href;
-          const lead = leadingSeparator(before !== undefined, sup, continuesLink, separator);
+          const lead = leadingSeparator(before !== undefined, shift !== ON_BASELINE, continuesLink, separator);
           if (separator !== "" && lead === "" && before === undefined) {
             if (last !== undefined && last.marker === undefined && last.href === undefined) last.text += separator;
             else runs.push({ text: separator, isBold: false });
@@ -371,7 +391,7 @@ export const linesFromGroups = (
             isBold: bold,
             ...(italic ? { isItalic: italic } : {}),
             ...(href !== undefined ? { href } : {}),
-            ...(sup ? { isSuperscript: sup } : {}),
+            ...shift,
           });
         }
         for (const piece of pieces.slice(1))
@@ -380,7 +400,7 @@ export const linesFromGroups = (
             isBold: bold,
             ...(italic ? { isItalic: italic } : {}),
             ...(piece.href !== undefined ? { href: piece.href } : {}),
-            ...(sup ? { isSuperscript: sup } : {}),
+            ...shift,
           });
       }
       // THE EDGES ARE MEASURED ON THE INKED TEXT, never on blank filler items, whose width may cover ALL the visual space

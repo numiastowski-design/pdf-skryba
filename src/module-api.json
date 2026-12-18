@@ -237,6 +237,7 @@
   ],
   "sentences": ["function endsSentence"],
   "superscript": [
+    "function isLoweredIndex",
     "function isRaisedCall",
     "function reseatPageSuperscripts",
     "function reseatSuperscripts",

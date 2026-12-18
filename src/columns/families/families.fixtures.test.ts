@@ -63,7 +63,9 @@ describe("framed side box: published as columns, the box alone framed (the owner
     const shown = JSON.stringify(page.map((block) => block.kind));
     // FAILS WITH (16/12/2026): AssertionError: page blocks: [...,"table","list",...]: expected [] to have a length of 1
     // but got +0 — the zone came out as one table of two cells, box and text beside in one bordered grid.
-    expect(columns, `page blocks: ${shown}`).toHaveLength(1);
+    // The second one is the page's foot, its text and its number side by side since 18/12/2026.
+    expect(columns, `page blocks: ${shown}`).toHaveLength(2);
+    expect(JSON.stringify(columns[1])).toContain("3 / 17");
     const cells = columns[0]!.kind === "columns" ? columns[0]!.cells : [];
     expect(cells).toHaveLength(2);
     expect(blockTexts(cells[0]!)).toContain("2. Classes d’âge");

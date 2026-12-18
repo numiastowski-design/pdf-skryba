@@ -24,7 +24,7 @@
 import { formsHeadingBlock, type HeadingLevel, type HeadingLevelReader } from "../headings";
 import { sideBlocksBelowTheirNeighbours } from "./pdf-side-blocks";
 import { computeMaximum, computeMinimum } from "../util";
-import type { ImageRef, Inline, InlineMark, IRBlock } from "doc-ir";
+import type { ImageRef, Inline, IRBlock } from "doc-ir";
 import { isAddressCutAcrossLines, isCutAcrossLines, joinsWithoutSpace, markCutWord } from "../cut-words";
 import { findMode } from "../util";
 import { induceMarkers, opensOnTabbedBullet, outdentsUnderTabbedItem, readLeadingMarkerToken } from "../lists";
@@ -59,17 +59,11 @@ import {
   startsNewItem,
   stopsShortAfterMarker,
 } from "./pdf-line-breaks";
+import { copyOfRun, isSameStyle, marksOf } from "./run-style";
 
 /** Signal 2 of the module doc: a same-size gap wider than this many font sizes opens a paragraph. Starting value to
  *  calibrate. The table cells ask the same question with their own copy (`tables/render/rules.ts`). */
 export const PARAGRAPH_BREAK_GAP_RATIO = 2.2;
-
-/** The inline marks a run carries: strong, em, sup. */
-const marksOf = (run: TextRun): InlineMark[] => [
-  ...(run.isBold ? ["strong" as const] : []),
-  ...(run.isItalic === true ? ["em" as const] : []),
-  ...(run.isSuperscript === true ? ["sup" as const] : []),
-];
 
 /** The gathered runs become `Inline`s, neighbours of the same emphasis already merged: a bold label followed by its
  *  light value makes two inlines, not one per run. A run of empty text yields nothing, unless it carries a bitmap marker
@@ -247,13 +241,6 @@ const flushParagraph = (
   pending.count = 0;
 };
 
-/** Two text runs of one style (emphasis, link, raised call) merge into one piece. */
-const isSameStyle = (first: TextRun, second: TextRun): boolean =>
-  first.isBold === second.isBold &&
-  (first.isItalic === true) === (second.isItalic === true) &&
-  first.href === second.href &&
-  first.isSuperscript === second.isSuperscript;
-
 /** Whether the junction between two visual lines of a paragraph writes a space.
  *  🔴 A WORD THE PAPER CUT TAKES NO JUNCTION SPACE: « data manage- ment » with the hyphen AND the space leaves neither
  *  « management » nor « manage-ment » findable, and a word must stay findable. The rule is `cut-words/cut-word.ts`, NARROW
@@ -261,16 +248,6 @@ const isSameStyle = (first: TextRun, second: TextRun): boolean =>
  *  document never held. A date or a range cut at its own hyphen (a digit on both sides) takes none either. */
 const junctionWritesSpace = (previous: TextRun | undefined, next: TextRun | undefined, separator: boolean): boolean =>
   separator && previous !== undefined && !joinsWithoutSpace(previous.text, next?.text ?? "");
-
-/** A piece copied into the paragraph being gathered, with its marks and nothing undefined. */
-const copyOfRun = (run: TextRun): TextRun => ({
-  text: run.text,
-  isBold: run.isBold,
-  ...(run.isItalic === true ? { isItalic: true } : {}),
-  ...(run.marker !== undefined ? { marker: run.marker } : {}),
-  ...(run.href !== undefined ? { href: run.href } : {}),
-  ...(run.isSuperscript === true ? { isSuperscript: true } : {}),
-});
 
 /** A WORD THE PAPER CUT: the junction replaces its hyphen by the cut mark, resolved once the whole document is read
  *  (`cut-words/cut-word.ts#resolveCutHyphens`). */

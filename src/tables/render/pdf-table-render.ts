@@ -343,7 +343,7 @@ export function renderTableRegion(
   // Each cell paragraph's source, by its inlines: what a flat region reads its bold and its size from.
   const sources = new Map<readonly Inline[], CellParagraph>();
   const recordedInlines = (paragraph: CellParagraph): Inline[] => {
-    const inlines = cellInlines(paragraph.text, paragraph.fragments, hrefOf, paragraph.raised);
+    const inlines = cellInlines(paragraph.text, paragraph.fragments, hrefOf, paragraph.raised, prose?.isBold);
     sources.set(inlines, paragraph);
     return inlines;
   };
@@ -371,9 +371,7 @@ export function renderTableRegion(
       removedMarkers.push(...cellText.removedMarkers);
       const firstInk = recomposed[0]?.fragments?.find((glyph) => glyph.text.trim().length > 0);
       const blocks = placeCellMarkers(textBlocks, firstInk, grid, cell, markers);
-      // Written limit: a cell of a TABLE carries no bold. A `CellLine` carries no emphasis, and a cell paragraph is one
-      // plain inline; the text itself is kept. A region published flat, and the one cell of a framed box, take their
-      // bold back (`./flat-region-prose.ts`).
+      // Its words keep their bold (the owner, 18/12/2026: the titles of 48-Programme p5 were lost in their table); no italic.
       //
       // In a cell, a line the join left alone is a line break, not a new paragraph (`cellParagraphs`): only a real
       // paragraph blank, measured by the vertical gap, opens a second paragraph.

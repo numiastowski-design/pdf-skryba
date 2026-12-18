@@ -21,7 +21,8 @@ describe("picture row: a row of logos is one row of cells (owner, 17/12/2026)", 
     const bytes = new Uint8Array(readFileSync(join(fixtures, "pdf/38-SOP-Video-Appraisals-Word365.pdf")));
     const { pages } = await extractPdf(bytes, "en", { firstPages: 1 });
     // FAILS WITH (17/12/2026): expected 'image' to deeply equal [ [ [ 'image' ], [ 'image' ] ] ] — stacked.
-    expect(shape(pages[0]![0]!)).toEqual([[["image"], ["image"]]]);
+    // The page's first block is its watermark word since 18/12/2026.
+    expect(shape(pages[0]![1]!)).toEqual([[["image"], ["image"]]]);
   });
 
   it("31-Guide p1: the five logos side by side", async () => {

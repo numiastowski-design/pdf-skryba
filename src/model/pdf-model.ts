@@ -126,6 +126,8 @@ export interface TextRun {
   /** A note call or an ordinal suffix raised above its line (`pdf-lines.ts#isRaisedCall`): published as a `sup` inline,
    *  so it is a token of its own for a search. */
   isSuperscript?: boolean;
+  /** An index lowered under its line (« CO₂ », `superscript/lowered.ts`): published as a `sub` inline. */
+  isSubscript?: boolean;
 }
 
 /** An image ready to publish, and the ordinate where it starts. */

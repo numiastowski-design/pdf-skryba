@@ -85,7 +85,13 @@ export const ORDINAL_SUFFIX = /^(?:st|nd|rd|th|e|er|re|ère|ème|nde?|es|o|a|os|
  * pages of that document, nothing else. A blank run is never moved: without that guard a space glyph joined the
  * heading above and added a trailing space.
  *
- * WHAT IS NOT DONE: no `sub` mark; « CO2 » is published on the baseline, like « 18th » for the superscript.
+ * THE MARK: a lowered run that touches the character before it is a `sub` inline since 18/12/2026 (`./lowered.ts`).
  */
 export const SUBSCRIPT_MAX_SIZE_RATIO = 0.8;
 export const SUBSCRIPT_MAX_DROP_EM = 0.2;
+/** A run is an index from this drop. Starting value to calibrate, between a small run on its line's baseline (0) and the
+ *  measured indices (0.141). */
+export const SUBSCRIPT_MIN_DROP_EM = 0.08;
+/** An index starts where the character before it ends, within this many em either way. Starting value to calibrate: a
+ *  word space is 0.2 em and more. */
+export const SUBSCRIPT_TOUCH_EM = 0.12;
